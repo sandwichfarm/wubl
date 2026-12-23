@@ -6,10 +6,13 @@ import { sourceCoverage, supplementalCoverage } from '../../scripts/coverage/rus
 
 const selection = { full: true, target: 'both', crates: null, testFilters: [] };
 const mixer = { mode: 'native-rust', name: 'wubl-mixer', files: ['rust/mixer/src/lib.rs'] };
+const planner = { mode: 'native-rust', name: 'wubl-planner', files: ['rust/planner/src/window.rs'] };
+const time = { mode: 'native-rust', name: 'wubl-time', files: ['rust/time/src/lib.rs'] };
 const engine = { mode: 'native-rust', name: 'wubl-engine', files: ['rust/engine/src/lib.rs'], module: 'wubl_engine.wasm' };
 const audio = { mode: 'native-audio', name: 'wubl-audio', files: ['apps/desktop/audio/src/system.rs'] };
 const relay = { mode: 'native-social', name: 'wubl-relay', files: ['apps/desktop/social/src/main.rs'] };
-const inventory = [mixer, engine, audio, relay];
+const workspace = [mixer, engine, planner, time];
+const inventory = [...workspace, audio, relay];
 const metrics = (count, covered = count) => ({ lines: { count, covered } });
 
 function profile(mode, packages, { gaps = [], audioLines = 2 }) {
@@ -22,7 +25,7 @@ function profile(mode, packages, { gaps = [], audioLines = 2 }) {
     // are measured in the owning crates.
     const unmapped = crate === engine.name && mode === 'native-rust';
     const count = unmapped ? 0 : crate === audio.name ? audioLines : 2;
-    const miss = gaps.includes(mode) || (crate === mixer.name && mode === 'wasm');
+    const miss = gaps.includes(mode) || ([mixer.name, planner.name].includes(crate) && mode === 'wasm');
     const covered = count && miss ? count - 1 : count;
     const production = metrics(count, covered);
     crates[crate] = { files: { inventory: 1, mapped: Number(!unmapped) }, production };
@@ -35,11 +38,14 @@ function profile(mode, packages, { gaps = [], audioLines = 2 }) {
 }
 
 function report(options = {}) {
-  const studio = { ...profile('wasm', [mixer, engine], options), snapshots: 3, modules: ['target/' + engine.module] };
-  const supplemental = { ...profile('wasm-mixer', [mixer], options), snapshots: 1, modules: ['mix.wasm'], tests: 6 };
+  const studio = { ...profile('wasm', workspace, options), snapshots: 3, modules: ['target/' + engine.module] };
+  const supplemental = [
+    { ...profile('wasm-mixer', [mixer], options), snapshots: 1, modules: ['mix.wasm'], tests: 6 },
+    { ...profile('wasm-planner', [planner, time], options), snapshots: 1, modules: ['parameters.wasm'], tests: 2 },
+  ];
   const results = [
     studio,
-    profile('native-rust', [mixer, engine], options),
+    profile('native-rust', workspace, options),
     { ...profile('native-audio', [audio], options), independentUnits: metrics(1) },
     profile('native-social', [relay], options),
   ];
@@ -55,9 +61,9 @@ test('accepts per-platform audio mappings and keeps primary Wasm misses visible'
     const before = structuredClone(data);
     requireCoverage(data, inventory);
     assert.deepEqual(data, before);
-    assert.equal(data.sourceLines.native.count, 4 + audioLines);
-    assert.equal(data.sourceLines.wasm.covered, 3);
-    assert.equal(data.supplemental.withStudio.covered, 4);
+    assert.equal(data.sourceLines.native.count, 8 + audioLines);
+    assert.equal(data.sourceLines.wasm.covered, 6);
+    assert.equal(data.supplemental.withStudio.covered, 8);
   }
 });
 
@@ -81,9 +87,14 @@ test('rejects incomplete collections and missing probe evidence', () => {
     [r => { r.results[0].snapshots = 0; }, /Wasm profiles/],
     [r => r.results[0].modules.pop(), /Wasm modules/],
     [r => { delete r.results[2].independentUnits; }, /audio unit/],
-    [r => { delete r.supplemental; }, /standalone mixer/],
-    [r => { r.supplemental.tests = 0; }, /standalone mixer/],
-    [r => { r.supplemental.snapshots = 0; }, /standalone mixer/],
+    [r => { delete r.supplemental; }, /standalone Wasm profiles/],
+    [r => r.supplemental.results.pop(), /standalone Wasm profiles/],
+    [r => { r.supplemental.results[0].tests = 0; }, /Missing tests for wasm-mixer/],
+    [r => { r.supplemental.results[1].snapshots = 0; }, /Missing tests for wasm-planner/],
+    [r => { r.supplemental.results[1].modules[0] = 'mix.wasm'; }, /Wrong standalone binary for wasm-planner/],
+    [r => { r.supplemental.results[1].crates[planner.name].production.lines.covered = 0; }, /No direct hits/],
+    [r => { r.supplemental.results[1].files.shift(); }, /wasm-planner source inventory/],
+    [r => { r.supplemental.results[1].sourceLines.covered = 0; }, /No production lines measured for wasm-planner/],
     [r => { r.results[3].raw = metrics(0); }, /Empty native-social/],
   ];
   for (const [damage, reason] of cases) {
@@ -122,15 +133,15 @@ test('requires a native mapping for the desktop verifier and counts any Wasm lin
   native.files.push(...measured.files);
   Object.assign(native.crates, measured.crates);
   data.sourceLines = sourceCoverage(data.results);
-  data.supplemental = supplementalCoverage(data.results, data.supplemental);
+  data.supplemental = supplementalCoverage(data.results, data.supplemental.results);
   requireCoverage(data, scope);
   const untested = profile('wasm', [verifier], { gaps: ['wasm'] });
   studio.files.pop();
   studio.files.push(...untested.files);
   Object.assign(studio.crates, untested.crates);
   data.sourceLines = sourceCoverage(data.results);
-  data.supplemental = supplementalCoverage(data.results, data.supplemental);
-  assert.throws(() => requireCoverage(data, scope), /Wasm including mixer tests covered .*stdio.rs/);
+  data.supplemental = supplementalCoverage(data.results, data.supplemental.results);
+  assert.throws(() => requireCoverage(data, scope), /Wasm including standalone tests covered .*stdio.rs/);
   native.files.pop();
   native.files.push(absent);
   assert.throws(() => requireCoverage(data, scope), /native-rust has no production mapping.*stdio.rs/);
@@ -146,7 +157,8 @@ test('rejects zero counts and misses within each independent production denomina
   const fails = (gaps, message) => assert.throws(() => requireCoverage(report({ gaps }), inventory), message);
   fails(['native-social'], /union covered .*social\/src\/main.rs/);
   fails(['native-rust'], /union covered .*mixer\/src\/lib.rs/);
-  fails(['wasm-mixer'], /Wasm including mixer tests covered .*mixer\/src\/lib.rs/);
+  fails(['wasm-mixer'], /Wasm including standalone tests covered .*mixer\/src\/lib.rs/);
+  fails(['wasm-planner'], /Wasm including standalone tests covered .*planner\/src\/window.rs/);
   const nativeMiss = report();
   // Studio hits line 1. Native hits only line 2. Their union remains complete.
   nativeMiss.results[1].files[0].sourceLines.covered = [[2, 2]];

@@ -84,23 +84,23 @@ export function wasmReport(options) {
   return { ...exportProfiles(options, 'wasm', modules, profiles), snapshots, failure };
 }
 
-export function mixerReport(options) {
-  const flags = [...targetFlags, '-p', 'wubl-mixer', '--test', 'mix', '--no-run'];
-  const env = { ...runtime(options.env), WUBL_MIXER_TEST: '1' };
+export function standaloneReport(options, { crate, test, mode }) {
+  const flags = [...targetFlags, '-p', crate, '--test', test, '--no-run'];
+  const env = { ...runtime(options.env), WUBL_WASM_TEST: test };
   const built = artifacts(['test', ...flags], { cwd: join(root, 'rust'), env });
-  const binary = built.find(row => row.target?.name === 'mix' && row.executable)?.executable;
-  if (!binary) throw Error('Missing standalone mixer Wasm test binary');
+  const binary = built.find(row => row.target?.name === test && row.executable)?.executable;
+  if (!binary) throw Error('Missing ' + mode + ' test binary');
   const profiles = join(options.temp, 'profiles');
   mkdirSync(profiles);
   // Use the ordinary wasm-bindgen runner with the same LLVM 23 profiler as
   // the studio. Its optional built-in profiler currently pins LLVM 22.
-  const hook = new URL('../../tests/coverage/rust-mixer.mjs', import.meta.url);
+  const hook = new URL('../../tests/coverage/rust-standalone.mjs', import.meta.url);
   const log = output('wasm-bindgen-test-runner', [binary], {
     env: { WUBL_PROFILES: profiles, NODE_ARGS: '--import=' + hook.href.replaceAll(',', '%2C') },
   });
   console.log(log.trim());
   const tests = Number(log.match(/test result: ok\. (\d+) passed/)?.[1]);
   const snapshots = globSync('*.profraw', { cwd: profiles }).length;
-  if (!tests || snapshots !== 1) throw Error('Expected passing standalone mixer tests and one Wasm profile');
-  return { ...exportProfiles(options, 'wasm-mixer', [binary], profiles), snapshots, tests };
+  if (!tests || snapshots !== 1) throw Error('Expected passing ' + mode + ' tests and one Wasm profile');
+  return { ...exportProfiles(options, mode, [binary], profiles), snapshots, tests };
 }

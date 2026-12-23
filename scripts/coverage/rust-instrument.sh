@@ -4,10 +4,9 @@
 set -eu
 case " $* " in
   *" --crate-name wubl_"*" --target wasm32-unknown-unknown "*) ;;
-  # Include the integration test binary where Cargo instantiates generic
-  # mixer operations. Its source is separate from the library inventory.
-  *" --crate-name mix "*" --target wasm32-unknown-unknown "*)
-    [ "${WUBL_MIXER_TEST:-}" = 1 ] || exec "$@" ;;
+  # Include the selected integration binary where Cargo can instantiate
+  # generic library operations. Keep test sources outside the library totals.
+  *" --crate-name ${WUBL_WASM_TEST:-} "*" --target wasm32-unknown-unknown "*) ;;
   *) exec "$@" ;;
 esac
 # Keep profiling names from transitive Rust libraries. The verifier links an

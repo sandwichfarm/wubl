@@ -4,6 +4,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { hit, lineUnion } from './rust-lines.mjs';
 import { root } from './rust-tools.mjs';
+import { wasmTests } from '../rust/modules.mjs';
 
 export function requireFullSelection(selection) {
   assert.deepEqual(selection, { full: true, target: 'both', crates: null, testFilters: [] },
@@ -81,6 +82,28 @@ function checkTarget(result, crates) {
   }
 }
 
+function checkStandalone(supplemental, inventory) {
+  const runs = supplemental?.results ?? [];
+  sameMembers(runs.map(r => r.mode), ['wasm-mixer', 'wasm-planner'], 'standalone Wasm profiles');
+  for (const run of runs) {
+    const spec = wasmTests.find(test => test.mode === run.mode);
+    assert(spec && run.snapshots === 1 && run.modules.length === 1 && hit(run.tests), 'Missing tests for ' + run.mode);
+    const [binary] = run.modules;
+    assert(binary.endsWith('.wasm') && basename(binary, '.wasm').split('-')[0] === spec.test,
+      'Wrong standalone binary for ' + run.mode);
+    const owner = inventory.find(c => c.name === spec.crate);
+    assert(owner && hit(run.crates[owner.name]?.production.lines.covered), 'No direct hits for ' + spec.crate);
+    // The test crate needs its full inventory. Also check every linked source
+    // that Cargo emitted for this binary's dependency features.
+    const mapped = new Set(run.files.filter(f => f.status === 'mapped').map(f => f.file));
+    const linked = inventory.filter(c => c.mode === 'native-rust' && c !== owner)
+      .map(c => ({ ...c, files: c.files.filter(file => mapped.has(file)) })).filter(c => c.files.length);
+    checkTarget(run, [owner, ...linked]);
+    checkLines(run.mode, run.sourceLines, [run], false);
+  }
+  checkLines('standalone Wasm', supplemental.sourceLines, runs, false);
+}
+
 function checkMeasurements({ results, supplemental }, inventory) {
   sameMembers(new Set(inventory.map(c => c.mode)), ['native-rust', 'native-audio', 'native-social'], 'native package groups');
   sameMembers(results.map(r => r.mode), ['native-rust', 'native-audio', 'native-social', 'wasm'], 'target list');
@@ -95,9 +118,7 @@ function checkMeasurements({ results, supplemental }, inventory) {
     }
     if (run.mode === 'native-audio') assert(hit(run.independentUnits?.lines.covered), 'Missing audio unit profile');
   }
-  assert(supplemental?.mode === 'wasm-mixer' && supplemental.snapshots === 1
-    && supplemental.modules.length === 1 && hit(supplemental.tests), 'Missing standalone mixer Wasm tests');
-  checkTarget(supplemental, inventory.filter(c => c.name === 'wubl-mixer'));
+  checkStandalone(supplemental, inventory);
 }
 
 function totals({ count, covered, crates, files }) {
@@ -125,6 +146,5 @@ export function requireCoverage(report, inventory) {
   for (const { name } of inventory) assert(hit(sourceLines.crates[name]?.count), 'No production lines for ' + name);
   checkLines('native', sourceLines.native, native);
   checkLines('studio and worklet Wasm', sourceLines.wasm, studio, false);
-  checkLines('standalone mixer Wasm', supplemental.sourceLines, [supplemental], false);
-  checkLines('Wasm including mixer tests', supplemental.withStudio, [...studio, supplemental]);
+  checkLines('Wasm including standalone tests', supplemental.withStudio, [...studio, ...supplemental.results]);
 }

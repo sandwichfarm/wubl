@@ -162,14 +162,14 @@ test('keeps standalone arithmetic counters separate from real studio and worklet
   const other = run('native-rust', [[1, 4]]);
   const mixer = { ...run('wasm-mixer', [[2, 3]]), tests: 6, raw: {}, production: {} };
   const primary = sourceCoverage([studio, other]);
-  const supplemental = supplementalCoverage([studio, other], mixer);
+  const supplemental = supplementalCoverage([studio, other], [mixer]);
   assert.equal(primary.wasm.covered, 2);
   assert.equal(supplemental.sourceLines.covered, 2);
   assert.equal(supplemental.withStudio.covered, 3);
   assert.deepEqual(supplemental.withStudio.files[0].missing, [[4, 4]]);
   assert.equal(supplementalCoverage([studio], undefined), undefined);
-  const standalone = supplementalCoverage([], mixer);
+  const standalone = supplementalCoverage([], [mixer]);
   const report = markdown({ complete: true, results: [], supplemental: standalone });
-  assert.match(report, /6 standalone arithmetic tests/);
-  assert.doesNotMatch(report, /Together the two Wasm runs|Distinct production source lines/);
+  assert.match(report, /wasm-mixer \| 6 \| 2\/4/);
+  assert.doesNotMatch(report, /Together the studio|Distinct production source lines \| Union/);
 });

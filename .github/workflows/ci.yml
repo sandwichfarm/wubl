@@ -52,7 +52,7 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/rust-web
       - run: pnpm install --frozen-lockfile
-      - name: Check native code and browser-only Rust bindings
+      - name: Check native Rust, browser bindings and standalone Wasm tests
         run: pnpm test:rust
       - name: Type-check
         run: pnpm type-check
@@ -212,9 +212,12 @@ jobs:
           cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
       - name: Cover Studio controls, processors, workers and desktop adapters
         run: pnpm coverage:web --extended-journeys --base=HEAD^1
-      - name: Require complete native and WebAssembly production line coverage
+      - name: Require complete native and Wasm production line coverage
         if: ${{ !cancelled() }}
-        run: pnpm coverage:rust --require-full --base=HEAD^1
+        run: |
+          pnpm coverage:rust --require-full --base=HEAD^1
+          test -s test-results/coverage/rust/wasm-mixer.json
+          test -s test-results/coverage/rust/wasm-planner.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

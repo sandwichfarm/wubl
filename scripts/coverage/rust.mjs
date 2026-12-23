@@ -7,7 +7,8 @@ import { combine, metrics, nativeReport, readScopes } from './rust-native.mjs';
 import { describe, inventoryFiles } from './rust-report.mjs';
 import { changesSince, markdown } from './rust-summary.mjs';
 import { sourceCoverage, supplementalCoverage } from './rust-lines.mjs';
-import { mixerReport, wasmReport } from './rust-wasm.mjs';
+import { standaloneReport, wasmReport } from './rust-wasm.mjs';
+import { wasmTests } from '../rust/modules.mjs';
 import { coverageInventory, requireCoverage, requireFullSelection } from './rust-gate.mjs';
 
 const { values, positionals } = parseArgs({
@@ -43,11 +44,10 @@ const out = join(root, 'test-results/coverage', selection.full ? 'rust' : 'rust-
 mkdirSync(out, { recursive: true });
 const staging = mkdtempSync(join(root, 'test-results/rust-coverage-'));
 
-function wasm(options, crates) {
-  const result = wasmReport({ ...options, crates, tests: positionals });
+function wasmInventory(result, selected, scopes) {
   const mapped = new Set(result.data.files.map(f => f.filename));
-  const files = inventoryFiles(workspace).filter(f => names.includes(f.name) || mapped.has(f.path));
-  return { ...result, files, scopes: options.scopes };
+  const files = inventoryFiles(workspace).filter(f => selected.includes(f.name) || mapped.has(f.path));
+  return { ...result, files, scopes };
 }
 
 function collect({ env, scopes }) {
@@ -71,14 +71,15 @@ function collect({ env, scopes }) {
   }
   if (!values.native) {
     const crates = webEntries;
-    const includeMixerTests = !positionals.length || only?.includes('wubl-mixer');
-    const mixer = includeMixerTests && suites[0].crates.find(c => c.name === 'wubl-mixer');
+    const standalone = wasmTests.filter(({ crate }) =>
+      names.includes(crate) && (!positionals.length || only?.includes(crate)));
     if (!crates.length && positionals.length) throw Error('Vitest filters require a Wasm module');
-    if (!crates.length && values.wasm && !mixer) throw Error('Select a Wasm module or the mixer tests');
-    if (crates.length) measure('wasm', options => wasm(options, crates));
-    if (mixer) measure('wasm-mixer', options => ({
-      ...mixerReport(options), files: inventoryFiles([mixer]), scopes,
-    }), supplemental);
+    if (!crates.length && values.wasm && !standalone.length) throw Error('Select a Wasm module or a standalone test');
+    if (crates.length) measure('wasm', options =>
+      wasmInventory(wasmReport({ ...options, crates, tests: positionals }), names, scopes));
+    for (const spec of standalone) {
+      measure(spec.mode, options => wasmInventory(standaloneReport(options, spec), [spec.crate], scopes), supplemental);
+    }
   }
   if (!values.wasm) {
     for (const suite of suites.filter(s => s.crates.length)) {
@@ -87,10 +88,10 @@ function collect({ env, scopes }) {
       }));
     }
   }
-  return { results, failures, mixer: supplemental[0] };
+  return { results, failures, supplemental };
 }
 
-function publish({ results, failures, mixer }, { base, head, changes }) {
+function publish({ results, failures, supplemental }, { base, head, changes }) {
   const native = results.filter(r => r.mode.startsWith('native-'));
   const allNative = native.length ? combine(native.map(r => r.production)) : undefined;
   const compiler = output('rustc', ['+' + toolchain, '-vV']).trim();
@@ -98,11 +99,11 @@ function publish({ results, failures, mixer }, { base, head, changes }) {
   const sourceLines = sourceCoverage(results, changes);
   const report = {
     complete: !failures.length, failures, selection, base, head, toolchain, compiler, driver, allNative, sourceLines, results,
-    supplemental: supplementalCoverage(results, mixer, changes),
+    supplemental: supplementalCoverage(results, supplemental, changes),
   };
   writeFileSync(join(out, 'summary.json'), JSON.stringify(report, null, 2) + '\n');
   writeFileSync(join(out, 'summary.md'), markdown(report));
-  for (const result of results) {
+  for (const result of [...results, ...supplemental]) {
     for (const field of ['raw', 'production']) {
       const scores = metrics.map(key => {
         const { covered, count } = result[field][key];
@@ -112,10 +113,11 @@ function publish({ results, failures, mixer }, { base, head, changes }) {
     }
   }
   if (results.length) console.log('Distinct source lines', sourceLines.covered + '/' + sourceLines.count);
-  if (mixer) {
-    const counts = report.supplemental.sourceLines;
-    console.log('Standalone mixer Wasm source lines', counts.covered + '/' + counts.count);
+  for (const { mode, sourceLines: counts } of report.supplemental?.results ?? []) {
+    console.log(mode, 'source lines', counts.covered + '/' + counts.count);
   }
+  const combined = report.supplemental?.withStudio;
+  if (combined) console.log('Combined Wasm source lines', combined.covered + '/' + combined.count);
   console.log(join(out, 'summary.json'));
   if (failures.length) process.exitCode = 1;
   else if (values['require-full']) requireCoverage(report, coverageInventory(suites.flatMap(s => s.crates)));

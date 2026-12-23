@@ -151,13 +151,13 @@ export function sourceCoverage(results, changes = new Map()) {
 }
 
 // Keep the studio/worklet report unchanged. Only source locations have a
-// common identity across the studio build and the standalone test binary.
-export function supplementalCoverage(results, mixer, changes) {
-  if (!mixer) return undefined;
+// common identity across the studio build and standalone test binaries.
+export function supplementalCoverage(results, standalone, changes) {
+  if (!standalone?.length) return undefined;
   const studio = results.find(r => r.mode === 'wasm');
   return {
-    ...mixer,
-    sourceLines: lineUnion([mixer], changes),
-    withStudio: studio && lineUnion([studio, mixer], changes),
+    results: standalone.map(run => ({ ...run, sourceLines: lineUnion([run], changes) })),
+    sourceLines: lineUnion(standalone, changes),
+    withStudio: studio && lineUnion([studio, ...standalone], changes),
   };
 }

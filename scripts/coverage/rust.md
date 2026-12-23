@@ -27,13 +27,13 @@ A Wasm filter such as `--only=time` builds the same linked engine as the release
 pnpm coverage:rust --require-full --base=HEAD^1
 ```
 
-`--require-full` rejects target, crate and test filters before measurement. It requires a complete run of the shared workspace, both desktop packages, the studio and worklet Wasm modules, the independent audio unit profile and the standalone Wasm mixer tests. A successful collection can still fail the gate. The command writes both summaries before checking the results so the original counters and missed locations stay available.
+`--require-full` rejects target, crate and test filters before measurement. It requires a complete run of the shared workspace, both desktop packages, the studio and worklet Wasm modules, the independent audio unit profile and both standalone Wasm test binaries. A successful collection can still fail the gate. The command writes both summaries before checking the results so the original counters and missed locations stay available.
 
 Three distinct production source-line counts must each be nonzero and exactly 100% covered.
 
 - `sourceLines` combines native with studio and worklet Wasm.
 - `sourceLines.native` uses native evidence alone, including the independent audio unit run.
-- `supplemental.withStudio` combines the studio, worklet and standalone mixer Wasm runs. Native hits cannot fill its gaps.
+- `supplemental.withStudio` combines the studio, worklet and standalone mixer and planner Wasm runs. Native hits cannot fill its gaps.
 
 The studio and worklet count in `sourceLines.wasm` stays separate, as do the raw LLVM counts. The gate checks the complete crate and file inventory against Cargo and the checkout, including sources without mappings. [The target rules](./rust-gate.mjs) identify declaration modules, test scopes and files that define functions for just one target. Every emitted production mapping still counts. Linux and macOS compile different audio paths, so the gate uses each runner’s own mapped line numbers and requires the audio sources on both.
 
@@ -55,17 +55,20 @@ The [wasm-bindgen coverage guide](https://wasm-bindgen.github.io/wasm-bindgen/wa
 
 The pinned LLVM tools read the original Wasm objects before wasm-bindgen transforms them. The generated test bindings use the same build helper as the studio. A private Vitest configuration sends imports to that run's bindings and disables persistent transform caching. The profiler, wrapper and coverage configuration have no role in the release build.
 
-## Supplemental mixer precision checks
+## Standalone Rust tests in Wasm
 
 `pnpm test:rust` also runs the six [mixer precision tests](../../rust/mixer/tests/mix.rs) on both the native target and `wasm32-unknown-unknown`. They compare the two rounding orders, output clipping, held peaks, ramps, parent buses and click generation. A browser normally calls the f64 gain path. The direct arithmetic tests deliberately call the desktop f32 path in Wasm too. The click test uses the target’s own trigonometry for its reference. The worklet and export digests provide the separate byte comparisons.
 
-The full coverage command records those six tests in a separate `wasm-mixer.json` export. The first command below runs just that instrumented test binary. The second runs the worklet fixture too. Positional filters select Vitest files. When using those filters, include `mixer` explicitly to also run its Rust tests.
+The [planner parameter tests](../../rust/planner/tests/parameters.rs) exercise the public Rust lookup closure on both targets. A recorded clip locks a parameter at note-on. Stopping must close the take and restore the latest value, or release the note without restoring a parameter that disappeared. Studio passes a JavaScript resolver through the browser adapter. The Rust tests supply a closure directly to `Planner::plan` and `Planner::stop`.
+
+The full coverage command writes separate `wasm-mixer.json` and `wasm-planner.json` exports. The first command below runs the mixer binary alone. The following two commands exercise the worklet and planner bindings alongside their respective standalone binaries. With positional Vitest filters, explicitly name each standalone crate you want to measure.
 
 ```sh
 pnpm coverage:rust --wasm --only=mixer
 pnpm coverage:rust --wasm --only=worklet,mixer packages/worklet/test/
+pnpm coverage:rust --wasm --only=planner packages/engine/test/planner-wasm.test.ts
 ```
 
-The [Node test runner](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/cli/src/wasm_bindgen_test_runner/node.rs) loads a profile hook through `NODE_ARGS`. The hook saves the instance’s counters synchronously at exit. Both Wasm builds use the same Rust nightly, minicov 0.3.9 and LLVM 23. The [runner’s optional built-in profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) targets LLVM 22 and remains disabled.
+The [Node test runner](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/cli/src/wasm_bindgen_test_runner/node.rs) loads a profile hook through `NODE_ARGS`. The hook saves the instance’s counters synchronously at exit. All Wasm builds use the same Rust nightly, minicov 0.3.9 and LLVM 23. The [runner’s optional built-in profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) targets LLVM 22 and remains disabled.
 
-The primary Wasm tables measure the studio and worklet alone. `supplemental` records the standalone raw totals, library-only totals and distinct mixer source lines. When both Wasm runs are present, `supplemental.withStudio` also counts distinct production source lines executed by either Wasm run. It excludes native profiles. This additional evidence leaves every original target count unchanged.
+The primary Wasm tables measure the studio and worklet alone. Each entry in `supplemental.results` records a binary’s test count, raw profile, production totals and distinct source lines. The planner binary also links sample and time code. Every mapped workspace library contributes to the production counts. `supplemental.sourceLines` counts locations across the standalone profiles once. `supplemental.withStudio` adds the studio and worklet evidence when present. Both unions exclude native profiles.

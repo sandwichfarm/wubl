@@ -108,6 +108,8 @@ WUBL_ENGINES=chromium,firefox,webkit node tests/e2e/song-file-address.mjs
 pnpm test:e2e
 ```
 
+`pnpm test:rust` runs the [mixer precision](../rust/mixer/tests/mix.rs) and [planner parameter](../rust/planner/tests/parameters.rs) cases on both native and wasm32. These tests exercise public Rust calls directly. The coverage report lists their profiles separately from the studio and worklet measurements.
+
 The static checks exercise both deployment roots, disconnected playback, editing, saving, reloading and WAV export. The worker check delays Wasm responses and submits two jobs immediately, then another after startup. For isolated browser journeys, `node scripts/studio-journeys.mjs --skip-network` omits the public relay lookup in acceptance. CI installs `nak` 0.17.2 for the local remote-signer exercise.
 
 | Further checks | Instructions |

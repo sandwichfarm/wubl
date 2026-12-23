@@ -120,17 +120,18 @@ function scope(selection) {
   ];
 }
 
-function mixerRows(mixer) {
-  if (!mixer) return [];
-  const { tests, sourceLines, withStudio } = mixer;
+function standaloneRows(supplemental) {
+  if (!supplemental) return [];
+  const { results, withStudio } = supplemental;
+  const rows = results.flatMap(r => [row(r.mode + ' raw', r.raw), row(r.mode + ' production', r.production)]);
   return [
-    '## Supplemental mixer tests in Wasm', '',
-    tests + ' standalone arithmetic tests call the desktop and browser paths directly.',
-    'Their profile is separate from the studio and worklet measurements.', '',
-    ...headings, row('Standalone raw', mixer.raw), row('Mixer library', mixer.production), '',
-    'The standalone tests exercised ' + fraction(sourceLines) + ' distinct mixer source lines.',
-    ...(withStudio ? ['Together the two Wasm runs exercised ' + fraction(withStudio)
-      + ' distinct production source lines, counting each location once.'] : []), '',
+    '## Standalone Rust tests in Wasm', '',
+    'Each binary has its own profile. Production totals include its linked workspace libraries.', '',
+    ...headings, ...rows, '',
+    '| Binary | Tests | Distinct production source lines |', '| --- | ---: | ---: |',
+    ...results.map(r => '| ' + r.mode + ' | ' + r.tests + ' | ' + fraction(r.sourceLines) + ' |'), '',
+    ...(withStudio ? ['Together the studio, worklet and standalone Wasm runs exercised ' + fraction(withStudio)
+      + ' distinct production source lines, counting each location once.', '', ...lineGaps(withStudio.files)] : []), '',
   ];
 }
 
@@ -140,7 +141,7 @@ export function markdown({ base, toolchain, complete, selection, results, allNat
     complete ? 'Collected with ' + toolchain + '.' : '**Incomplete run.** Check the failures in summary.json.',
     '', ...scope(selection),
   ];
-  if (!results.length && supplemental) return [...title, ...mixerRows(supplemental)].join('\n');
+  if (!results.length && supplemental) return [...title, ...standaloneRows(supplemental)].join('\n');
   const rows = results.flatMap(r => [row(r.mode + ' raw', r.raw), row(r.mode + ' production', r.production)]);
   if (allNative && results.filter(r => r.mode.startsWith('native-')).length > 1) rows.push(row('All native production', allNative));
   const crates = results.flatMap(r => Object.entries(r.crates).map(([name, data]) =>
@@ -164,7 +165,7 @@ export function markdown({ base, toolchain, complete, selection, results, allNat
     '## Production lines unexecuted on all measured targets', '',
     ...lineGaps(sourceLines.files), '',
     ...comparisonRows(sourceLines.comparison),
-    ...mixerRows(supplemental),
+    ...standaloneRows(supplemental),
     ...counterNotes(results),
     '## Source files without mapped production lines', '',
     unmapped.length + ' of ' + sourceLines.files.length + ' files. See summary.json for test scopes and gaps.',
