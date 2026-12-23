@@ -69,6 +69,9 @@ async function checkReplies(page) {
   assert.equal(valid.hello.transport, 'legacy');
   assert.equal(invalid.hello.transport, 'legacy');
   await checkPcm(page, delayed);
+  // The Workbench allows ten seconds for each block, including after a
+  // reset. Make both replies cross the live playback deadline.
+  await checkPcm(page, fixture(swap16.replace(reply, 'setTimeout(() => { $& }, 6000);')));
 }
 
 // Exercise the published SDK-era API on the same host as a new bundled

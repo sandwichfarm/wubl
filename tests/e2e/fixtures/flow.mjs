@@ -2,6 +2,39 @@
 // reference to a private port, payload or guest buffer on the test surface.
 import assert from 'node:assert/strict';
 
+// Install before the trusted prelude binds postMessage. Queue completed
+// replies only inside the selected sandbox. Delaying a request in the
+// Studio would leave the FLOW deadline and available credit untested.
+export function prepareReplyHold() {
+  if (self === top) return;
+  const send = MessagePort.prototype.postMessage;
+  let queue, first;
+  MessagePort.prototype.postMessage = function (message, ...options) {
+    if (!queue || message?.type !== 'flow.pull.result' || message.payload?.type !== 'block') {
+      return send.call(this, message, ...options);
+    }
+    first ??= performance.now();
+    const transfer = options[0]?.transfer ?? options[0] ?? [];
+    const copy = structuredClone({ message, transfer }, { transfer });
+    queue.push(() => send.call(this, copy.message, copy.transfer));
+  };
+  window.__holdReplies = hold => {
+    if (hold) { queue = []; first = undefined; return; }
+    const pending = queue;
+    queue = undefined;
+    const ms = performance.now() - first;
+    for (const deliver of pending) deliver();
+    return { ms, count: pending.length };
+  };
+}
+
+export async function holdReplies(page, instance) {
+  const element = await page.locator('iframe[data-instance="' + instance + '"]').elementHandle();
+  const frame = await element.contentFrame();
+  await frame.evaluate(() => window.__holdReplies(true));
+  return () => frame.evaluate(() => window.__holdReplies(false));
+}
+
 export function observeFlow() {
   if (self === top) return;
   const counts = { opened: 0, pulls: 0, results: 0, transfers: 0, detached: 0, marker: '', other: [] };
