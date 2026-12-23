@@ -84,7 +84,9 @@ Use [`get_session`](/reference/agent-tools#get-session) or [`describe_module`](/
 
 1. Offer to help and obtain explicit consent before changing anything.
 2. Check [`get_module_source`](/reference/agent-tools#get-module-source) for editable Workbench code. Use a separate fork or ask for source if the original is only available as a built file. Keep signed publications and original bytes intact.
-3. Rebuild with the current `wubl.runDevice` or the [direct Web binding](/protocol/#implementing-a-device-without-the-sdk). Verify `transport: "flow"` on the new instance and check its sound and controls before replacing an arrangement's module.
+3. Rebuild with the current `wubl.runDevice` or the [direct Web binding](/protocol/#implementing-a-device-without-the-sdk).
+4. For a built file, run `wubl-conformance path/to/device.html --json` with the matching toolchain. Check that the report passes and that `module.transport` is `"flow"`. In a checkout, use `node packages/conformance/bin/wubl-conformance.mjs` in place of `wubl-conformance`. The two agent tools above only flag legacy instances. A missing marker leaves the binding unconfirmed.
+5. Compare the sound, controls and saved state in a separate instance before replacing the module in an arrangement.
 
 ## Safety
 

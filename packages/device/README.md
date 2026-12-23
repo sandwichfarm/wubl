@@ -14,6 +14,6 @@ deno add jsr:@wubl/device           # Deno / JSR
 npx jsr add @wubl/device            # JSR from Node
 ```
 
-The package is `@wubl/device` on JSR and `@wubl.one/device` on npm (the `@wubl` npm scope belongs to someone else). The examples in the docs import `@wubl/device`; with npm either import `@wubl.one/device`, or alias it once in `package.json`: `"@wubl/device": "npm:@wubl.one/device@^0.1.0"`.
+On JSR, import `@wubl/device`. On npm, import `@wubl.one/device` or keep the JSR import with the alias `"@wubl/device": "npm:@wubl.one/device"` in `package.json`. To test FLOW before publication, use the workspace packages from this branch.
 
 Docs: https://docs.wubl.one/dev/sdk/ · every package: https://docs.wubl.one/dev/tooling/packages

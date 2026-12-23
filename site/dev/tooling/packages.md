@@ -25,6 +25,8 @@ All seven share one version and are released together ([releasing](https://githu
 
 ## Install
 
+The commands below install published versions. For the experimental FLOW binding, use the workspace packages in the same checkout as the Studio until a release includes it. Keep the resolved versions in your lockfile.
+
 ```sh
 npm install @wubl.one/device               # npm, pnpm, yarn, bun
 deno add jsr:@wubl/device                  # Deno
@@ -46,7 +48,7 @@ or alias the npm package to the docs' name once, and keep every import as writte
 ```json
 {
   "dependencies": {
-    "@wubl/device": "npm:@wubl.one/device@^0.1.0"
+    "@wubl/device": "npm:@wubl.one/device"
   }
 }
 ```

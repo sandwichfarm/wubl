@@ -12,7 +12,7 @@ deno add jsr:@wubl/shim           # Deno / JSR
 npx jsr add @wubl/shim            # JSR from Node
 ```
 
-The package is `@wubl/shim` on JSR and `@wubl.one/shim` on npm (the `@wubl` npm scope belongs to someone else). The examples in the docs import `@wubl/shim`; with npm either import `@wubl.one/shim`, or alias it once in `package.json`: `"@wubl/shim": "npm:@wubl.one/shim@^0.1.0"`.
+On JSR, import `@wubl/shim`. On npm, import `@wubl.one/shim` or keep the JSR import with the alias `"@wubl/shim": "npm:@wubl.one/shim"` in `package.json`. To test FLOW before publication, use the workspace packages from this branch.
 
 Docs: https://docs.wubl.one/dev/tooling/#wubl-sdk-and-wubl-shim · every package: https://docs.wubl.one/dev/tooling/packages
 

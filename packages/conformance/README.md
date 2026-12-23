@@ -10,7 +10,7 @@ deno add jsr:@wubl/conformance           # Deno / JSR
 npx jsr add @wubl/conformance            # JSR from Node
 ```
 
-The package is `@wubl/conformance` on JSR and `@wubl.one/conformance` on npm (the `@wubl` npm scope belongs to someone else). The examples in the docs import `@wubl/conformance`; with npm either import `@wubl.one/conformance`, or alias it once in `package.json`: `"@wubl/conformance": "npm:@wubl.one/conformance@^0.1.0"`.
+On JSR, import `@wubl/conformance`. On npm, import `@wubl.one/conformance` or keep the JSR import with the alias `"@wubl/conformance": "npm:@wubl.one/conformance"` in `package.json`. To test FLOW before publication, use the workspace packages from this branch.
 
 `runConformance` and `wubl-conformance` run on Node (they bundle a page with esbuild and drive headless Chromium), so install from npm to run checks.
 

@@ -14,6 +14,6 @@ deno add jsr:@wubl/protocol           # Deno / JSR
 npx jsr add @wubl/protocol            # JSR from Node
 ```
 
-The package is `@wubl/protocol` on JSR and `@wubl.one/protocol` on npm (the `@wubl` npm scope belongs to someone else). The examples in the docs import `@wubl/protocol`; with npm either import `@wubl.one/protocol`, or alias it once in `package.json`: `"@wubl/protocol": "npm:@wubl.one/protocol@^0.1.0"`.
+On JSR, import `@wubl/protocol`. On npm, import `@wubl.one/protocol` or keep the JSR import with the alias `"@wubl/protocol": "npm:@wubl.one/protocol"` in `package.json`. To test FLOW before publication, use the workspace packages from this branch.
 
 Docs: https://docs.wubl.one/dev/protocol/ · every package: https://docs.wubl.one/dev/tooling/packages
