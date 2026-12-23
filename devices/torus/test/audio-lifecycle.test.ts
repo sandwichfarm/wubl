@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { SpatialEngine } from '../src/instrument/audio.ts';
+import { audioStagingFor, SpatialEngine } from '../src/instrument/audio.ts';
 
 // A browser with restricted audio features. Only the public Web Audio boundary
 // is simulated. The instrument builds, retunes and tears down its own graph.
@@ -57,6 +57,34 @@ function audioHost(hold: 'absent' | 'refused') {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it('rebuilds sounding voices on a quality change while respecting both mute controls', async () => {
+  vi.useFakeTimers();
+  const host = audioHost('absent');
+  const engine = new SpatialEngine(vi.fn());
+  await engine.unlock();
+  await engine.unlock();
+  expect(engine.isRunning()).toBe(true);
+  const play = () => engine.sync([[60], [67]], [], ['glass', 'bell']);
+  play();
+  expect(host.started).toHaveBeenCalledTimes(2);
+  engine.setSilenced(true);
+  expect(host.targets.at(-1)).toBe(0);
+  engine.setQuality(false);
+  expect(host.stopped).toHaveBeenCalledTimes(2);
+  play();
+  expect(host.started).toHaveBeenCalledTimes(4);
+  engine.setQuality(false);
+  expect(host.stopped).toHaveBeenCalledTimes(2);
+  engine.setMuted(true);
+  engine.setSilenced(false);
+  expect(host.targets.at(-1)).toBe(0);
+  engine.setMuted(false);
+  expect(host.targets.at(-1)).toBe(audioStagingFor(false, 'wide').masterGain);
+  engine.dispose();
+  await vi.runAllTimersAsync();
+  expect(host.stopped).toHaveBeenCalledTimes(4);
 });
 
 it.each(['absent', 'refused'] as const)('retries audio and cancels stale swaps when parameter hold is %s', async hold => {

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { TorusView } from '../src/instrument/view.ts';
 import { homePoseForViewport } from '../src/instrument/stage.ts';
+import { mix3, shelfPoint } from '../src/instrument/motion.ts';
 
 // Exercise real Three geometry, cameras and ray casting without opening a GPU
 // context. The first renderer request fails as it can on a low-memory device.
@@ -43,7 +44,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('falls back to single sampling, fits upright glass after rotation and frees the room on teardown', () => {
+function mountView() {
   const rect = { width: 1180, height: 740, left: 0, top: 0 };
   vi.stubGlobal('window', { devicePixelRatio: 2 });
   vi.stubGlobal('document', {
@@ -53,7 +54,11 @@ it('falls back to single sampling, fits upright glass after rotation and frees t
       getBoundingClientRect: () => rect,
     }),
   });
-  const view = new TorusView(document.createElement('canvas'));
+  return { rect, view: new TorusView(document.createElement('canvas')) };
+}
+
+it('falls back to single sampling, fits upright glass after rotation and frees the room on teardown', () => {
+  const { rect, view } = mountView();
   try {
     expect(gpu.requests).toEqual([true, false]);
     view.resize();
@@ -81,4 +86,45 @@ it('falls back to single sampling, fits upright glass after rotation and frees t
   expect(gpu.disposeTexture).toHaveBeenCalledTimes(1);
   expect(gpu.disposeEnvironment).toHaveBeenCalledTimes(1);
   expect(gpu.disposeRenderer).toHaveBeenCalledTimes(1);
+});
+
+it('maps a drag into the shelf plane at the canvas offset and rejects points behind the camera', ({ onTestFinished }) => {
+  const { rect, view } = mountView();
+  onTestFinished(() => view.dispose());
+  rect.left = 47;
+  rect.top = 83;
+  view.resize();
+  const bounds = view.screenBounds()!;
+  const cx = rect.left + rect.width / 2;
+  const cy = bounds.bottom;
+  const start = shelfPoint(view.shelfAt(cx - 160, cy)!);
+  const end = shelfPoint(view.shelfAt(cx + 160, cy)!);
+  expect(start.x).toBeLessThan(0);
+  expect(end.x).toBeCloseTo(-start.x, 8);
+  const quarter = mix3(start, end, 0.25);
+  const actual = view.shelfAt(cx - 80, cy)!;
+  expect(actual.x).toBeCloseTo(quarter.x, 8);
+  expect(actual.y).toBeCloseTo(quarter.y, 8);
+  expect(view.shelfAt(cx, cy - 20)!.y).toBeGreaterThan(actual.y);
+  view.setDistance(view.nearDistance());
+  view.screenBounds();
+  expect(view.shelfAt(cx, cy)).toBeNull();
+});
+
+it('preserves the direction of a screen pull across zoom levels and caps a large jump', ({ onTestFinished }) => {
+  const { view } = mountView();
+  onTestFinished(() => view.dispose());
+  view.resize();
+  view.setPose(0, 0);
+  const drag = (dx: number, dy: number) => view.screenStep(Math.PI / 2, 0, dx, dy, 0.16);
+  const far = drag(8, -8);
+  expect(far.du).toBeLessThan(0);
+  expect(far.dv).toBeGreaterThan(0);
+  view.zoomBy(0.35);
+  const near = drag(8, -8);
+  expect(near.du).toBeGreaterThan(far.du);
+  expect(near.dv).toBeLessThan(far.dv);
+  const jump = drag(740, -740);
+  expect(Math.hypot(jump.du, jump.dv)).toBeCloseTo(0.8, 8);
+  expect(jump.du / jump.dv).toBeCloseTo(near.du / near.dv, 8);
 });

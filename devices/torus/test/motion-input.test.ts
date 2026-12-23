@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import { it } from "vitest";
 import {
   coastPose, defaultShelf, deviceGravity, followScreen, PITCH_LIMIT, resolveShelf, resolveSurface,
-  SPIN_CAP, stepBodies, stepPatternPose, stepPose, torusPoint, YAW_LIMIT,
+  scaleSpin, SPIN_CAP, stepBodies, stepPatternPose, stepPose, torusPoint, YAW_LIMIT,
 } from "../src/instrument/motion.ts";
 
 const FRONT = Math.PI / 2;
+
+it("keeps the direction of a diagonal spin when the faster key reaches its cap", () => {
+  const vy = SPIN_CAP * 0.6;
+  const vp = -SPIN_CAP * 0.8;
+  const faster = scaleSpin(vy, vp, 1.01);
+  assert.ok(Math.abs(faster.vy - vy) < 1e-10);
+  assert.ok(Math.abs(faster.vp - vp) < 1e-10);
+  const slower = scaleSpin(faster.vy, faster.vp, 0.99);
+  assert.ok(Math.abs(Math.hypot(slower.vy, slower.vp) - SPIN_CAP * 0.99) < 1e-10);
+});
 
 it("separates coincident drops symmetrically and keeps neighbors still during a second-shape drag", () => {
   for (const held of [null, 1]) {

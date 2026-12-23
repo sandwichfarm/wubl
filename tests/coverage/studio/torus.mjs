@@ -1,0 +1,215 @@
+// Real Torus surfaces in the studio's sandbox. Mobile sites may have immediate
+// motion readings, a permission prompt or a blocked WebGL context.
+import assert from 'node:assert/strict';
+
+export async function configure(page) {
+  const emulation = await page.context().newCDPSession(page);
+  await emulation.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+}
+
+async function mount(page, track, environment) {
+  const settings = await page.addInitScript(environment);
+  try {
+    const id = await page.evaluate(track => {
+      const studio = window.__wubl;
+      studio.track = track;
+      studio.addDevice('torus', track);
+      return studio.selectedTrack.instrument.id;
+    }, track);
+    await page.waitForFunction(id => window.__wubl.devices.some(d =>
+      d.instanceId === id && d.status === 'streaming'), id);
+    await page.evaluate(id => window.__wubl.openWindow(id), id);
+    const iframe = page.locator('iframe[data-instance="' + id + '"]');
+    const frame = await (await iframe.elementHandle()).contentFrame();
+    await frame.waitForFunction(() => window.__torus?.ready);
+    return frame;
+  } finally {
+    await settings.dispose();
+  }
+}
+
+async function fullscreen(frame) {
+  const toggle = frame.getByTestId('fullscreen-toggle');
+  await toggle.click();
+  await frame.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await frame.getByRole('button', { name: 'Exit fullscreen' }).click();
+  await frame.waitForFunction(() => !document.fullscreenElement);
+  await frame.getByRole('button', { name: 'Enter fullscreen' }).waitFor();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+}
+
+async function browse(frame) {
+  await frame.evaluate(() => window.__torus.openInfo());
+  await frame.getByTestId('preset-tier-foundations').click();
+  await frame.getByTestId('preset-tier-all').click();
+  assert.equal(await frame.getByTestId('presets-catalog').locator('.preset-list button').count(), 20);
+  await frame.getByRole('button', { name: /Tuning & EQ/ }).click();
+  await frame.getByTestId('info-advanced-panel').waitFor();
+  const dialog = frame.getByRole('dialog', { name: 'About Torus' });
+  await frame.getByTestId('tuning-slider').press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+}
+
+async function shapeMenu(frame, name) {
+  // Start the hold at the moving probe's current projection in a single frame.
+  const canvas = frame.locator('.stage-root > canvas');
+  await canvas.evaluate(surface => {
+    const { x, y } = window.__torus.probeScreen()[0];
+    surface.dispatchEvent(new PointerEvent('pointerdown', {
+      pointerId: 31, pointerType: 'touch', bubbles: true, clientX: x, clientY: y,
+    }));
+  });
+  const action = frame.getByRole('menuitem', { name, exact: true });
+  await action.waitFor();
+  await canvas.dispatchEvent('pointerup', { pointerId: 31, pointerType: 'touch' });
+  await action.press('Enter');
+  await frame.getByTestId('voice-menu').waitFor({ state: 'detached' });
+}
+
+async function releaseDrone(frame) {
+  await frame.evaluate(() => window.__torus.applyPreset('breath-of-fifths'));
+  await frame.waitForFunction(() => {
+    const stage = window.__torus;
+    return stage.probeScreen().length === 2 && stage.getSceneGain() > 0.5;
+  });
+  const probes = () => frame.evaluate(() => window.__torus.snapshotSetup().probes);
+  assert.equal((await probes())[0].pinned, true);
+  await shapeMenu(frame, 'Drop free');
+  assert.equal((await probes())[0].pinned, false);
+  await shapeMenu(frame, 'Remove shape');
+  assert.deepEqual((await probes()).map(p => p.instrument), ['harp']);
+}
+
+// Exercise the guest's stage handle through the actual shell. A
+// duplicated voice must retain its sound when the selected geometry changes.
+async function duplicateHarp(page, frame) {
+  await frame.evaluate(() => {
+    const stage = window.__torus;
+    stage.addLike(0);
+    stage.selectShape(1, 'triangle');
+    stage.setMerge(3);
+  });
+  await page.waitForFunction(() => {
+    const { state, params } = window.__wubl.selectedTrack.instrument;
+    const patch = state && JSON.parse(state);
+    return params.chord === 3 && patch?.slot === 1 && patch.setup?.probes.length === 2;
+  });
+  const saved = await page.evaluate(() => JSON.parse(window.__wubl.selectedTrack.instrument.state).setup);
+  assert.equal(saved.merge, 3);
+  assert.deepEqual(saved.probes.map(p => [p.shape, p.instrument, p.volume]), [
+    ['sphere', 'harp', 0.88], ['triangle', 'harp', 0.88],
+  ]);
+  assert.match(await frame.getByTestId('power-1').getAttribute('aria-label'), /selected \(Harp\)/);
+}
+
+async function camera(frame) {
+  const control = frame.getByTestId('zoom-in');
+  const initial = await frame.evaluate(() => window.__torus.getZoom());
+  await control.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+  await frame.waitForFunction(start => window.__torus.getZoom() < start * 0.75, initial);
+  await control.dispatchEvent('pointercancel', { pointerType: 'touch', pointerId: 7 });
+  const result = await frame.evaluate(async () => {
+    const stage = window.__torus;
+    const released = stage.getZoom();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const stopped = stage.getZoom();
+    stage.fitView();
+    const spin = stage.getSpin();
+    stage.setTilt(0.1, -0.07, 0.08);
+    return { released, stopped, fit: stage.getFitZoom(), actual: stage.getZoom(), spin,
+      after: stage.getSpin(), pose: stage.getPose() };
+  });
+  assert.equal(result.stopped, result.released);
+  assert.equal(result.actual, result.fit);
+  assert.deepEqual(result.after, result.spin);
+  assert(Math.abs(result.pose.yaw - result.spin.yaw - 0.1) < 1e-8);
+  assert(Math.abs(result.pose.pitch - result.spin.pitch + 0.07) < 1e-8);
+}
+
+async function rotate(frame) {
+  const host = await frame.frameElement();
+  const resize = (width, height) => host.evaluate((el, [w, h]) => {
+    el.style.setProperty('width', w + 'px', 'important');
+    el.style.setProperty('height', h + 'px', 'important');
+  }, [width, height]);
+  await frame.getByTestId('preset-next').click();
+  await frame.waitForFunction(() => window.__torus.getPattern() === 'pendulum');
+  await frame.getByTestId('spin-lock').click();
+  await frame.waitForFunction(() => window.__torus.getPattern() === 'steady');
+  const portrait = frame.locator('.stage-root[data-orientation="portrait"]');
+  await resize(390, 740);
+  await portrait.waitFor();
+  await resize(740, 390);
+  await frame.locator('.landscape-toast.is-show').waitFor();
+  // Returning before the reminder expires should immediately restore controls.
+  await resize(390, 740);
+  await portrait.waitFor();
+  await frame.locator('.landscape-toast.is-show').waitFor({ state: 'detached' });
+  assert.equal(await frame.getByTestId('spin-lock').getAttribute('aria-pressed'), 'false');
+  assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup().probes.length), 2);
+}
+
+function restrictedBrowser() {
+  if (self === top) return;
+  let refused = false;
+  window.DeviceMotionEvent = window.DeviceOrientationEvent = class extends Event {
+    static requestPermission() {
+      if (!refused) {
+        refused = true;
+        throw new DOMException('Gesture required', 'NotAllowedError');
+      }
+      return Promise.resolve('granted');
+    }
+  };
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+    return kind.startsWith('webgl') ? null : getContext.call(this, kind, ...options);
+  };
+  // Keep the real audio graph. Emulate a host that permits playback only
+  // after a separate interaction, even when the first preset is already live.
+  window.AudioContext = class extends AudioContext {
+    constructor(options) {
+      super(options);
+      void this.suspend();
+    }
+    async resume() {
+      if (!window.allowPlayback) throw new DOMException('Gesture required', 'NotAllowedError');
+      await super.resume();
+    }
+  };
+}
+
+async function recover(page) {
+  const frame = await mount(page, 5, restrictedBrowser);
+  assert.equal(await frame.evaluate(() => window.__torus.getBounds()), null);
+  await frame.getByTestId('voice-organ').click();
+  assert.equal(await frame.getByTestId('voice-organ').getAttribute('aria-pressed'), 'true');
+  await frame.getByTestId('preset-next').click();
+  await frame.waitForFunction(() => window.__torus.getNotes()[0]?.length === 1);
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
+  await frame.getByTestId('gyro-toggle').click();
+  await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
+  const enable = frame.getByTestId('enable-sound');
+  await enable.waitFor();
+  await frame.evaluate(() => { window.allowPlayback = true; });
+  await enable.click();
+  await enable.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => window.__wubl.meters.peaks[5] > 0.005);
+}
+
+export async function exercise(page) {
+  const frame = await mount(page, 4, () => {
+    if (self !== top) window.DeviceOrientationEvent = window.DeviceMotionEvent = class extends Event {};
+  });
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'on');
+  await fullscreen(frame);
+  await browse(frame);
+  await releaseDrone(frame);
+  await duplicateHarp(page, frame);
+  await frame.evaluate(() => window.__torus.applyPreset('crystal-drop'));
+  await frame.waitForFunction(() => window.__torus.snapshotSetup()?.detail === 4);
+  await camera(frame);
+  await rotate(frame);
+  await page.getByLabel('Close torus', { exact: true }).click();
+  await recover(page);
+}
