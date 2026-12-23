@@ -26,16 +26,22 @@ async function drag(page, control, from, to, modifier) {
 async function reorder(page, frame) {
   await frame.locator('button[data-tab="FX"]').click();
   const order = () => frame.locator('.fxg .fxp').evaluateAll(panels => panels.map(p => p.dataset.fx));
+  // The host can echo fx1 and fx2 in separate renders. While the slots
+  // duplicate a value, Prism appends the missing effect to the end of the grid.
+  const waitForPair = (first, second) => frame.locator(
+    `.fxg > .fxp[data-fx="${first}"]:first-child + .fxp[data-fx="${second}"]`,
+  ).waitFor({ timeout: 5000 });
+  await waitForPair('CHORUS', 'DELAY');
   const original = await order();
   const chorus = frame.locator('[data-fx="CHORUS"] .grip');
   const delay = frame.locator('[data-fx="DELAY"] .grip');
   await chorus.dragTo(delay);
   await expectParams(page, { fx1: 5, fx2: 4 });
-  await frame.locator('.fxp[data-fx="DELAY"]:first-child').waitFor();
+  await waitForPair('DELAY', 'CHORUS');
   assert.deepEqual(await order(), ['DELAY', 'CHORUS', ...original.slice(2)]);
   await delay.dragTo(chorus);
   await expectParams(page, { fx1: 4, fx2: 5 });
-  await frame.locator('.fxp[data-fx="CHORUS"]:first-child').waitFor();
+  await waitForPair('CHORUS', 'DELAY');
   assert.deepEqual(await order(), original);
   await frame.locator('button[data-tab="OSC"]').click();
 }
