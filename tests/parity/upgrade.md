@@ -40,3 +40,33 @@ After the archive checks, the receiver sets the disposable copy to 120 BPM so bo
 The runner writes one JSON record per source platform and exits nonzero on any failure. Each `guests` entry records the matched protocol, offered and negotiated encodings, frame count and audio digest for that receiving platform. Compare member digests within the same run. The project and module metadata include creation times and generated IDs, and ZIP timestamps vary between saves.
 
 The default comparison uses 14 application launches and eight fresh receivers. A browser-only run uses five launches and two fresh receivers. Physical audio hardware, OS keychain access and live services remain outside this fixture.
+
+## The one-time migration prompt
+
+A separate [agent test](../e2e/agent.mjs) opens a profile from before connections existed. It expects one migrated key and the offer to protect it. The original fixture wrote its dummy key while the first page was loading, then reloaded. In the first run against the new build the second page timed out waiting for that offer. A repeat passed.
+
+The table counts visits that displayed “Found 1 key” after the test opened the Agent panel. We ran the [original](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) and the [port](https://github.com/sandwichfarm/wubl/commit/4c5840f2a4883305d53841fe49dc3f020f0cd159) in fresh Chromium contexts. For each delayed case, start at 800 × 450 and enlarge to 1440 × 900 after preparing the key. Wait for Studio to open before any reload. Both applications migrate the key in the first eligible document. They offer protection once in that document.
+
+| Sequence | Original | Port |
+| --- | ---: | ---: |
+| Seed during startup, then reload | 3/3 | 1/3 |
+| Same, let the first document process the profile before reload | 0/3 | 0/3 |
+| Seed a new context before opening the app | 3/3 | 3/3 |
+| Same, hold startup below the minimum viewport size | 3/3 | 3/3 |
+
+All [24 observations](../../docs/performance/rust/runs/profile-order.jsonl.gz) ended with one connection and no old key. The [test change](https://github.com/sandwichfarm/wubl/commit/0d6c956fc4e474fe5102d93b4d1c50f8ff576460) supplies local storage when creating the browser context. It still checks the prompt, verifies removal of the old key, uses the vault and reopens the encrypted connection. No account data or application behavior changed.
+
+## Restoring a locked account
+
+The [signed-out startup figures](../../docs/performance/rust/startup.md) describe a clean profile. We also reopened a protected profile at [403568a](https://github.com/sandwichfarm/wubl/commit/403568af8c19e032aec362ea683ca7afa4cf82f6). The page and the social worker each requested the community library before any interaction with the locked account. The static server sent `Cache-Control: no-store`. Each successful response carried 28,056 bytes of Wasm, or 12,711 bytes if compressed individually at gzip level 9. A host that caches hashed assets may transfer it only once.
+
+| Browser | Page | Worker | Session | Result |
+| --- | ---: | ---: | --- | --- |
+| Chromium | 200 | 200 | Worker | Passed |
+| Firefox | 200 | 200 | Worker | Passed |
+| Chromium | 200 | 503 | Main thread | Recovered |
+| Firefox | 200 | 503 | Main thread | Recovered with one reported worker error |
+
+To repeat the fault, run the web comparison in each browser and wait three seconds in [the restored visit](upgrade/session.mjs) between startup and interacting with the account. Observe the page and worker resource entries and the [local file host](../../apps/desktop/server.cjs). Return HTTP 503 for just the second request for `community_bg-*.wasm` in that visit. Leave all other assets available. Check the [fallback warning](../../apps/studio/src/nostr/social-client.ts). Firefox reported the injected error as a page error, so the first fault run failed the ordinary zero-error check. The repeat allowed that specific error once and still rejected unexpected errors. The ordinary comparison always requires zero errors.
+
+All four visits retained both song versions and both conversations and produced the same 96,000 legacy audio frames. This tests recovery when one worker asset is missing. The fallback can compete with playback for main-thread time. These visits did not measure audio scheduling or a full disconnection.
