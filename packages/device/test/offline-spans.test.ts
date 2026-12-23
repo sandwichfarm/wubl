@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { DeviceToShell } from '@wubl/protocol';
 import { createDeviceCore, type DeviceDefinition, type DeviceProcessor } from '../src/core.ts';
-import { harness, runChecks } from '../src/conformance.ts';
+import { checkDevice, harness, runChecks } from '../src/conformance.ts';
+import { struck } from './fixtures/instruments.ts';
 
 const start = 2 ** 33;
 const pull = {
@@ -79,17 +80,23 @@ it('faults before DSP on an invalid marked pull or a changed configuration', () 
   expect(fx.render).not.toHaveBeenCalled();
 });
 
+const effect: DeviceDefinition = {
+  name: 'effect', role: 'effect', params: [], pages: [], offlineSpans: true,
+  create: () => ({ render(out, _, __, ctx) { if (ctx.input) out.set(ctx.input); } }),
+};
+
+it.each([struck, effect])('matches grouped and single-block renders for $name', def => {
+  const result = checkDevice({ ...def, offlineSpans: true });
+  expect(result.checks).toContainEqual({ name: 'offline grouping preserves each block', ok: true });
+});
+
 it.each([
   ['group', 'invalid grouped block'],
   ['reference', 'invalid reference block'],
   ['data', 'offline samples differ'],
 ])('identifies a broken %s in the span conformance check', (failure, detail) => {
-  const def: DeviceDefinition = {
-    name: 'effect', role: 'effect', params: [], pages: [], offlineSpans: true,
-    create: () => ({ render(out, _, __, ctx) { if (ctx.input) out.set(ctx.input); } }),
-  };
-  const result = runChecks(def, () => {
-    const h = harness(def);
+  const result = runChecks(effect, () => {
+    const h = harness(effect);
     const send = h.send;
     h.send = msg => {
       const replies = send(msg);
