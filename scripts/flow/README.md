@@ -8,8 +8,8 @@ development time.
 | Input | Exact source | What is committed |
 | --- | --- | --- |
 | [napplet/web guest](https://github.com/napplet/web/commit/a13fa53547e782bab995919bf5b6b8508c148dc9) | `a13fa53547e782bab995919bf5b6b8508c148dc9` | Six TypeScript files in [the shim](../../packages/shim/src/generated), each with its upstream MIT notice |
-| [Kehto Web host](https://github.com/kehto/web/commit/8fabff0ef3a9f53b26374fbae3e069c1105e5093) | `8fabff0ef3a9f53b26374fbae3e069c1105e5093` | Distribution patches for [runtime and shell](../../patches) |
-| [Kehto's guest prelude](https://github.com/napplet/web/commit/a112d0db9d28f3e999ee0ea6fb38676b8fa67daf) | `a112d0db9d28f3e999ee0ea6fb38676b8fa67daf` | Kehto builds this unreleased binding into its shell. No floating branch is fetched at startup. |
+| [Kehto Web host](https://github.com/kehto/web/commit/95d0f08430afbb3413245e8c6a68c8d173989a47) | `95d0f08430afbb3413245e8c6a68c8d173989a47` | Distribution patches for [runtime and shell](../../patches) |
+| [Kehto's guest prelude](https://github.com/napplet/web/commit/a13fa53547e782bab995919bf5b6b8508c148dc9) | `a13fa53547e782bab995919bf5b6b8508c148dc9` | Kehto builds this unreleased binding into its shell. No floating branch is fetched at startup. |
 
 The binding depends on [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
 and the [Web payload proposal](https://github.com/napplet/naps/pull/166).
@@ -27,7 +27,7 @@ set -eu
 work="$(mktemp -d)"
 git clone --branch feat/nap-flow https://github.com/napplet/web.git "$work/guest"
 git clone --branch feat/nap-flow https://github.com/kehto/web.git "$work/host"
-git -C "$work/host" checkout --detach 8fabff0ef3a9f53b26374fbae3e069c1105e5093
+git -C "$work/host" checkout --detach 95d0f08430afbb3413245e8c6a68c8d173989a47
 (
   cd "$work/host"
   pnpm install --frozen-lockfile
