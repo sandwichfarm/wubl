@@ -139,6 +139,27 @@ describe('workbench diagnostics', () => {
     expect(r.rendered_s).toBeGreaterThan(0);
   });
 
+  it('keeps testing other settings when a driver rejects with an unprintable object', async () => {
+    const driver = await gainStage()();
+    const render = driver.render;
+    const attempts: number[] = [];
+    driver.render = async (start, frames, events, input) => {
+      for (const event of events) {
+        if (event.kind !== 'param' || event.id !== 'gain') continue;
+        attempts.push(event.value);
+        // A message from a guest can shadow the built-in string conversion method.
+        if (event.value === -1) throw { toString: 'broken' };
+      }
+      return render(start, frames, events, input);
+    };
+    const report = await testModule(async () => driver, { checks: ['stability'] });
+    expect(attempts).toContain(-1);
+    expect(attempts.slice(attempts.indexOf(-1) + 1)).toContain(1);
+    expect(report.checks).toMatchObject([
+      { id: 'stability', status: 'fail', detail: expect.stringContaining('GAIN at min: the module threw') },
+    ]);
+  });
+
   it('estimates legacy render cost after subtracting one calibration of message overhead', async () => {
     let clock = 0, probes = 0;
     const d = await gainStage()();

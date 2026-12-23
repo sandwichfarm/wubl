@@ -63,22 +63,6 @@ describe('test_module', () => {
     expect(r.checks.length).toBeGreaterThan(8);
   }, 60_000);
 
-  it('keeps testing other settings when a driver rejects with an unprintable object', async () => {
-    const driver = await codeOpener(F.SOFTLP)();
-    const reset = driver.reset;
-    let attempts = 0;
-    driver.reset = async () => {
-      // The spectrum uses the first reset. Reject the first stability setting
-      // with a payload that shadows the built-in string conversion method.
-      if (++attempts === 2) throw { toString: 'broken' };
-      await reset();
-    };
-    const report = await testModule(async () => driver, { checks: ['stability'] });
-    expect(attempts).toBeGreaterThan(2);
-    expect(status(report, 'stability')).toBe('fail');
-    expect(report.checks.find(c => c.id === 'stability')!.detail).toContain('the module threw');
-  });
-
   it('finds a module over its CPU budget', async () => {
     const r = await testModule(codeOpener(F.HEAVY), { checks: ['cpu'] });
     expect(failing(r)).toEqual(['cpu']);
