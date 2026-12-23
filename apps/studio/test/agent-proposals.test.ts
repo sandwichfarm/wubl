@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyArrangement, emptyClip, emptyProject, newRegion, type Project } from '@wubl/engine';
 import { decisionsNote, MAX_PENDING, proposalView, removeChange, revert, touched, tryRevert, type Proposal } from '../src/agent/proposals.ts';
 import { autopilotNudge, stepBudget } from '../src/agent/modes.ts';
+import * as equality from '../src/agent/project-equality.ts';
 
 const base = (): Project => {
   const p = emptyProject();
@@ -58,6 +59,46 @@ describe('proposals: taking one change out', () => {
   it('a change that changed nothing leaves the project alone', () => {
     const p0 = base(), p1 = { ...p0, bpm: 100 };
     expect(revert(p1, p0, p0)).toBe(p1);
+  });
+
+  it('restores track order around a later insertion and keeps the new timeline lane with its track', () => {
+    const before = { ...base(), arrangement: emptyArrangement(3) };
+    const [a, b, c] = before.tracks;
+    const after = { ...before, tracks: [c!, a!, b!] };
+    const inserted = { ...a!, id: 'later', name: 'Percussion' };
+    const hit = newRegion(0, 0, 960);
+    const current = {
+      ...after, tracks: [c!, inserted, a!, b!],
+      arrangement: { ...emptyArrangement(4), lanes: [[], [hit], [], []] },
+    };
+    const restored = revert<Project>(current, before, after);
+    expect(restored.tracks).toEqual([a, inserted, b, c]);
+    expect(restored.arrangement?.lanes).toEqual([[], [hit], [], []]);
+    const moved = { ...current, tracks: [b!, inserted, c!, a!] };
+    expect(revert<Project>(moved, before, after).tracks).toEqual(moved.tracks);
+  });
+
+  it('keeps edited tags and a newly installed instrument the musician has since adjusted', () => {
+    const before = { ...base(), meta: { tags: ['draft'] } };
+    const mix = (tags: string[], cutoff: number): Project => ({
+      ...before, meta: { tags }, tracks: before.tracks.map((track, i) => i ? track : {
+        ...track, instrument: { id: 'pad', kind: 'poly', params: { cutoff } },
+      }),
+    });
+    const after = mix(['ambient'], 1000), current = mix(['ambient', 'live'], 1800);
+    const conflicts = new Set<string>();
+    expect(removeChange(current, { before, after }, conflicts)).toBe(current);
+    expect(conflicts).toEqual(new Set(['.meta.tags', `.tracks[${before.tracks[0]!.id}].instrument`]));
+    expect(tryRevert(current, { before, after })).toHaveProperty('conflict');
+  });
+
+  it('propagates a comparison failure without blaming a later musician edit', () => {
+    const before = base(), after = rename(before, 0, 'Bass');
+    const failure = new Error('comparison failed');
+    const compare = vi.spyOn(equality, 'sameProjectData').mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => tryRevert({ ...after, bpm: 134 }, { before, after })).toThrow(failure);
+    } finally { compare.mockRestore(); }
   });
 });
 

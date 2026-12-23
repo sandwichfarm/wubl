@@ -3,6 +3,50 @@ import { emptyClip, returnsOf, TICKS_PER_BAR } from '@wubl/engine';
 import { dispatch, editingSong, runTool } from './agent-dispatch.ts';
 import { codeOpener } from './bench-driver.ts';
 import { EXAMPLE_MODULE } from '../src/agent/prompt.ts';
+import { withMusicalMemory } from '../src/agent/musical-memory.ts';
+import { modelContext, setWebMcp, webMcpOn } from '../src/agent/webmcp.ts';
+import { musicalMemoryAction } from '../src/chat-actions/musical-memory.ts';
+
+it('keeps the prompt usable with blocked storage and ignores a stale save after dismissal', async () => {
+  const s = editingSong();
+  const setItem = vi.fn();
+  vi.stubGlobal('localStorage', {
+    getItem: () => { throw new DOMException('Storage blocked', 'SecurityError'); },
+    setItem,
+  });
+  expect(withMusicalMemory('System')).toBe('System');
+  const suggestion = await dispatch(s, 'suggest_musical_memory', { note: 'Keep the cymbals soft.' });
+  const ref = suggestion.actions![0]!;
+  await musicalMemoryAction.press(s, ref, 'dismiss');
+  expect(musicalMemoryAction.view(s, ref)).toMatchObject({ state: 'settled', outcome: 'Dismissed', buttons: [] });
+  await musicalMemoryAction.press(s, ref, 'save');
+  expect(setItem).not.toHaveBeenCalled();
+});
+
+it('revokes previous WebMCP registrations on restart and withdraws active tools on shutdown', async () => {
+  const s = editingSong();
+  type RegisterTool = NonNullable<ReturnType<typeof modelContext>>['registerTool'];
+  const registerTool = vi.fn<RegisterTool>();
+  vi.stubGlobal('document', { modelContext: { registerTool } });
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+  expect(webMcpOn()).toBe(false);
+  try {
+    await setWebMcp(s, true);
+    expect(webMcpOn()).toBe(true);
+    const previous = registerTool.mock.calls[0]![1]!.signal!;
+    expect(previous.aborted).toBe(false);
+    registerTool.mockClear();
+    await setWebMcp(s, true);
+    expect(previous.aborted).toBe(true);
+    expect(webMcpOn()).toBe(true);
+    expect(registerTool.mock.calls[0]![1]!.signal?.aborted).toBe(false);
+  } finally {
+    await setWebMcp(s, false);
+  }
+  expect(webMcpOn()).toBe(false);
+  expect(registerTool.mock.calls.every(([, options]) => options?.signal?.aborted)).toBe(true);
+});
 
 it('reports pending effects in return and master chains using the saved title until the handshake', async () => {
   const s = editingSong();
