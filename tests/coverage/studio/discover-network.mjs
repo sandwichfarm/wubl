@@ -49,7 +49,7 @@ function catalogue() {
   const broken = song('empty', 'Empty crossing');
   song('second', 'Second crossing');
   const nested = add({ type: 'pack', subtype: 'mixed', d: 'inside', title: 'Inside',
-    members: [coordinate(kinds.pack, 'outside'), broken] });
+    members: [coordinate(kinds.pack, 'outside'), broken, coordinate(kinds.track, 'mix')] });
   add({ type: 'pack', subtype: 'mixed', d: 'outside', title: 'Outside', members: [instrument, warm, nested] });
   add({ type: 'pack', subtype: 'mixed', d: 'missing', title: 'Unlisted members',
     members: [coordinate(kinds.sample, 'absent')] });

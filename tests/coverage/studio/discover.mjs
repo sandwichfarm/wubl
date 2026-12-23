@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { browse } from './discover-browser.mjs';
-import { review, cancelSeek } from './discover-release.mjs';
+import { browse, browserLibrary } from './discover-browser.mjs';
+import { review, cancelSeek, publishWithoutProject } from './discover-release.mjs';
 import { npub } from './discover-network.mjs';
 export { configure } from './discover-network.mjs';
 
@@ -12,8 +12,15 @@ async function filters(dialog) {
   await dialog.locator('[data-nostr-discover-source="following"]').click();
   await dialog.locator('[data-nostr-discover-needs-account]').getByRole('button', { name: 'SHOW GLOBAL' }).click();
   await row(dialog, 'Outside').waitFor();
+  await dialog.press('Space');
+  assert.equal(await dialog.evaluate(() => window.__wubl.playing), false);
   await dialog.press('/');
   assert.equal(await dialog.locator('[data-nostr-discover-search]:focus').count(), 1);
+  const search = dialog.locator('[data-nostr-discover-search]');
+  await search.fill('x'.repeat(513));
+  await dialog.locator('[data-nostr-discover-error]').filter({ hasText: /Invalid search/i }).waitFor();
+  await search.fill('');
+  await row(dialog, 'Outside').waitFor();
   await dialog.locator('[data-nostr-discover-facet-add="role"]').click();
   const input = dialog.locator('[data-nostr-discover-facet-input]');
   await input.fill(' Instrument ');
@@ -78,6 +85,9 @@ async function nestedPack(dialog) {
   await action('open').click();
   await dialog.locator('[data-nostr-discover-pack][data-depth="1"]').waitFor();
   await action('song').waitFor();
+  const mix = dialog.locator('[data-nostr-discover-member]').filter({ hasText: /crossing mix/i });
+  await mix.getByText('this studio cannot open it').waitFor();
+  assert.equal(await mix.getByRole('button').count(), 0);
   assert.ok(await action('open').isDisabled(), 'Nested packs cannot lead back into the parent');
   await action('song').click();
   await dialog.locator('[data-nostr-discover-note].bad').waitFor();
@@ -129,4 +139,6 @@ export async function exercise(page) {
   await profile(page, dialog);
   await browse(page);
   await review(page);
+  await browserLibrary(page);
+  await publishWithoutProject(page);
 }

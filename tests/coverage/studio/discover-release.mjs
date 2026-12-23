@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { publishReserved } from '../../e2e/fixtures/publish-licence.mjs';
 import { wav } from './discover-network.mjs';
+import { dismiss, find, shortcut } from './workspace-commands.mjs';
 
 export async function cancelSeek(input) {
   const before = await input.getAttribute('aria-valuetext');
@@ -48,6 +49,12 @@ async function anonymous(page) {
   await feed.press('Escape');
 }
 
+async function signInWithExtension(page) {
+  await page.locator('[data-nostr-adapter="extension"]').click();
+  await page.locator('[data-nostr-account]').waitFor();
+  await page.locator('[data-nostr-close]').click();
+}
+
 async function listen(page) {
   await page.keyboard.press('Meta+Shift+KeyP');
   await page.locator('[data-nostr-publish-signin] [data-nostr-signin-open]').click();
@@ -57,9 +64,7 @@ async function listen(page) {
     if (!id) throw Error('Starter project was not saved');
     localStorage.setItem('wubl:publish-audio:' + id, '{');
   });
-  await page.locator('[data-nostr-adapter="extension"]').click();
-  await page.locator('[data-nostr-account]').waitFor();
-  await page.locator('[data-nostr-close]').click();
+  await signInWithExtension(page);
   await page.keyboard.press('Meta+Shift+KeyF');
   const feed = page.locator('[data-feed][data-signed-in="true"]');
   await feed.locator('[data-feed-widen="network"]').click();
@@ -69,13 +74,79 @@ async function listen(page) {
   await feed.press('Escape');
 }
 
+const projects = page => page.getByRole('dialog', { name: 'Projects', exact: true });
+
+async function duplicateProject(page) {
+  await find(page, 'Projects…');
+  const dialog = projects(page);
+  await dialog.getByRole('button', { name: 'DUPLICATE' }).click();
+  const id = await dialog.locator('[data-project$=" copy"] [data-nostr-project]').getAttribute('data-nostr-project');
+  assert.ok(id);
+  await dismiss(page, dialog);
+  return id;
+}
+
+// Simulate another tab deleting its versionless copy while the profile stays open.
+async function removeCopy(page, id) {
+  await page.evaluate(id => new Promise((resolve, reject) => {
+    const request = indexedDB.open('wubl');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction(['projects', 'meta'], 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore('projects').delete(id);
+      tx.objectStore('meta').delete(id);
+      db.close();
+    };
+  }), id);
+}
+
 async function mine(page) {
+  const copy = await duplicateProject(page);
+  const original = await page.evaluate(() => localStorage.getItem('wubl.openProject'));
+  assert.ok(original && original !== copy);
   await page.keyboard.press('Meta+Shift+KeyY');
   const profile = page.locator('[data-profile][data-own="true"]');
   await profile.locator('[data-profile-section="projects"]').click();
   await profile.locator('[data-profile-filter="here"]').click();
+  await profile.locator('[data-profile-project="' + copy + '"]').click();
+  await removeCopy(page, copy);
+  await profile.locator('[data-profile-open]').click();
+  await profile.locator('[data-profile-open-note].bad').filter({ hasText: 'that project is gone' }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('wubl.openProject')), original);
+  await profile.locator('[data-profile-project="' + original + '"]').click();
   await profile.locator('[data-profile-open]').click();
   await profile.waitFor({ state: 'detached' });
+}
+
+export async function publishWithoutProject(page) {
+  await page.locator('[data-nostr-account-button]').click();
+  await page.locator('[data-nostr-signout]').click();
+  await page.locator('[data-nostr-adapter="extension"]').waitFor();
+  await page.locator('[data-nostr-close]').click();
+  // Deleting the project keeps its song on screen. Sign back in with no saved project.
+  await find(page, 'Projects…');
+  const dialog = projects(page);
+  await dialog.locator('[data-project].open').click();
+  page.once('dialog', prompt => prompt.accept());
+  await dialog.getByRole('button', { name: 'DELETE' }).click();
+  await dialog.getByText('no projects yet', { exact: true }).waitFor();
+  await dismiss(page, dialog);
+  await page.locator('[data-nostr-signin-open]').click();
+  await signInWithExtension(page);
+  await shortcut(page, 'Meta+Shift+KeyP');
+  const publish = page.locator('[data-nostr-publish-window]');
+  await publish.getByRole('alert').filter({ hasText: /keep the song as a project first/ }).waitFor();
+  assert.ok(await publish.locator('[data-nostr-publish]').isDisabled());
+  await dismiss(page, publish);
+  await find(page, 'Projects…');
+  await dialog.locator('[data-project].open').waitFor();
+  await dismiss(page, dialog);
+  await shortcut(page, 'Meta+Shift+KeyP');
+  await publish.locator('[data-nostr-publish-rows]').waitFor();
+  assert.equal(await publish.getByRole('alert').count(), 0);
 }
 
 async function attachment(dialog) {
@@ -140,4 +211,5 @@ export async function review(page) {
   await dialog.locator('[data-nostr-publish-license] .cur').waitFor();
   await dialog.locator('[data-nostr-scope-song]').click();
   await refusedClip(page, dialog);
+  await page.locator('[data-nostr-queue]').getByRole('button', { name: 'Close' }).click();
 }
