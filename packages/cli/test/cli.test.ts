@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ensureConfig, untagged, withWublTopic } from '../src/deploy.ts';
 import { slug } from '../src/make.ts';
-import { SKILL_COMMANDS, UPSTREAM_INCLUDED } from '../src/skills.ts';
+import { renderSkills, SKILL_COMMANDS, UPSTREAM_INCLUDED } from '../src/skills.ts';
 
 describe('wubl deploy: the #wubl topic', () => {
   it('adds wubl and wubl-<role> once, keeping the author\'s topics first', () => {
@@ -51,6 +51,12 @@ describe('wubl make / skills', () => {
   it('slugs an idea into a module id', () => {
     expect(slug('A detuned SUPERSAW pad, slow attack')).toBe('a-detuned-supersaw');
     expect(slug('303 acid line')).toBe('m303-acid-line');
+  });
+  it('directs new modules to the FLOW binding in the device package', () => {
+    const guidance = renderSkills();
+    expect(guidance).toContain('NAP-FLOW');
+    expect(guidance).toContain('@wubl/device');
+    expect(guidance).not.toContain('NAP-INC');
   });
   it('installs wubl\'s skills plus only the upstream ones that apply', () => {
     const [own, upstream] = SKILL_COMMANDS(false);

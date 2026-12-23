@@ -1,6 +1,6 @@
 ---
 name: wubl-check
-description: Use to verify a wubl module (instrument or effect) before it is loaded or published - runs `wubl check`, which builds the module and runs wubl's device-protocol conformance over NAP-INC plus upstream napplet-conformance, both in headless Chromium. Explains how to read and fix each failure.
+description: Use to verify a wubl module (instrument or effect) before it is loaded or published - runs `wubl check`, which builds the module and runs wubl's device-protocol conformance over NAP-FLOW plus upstream napplet-conformance, both in headless Chromium. Explains how to read and fix each failure.
 ---
 
 # Check a wubl module
@@ -13,13 +13,22 @@ wubl check acid --no-upstream        # wubl protocol only
 
 Runs headless only. Never open a visible browser.
 
-## Pass 1: wubl protocol over NAP-INC
+## Pass 1 checks the device protocol over NAP-FLOW
 
-The same suite as `checkDevice` in `@wubl/device/conformance`, run against the
-**built file** through a real NAP-INC channel, one fresh frame per check:
-hello within 5 s, a valid hello, `configure` answered by `ready`, exactly one
-`block` per `render`, sample-exact note-on, silence before notes, panic, finite
-and bounded output, determinism, note FX, sidechain, and the render budget.
+The `checkDevice` suite in `@wubl/device/conformance` runs against the **built
+file** using a fresh frame per check. It checks for a valid hello within
+5 seconds, a `ready` signal after `configure` and one matching `block` result
+per `render` pull. Audio checks cover sample-exact note-on, silence before
+notes, panic, finite and bounded output, determinism, note FX, sidechain and
+the render budget.
+
+The guest adapter lets older modules run on the same FLOW transport. A
+passing check alone does not establish that the module uses FLOW directly.
+For a new module built with `runDevice`, look for `module.transport` set to
+`"flow"` in the JSON report. The guest adapter stamps `"legacy"` for
+older builds. Missing or unfamiliar values leave the client type unknown.
+This field is advisory. Ask before rebuilding, use editable source and
+preserve the original artifact.
 
 | Failure | Usual cause |
 |---|---|

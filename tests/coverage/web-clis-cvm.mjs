@@ -45,7 +45,8 @@ export class Client {
         return { status: 'accepted', admissionReference: 'local' };
       case 'start_session':
         assert.equal(args.admissionReference, 'local');
-        assert.match(args.idea, /generate a sine/);
+        assert.match(args.idea, /window\.napplet\.flow\.onOpened/);
+        assert.match(args.idea, /generate a sine$/);
         return { status: 'completed', artifactId: 'made', sessionId: 'session' };
       case 'development_publication':
         assert.deepEqual(args, { action: 'preview', artifactId: 'made', sessionId: 'session' });
@@ -98,7 +99,9 @@ export async function checkGeneration(cli, command, fixtures, invoke) {
   const idea = ['make', 'generate a sine'];
   assert.match((await command(['make', ' ', '--print'], 1)).err, /describe the module/);
   assert.match((await command(['make', 'a'.repeat(IDEA_LIMIT), '--print'], 1)).err, /room for/);
-  assert.match((await command([...idea, '--effect', '--print'])).out, /THE EFFECT TO BUILD/);
+  const previewOnly = await command([...idea, '--effect', '--print']);
+  assert.match(previewOnly.out, /THE EFFECT TO BUILD/);
+  assert.match(previewOnly.out, /"required":\["flow"\]/);
   assert.match((await command(idea, 1)).err, /which CVM/);
   writeFileSync('offline.json', JSON.stringify(service));
   const args = [...idea, '--cvm', resolve('offline.json'), '--key-file', resolve('tmp/client.key'), '--max', '12'];
@@ -109,7 +112,8 @@ export async function checkGeneration(cli, command, fixtures, invoke) {
   const key = statSync('tmp/client.key');
   if (process.platform !== 'win32') assert.equal(key.mode & 0o777, 0o600);
   assert.equal(existsSync(path), false);
-  artifact = preview(join(fixtures, 'handwritten.html'));
+  const source = join(fixtures, 'flow.html');
+  artifact = preview(source);
   await checkFailures(cli, invoke, artifact);
   mkdirSync(path);
   const root = process.cwd();
@@ -131,11 +135,11 @@ export async function checkGeneration(cli, command, fixtures, invoke) {
   assert.match((await command(under, 1)).err, /below this CVM/);
   assert.ok(existsSync(join(homedir(), '.config/wubl/cvm-client.key')));
   assert.equal(existsSync('devices/below'), false);
-  writeFileSync('bad-greeting.html', '<script>window.napplet?.inc.channel.onOpened(h=>h.emit({type:"fault"}))</script>');
+  writeFileSync('bad-greeting.html', '<script>window.napplet?.flow?.onOpened(h=>h.signal({type:"fault"}))</script>');
   artifact = preview('bad-greeting.html');
   assert.match((await command([...args, '--id', 'broken'], 1)).out, /ask the CVM for a revision/);
   assert.equal(JSON.parse(readFileSync('devices/broken/package.json', 'utf8')).wubl.title, 'broken');
   assert.equal(closed, 3);
   await command(['deploy', path, '--dry-run', '--relay', service.relayUrl, '--server', 'https://blob.invalid']);
-  assert.deepEqual(readFileSync(join(path, '.napplet/publish/index.html')), readFileSync(join(fixtures, 'handwritten.html')));
+  assert.deepEqual(readFileSync(join(path, '.napplet/publish/index.html')), readFileSync(source));
 }

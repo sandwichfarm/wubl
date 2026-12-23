@@ -1,6 +1,6 @@
 # @wubl/conformance
 
-Conformance for wubl modules: upstream napplet-conformance (NIP-5D, sandbox) plus wubl's device protocol checks over NAP-INC, in headless Chromium.
+Check a built wubl module in headless Chromium. Upstream napplet-conformance checks NIP-5D boot and sandboxing. The device checks open a `wubl.device` flow in a fresh frame, send configuration as signals and request audio with timed pulls. The synchronous harness uses structured cloning and honors explicit buffer transfers. Older modules run unchanged through the SDK's guest-side adapter.
 
 ## Install
 

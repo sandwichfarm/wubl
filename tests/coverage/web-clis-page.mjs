@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createContext, runInContext, runInThisContext } from 'node:vm';
-import { run } from '../../packages/conformance/src/page.ts';
+import { run as checkPage } from '../../packages/conformance/src/page.ts';
+import { guestSource } from '../../packages/conformance/src/run.ts';
 import { runConformance } from '../../packages/conformance/src/index.ts';
-import { connectToWubl, hideWublNotice, showWublNotice } from '../../packages/sdk/src/index.ts';
+import { connectToWubl, hideWublNotice, showWublNotice, WUBL_FLOW } from '../../packages/sdk/src/index.ts';
+
+const run = async (html, options = {}) => checkPage(html, options, await guestSource());
 
 // Exercise the page harness directly with the repository's handwritten fixture,
 // in addition to the CLI tests that run the bundled version in real Chromium.
@@ -50,8 +53,8 @@ function frameDocument(disconnectPool = false) {
 async function checkPages(fixtures) {
   globalThis.document = frameDocument();
   await assert.rejects(run('<script>delete window.__wublOpen</script>'), /frame did not boot/);
-  const disconnected = '<script>napplet.inc.channel.onOpened(h => {' +
-    'h.on(() => {}).close(); h.onClosed(() => {}).close(); h.close();' +
+  const disconnected = '<script>napplet.flow.onOpened(h => {' +
+    'h.onSignal(() => {})(); h.onClosed(() => {})(); h.close();' +
     '})</script>';
   const silent = await run(disconnected, { helloTimeoutMs: 8 });
   assert.equal(silent.hello, null);
@@ -59,12 +62,14 @@ async function checkPages(fixtures) {
   const html = readFileSync(join(fixtures, 'handwritten.html'), 'utf8');
   const result = await run(html, { budgetMs: 25 });
   assert.equal(result.hello.name, 'sine');
+  assert.equal(result.hello.transport, 'legacy');
   const failures = result.checks.filter(check => !check.ok);
   assert.deepEqual(failures.map(check => check.severity), ['warning']);
   assert.match(failures[0].name, /notice/);
   assert.equal(document.querySelectorAll('iframe').length, 0);
   const sdk = await run(readFileSync('devices/voice/dist/device.html', 'utf8'), { budgetMs: 25 });
   assert.ok(sdk.checks.find(check => check.name.includes('notice'))?.ok);
+  assert.equal(sdk.hello.transport, 'flow');
   const empty = await run(html, { pool: 0 });
   assert.ok(empty.checks.some(check => check.detail === 'harness pool exhausted'));
   globalThis.document = frameDocument(true);
@@ -126,14 +131,14 @@ function checkNotices() {
   assert.equal(nodes.size, 0);
 }
 
-async function checkChannels() {
+async function checkFlowDetection() {
   let open;
   const onOpened = callback => {
     open = callback;
-    return { close() { open = undefined; } };
+    return () => { open = undefined; };
   };
   const received = [];
-  const options = { module: { name: 'sine' }, onChannel: h => received.push(h), timeoutMs: 2 };
+  const options = { module: { name: 'sine' }, onFlow: h => received.push(h.flowId), timeoutMs: 2 };
   globalThis.window = globalThis;
   const standalone = connectToWubl(options);
   assert.equal(await standalone.kind, 'standalone');
@@ -142,19 +147,25 @@ async function checkChannels() {
   const other = connectToWubl({ ...options, notice: false });
   assert.equal(await other.kind, 'nip5d');
   assert.equal(document.getElementById('wubl-module-notice'), undefined);
-  globalThis.napplet = { inc: { channel: { onOpened } } };
+  globalThis.napplet = { flow: { onOpened } };
   const connection = connectToWubl(options);
-  open({ id: 'fixture' });
+  let declined = 0;
+  for (const change of [{ format: 'example.video' }, { ticksPerSecond: 60 }, { capacity: 0 }]) {
+    open({ ...WUBL_FLOW, ...change, flowId: 'other', close() { declined++; return true; } });
+  }
+  assert.equal(declined, 3);
+  assert.deepEqual(received, []);
+  open({ ...WUBL_FLOW, flowId: 'fixture' });
   assert.equal(await connection.kind, 'wubl');
-  assert.deepEqual(received, [{ id: 'fixture' }]);
+  assert.deepEqual(received, ['fixture']);
   connection.close();
   assert.equal(open, undefined);
   const timeout = connectToWubl(options);
   assert.equal(await timeout.kind, 'nip5d');
   assert.ok(document.getElementById('wubl-module-notice'));
-  open({ id: 'late' });
+  open({ ...WUBL_FLOW, flowId: 'late' });
   assert.equal(await timeout.kind, 'nip5d');
-  assert.equal(received[1].id, 'late');
+  assert.equal(received[1], 'late');
   timeout.close();
   const quiet = connectToWubl({ ...options, notice: false });
   assert.equal(await quiet.kind, 'nip5d');
@@ -171,7 +182,7 @@ export async function checkPageApi(fixtures) {
     await checkPages(fixtures);
     await checkUpstreamFailure(fixtures);
     checkNotices();
-    await checkChannels();
+    await checkFlowDetection();
   } finally {
     delete globalThis.napplet;
     delete globalThis.document;

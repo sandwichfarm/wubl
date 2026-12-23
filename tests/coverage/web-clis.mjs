@@ -137,12 +137,17 @@ async function checkCommands(cli, command) {
   setColor(true);
   assert.ok(cli.HELP().includes('\x1b['));
   const about = await command(['about', '--no-color']);
-  assert.match(about.out, /NAP-INC/i);
+  assert.match(about.out, /NAP-FLOW/);
+  assert.match(about.out, /studio grants only flow/i);
+  assert.match(about.out, /window\.napplet\.flow/);
+  assert.doesNotMatch(about.out, /NAP-INC|\{inc,/);
   assert.ok(!about.out.includes('\x1b['));
   assert.match((await command(['doctor'])).out, /headless, for wubl check/);
   await unavailableBrowser(command);
   for (const name of ['new', 'make', 'build', 'check', 'deploy', 'skills']) {
-    assert.match((await command([name, '--help'])).out, new RegExp(name, 'i'));
+    const { out } = await command([name, '--help']);
+    assert.match(out, new RegExp(name, 'i'));
+    if (name === 'check' || name === 'skills') assert.match(out, /NAP-FLOW/);
   }
   assert.match((await command(['unknown', '--help'])).out, /Make instruments/);
   assert.match((await command(['unknown'], 2)).err, /unknown command/);
@@ -205,7 +210,21 @@ async function checkConformance(command) {
   assert.match(built.out, /PASS/);
   assert.match(built.out, /skipped: disabled/);
   const result = await command(['check', good, '--no-upstream', '--json']);
-  assert.equal(JSON.parse(result.out).module.name, 'sine');
+  const legacy = JSON.parse(result.out).module;
+  assert.equal(legacy.name, 'sine');
+  assert.equal(legacy.transport, 'legacy');
+  const effect = await command(['check', 'echo', '--no-build', '--no-upstream', '--json', '--budget', '25']);
+  const module = JSON.parse(effect.out).module;
+  assert.equal(module.role, 'effect');
+  assert.equal(module.transport, 'flow');
+  const guide = readFileSync(join(root, 'site/dev/protocol/index.md'), 'utf8');
+  const example = /```html\n([\s\S]*?)```/.exec(guide)?.[1];
+  assert.ok(example, 'the direct Web example in the protocol guide');
+  writeFileSync('half.html', example);
+  const direct = await command(['check', 'half.html', '--no-upstream', '--json', '--budget', '25']);
+  const report = JSON.parse(direct.out);
+  assert.equal(report.module.transport, 'flow');
+  assert.deepEqual(report.wubl.checks.filter(check => !check.ok), []);
   const failedCheck = await command(['check', 'devices/broken', '--no-build', '--no-upstream'], 1);
   assert.match(failedCheck.out, /FAIL/);
   process.chdir('devices/generate-a-sine');
@@ -217,7 +236,9 @@ async function checkConformance(command) {
   const resultFile = bin('conformance/bin/wubl-conformance.mjs', [broken, '--json', '--no-upstream'], 1);
   const failed = JSON.parse(resultFile.stdout);
   assert.ok(!failed.ok);
-  assert.ok(failed.wubl.checks.some(check => !check.ok && check.detail?.includes('one block')));
+  const block = failed.wubl.checks.find(check => check.name === 'one block per render, right shape');
+  assert.equal(block.ok, false);
+  assert.match(block.detail, /duplicate block/i);
   await assert.rejects(runUpstream('<title>empty</title>', ['--manifest', join(scratch, 'missing.json')]));
   checkReport(renderReport, failed);
 }

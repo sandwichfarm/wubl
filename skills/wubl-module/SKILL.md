@@ -7,7 +7,7 @@ description: Use FIRST when asked to make, build, generate, port, check or publi
 
 A wubl module is an instrument or effect the studio loads by address. Under the
 hood it is a single-file NIP-5D napplet that speaks wubl's device protocol over
-one NAP-INC channel. The tooling is wubl's thin layer over
+one NAP-FLOW handle. The tooling is wubl's thin layer over
 [napplet/napplet](https://github.com/napplet/napplet) (MIT); credit it, don't fork it.
 
 **Say "module" to musicians, never "napplet"** (code and architecture docs may say napplet).
@@ -23,12 +23,18 @@ one NAP-INC channel. The tooling is wubl's thin layer over
 
 ## What a module can use
 
-Only three NAP domains, via `@wubl/sdk` (already wrapped by `@wubl/device`):
+Use `runDevice` from `@wubl/device` to connect a new module. The injected Web
+binding supplies FLOW, so module authors can use the existing workspace
+packages. A generator with a fixed scaffold can use local TypeScript types
+for `window.napplet.flow` as described by `wubl make "<idea>" --print`.
+
+The studio grants only `flow`. Its Web binding uses [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166).
+The module SDK also describes domains a standalone host can expose.
 
 | NAP | for | revision |
 |---|---|---|
-| NAP-INC | the device protocol's channel | napplet/naps@005a70f (merged) |
-| NAP-THEME | following the studio's colours | napplet/naps@005a70f (merged) |
+| NAP-FLOW | control signals and clocked render pulls | [napplet/naps#170](https://github.com/napplet/naps/pull/170) (draft) |
+| NAP-THEME | following host colours | napplet/naps@005a70f (merged) |
 | NAP-RESOURCE | remote samples (reserved) | napplet/naps#80@ae5b9c6 (draft) |
 
 No relays, signing, storage, outbox, network, workers or AudioContext. If a

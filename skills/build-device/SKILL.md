@@ -1,6 +1,6 @@
 ---
 name: build-wubl-device
-description: Build an instrument or effect "device" for wubl, the music workstation where every device is a sandboxed NIP-5D napplet talking NAP-INC. Use when asked to make a synth, drum machine, effect, or any sound-making plugin for wubl, or to port DSP into a wubl device.
+description: Build an instrument or effect "device" for wubl, the music workstation where every device is a sandboxed NIP-5D napplet using NAP-FLOW. Use when asked to make a synth, drum machine, effect, or any sound-making plugin for wubl, or to port DSP into a wubl device.
 ---
 
 # Build a wubl device
@@ -17,18 +17,29 @@ its parameters and pages, and the shell draws the encoders, pages, keyboard,
 meters and health in its own language. A device draws pixels only if it wants
 a *surface*.
 
-## The contract in one paragraph
+## The device contract
 
-The shell opens a NAP-INC channel to the device, and the device sends `hello`
-(what it is and what it controls). The shell replies with `configure` (sample
-rate, block size, encoding), and the device answers `ready`. From then on, the
-shell sends one `render` per block (`t0`, `frames`, timestamped events, and for
-effects the input PCM), and the device replies with **exactly one** `block`.
-Every event time is an absolute sample frame. The SDK splits rendering at
-event offsets, so a note lands on its exact sample. You never handle any of
-this by hand: `@wubl/device` does it.
+Use `runDevice(definition)` from `@wubl/device`. It handles NAP-FLOW over the
+private NIP-5D Web binding. The shell opens one `wubl.device` flow at 48,000
+ticks per second with capacity 256. The device signals `hello` with
+`transport: "flow"`, the shell signals `configure`, and the device signals
+`ready`. Each pull carries a `render` with `t0 === start` and `frames === length`.
+The device returns exactly one `block` for the same pull ID and interval.
+Events use absolute sample frames. The SDK splits rendering at event offsets,
+so a note lands on its exact sample.
 
-Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/naps@377bf93.
+Keep DSP and surface code independent of the transport. The local device
+package supplies the types and runtime glue. A separate install of the draft
+NAP is unnecessary. To update an older module, ask before rebuilding from
+its source and keep the original artifact intact.
+
+See `packages/protocol/src/index.ts`, [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170)
+and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). Use the
+[direct Web example](https://docs.wubl.one/dev/protocol/#implementing-a-device-without-the-sdk)
+only when you need a custom runtime. Controls use `handle.signal`, renders
+arrive via `handle.onPull`, and `handle.reply(id, block)` returns the result.
+Transfer only buffers you own exclusively. The studio grants only `flow` and
+the entire binding works offline without a signer or network.
 
 ## Steps
 
