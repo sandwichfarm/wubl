@@ -138,3 +138,31 @@ The next two groups used the same view sequence at 2.1×. One candidate measured
 | Pace catch-up after a delayed clock | 0, 64 | 25, 49 | 28.2, 28.5 |
 
 Both prototypes missed deadlines in at least one group. There was no repeatable improvement to justify changing either path.
+
+## Linux run after the Torus and Prism changes
+
+The [378a8ed run](https://github.com/sandwichfarm/wubl/actions/runs/51426173650) passed 66 of 68 release journeys. The merge tree was identical to the branch tree. Both Torus journeys and both Prism timing windows passed. The [site job](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638595) matched 540 browser checkpoints and all 150 device cases. The [Rust job](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638469) reached 9,742 of 9,742 executable lines across the combined sources. The main Wasm run covered 7,650 of 7,687 lines. Studio fixtures exercised the remaining 37.
+
+| Release job | Passed | Observations |
+| --- | ---: | --- |
+| [Shard 1](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638212) | 16/17 | Discover read the previous publication status after the progress dialog closed. |
+| [Shard 2](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638124) | 16/17 | All 24 devices streamed. The mixer reported 464 missing quanta. Its limit is three. |
+| [Shard 3](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638135) | 17/17 | All journeys passed, including FLOW controls and live input capture. |
+| [Shard 4](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638249) | 17/17 | All 24 OP-1 windows had sound and zero missed quanta. |
+
+The [application coverage job](https://github.com/sandwichfarm/wubl/actions/runs/51426173650/job/158911638206) passed 56 of 57 profiled journeys. It exercised 59,377 of 59,535 lines across 721 source files, including 3,806 of 3,806 added lines. Only Discover failed. Both jobs read `partial` instead of `published` in the same queue row.
+
+### Waiting for a queue update
+
+The [Discover fixture](../../../tests/coverage/studio/discover-release.mjs) deliberately publishes to two relays, one of which refuses the event. Ignoring the refusal can close the progress dialog before the [queue](../../../apps/studio/src/nostr/queue.ts) delivers its next snapshot. Pausing the browser clock at that point reproduced the hosted failure locally. The drawer still said `partial`. Advancing by one simulated millisecond and resuming the clock let the same row reach `published`. The updated test waits for both the closed dialog and the specific job's new status, then checks the exact value. It also passed with normal timing.
+
+### Where playback missed deadlines
+
+The [39 observations](runs/linux-hosted-editing.json.gz) span 30 seconds of editing. The counter increased in two intervals. These bounds come from the edit calls. They do not identify the exact time of a missed block. A single stalled interval can affect all eight rings.
+
+| Active view at both samples | Sampling interval, ms | Missing quanta across the rings | Render horizon before and after |
+| --- | ---: | ---: | ---: |
+| Mix | 2,274–2,492 | 128 | 50 to 60 ms |
+| Tracker | 3,402–3,629 | 336 | 70 to 80 ms |
+
+There were no more increases through the final sample. The test recorded 4,502 FLOW messages per second, zero stopped devices and no single task over 50 ms. It ended with a 100 ms horizon and 143 ms estimated live latency. At 902 and 1,139 ms the displayed 99th percentile of reply time was 178.6 ms. These observations can share one outlier because the [load monitor](../../../apps/studio/src/audio/load.ts) uses a rolling window of 128 completions.
