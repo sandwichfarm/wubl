@@ -137,8 +137,8 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
 | Upgrade, downgrade and file exchange on copies of old profiles | [Profile parity](../tests/parity/upgrade.md) |
 | Rust coverage by target | [Native and Wasm instrumentation](../scripts/coverage/rust.md) |
-| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --extended-journeys --require-changes --base=origin/main`. See `test-results/coverage/extended`. |
-| Shorter coverage check | Use `--journeys` in place of `--extended-journeys` and omit `--require-changes` to collect a partial report under `test-results/coverage/journeys`. |
+| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --extended-journeys --require-full --base=origin/main`. See `test-results/coverage/extended`. |
+| Shorter coverage check | Use `--journeys` in place of `--extended-journeys` and omit `--require-full` to collect a partial report under `test-results/coverage/journeys`. |
 | Algorithm timings and regression cases | [Rust engine](performance/rust-kernels.md) and [community queries](performance/rust-community.md) |
 | Audio pressure and deadlines | [Matched performance sweeps](../tests/bench/sweep/README.md) |
 | Editing during playback | [Matched 24-device runs and the earlier concurrent failure](performance/rust/editing.md) |
@@ -150,4 +150,4 @@ Run the full browser suite and timing tests separately. Both coverage modes exer
 
 The extended profile measures Torus lifecycle events, individual Svelte components and Prism input ranges in separate builds with their own source maps. For example, the Torus component check blocks Wasm compilation to exercise the device's recovery path.
 
-The source inventory covers handwritten application code. The report lists every missed executable line. With `--require-changes`, any uncovered executable line added since the base commit fails the check. In Linux CI, the unpacked desktop job owns `apps/desktop/` and the browser job owns the remaining application code. Running with `--desktop` locally checks both in one pass. Keep the target-specific counts and raw reports alongside the summaries.
+The source inventory covers handwritten application code. The report lists every missed executable line. Use `--require-full` to fail on a missed executable line anywhere in the inventory. Use `--require-changes` to limit the check to lines added since the base commit. CI requires full line coverage. The application and Rust measurements run in parallel on separate Linux runners. Each uploads its own report, even when the other job fails. In Linux CI, the unpacked desktop job owns `apps/desktop/` and the browser job owns the remaining application code. Running with `--desktop` locally checks both in one pass. Keep the target-specific counts and raw reports alongside the summaries.
