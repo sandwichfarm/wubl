@@ -10,6 +10,8 @@ Each duration is a median with a separate minimum and maximum. The expandable ta
 
 ## Release and port comparison
 
+These visits ran [on battery](conditions.md#initial-visits-and-publishing) with low power mode off.
+
 [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [0e1f774](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
 
 | Browser | Local 16 ready | Δ ms | Delayed 16 ready | Δ ms |
