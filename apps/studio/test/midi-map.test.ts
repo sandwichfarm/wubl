@@ -59,6 +59,12 @@ describe('targets', () => {
 });
 
 describe('scaling', () => {
+  it('keeps discrete scene and transport triggers out of the continuous value preview', () => {
+    const h = host();
+    expect(scaleTo(h, { kind: 'scene', row: 1 }, 127)).toBeNull();
+    expect(scaleTo(h, { kind: 'transport', action: 'play' }, 0)).toBeNull();
+  });
+
   it('spans a param range and the volume range', () => {
     const h = host();
     expect(scaleTo(h, { kind: 'param', track: 0, chain: 0, param: 'tune' }, 0)).toBe(20);

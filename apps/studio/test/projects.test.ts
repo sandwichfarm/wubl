@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProject } from '@wubl/engine';
+import { emptyArrangement, emptyClip, emptyProject, newRegion } from '@wubl/engine';
 import { Library, memoryKV, sortProjects, tagCounts, when } from '../src/projects.ts';
 
 function lib() {
@@ -82,6 +82,28 @@ describe('projects library', () => {
 });
 
 describe('project info in the library', () => {
+  it('sorts by creation date, case-insensitive title and song length without reordering recent projects', async () => {
+    const { lib: l } = lib();
+    function arranged(name: string, bars: number) {
+      const p = emptyProject(name);
+      const clip = emptyClip('Loop', bars), t = p.tracks[0]!;
+      const a = emptyArrangement(p.tracks.length);
+      return {
+        ...p, tracks: p.tracks.with(0, { ...t, slots: t.slots.with(0, clip) }),
+        arrangement: { ...a, lanes: a.lanes.with(0, [newRegion(0, 0, clip.lengthTicks)]) },
+      };
+    }
+    const first = await l.create(arranged('Bass', 8));
+    const sketch = await l.create(emptyProject('air'));
+    const last = await l.create(arranged('Outro', 16));
+    await l.save(first.id, arranged('Bass', 8));
+    const projects = await l.list();
+    expect(sortProjects(projects, 'created').map(p => p.id)).toEqual([last.id, sketch.id, first.id]);
+    expect(sortProjects(projects, 'name').map(p => p.id)).toEqual([sketch.id, first.id, last.id]);
+    expect(sortProjects(projects, 'length').map(p => p.id)).toEqual([last.id, first.id, sketch.id]);
+    expect(projects.map(p => p.id)).toEqual([first.id, last.id, sketch.id]);
+  });
+
   it('keeps a copy of the info and the song facts, refreshed on save', async () => {
     const { lib: l } = lib();
     const m = await l.create({ ...emptyProject('a'), meta: { tags: ['lofi'], authors: ['ana'] } });

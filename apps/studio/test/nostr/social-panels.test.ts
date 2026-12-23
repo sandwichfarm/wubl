@@ -1,10 +1,11 @@
 import './no-network.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { item, kinds, parseEvent } from '@wubl/nostr';
+import { encodeWav, SAMPLE_RATE } from '@wubl/engine';
+import { file, hash, item, kinds, parseEvent } from '@wubl/nostr';
 import type { FeedItem } from '../../src/nostr/feed-items.ts';
 import { projectRows } from '../../src/nostr/profile-projects.ts';
 import type { SocialSession } from '../../src/nostr/social-client.ts';
-import { resetSampleMemory } from '../../src/samples.ts';
+import { getSample, resetSampleMemory } from '../../src/samples.ts';
 import { song } from '../agent-session.ts';
 import { now, person } from './discover-fakes.ts';
 
@@ -39,6 +40,8 @@ function connection() {
     open: vi.fn<SocialSession['open']>(),
     openUnlisted: vi.fn<SocialSession['openUnlisted']>(),
     entry: vi.fn<SocialSession['entry']>(),
+    files: vi.fn<SocialSession['files']>(),
+    audio: vi.fn<SocialSession['audio']>(),
     feedAudio: vi.fn<SocialSession['feedAudio']>(),
   };
 }
@@ -139,6 +142,19 @@ it('opens an owned song locally from activity and requests the published song fo
   panel.close();
 });
 
+it('fetches a song by this author when only a different edition is in the local library', async () => {
+  const { FeedModel } = await import('../../src/nostr/feed.svelte.ts');
+  const panel = new FeedModel(song(), author.pk);
+  await panel.connect();
+  const edition = coordinate + '-live';
+  session.open.mockResolvedValueOnce({ ok: true, text: 'imported live edition' });
+  await panel.openProject({ ...card(kinds.song, 'songs', edition), song: edition });
+  expect(openProject).not.toHaveBeenCalled();
+  expect(session.open).toHaveBeenCalledExactlyOnceWith(edition, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(panel.notes[edition]).toEqual({ ok: true, text: 'imported live edition' });
+  panel.close();
+});
+
 it('clears selection on a source switch and handles module actions only once while a request is pending', async () => {
   const { FeedModel } = await import('../../src/nostr/feed.svelte.ts');
   const store = song(), panel = new FeedModel(store);
@@ -180,6 +196,38 @@ it('adds an inline clip through the feed and clears a failed preview without tou
   expect(panel.audition.error).toBe('sample unavailable');
   expect(panel.audition.revision).toBeUndefined();
   expect(panel.audition.playing).toBe(false);
+  expect(store.undoCount).toBe(1);
+  panel.close();
+});
+
+it('recovers a damaged inline audio clip and fetches its sample separately through the same session', async () => {
+  const { FeedModel } = await import('../../src/nostr/feed.svelte.ts');
+  const store = song(), panel = new FeedModel(store);
+  await panel.connect();
+  const pcm = Float32Array.of(0.5, 0.25, 1, -0.5, 0.1, 0.2, 0, 0);
+  const wav = file(encodeWav(pcm, SAMPLE_RATE, 'f32'), {
+    m: 'audio/wav', path: 'loop.wav', role: 'sample', pcm: hash(new Uint8Array(pcm.buffer)),
+  });
+  const audio = { sample: 'sha256:' + wav.pcm, start: 1, frames: 2, gain: 0, bpm: 120 };
+  const draft = item(author.pk, {
+    type: 'clip', subtype: 'audio', d: 'loop', title: 'Loop', files: [wav],
+    clip: { id: 'loop', name: 'Loop', lengthTicks: 960, audio, notes: [{ tick: 0, pitch: 60, dur: 960, vel: 1 }] },
+  }, now);
+  const inline = draft.tags.find(t => t[0] === 'inline')!;
+  const bytes = new TextEncoder().encode(inline[3]);
+  inline[3] = 'truncated';
+  const parsed = parseEvent(author.sign(draft));
+  if (parsed.data.family !== 'item') throw new Error('expected a clip');
+  const ref = parsed.data.files.find(f => f.path === 'clip.json')!;
+  session.entry.mockResolvedValueOnce(parsed);
+  session.files.mockResolvedValueOnce(new Map([[ref.x, { file: ref, bytes, aliases: [] }]]));
+  session.audio.mockResolvedValueOnce(pcm);
+  await panel.act(card(kinds.clip, 'clips', parsed.key));
+  expect(panel.notes[parsed.key]).toMatchObject({ ok: true });
+  expect(session.files).toHaveBeenCalledExactlyOnceWith(parsed, [hash(bytes)], expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(session.audio).toHaveBeenCalledExactlyOnceWith(parsed, wav.x, session.files.mock.calls[0]![2]);
+  expect(store.selectedClip?.audio).toMatchObject(audio);
+  expect(await getSample(audio.sample)).toEqual(pcm);
   expect(store.undoCount).toBe(1);
   panel.close();
 });

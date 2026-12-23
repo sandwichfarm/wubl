@@ -29,7 +29,7 @@ class Pointer extends Event {
 }
 
 class Key extends Event {
-  constructor(readonly key: string) { super('keydown', { cancelable: true }); }
+  constructor(readonly key: string, type = 'keydown') { super(type, { cancelable: true }); }
 }
 
 function controlStore(fields: Partial<Store>): Store {
@@ -65,6 +65,13 @@ it('cancels the captured drag before hiding its view and suppresses the delayed 
   card.dispatchEvent(new Pointer('pointerdown', { pointerId: 7 }));
   surface.dispatchEvent(new Pointer('pointermove', { pointerId: 7, x: 16 }));
   expect(store.dragView?.tip).toContain('Keys');
+  expect(dataset.drag).toBe('move');
+  // The pointer is stationary while the copy modifier changes.
+  expect(surface.dispatchEvent(new Key('Alt'))).toBe(false);
+  expect(store.dragView?.copy).toBe(true);
+  expect(dataset.drag).toBe('copy');
+  expect(surface.dispatchEvent(new Key('Alt', 'keyup'))).toBe(false);
+  expect(store.dragView?.copy).toBe(false);
   expect(dataset.drag).toBe('move');
   view.up(new Pointer('pointerup', { pointerId: 9 }) as never);
   view.cancel();

@@ -10,6 +10,7 @@ import {
   listLocalModules, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule,
 } from '../src/modules.ts';
 import { unpackSong } from '../src/song-file.ts';
+import { listProjects, loadProject } from '../src/persist.ts';
 import type { Store } from '../src/state.svelte.ts';
 
 const download = vi.hoisted(() => {
@@ -46,7 +47,7 @@ const hash = createHash('sha256').update(bytes).digest('hex');
 const copy = { title: 'Pad', event: { kind: 35128, tags: [['x', hash, '/index.html']] }, blobs: new Map([[hash, bytes]]) };
 
 /** IndexedDB reads complete asynchronously. A failing request must leave session copies usable. */
-function moduleStorage(rows: Map<string, unknown>) {
+function databaseReads(rows: Map<string, unknown>) {
   let failing = false;
   function read(result: unknown) {
     const req = { result, onsuccess: () => undefined, onerror: () => undefined, error: new Error('transaction failed') };
@@ -63,9 +64,19 @@ function moduleStorage(rows: Map<string, unknown>) {
   return () => { failing = true; };
 }
 
+it('keeps the autosave accessible but out of the named project list and tolerates a failed read', async () => {
+  const project = emptyProject('Scratch');
+  const fail = databaseReads(new Map([['z', project], ['current', project], ['a', project]]));
+  expect(await listProjects()).toEqual(['a', 'z']);
+  expect((await loadProject())?.name).toBe('Scratch');
+  fail();
+  expect(await loadProject('a')).toBeNull();
+  await expect(listProjects()).rejects.toThrow('transaction failed');
+});
+
 it('separates local module versions from address copies and retains loaded entries through a read failure', async () => {
   const kind = 'sha256:' + hash;
-  const fail = moduleStorage(new Map<string, unknown>([
+  const fail = databaseReads(new Map<string, unknown>([
     [kind, { title: 'Pad', html }], ['address:' + address, copy], ['address:bad', { event: {}, blobs: {} }],
   ]));
   const kinds = await listLocalModules();
