@@ -83,6 +83,7 @@ async function dragSelect(locator) {
   await page.mouse.up();
 }
 const clip = () => ev(() => navigator.clipboard.readText());
+const copySelection = process.platform === 'darwin' ? /^\s*Copy\s*⌘C\s*$/ : /^\s*Copy\s*Ctrl\+C\s*$/;
 
 try {
 
@@ -190,7 +191,7 @@ try {
       const items = await page.locator('[data-context-menu] [role="menuitem"]').allTextContents();
       check(`${at} right-click: a selection offers Copy (and the reply)`, items.some((t) => /^Copy/.test(t.trim())) && items.some((t) => /Copy reply/.test(t)), JSON.stringify(items));
       if (shots && engine === 'chromium' && w === 1440) await page.locator('[data-agent]').screenshot({ path: join(shotDir, 'context-menu.png') });
-      await page.locator('[data-context-menu] [role="menuitem"]', { hasText: /^\s*Copy\s*⌘C/ }).first().click();
+      await page.locator('[data-context-menu] [role="menuitem"]', { hasText: copySelection }).click();
       await page.waitForTimeout(150);
       check(`${at} right-click Copy: copies the selection`, (await clip()) === selected, JSON.stringify(await clip()));
       await box.fill('take: ');
