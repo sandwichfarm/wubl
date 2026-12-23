@@ -115,6 +115,8 @@ it('allows time for audio after a slow software frame and draws immediately afte
   expect([0, 16, 79, 80, 180, 279, 280, 1000].map(draw)).toEqual([
     true, false, false, true, false, false, true, true,
   ]);
+  // A populated stage can take over 320 ms to draw on a software renderer.
+  expect([1380, 1639, 1640, 2400].map(draw)).toEqual([false, false, true, true]);
 });
 
 it('keeps every hardware draw', ({ onTestFinished }) => {

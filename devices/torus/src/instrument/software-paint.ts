@@ -16,7 +16,9 @@ export class SoftwarePaint {
       // The first animation callback after a draw includes the time spent
       // waiting on the renderer. Bound the interval so a hidden tab can resume.
       const elapsed = now - this.submitted;
-      this.next = this.submitted + Math.max(INTERVAL_MS, Math.min(2 * elapsed, 4 * INTERVAL_MS));
+      // Populated scenes can still be drawing when an empty one would resume.
+      const cap = (emptyPose ? 4 : 8) * INTERVAL_MS;
+      this.next = this.submitted + Math.max(INTERVAL_MS, Math.min(2 * elapsed, cap));
       this.submitted = undefined;
     }
     if (now < this.next || (emptyPose && this.emptyPose?.equals(emptyPose))) return false;
