@@ -110,3 +110,21 @@ All values are MiB. The two arm columns show medians. Signed changes subtract th
 | 64 | On | Renderer private footprint after drain | 671.76 | 619.43 | −52.33 | −53.94 / −50.72 |
 
 With 64 modules and profiling enabled, the browser process tree used 31.82 MiB more RSS at the end of playback. Its renderer processes accounted for 31.65 MiB of that difference. Chromium reported 52.33 MiB less private renderer memory later, after the audio queue drained. The operating system counts shared pages in resident memory and the private measurement uses a different time and scope. The heap and backing storage readings cover the main JavaScript isolate. Chromium’s allocator and heap counters overlap. Adding them would double count memory.
+
+## Reusing an effect's input buffer
+
+[Three effects and six full-song pairs](runs/three-effects.json.gz) tested writing the output directly into an input buffer. This requires a single recipient and a transferred buffer with no other users. Filter, Delay and Reverb each matched the current implementation in 746 cases. The tests compared 1,137,024 stereo frames in each build, including retained buffer, fallback and error cases. Each comparison used the guest code from the macOS or Linux fixture as its control. The local variant changed only the allocation for 512-frame live blocks with no events, extensions or sidechain.
+
+Each Chromium pair played the same 64-module arrangement for 12 seconds with live input from the test fixture, then exported it twice. Both versions ran at a 40 ms horizon with no missing quanta from the start. All 24 WAV files matched. The two build columns are medians. The paired change is the median of the six within-pair differences. A larger margin is better.
+
+| Measure | Current path | Buffer reuse | Paired change | Lower with reuse |
+| --- | ---: | ---: | ---: | ---: |
+| CPU, % of one core | 114.9 | 112.45 | -2.34 | 4/6 |
+| Resident memory, MiB | 1633.29 | 1631.96 | -6.79 | 4/6 |
+| 99th percentile reply time, ms | 13.85 | 14.05 | +0.25 | 2/6 |
+| 5th percentile margin, ms | 40 | 37.33 | -2.67 | 3/6 |
+| First export, ms | 3613.2 | 3593.8 | -39.05 | 3/6 |
+| Second export, ms | 3548.35 | 3489.25 | +25.05 | 2/6 |
+| Other CPU load, % of one core | 333.5 | 317.6 | -53.35 | 4/6 |
+
+The change reduced measured CPU and resident memory in four pairs. Background CPU was also lower in four pairs. Reply times at the 99th percentile increased in four pairs. These changes do not demonstrate a consistent gain, and reusing a buffer would require each effect to keep exclusive ownership at every call. The original allocation remains in place.
