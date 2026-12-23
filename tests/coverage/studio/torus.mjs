@@ -39,6 +39,37 @@ async function fullscreen(frame) {
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 }
 
+// The instrument handle makes both writers optional. A read-only binding
+// should still let the musician adjust the local panel without altering DSP.
+async function localTuning(frame) {
+  const pitch = frame.getByTestId('tuning-slider');
+  const bypass = frame.getByTestId('eq-bypass');
+  const current = await pitch.inputValue();
+  const next = current === '444' ? '440' : '444';
+  const enabled = await bypass.getAttribute('aria-pressed');
+  const settings = () => frame.evaluate(() => [window.__torus.getA4Hz(), window.__torus.getEq()]);
+  const before = await settings();
+  const original = await frame.evaluateHandle(() => {
+    const handle = window.__torus;
+    window.__torus = { ...handle, setA4Hz: undefined, setEq: undefined };
+    return handle;
+  });
+  try {
+    await frame.getByTestId('tuning-preset-' + next).click();
+    await bypass.click();
+    assert.equal(await pitch.inputValue(), next);
+    assert.equal(await bypass.getAttribute('aria-pressed'), String(enabled !== 'true'));
+    assert.deepEqual(await settings(), before);
+    await frame.getByTestId('tuning-preset-' + current).click();
+    await bypass.click();
+    assert.equal(await pitch.inputValue(), current);
+    assert.equal(await bypass.getAttribute('aria-pressed'), enabled);
+  } finally {
+    await frame.evaluate(handle => { window.__torus = handle; }, original);
+    await original.dispose();
+  }
+}
+
 async function browse(frame) {
   await frame.evaluate(() => window.__torus.openInfo());
   await frame.getByTestId('preset-tier-foundations').click();
@@ -46,6 +77,7 @@ async function browse(frame) {
   assert.equal(await frame.getByTestId('presets-catalog').locator('.preset-list button').count(), 20);
   await frame.getByRole('button', { name: /Tuning & EQ/ }).click();
   await frame.getByTestId('info-advanced-panel').waitFor();
+  await localTuning(frame);
   const dialog = frame.getByRole('dialog', { name: 'About Torus' });
   await frame.getByTestId('tuning-slider').press('Escape');
   await dialog.waitFor({ state: 'detached' });

@@ -52,6 +52,7 @@ function mountView() {
       get clientWidth() { return rect.width; },
       get clientHeight() { return rect.height; },
       getBoundingClientRect: () => rect,
+      getContext: () => null,
     }),
   });
   return { rect, view: new TorusView(document.createElement('canvas')) };
@@ -127,4 +128,25 @@ it('preserves the direction of a screen pull across zoom levels and caps a large
   const jump = drag(740, -740);
   expect(Math.hypot(jump.du, jump.dv)).toBeCloseTo(0.8, 8);
   expect(jump.du / jump.dv).toBeCloseTo(near.du / near.dv, 8);
+});
+
+it('hit-tests a pending plus in canvas coordinates and retires it when the body arrives', ({ onTestFinished }) => {
+  const { rect, view } = mountView();
+  onTestFinished(() => view.dispose());
+  rect.left = 84;
+  rect.top = 71;
+  view.setFullBleed(true);
+  view.resize();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const shape = { shape: 'sphere', instrument: 'pulse', scale: 1, on: true, volume: 1 } as const;
+  const body = { u: 0, v: 0, vu: 0, vv: 0 };
+  // Exercise the view independently with a shape reserved but no body yet.
+  expect(view.place([], [shape], 1, [])).toHaveLength(0);
+  expect(view.pickPlus(x, y)).toBe(0);
+  expect(view.pickPlus(x + 47, y)).toBe(0);
+  expect(view.pickPlus(x + 49, y)).toBeNull();
+  expect(view.pickPlus(x - rect.left, y - rect.top)).toBeNull();
+  expect(view.place([body], [shape], 1, [])).toHaveLength(1);
+  expect(view.pickPlus(x, y)).toBeNull();
 });
