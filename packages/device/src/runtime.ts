@@ -1,5 +1,5 @@
 import { flowPayload, type DeviceToShell } from '@wubl/protocol';
-import { connectToWubl, isRenderPull, type FlowHandle, type FlowPull } from '@wubl/sdk';
+import { connectToDeviceFlow, isRenderPull, type FlowHandle, type FlowPull } from '@wubl/sdk';
 import { createDeviceCore, type DeviceDefinition, type DeviceView } from './core.ts';
 
 export interface SurfaceApi {
@@ -74,7 +74,7 @@ function deviceSession(def: DeviceDefinition, opts: RunOptions): SurfaceApi {
     );
   }
 
-  connectToWubl({ module: { name: def.name, role: def.role }, timeoutMs: opts.shellTimeoutMs, onFlow });
+  connectToDeviceFlow({ module: { name: def.name, role: def.role }, timeoutMs: opts.shellTimeoutMs, onFlow });
   return {
     view: core.view,
     setParam: core.setParam,

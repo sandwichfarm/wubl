@@ -8,6 +8,20 @@ A wubl flow uses format `wubl.device`, 48,000 ticks per second and capacity 256.
 
 `legacyDeviceApi(flow)` is for hosts running previously built devices. It adapts the historical inbound channel interface to the same FLOW handle, preserving the original module bytes. New modules should bind directly.
 
+### Updating custom source
+
+`runDevice` now connects directly. Hand-written devices can still supply
+`connectToWubl({ module, onChannel })` or subscribe with
+`incOnChannelOpened`. Both accept only host-opened device flows. Existing
+published HTML can stay as it is.
+
+When rebuilding, use `onFlow`, handle controls with `onSignal` and reply to
+each `onPull` with its exact ID. A reply received after cancellation cannot
+complete another pull. The old peer and topic operations `incOpenChannel`,
+`incEmit` and `incOn` have no equivalent in an isolated processor. The new
+minor release removes them. Keep projects that need the generic messaging
+API on their existing SDK version until those operations are ported.
+
 ## Install
 
 ```sh

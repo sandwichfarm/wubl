@@ -77,6 +77,8 @@ The SDK's `WUBL_NAPS` table in `packages/sdk/src/domains.ts` also covers domains
 
 Module authors usually call [`runDevice`](/sdk/) from `@wubl/device`. A custom runtime can use [`connectToWubl`](/tooling/outside-wubl) and the `FlowHandle` type from `@wubl/sdk`, or implement the [direct API](/protocol/#implementing-a-device-without-the-sdk). The host supplies `window.napplet.flow`. A module needs no prerelease runtime dependency.
 
+Existing published device scripts can keep using their inbound callback. The guest adapter also accepts `onChannel` and `incOnChannelOpened` in rebuilt source. To upgrade, use `onFlow`, handle controls through `onSignal` and match every block to its pull ID. The peer and topic operations `incOpenChannel`, `incEmit` and `incOn` are no longer SDK exports.
+
 `@wubl/shim` provides `installWublRuntime({ domains })` for a standalone host. It installs the requested subset of `flow`, `theme` and `resource` before the guest script runs. The studio uses Kehto's own prelude and grants `flow`. Its guest adapter supports [older builds](/protocol/versioning#identifying-the-binding) on this same binding.
 
 ## Agent skills

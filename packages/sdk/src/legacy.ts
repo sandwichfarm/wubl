@@ -15,7 +15,7 @@ export interface LegacyDeviceApi {
   };
 }
 
-function legacyChannel(flow: FlowHandle, options: LegacyDeviceOptions): ChannelHandle {
+export function legacyChannel(flow: FlowHandle, options: LegacyDeviceOptions = {}): ChannelHandle {
   const id = flow.flowId;
   const peer = 'shell';
   const listeners = new Set<(event: ChannelEvent) => void>();

@@ -9,5 +9,8 @@ export type { Theme, ThemeColors } from '@napplet/nap/theme/types';
 
 export { WUBL_DOMAINS, WUBL_NAPS, type WublDomain } from './domains.ts';
 export { BRAND, LINKS, WUBL_TOPIC } from './brand.ts';
-export { connectToWubl, type ShellKind, type ConnectOptions, type Connection } from './detect.ts';
+export {
+  connectToDeviceFlow, connectToWubl, incOnChannelOpened,
+  type ShellKind, type ConnectOptions, type FlowConnectOptions, type Connection,
+} from './detect.ts';
 export { renderWublNotice, showWublNotice, hideWublNotice, type NoticeModule } from './notice.ts';

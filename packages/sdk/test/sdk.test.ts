@@ -1,8 +1,36 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deviceFlow } from '../../../tests/fixtures/device-flow.ts';
-import { connectToWubl, renderWublNotice, WUBL_DOMAINS, WUBL_NAPS, WUBL_TOPIC } from '../src/index.ts';
+import { connectToWubl, incOnChannelOpened, renderWublNotice, WUBL_DOMAINS, WUBL_NAPS, WUBL_TOPIC } from '../src/index.ts';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it('rebuilds the prior inbound callback on the granted device flow without a channel grant', async () => {
+  const { connect } = deviceFlow();
+  const onChannel = vi.fn();
+  const c = connectToWubl({ module: { name: 'older' }, onChannel });
+  const { replies } = connect('old');
+  expect(await c.kind).toBe('wubl');
+  const [handle] = onChannel.mock.calls[0];
+  handle.emit({ type: 'hello' });
+  expect(replies).toEqual([{ type: 'hello', transport: 'legacy' }]);
+  c.close();
+  connect('other');
+  expect(onChannel).toHaveBeenCalledOnce();
+});
+
+it('supports the old inbound subscription only on an authorized device flow', () => {
+  const opened = vi.fn();
+  expect(() => incOnChannelOpened(opened)).toThrow('did not grant');
+  vi.stubGlobal('napplet', { inc: { channel: { onOpened: opened } } });
+  expect(() => incOnChannelOpened(opened)).toThrow('did not grant');
+  const { connect } = deviceFlow();
+  const sub = incOnChannelOpened(opened);
+  expect(connect('wrong', { format: 'text' }).handle.close).toHaveBeenCalledOnce();
+  connect('old');
+  sub.close();
+  connect('new');
+  expect(opened).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'old', peer: 'shell' }));
+});
 
 describe('@wubl/sdk', () => {
   it('exposes exactly the three wubl domains, each pinned to a NAP revision', () => {
