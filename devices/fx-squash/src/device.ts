@@ -160,6 +160,7 @@ const dbToGain = (d: number): number => Math.pow(10, d / 20);
 export const definition: DeviceDefinition = {
   name: 'fx-squash',
   role: 'effect',
+  offlineSpans: true,
   color: '#FF3D7F',
   params,
   pages: [

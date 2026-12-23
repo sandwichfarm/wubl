@@ -20,6 +20,18 @@ it('respects shell PCM preference and rejects a connection without a shared enco
 });
 
 describe('checkHello', () => {
+  it('accepts only a literal span capability and sanitizes transport hints independently', () => {
+    const direct = Object.freeze({ ...base, transport: 'flow', offlineSpans: true });
+    expect(checkHello(direct)).toBe(direct);
+    for (const offlineSpans of [false, null, 1, 'true', {}]) {
+      const hello = Object.freeze({ ...direct, offlineSpans });
+      expect(checkHello(hello)).toEqual({ ...base, transport: 'flow' });
+      expect(hello.offlineSpans).toBe(offlineSpans);
+      expect(checkHello({ ...hello, transport: 'future' })).toEqual(base);
+    }
+    expect(checkHello({ ...direct, transport: 'other' })).toEqual({ ...base, offlineSpans: true });
+  });
+
   it('accepts direct, adapted and unmarked guests independently of the protocol version', () => {
     for (const protocol of ['0.1.0', PROTOCOL_VERSION]) {
       for (const hint of [{}, { transport: 'legacy' }, { transport: 'flow' }]) {

@@ -75,6 +75,7 @@ class Voice {
 export const definition: DeviceDefinition = {
   name: 'poly',
   role: 'instrument',
+  offlineSpans: true,
   color: '#3D7BFF',
   surface: { w: 760, h: 240 },
   params,

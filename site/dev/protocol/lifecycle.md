@@ -17,7 +17,7 @@ shell                                   device
   │ ◄───────────────────────────────────── │
   │  state.set { params, device }          │
   │ ─────────────────────────────────────► │
-  │  pull(id, t0, frames, render)          │  one per block, a horizon ahead
+  │  pull(id, t0, frames, render)          │  one per interval, a horizon ahead
   │ ─────────────────────────────────────► │
   │                    reply(id, block)   │  exactly one per render
   │ ◄───────────────────────────────────── │
@@ -52,6 +52,8 @@ Normative:
 ## The render loop
 
 The shell puts a [`render`](/reference/messages#render) in the payload of each pull. Its `t0` is the pull’s `start` and its `frames` is the pull’s `length`. The device returns the [`block`](/reference/messages#block) with `handle.reply(id, block)`. The binding delivers the result as `flow.pull.result` for that pull ID.
+
+Live pulls cover one processor block. During export, a device can opt into [grouped offline pulls](./timing#grouped-offline-pulls). The same correlation and cancellation rules apply to the entire interval.
 
 - A device MUST reply to every `render` with exactly one `block`, with the same `t0`, the same `frames` and `frames × 2` interleaved stereo samples in the negotiated encoding.
 - A device that declared `hello.reports` (protocol 0.6) MAY send one `report` signal before replying to a pull. The report describes performance decisions or limitations during that render. The device still owes the `block`. Other devices MUST omit reports.

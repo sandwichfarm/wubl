@@ -238,6 +238,7 @@ const SLOT = new Map<string, readonly [number, number]>(VOICE_PARAMS.flatMap((ps
 export const definition: DeviceDefinition = {
   name: 'drums',
   role: 'instrument',
+  offlineSpans: true,
   color: '#FF6B1A',
   voices: VOICES,
   surface: { w: 760, h: 240 },

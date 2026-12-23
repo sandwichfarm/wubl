@@ -41,6 +41,8 @@
  * presets (at most `MAX_PRESETS`, checked by `checkPresets`) so the shell can
  * list, apply and search them. Devices that omit it behave as before.
  */
+import { helloFields } from './render-capabilities.ts';
+export { OFFLINE_BLOCK_FRAMES, MAX_OFFLINE_BLOCKS } from './render-capabilities.ts';
 export { WUBL_FLOW, flowPayload, type FlowValue } from './flow.ts';
 
 export const PROTOCOL_VERSION = '0.6.0';
@@ -98,6 +100,8 @@ export interface Hello {
   readonly protocol: string;
   /** Advisory only. Direct FLOW clients report `flow`, the guest compatibility adapter stamps `legacy`. */
   readonly transport?: 'flow' | 'legacy';
+  /** Can keep the configured processor block size inside an event-free offline pull. */
+  readonly offlineSpans?: true;
   readonly name: string;
   readonly role: Role;
   readonly params: readonly ParamSpec[];
@@ -299,6 +303,8 @@ export interface Render {
   readonly playing: boolean;
   /** Offline bounce. Live inputs must be silent. */
   readonly offline?: true;
+  /** Only with hello.offlineSpans. Each processor call still covers configure.blockFrames. */
+  readonly offlineBlockFrames?: 512;
   readonly recording?: true;
   /** Effects only: the input block, same encoding as `block.pcm`. */
   readonly input?: Pcm;
@@ -345,13 +351,6 @@ function validNoteFx(f: unknown): f is NoteFxSpec {
   if (f.unit !== undefined && !isStr(f.unit)) return false;
   if (f.options !== undefined && (!Array.isArray(f.options) || !f.options.every(isStr))) return false;
   return true;
-}
-
-// Ignore unknown hints from older or third-party guests without changing the original message.
-function helloFields(m: Record<string, unknown>) {
-  if (m.transport === undefined || m.transport === 'flow' || m.transport === 'legacy') return m;
-  const { transport: _ignored, ...fields } = m;
-  return fields;
 }
 
 /**

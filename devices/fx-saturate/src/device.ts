@@ -108,6 +108,7 @@ const guard = (x: number): number => {
 export const definition: DeviceDefinition = {
   name: 'fx-saturate',
   role: 'effect',
+  offlineSpans: true,
   color: '#FFC21A',
   latency: LATENCY,
   params,

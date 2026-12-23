@@ -14,6 +14,7 @@ export const B = 512;
 /** What the checks need to know about a device: its hello, or its definition. */
 export interface DeviceShape {
   readonly role: 'instrument' | 'effect';
+  readonly offlineSpans?: boolean;
   readonly voices?: readonly string[];
   readonly noteFx?: DeviceDefinition['noteFx'];
   readonly sidechain?: boolean;
@@ -94,6 +95,28 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
   return runChecks(def, () => harness(def), opts);
 }
 
+/** A grouped request must preserve the samples of the same independent processor calls. */
+function checkOfflineSpan(make: () => Harness, effect: boolean, note: number) {
+  const grouped = make();
+  const separate = make();
+  const input = effect ? Float32Array.from({ length: 4 * B }, (_, i) => Math.sin(i / 11) * 0.3) : undefined;
+  const request = { type: 'render', offline: true, events: [], bpm: 120, playing: true, frames: B };
+  const first = { ...request, t0: 0, events: effect ? [] : [{ t: 0, kind: 'on', note, vel: 0.8 }] };
+  for (const h of [grouped, separate]) h.send({ ...first, input: input?.slice(0, B * 2) });
+  const replies = grouped.send({ ...request, t0: B, frames: 2 * B, offlineBlockFrames: B, input });
+  const a = replies[0];
+  if (replies.length !== 1 || a?.type !== 'block' || a.t0 !== B || a.frames !== 2 * B ||
+      !(a.pcm instanceof Float32Array) || a.pcm.length !== B * 4) return 'invalid grouped block';
+  for (const offset of [0, B]) {
+    const piece = input?.slice(offset * 2, (offset + B) * 2);
+    const [b] = separate.send({ ...request, t0: B + offset, input: piece });
+    if (b?.type !== 'block' || !(b.pcm instanceof Float32Array) || b.pcm.length !== B * 2) return 'invalid reference block';
+    const span = a.pcm;
+    if (!b.pcm.every((x, i) => Number.isFinite(x) && Object.is(x, span[offset * 2 + i]))) return 'offline samples differ';
+  }
+  return true;
+}
+
 /**
  * The same checks against any transport. `@wubl/conformance` runs them over
  * NAP-FLOW against a built module in a browser, one fresh frame per harness.
@@ -117,6 +140,7 @@ export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: 
     return h.out[1]?.type === 'ready' ? true : `got ${h.out[1]?.type ?? 'nothing'}`;
   });
   check('one block per render, right shape', () => { const h = make(); h.render(); h.render(); return true; });
+  if (def.offlineSpans) check('offline grouping preserves each block', () => checkOfflineSpan(make, def.role === 'effect', note));
 
   if (def.role === 'instrument') {
     check('note-on lands on its exact sample', () => {

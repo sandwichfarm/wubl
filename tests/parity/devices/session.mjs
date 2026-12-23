@@ -39,7 +39,9 @@ function open({ transport, runtime }, definition, flowId) {
   assert.equal(messages[0].type, 'flow.signal');
   assert.equal(hello.transport, transport, 'Check the reference SDK predates FLOW');
   assert.equal(marked, transport === 'legacy' ? 1 : 0);
+  assert.equal(hello.offlineSpans, transport === 'flow' && definition.offlineSpans ? true : undefined);
   assert.notEqual(typeof checkHello(hello), 'string', 'Invalid device hello');
+  delete hello.offlineSpans;
   delete hello.transport;
   return { messages, signal, receive, dispose: binding.dispose, transferred: () => transfers };
 }

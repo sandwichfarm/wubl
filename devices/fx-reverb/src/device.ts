@@ -76,6 +76,7 @@ export const params: readonly ParamSpec[] = [
 export const definition: DeviceDefinition = {
   name: 'fx-reverb',
   role: 'effect',
+  offlineSpans: true,
   color: '#1FD18A',
   params,
   pages: [
