@@ -27,7 +27,7 @@ function change(source, from, to) {
 
 // The only downstream addition. The factory has no free references to the
 // host. The getter returns a listener for a flow the guest already holds.
-// Leave the grant set, namespace keys and the authenticated transport intact.
+// Leave the grant set, enumerable domains and authenticated transport intact.
 function compatibility(source) {
   const script = buildSync({
     stdin: { contents: "export { legacyDeviceApi } from './packages/sdk/src/legacy.ts'", resolveDir: root },
@@ -35,21 +35,27 @@ function compatibility(source) {
   }).outputFiles[0].text;
   const adapter = change(script, 'export {\n  legacyDeviceApi\n};', 'return legacyDeviceApi;');
   assert(!/<\/script|^import\b|^export\b|\bpostMessage\b/im.test(adapter));
+  const guard = '  function guardNappletNamespace(namespace) {';
   const setup = [
+    '  const legacyAlias = flow && !allowed.has("inc");',
     '  let legacy;',
     '  function olderGuest() {',
     ...adapter.trim().split('\n').map(line => line && '    ' + line),
     '  }',
+    guard,
+    '    if (legacyAlias) Object.defineProperty(namespace, "inc", {',
+    '      get() { return legacy ??= olderGuest()(flow); }',
+    '    });',
   ].join('\n');
-  const guard = '  function guardNappletNamespace(namespace) {';
-  const proxy = '    return new Proxy(namespace, {';
-  return change(change(source, guard, setup + '\n' + guard), proxy, [
-    proxy,
-    '      get(obj, name, receiver) {',
-    '        if (name === "inc" && flow && !allowed.has("inc")) return legacy ??= olderGuest()(flow);',
-    '        return Reflect.get(obj, name, receiver);',
-    '      },',
-  ].join('\n'));
+  // Kehto normally acknowledges writes to unknown domains. Proxy invariants
+  // require accurate results for the non-configurable compatibility getter.
+  const set = '      set(obj, prop, value) {';
+  const define = '      defineProperty(obj, prop, descriptor) {';
+  const supports = '    function supports(domain) {';
+  let patched = change(source, guard, setup);
+  patched = change(patched, set, set + '\n        if (legacyAlias && prop === "inc") return false;');
+  patched = change(patched, define, define + '\n        if (legacyAlias && prop === "inc") return Reflect.defineProperty(obj, prop, descriptor);');
+  return change(patched, supports, supports + '\n      if (legacyAlias && domain === "inc") return false;');
 }
 
 // tsup hashes a chunk's full build graph. Match the first source module

@@ -2,7 +2,7 @@
  * Booted in the module's frame. Only this fixture projects the old device
  * API. The page sees FLOW envelopes and performs the synchronous handoff.
  */
-import { legacyDeviceApi, type FlowApi, type FlowHandle, type FlowPull, type FlowValue } from '@wubl/sdk';
+import { legacyDeviceApi, type FlowApi, type FlowHandle, type FlowPull, type FlowValue, type LegacyDeviceApi } from '@wubl/sdk';
 
 type Signal = { type: 'flow.signal'; flowId: string; payload: FlowValue };
 type Opened = Pick<FlowHandle, 'flowId' | 'format' | 'ticksPerSecond' | 'capacity'> & { type: 'flow.opened' };
@@ -75,7 +75,8 @@ const open: OpenGuest = (message, post, violation) => {
   };
 };
 
-Object.assign(globalThis, {
-  __wublOpen: open,
-  napplet: { flow, inc: legacyDeviceApi(flow, { onViolation: detail => onViolation(detail) }) },
+let legacy: LegacyDeviceApi | undefined;
+const napplet = Object.defineProperty({ flow }, 'inc', {
+  get() { return legacy ??= legacyDeviceApi(flow, { onViolation: detail => onViolation(detail) }); },
 });
+Object.assign(globalThis, { __wublOpen: open, napplet });

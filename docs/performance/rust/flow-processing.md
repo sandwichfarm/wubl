@@ -63,7 +63,7 @@ The driver rotated through 640 prepared requests for 512 frames. The mixed fixtu
 | node v26.14.0 | many | 10,240 | 1802.35 | 1750.84 | -3.19% | 26/32 |
 | node v26.14.0 | sink | 10,240 | 1798.48 | 1742.55 | -2.09% | 24/32 |
 
-The 20% saving on mixed normalization became about 3% across the 64-window service in Chromium. This experiment excludes browser delivery, frame registration, transfers, worker scheduling, guest DSP and painting. Even a 60 ns saving at 6,000 blocks per second amounts to 0.36 ms per second. System CPU and audio deadlines need a separate playback measurement.
+The normalizer saved 20% on the mixed fixture. Across the 64-window service in Chromium, the normalizer and the change to pending pull fields together saved 3.38%. This experiment excludes browser delivery, frame registration, transfers, worker scheduling, guest DSP and painting. Even a 60 ns saving at 6,000 blocks per second amounts to 0.36 ms per second. System CPU and audio deadlines need a separate playback measurement.
 
 ## Inspect the samples
 

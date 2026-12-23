@@ -71,13 +71,9 @@ export function createWublNapplet(domains: readonly WublDomain[]): Partial<WublN
   const api = next.flow;
   if (!api) return next;
   let legacy: LegacyDeviceApi | undefined;
-  return new Proxy(next, {
-    get(target, property, receiver) {
-      if (property === 'inc') return legacy ??= legacyDeviceApi(api);
-      return Reflect.get(target, property, receiver);
-    },
-    set: (target, key, value) => key !== 'inc' && Reflect.set(target, key, value),
-    defineProperty: (target, key, descriptor) => key !== 'inc' && Reflect.defineProperty(target, key, descriptor),
+  // Old modules check for an own property before registering their listener.
+  return Object.defineProperty(next, 'inc', {
+    get() { return legacy ??= legacyDeviceApi(api); },
   });
 }
 

@@ -17,16 +17,21 @@ describe('@wubl/shim', () => {
     expect(Object.keys(createWublNapplet(['flow']))).toEqual(['flow']);
   });
 
-  it('keeps the adapter local to a flow grant and hides it from the domain list', () => {
+  it('supports old property checks without listing or granting INC', () => {
     const n = createWublNapplet(['flow']);
-    expect('inc' in n).toBe(false);
+    expect('inc' in n).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(n, 'inc')).toEqual({
+      get: expect.any(Function), set: undefined, configurable: false, enumerable: false,
+    });
     expect(n.inc).toBe(n.inc);
     expect(Object.keys(n.inc!)).toEqual(['channel']);
     expect(Reflect.set(n, 'inc', {})).toBe(false);
     expect(Reflect.defineProperty(n, 'inc', { value: {} })).toBe(false);
+    expect(Reflect.deleteProperty(n, 'inc')).toBe(false);
+    expect(Object.keys(n)).toEqual(['flow']);
     expect(Reflect.set(n, 'note', 42)).toBe(true);
     expect(Reflect.defineProperty(n, 'other', { value: {} })).toBe(true);
-    expect(createWublNapplet(['theme']).inc).toBeUndefined();
+    expect('inc' in createWublNapplet(['theme'])).toBe(false);
     expect(wublDomains(['inc'])).toEqual([]);
   });
 

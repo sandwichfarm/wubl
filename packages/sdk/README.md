@@ -15,12 +15,19 @@ A wubl flow uses format `wubl.device`, 48,000 ticks per second and capacity 256.
 `incOnChannelOpened`. Both accept only host-opened device flows. Existing
 published HTML can stay as it is.
 
-The adapter accepts deferred replies until the host deadline. An older
-block only identifies its start and length. When two deferred requests have
-the same interval, replies are matched in request order. If a cancelled
-request never replies, the first deferred answer for that interval can be
-discarded to avoid replaying stale audio. A synchronous answer always belongs
-to its current render call. Direct FLOW devices identify each request by ID.
+An older block identifies only its start and length. The adapter can accept
+answers for different intervals in any order. If an interval repeats before
+the first answer arrives, the adapter holds the repeat and subsequent inputs
+in order. This also applies after cancellation. A valid late block then drains
+the cancelled request without reaching the mixer. Synchronous devices can
+answer the same interval on every call.
+
+Each delivered render must produce exactly one valid answer. If the original
+device never answers, a repeat can wait until the caller cancels it, the host
+deadline expires or the device closes. A reset rejects any renders still
+waiting for delivery. If too many unanswered clocks or inputs accumulate,
+the adapter closes the flow. A fresh device instance starts with no pending
+work. Direct FLOW devices can immediately reuse the clock with a new ID.
 
 When rebuilding, use `onFlow`, handle controls with `onSignal` and reply to
 each `onPull` with its exact ID. A reply received after cancellation cannot

@@ -53,12 +53,17 @@ async function checkPcm(page, source) {
 }
 
 async function checkReplies(page) {
+  // Keep the original artifact, then exercise a guest that checks for INC before subscribing.
+  await checkPcm(page, fixture(swap16));
+  const guarded = swap16.replace('<script>', "<script>if ('inc' in window.napplet && Object.prototype.hasOwnProperty.call(window.napplet, 'inc'))");
+  assert.notEqual(guarded, swap16);
+  await checkPcm(page, fixture(guarded));
+
   // Change only the timing or multiplicity of the reply in separate fixtures.
   const reply = /channel\.emit\(\{ type: 'block'.*\}\);/;
   assert.match(swap16, reply);
   const delayed = fixture(swap16.replace(reply, 'queueMicrotask(() => { $& });'));
   const duplicate = fixture(swap16.replace(reply, '$& $&'));
-  await checkPcm(page, fixture(swap16));
   const probe = src => page.evaluate(source => window.__wubl.studio.probeSource(source), src);
   const valid = await probe(delayed);
   const invalid = await probe(duplicate);

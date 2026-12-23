@@ -9,7 +9,7 @@ patchedDependencies:
     hash: ff35843f86cf1e5e2beef3018783f631023c3c2221bef6f4a6d93638d87e6667
     path: patches/@kehto__runtime@0.33.0.patch
   '@kehto/shell@0.40.0':
-    hash: 08b0819a5d4b3ffe7d432eb2a900775e0e31fa4be267c41117ed61cd4fdd7a4c
+    hash: 7c7f96cff3f7803ea3d408ae775fdf4cdcfa348e40599efee28e2670d421cfcd
     path: patches/@kehto__shell@0.40.0.patch
 
 importers:
@@ -681,7 +681,7 @@ importers:
         version: 0.33.0(patch_hash=ff35843f86cf1e5e2beef3018783f631023c3c2221bef6f4a6d93638d87e6667)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@kehto/shell':
         specifier: 0.40.0
-        version: 0.40.0(patch_hash=08b0819a5d4b3ffe7d432eb2a900775e0e31fa4be267c41117ed61cd4fdd7a4c)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))
+        version: 0.40.0(patch_hash=7c7f96cff3f7803ea3d408ae775fdf4cdcfa348e40599efee28e2670d421cfcd)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@napplet/core':
         specifier: ^0.45.0
         version: 0.45.0
@@ -4620,7 +4620,7 @@ snapshots:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
 
-  '@kehto/shell@0.40.0(patch_hash=08b0819a5d4b3ffe7d432eb2a900775e0e31fa4be267c41117ed61cd4fdd7a4c)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))':
+  '@kehto/shell@0.40.0(patch_hash=7c7f96cff3f7803ea3d408ae775fdf4cdcfa348e40599efee28e2670d421cfcd)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))':
     dependencies:
       '@kehto/acl': 0.20.8(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@kehto/runtime': 0.33.0(patch_hash=ff35843f86cf1e5e2beef3018783f631023c3c2221bef6f4a6d93638d87e6667)(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))

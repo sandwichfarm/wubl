@@ -83,11 +83,14 @@ export async function verifyGuest(page, instance, transport) {
   await frame.waitForFunction(() => window.__flowCounts?.results || window.__flowCounts?.other.length,
     undefined, { timeout: 10000 });
   const snapshot = await frame.evaluate(() => ({
-    ...window.__flowCounts, exposed: Object.keys(window.napplet), grant: 'inc' in window.napplet,
-    channel: Object.keys(window.napplet.inc.channel),
+    ...window.__flowCounts, exposed: Object.keys(window.napplet),
+    legacy: 'inc' in window.napplet && Object.hasOwn(window.napplet, 'inc'),
+    adapter: Object.getOwnPropertyNames(window.napplet.inc),
+    channel: Object.getOwnPropertyNames(window.napplet.inc.channel),
   }));
   assert.deepEqual(snapshot.exposed, ['flow']);
-  assert.equal(snapshot.grant, false);
+  assert.equal(snapshot.legacy, true);
+  assert.deepEqual(snapshot.adapter, ['channel']);
   assert.deepEqual(snapshot.channel, ['onOpened']);
   assert.equal(snapshot.marker, transport);
   assert.equal(snapshot.opened, 1);

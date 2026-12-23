@@ -526,7 +526,7 @@ index 1e1a05f..f564ee7 100644
  /**
   * Kehto compatibility layers a shell can keep or drop per napplet.
 diff --git a/dist/index.js b/dist/index.js
-index a3a6b88..58bf0e8 100644
+index a3a6b88..ab96057 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -15,6 +15,7 @@ import {
@@ -962,7 +962,15 @@ index a3a6b88..58bf0e8 100644
    const target = window;
    const allowed = new Set(domains);
    const requestTimeoutMs = 3e4;
-@@ -2824,6 +2970,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -1457,6 +1603,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+       return Object.freeze(strings);
+     }
+     function supports(domain) {
++      if (legacyAlias && domain === "inc") return false;
+       return typeof domain === "string" && !!target.napplet && Object.prototype.hasOwnProperty.call(target.napplet, domain);
+     }
+     const shell2 = {
+@@ -2824,6 +2971,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
      };
    }
    const intentDelivery = allowed.has("intent") ? makeIntentDelivery() : void 0;
@@ -970,7 +978,7 @@ index a3a6b88..58bf0e8 100644
    const shell = allowed.has("shell") ? makeShell() : void 0;
    let gamepad;
    let inc;
-@@ -2849,13 +2996,14 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2849,13 +2997,14 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
    }
    let media;
    function isProtectedDomain(domain) {
@@ -986,10 +994,11 @@ index a3a6b88..58bf0e8 100644
      if (domain === "identity") return makeProtectedIdentity();
      if (domain === "theme") return makeProtectedTheme();
      if (domain === "intent") return makeProtectedIntent();
-@@ -2903,8 +3051,236 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2903,14 +3052,316 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
          return {};
      }
    }
++  const legacyAlias = flow && !allowed.has("inc");
 +  let legacy;
 +  function olderGuest() {
 +    // packages/protocol/src/flow.ts
@@ -1080,73 +1089,148 @@ index a3a6b88..58bf0e8 100644
 +    }
 +
 +    // packages/sdk/src/legacy.ts
-+    function renderQueue(flow, options, deliver) {
-+      const deferred = [];
-+      let active;
-+      let settled = false;
-+      let cancelled = false;
-+      function violation(message) {
-+        if (options.onViolation) options.onViolation(message);
-+        else flow.signal({ type: "fault", message });
-+      }
-+      flow.onCancel(({ pullId }) => {
-+        if (active?.id === pullId) {
-+          cancelled = true;
-+          return;
-+        }
-+        const entry = deferred.find((item) => item.id === pullId);
-+        if (entry) delete entry.id;
-+      });
-+      function render(pull) {
-+        if (!isRenderPull(pull)) {
-+          flow.fail(pull.id, "Invalid render interval");
-+          return;
-+        }
-+        if (deferred.length === flow.capacity) {
-+          const stale = deferred.findIndex((entry) => !entry.id);
-+          if (stale < 0) {
-+            flow.fail(pull.id, "Device render capacity exceeded");
-+            return;
-+          }
-+          deferred.splice(stale, 1);
-+        }
-+        active = pull;
-+        cancelled = settled = false;
-+        try {
-+          deliver(pull.payload);
-+          if (active && !settled) deferred.push({ start: pull.start, length: pull.length, id: cancelled ? void 0 : pull.id });
-+        } catch (error) {
-+          if (active && !settled && !cancelled) flow.fail(pull.id, "Device render handler threw");
-+          throw error;
-+        } finally {
-+          active = void 0;
-+        }
-+      }
-+      function block(value) {
-+        const matches = (entry2) => entry2.start === value.t0 && entry2.length === value.frames;
-+        const immediate = active && matches(active);
-+        const index = immediate ? -1 : deferred.findIndex(matches);
-+        const entry = immediate ? active : deferred[index];
-+        if (!entry || immediate && settled) return violation("Unexpected or duplicate block");
-+        if (entry.id && !(immediate && cancelled)) {
-+          if (!decodePcm(value.pcm, entry.length)) return violation("Invalid device block");
-+          if (!flow.reply(entry.id, flowPayload(value))) return;
-+        }
-+        if (immediate) settled = true;
-+        else deferred.splice(index, 1);
-+      }
-+      function clear() {
-+        active = void 0;
-+        deferred.length = 0;
-+      }
-+      return { render, block, clear };
++    function retainedBytes(value) {
++      if (typeof value === "string") return 2 * value.length;
++      if (value === null || typeof value !== "object") return 8;
++      if (value instanceof ArrayBuffer) return value.byteLength;
++      if (ArrayBuffer.isView(value)) return value.buffer.byteLength;
++      let bytes = 16;
++      for (const [key, field] of Object.entries(value)) bytes += 16 + 2 * key.length + retainedBytes(field);
++      return bytes;
 +    }
++    var RenderQueue = class {
++      pending = [];
++      waiting = [];
++      flow;
++      options;
++      deliver;
++      cancelled = 0;
++      bytes = 0;
++      scheduled = false;
++      constructor(flow, options, deliver) {
++        this.flow = flow;
++        this.options = options;
++        this.deliver = deliver;
++        flow.onCancel(({ pullId }) => this.cancel(pullId));
++      }
++      clear() {
++        this.pending.length = this.waiting.length = 0;
++        this.cancelled = this.bytes = 0;
++      }
++      fail(id, reason) {
++        if (!this.flow.fail(id, reason)) this.flow.close();
++      }
++      cancel(id) {
++        const index = this.waiting.findIndex((item) => item.pull?.id === id);
++        if (index >= 0) {
++          this.remove(index);
++          this.resume();
++          return;
++        }
++        const slot = this.pending.findIndex((item) => item.id === id);
++        if (slot < 0) return;
++        const { start, length } = this.pending[slot];
++        this.pending[slot] = { start, length };
++        if (++this.cancelled > this.flow.capacity) this.flow.close();
++      }
++      index(start, length) {
++        for (let i = this.pending.length - 1; i >= 0; i--) {
++          const item = this.pending[i];
++          if (item.start === start && item.length === length) return i;
++        }
++        return -1;
++      }
++      hold(payload, pull) {
++        const bytes = retainedBytes(payload);
++        if (this.waiting.length >= this.flow.capacity || this.bytes + bytes > 256 * 1024 * 1024) {
++          this.flow.close();
++          return;
++        }
++        this.waiting.push({ payload, pull, bytes });
++        this.bytes += bytes;
++      }
++      remove(index) {
++        const item = this.waiting.splice(index, 1)[0];
++        this.bytes -= item.bytes;
++        return item;
++      }
++      resume() {
++        if (!this.waiting.length || this.scheduled) return;
++        this.scheduled = true;
++        queueMicrotask(() => {
++          this.scheduled = false;
++          this.drain(false);
++        });
++      }
++      drain(reset) {
++        while (this.waiting.length) {
++          const { pull } = this.waiting[0];
++          if (!reset && pull && this.index(pull.start, pull.length) >= 0) return;
++          const item = this.remove(0);
++          try {
++            if (!pull) this.deliver(item.payload);
++            else if (reset) this.fail(pull.id, "Device reconfigured before render");
++            else this.dispatch(pull);
++          } catch (error) {
++            globalThis.reportError?.(error);
++          }
++        }
++      }
++      signal = (value) => {
++        if (value && typeof value === "object" && "type" in value) {
++          if (value.type === "render") return;
++          if (value.type === "configure") this.drain(true);
++        }
++        if (this.waiting.length) this.hold(value);
++        else this.deliver(value);
++      };
++      render = (pull) => {
++        if (!isRenderPull(pull)) return this.fail(pull.id, "Invalid render interval");
++        if (this.waiting.length || this.index(pull.start, pull.length) >= 0) this.hold(pull.payload, pull);
++        else this.dispatch(pull);
++      };
++      dispatch(pull) {
++        if (this.pending.length - this.cancelled >= this.flow.capacity) {
++          return this.fail(pull.id, "Device render capacity exceeded");
++        }
++        this.pending.push(pull);
++        try {
++          this.deliver(pull.payload);
++        } catch (error) {
++          if (this.pending.includes(pull)) {
++            this.cancel(pull.id);
++            this.fail(pull.id, "Device render handler threw");
++          }
++          throw error;
++        }
++        if (this.pending.length) {
++          const slot = this.pending.lastIndexOf(pull);
++          if (slot >= 0) this.pending[slot] = { start: pull.start, length: pull.length, id: pull.id };
++        }
++      }
++      violation(message) {
++        if (this.options.onViolation) this.options.onViolation(message);
++        else this.flow.signal({ type: "fault", message });
++      }
++      block(value) {
++        const index = this.index(value.t0, value.frames);
++        const entry = this.pending[index];
++        if (!entry) return this.violation("Unexpected or duplicate block");
++        if (!decodePcm(value.pcm, entry.length)) return this.violation("Invalid device block");
++        if (entry.id) {
++          if (!this.flow.reply(entry.id, flowPayload(value))) return;
++        } else this.cancelled--;
++        if (index === this.pending.length - 1) this.pending.pop();
++        else this.pending.splice(index, 1);
++        this.resume();
++      }
++    };
 +    function legacyChannel(flow, options = {}) {
 +      const id = flow.flowId;
 +      const peer = "shell";
 +      const listeners = /* @__PURE__ */ new Set();
 +      let closed = false;
-+      const renders = renderQueue(flow, options, deliver);
++      const renders = new RenderQueue(flow, options, deliver);
 +      flow.onClosed(() => {
 +        closed = true;
 +        renders.clear();
@@ -1178,10 +1262,7 @@ index a3a6b88..58bf0e8 100644
 +          if (!closed) listeners.add(listener);
 +          if (!listening && !closed) {
 +            listening = true;
-+            flow.onSignal((value) => {
-+              if (value && typeof value === "object" && "type" in value && value.type === "render") return;
-+              deliver(value);
-+            });
++            flow.onSignal(renders.signal);
 +            flow.onPull(renders.render);
 +          }
 +          return { close() {
@@ -1215,15 +1296,22 @@ index a3a6b88..58bf0e8 100644
 +    return legacyDeviceApi;
 +  }
    function guardNappletNamespace(namespace) {
++    if (legacyAlias) Object.defineProperty(namespace, "inc", {
++      get() { return legacy ??= olderGuest()(flow); }
++    });
      return new Proxy(namespace, {
-+      get(obj, name, receiver) {
-+        if (name === "inc" && flow && !allowed.has("inc")) return legacy ??= olderGuest()(flow);
-+        return Reflect.get(obj, name, receiver);
-+      },
        set(obj, prop, value) {
++        if (legacyAlias && prop === "inc") return false;
          if (typeof prop !== "string" || !allowed.has(prop)) return true;
          obj[prop] = makeDomain(prop, value);
-@@ -3619,7 +3995,7 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+         return true;
+       },
+       defineProperty(obj, prop, descriptor) {
++        if (legacyAlias && prop === "inc") return Reflect.defineProperty(obj, prop, descriptor);
+         if (typeof prop !== "string" || !allowed.has(prop)) return true;
+         if (isProtectedDomain(prop)) {
+           return Reflect.defineProperty(obj, prop, {
+@@ -3619,7 +4070,7 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
          target.addEventListener(type, listener);
          listeners.push(() => target.removeEventListener(type, listener));
        };
@@ -1232,7 +1320,7 @@ index a3a6b88..58bf0e8 100644
          if (settled) return;
          settled = true;
          finishActive = void 0;
-@@ -3630,15 +4006,15 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+@@ -3630,15 +4081,15 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
          }
          resolve(result);
        };
@@ -1252,7 +1340,7 @@ index a3a6b88..58bf0e8 100644
        });
        for (const choice of choices) listen(choice, "click", () => {
          selected = choice.value;
-@@ -3647,16 +4023,16 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+@@ -3647,16 +4098,16 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
        listen(view.ruleBox, "change", mark);
        listen(dialog, "cancel", (event) => {
          event.preventDefault();
@@ -1272,7 +1360,7 @@ index a3a6b88..58bf0e8 100644
        }
      });
    }
-@@ -4265,6 +4641,7 @@ export {
+@@ -4265,6 +4716,7 @@ export {
    classifyBrowserRemoteSources,
    createBrowserApprovalUi,
    createEnforceGate,
@@ -1280,7 +1368,7 @@ index a3a6b88..58bf0e8 100644
    createIdentityProxy,
    createKeysProxy,
    createMediaProxy,
-@@ -4304,4 +4681,26 @@ export {
+@@ -4304,4 +4756,26 @@ export {
    startRuntimeWorker,
    startServiceWorker
  };

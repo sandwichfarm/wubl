@@ -15,72 +15,174 @@ export interface LegacyDeviceApi {
   };
 }
 
-type Interval = Pick<FlowPull, 'start' | 'length'>;
-type Deferred = Interval & { id?: string };
+type Deferred = Pick<FlowPull, 'start' | 'length'> & { id?: string };
+type Held = { pull?: FlowPull; payload: FlowValue; bytes: number };
 
-function renderQueue(flow: FlowHandle, options: LegacyDeviceOptions, deliver: (payload: FlowValue) => void) {
-  // A legacy block has no request id. Prefer its own render callback. For
-  // deferred blocks with identical intervals, request order is the only cue.
-  const deferred: Deferred[] = [];
-  let active: FlowPull | undefined;
-  let settled = false;
-  let cancelled = false;
+// Only a collision retains any payload. Inputs have already passed FLOW's
+// structural limits. Charge whole backing stores, including views into them.
+function retainedBytes(value: FlowValue): number {
+  if (typeof value === 'string') return 2 * value.length;
+  if (value === null || typeof value !== 'object') return 8;
+  if (value instanceof ArrayBuffer) return value.byteLength;
+  if (ArrayBuffer.isView(value)) return value.buffer.byteLength;
+  let bytes = 16;
+  for (const [key, field] of Object.entries(value)) bytes += 16 + 2 * key.length + retainedBytes(field);
+  return bytes;
+}
 
-  function violation(message: string): void {
-    if (options.onViolation) options.onViolation(message);
-    else flow.signal({ type: 'fault', message });
+// A channel block has no request ID. Do not start a second producer for
+// the same clock until the first has answered, even after cancellation.
+// Unrelated work runs immediately up to the first collision. From there,
+// preserve the device's input order, including state and sample changes.
+class RenderQueue {
+  private readonly pending: Deferred[] = [];
+  private readonly waiting: Held[] = [];
+  private readonly flow: FlowHandle;
+  private readonly options: LegacyDeviceOptions;
+  private readonly deliver: (payload: FlowValue) => void;
+  private cancelled = 0;
+  private bytes = 0;
+  private scheduled = false;
+
+  constructor(flow: FlowHandle, options: LegacyDeviceOptions, deliver: (payload: FlowValue) => void) {
+    this.flow = flow;
+    this.options = options;
+    this.deliver = deliver;
+    flow.onCancel(({ pullId }) => this.cancel(pullId));
   }
 
-  flow.onCancel(({ pullId }) => {
-    if (active?.id === pullId) { cancelled = true; return; }
-    const entry = deferred.find(item => item.id === pullId);
-    if (entry) delete entry.id;
-  });
+  clear(): void {
+    this.pending.length = this.waiting.length = 0;
+    this.cancelled = this.bytes = 0;
+  }
 
-  function render(pull: FlowPull): void {
-    if (!isRenderPull(pull)) { flow.fail(pull.id, 'Invalid render interval'); return; }
-    if (deferred.length === flow.capacity) {
-      const stale = deferred.findIndex(entry => !entry.id);
-      if (stale < 0) { flow.fail(pull.id, 'Device render capacity exceeded'); return; }
-      deferred.splice(stale, 1);
+  private fail(id: string, reason: string): void {
+    if (!this.flow.fail(id, reason)) this.flow.close();
+  }
+
+  private cancel(id: string): void {
+    const index = this.waiting.findIndex(item => item.pull?.id === id);
+    if (index >= 0) {
+      this.remove(index);
+      this.resume();
+      return;
     }
-    active = pull;
-    cancelled = settled = false;
+    const slot = this.pending.findIndex(item => item.id === id);
+    if (slot < 0) return;
+    // Evicting a cancelled clock could let an old answer satisfy a new pull.
+    const { start, length } = this.pending[slot]!;
+    this.pending[slot] = { start, length };
+    if (++this.cancelled > this.flow.capacity) this.flow.close();
+  }
+
+  private index(start: unknown, length: unknown): number {
+    // Synchronous devices always answer the most recently delivered pull.
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const item = this.pending[i]!;
+      if (item.start === start && item.length === length) return i;
+    }
+    return -1;
+  }
+
+  private hold(payload: FlowValue, pull?: FlowPull): void {
+    const bytes = retainedBytes(payload);
+    if (this.waiting.length >= this.flow.capacity || this.bytes + bytes > 256 * 1024 * 1024) {
+      this.flow.close();
+      return;
+    }
+    this.waiting.push({ payload, pull, bytes });
+    this.bytes += bytes;
+  }
+
+  private remove(index: number): Held {
+    const item = this.waiting.splice(index, 1)[0]!;
+    this.bytes -= item.bytes;
+    return item;
+  }
+
+  private resume(): void {
+    if (!this.waiting.length || this.scheduled) return;
+    // Return borrowed scratch space to the previous callback first.
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      this.drain(false);
+    });
+  }
+
+  private drain(reset: boolean): void {
+    while (this.waiting.length) {
+      const { pull } = this.waiting[0]!;
+      if (!reset && pull && this.index(pull.start, pull.length) >= 0) return;
+      const item = this.remove(0);
+      try {
+        if (!pull) this.deliver(item.payload);
+        else if (reset) this.fail(pull.id, 'Device reconfigured before render');
+        else this.dispatch(pull);
+      } catch (error) {
+        // Match the binding's listener isolation for deferred callbacks.
+        globalThis.reportError?.(error);
+      }
+    }
+  }
+
+  readonly signal = (value: FlowValue): void => {
+    if (value && typeof value === 'object' && 'type' in value) {
+      if (value.type === 'render') return;
+      if (value.type === 'configure') this.drain(true);
+    }
+    if (this.waiting.length) this.hold(value);
+    else this.deliver(value);
+  };
+
+  readonly render = (pull: FlowPull): void => {
+    if (!isRenderPull(pull)) return this.fail(pull.id, 'Invalid render interval');
+    if (this.waiting.length || this.index(pull.start, pull.length) >= 0) this.hold(pull.payload, pull);
+    else this.dispatch(pull);
+  };
+
+  private dispatch(pull: FlowPull): void {
+    if (this.pending.length - this.cancelled >= this.flow.capacity) {
+      return this.fail(pull.id, 'Device render capacity exceeded');
+    }
+    this.pending.push(pull);
     try {
-      deliver(pull.payload);
-      // The host owns the deadline. Keep only the clock and live id, never
-      // the render payload, input buffers or a timer. Synchronous replies skip this.
-      if (active && !settled) deferred.push({ start: pull.start, length: pull.length, id: cancelled ? undefined : pull.id });
+      this.deliver(pull.payload);
     } catch (error) {
-      if (active && !settled && !cancelled) flow.fail(pull.id, 'Device render handler threw');
+      // A callback can queue an answer and then throw. Keep its clock.
+      if (this.pending.includes(pull)) {
+        this.cancel(pull.id);
+        this.fail(pull.id, 'Device render handler threw');
+      }
       throw error;
-    } finally {
-      active = undefined;
+    }
+    // Synchronous answers pop the pull without allocating. For an async
+    // answer retain just the clock and ID, releasing all input buffers.
+    if (this.pending.length) {
+      const slot = this.pending.lastIndexOf(pull);
+      if (slot >= 0) this.pending[slot] = { start: pull.start, length: pull.length, id: pull.id };
     }
   }
 
-  function block(value: Record<string, unknown>): void {
-    const matches = (entry: Interval) => entry.start === value.t0 && entry.length === value.frames;
-    const immediate = active && matches(active);
-    const index = immediate ? -1 : deferred.findIndex(matches);
-    const entry = immediate ? active : deferred[index];
-    if (!entry || (immediate && settled)) return violation('Unexpected or duplicate block');
-
-    // Keep a cancelled interval's place until a late block arrives or capacity
-    // needs the slot. If an old reply never comes, a deferred repeat at exactly
-    // the same clock is indistinguishable and its first answer can be dropped.
-    if (entry.id && !(immediate && cancelled)) {
-      if (!decodePcm(value.pcm, entry.length)) return violation('Invalid device block');
-      // Old guests reuse their buffers. Snapshot before returning and keep
-      // the request live if the binding refused the handoff and refunded it.
-      if (!flow.reply(entry.id, flowPayload(value))) return;
-    }
-    if (immediate) settled = true;
-    else deferred.splice(index, 1);
+  private violation(message: string): void {
+    if (this.options.onViolation) this.options.onViolation(message);
+    else this.flow.signal({ type: 'fault', message });
   }
 
-  function clear(): void { active = undefined; deferred.length = 0; }
-  return { render, block, clear };
+  block(value: Record<string, unknown>): void {
+    const index = this.index(value.t0, value.frames);
+    const entry = this.pending[index];
+    if (!entry) return this.violation('Unexpected or duplicate block');
+    if (!decodePcm(value.pcm, entry.length)) return this.violation('Invalid device block');
+    // Borrowed buffers must be snapshotted. A refused handoff refunds the
+    // request, so leave its clock intact until a retry succeeds.
+    if (entry.id) {
+      if (!this.flow.reply(entry.id, flowPayload(value))) return;
+    } else this.cancelled--;
+    if (index === this.pending.length - 1) this.pending.pop();
+    else this.pending.splice(index, 1);
+    this.resume();
+  }
 }
 
 export function legacyChannel(flow: FlowHandle, options: LegacyDeviceOptions = {}): ChannelHandle {
@@ -88,7 +190,7 @@ export function legacyChannel(flow: FlowHandle, options: LegacyDeviceOptions = {
   const peer = 'shell';
   const listeners = new Set<(event: ChannelEvent) => void>();
   let closed = false;
-  const renders = renderQueue(flow, options, deliver);
+  const renders = new RenderQueue(flow, options, deliver);
   flow.onClosed(() => { closed = true; renders.clear(); listeners.clear(); });
 
   function deliver(payload: FlowValue): void {
@@ -117,10 +219,7 @@ export function legacyChannel(flow: FlowHandle, options: LegacyDeviceOptions = {
       if (!closed) listeners.add(listener);
       if (!listening && !closed) {
         listening = true;
-        flow.onSignal((value) => {
-          if (value && typeof value === 'object' && 'type' in value && value.type === 'render') return;
-          deliver(value);
-        });
+        flow.onSignal(renders.signal);
         flow.onPull(renders.render);
       }
       return { close() { listeners.delete(listener); } };

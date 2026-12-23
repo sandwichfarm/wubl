@@ -20,13 +20,13 @@ async function boot() {
       return true;
     }, detail => violations.push(detail));
   }
-  return { ...napplet, flowId, open, sent, violations };
+  return { napplet, flowId, open, sent, violations };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
 it('opens for a late device, routes pull failures, and stops delivery after close', async () => {
-  const { flow, open, flowId, sent } = await boot();
+  const { napplet: { flow }, open, flowId, sent } = await boot();
   const receive = open();
   const handles: FlowHandle[] = [];
   const unsubscribe = flow.onOpened(handle => handles.push(handle));
@@ -65,8 +65,12 @@ it('opens for a late device, routes pull failures, and stops delivery after clos
 });
 
 it('adapts a legacy device entirely inside the guest, including synchronous duplicate detection', async () => {
-  const { inc, open, flowId, sent, violations } = await boot();
-  inc.channel.onOpened(channel => {
+  const { napplet, open, flowId, sent, violations } = await boot();
+  expect(Object.keys(napplet)).toEqual(['flow']);
+  expect(Reflect.set(napplet, 'inc', {})).toBe(false);
+  expect(Reflect.deleteProperty(napplet, 'inc')).toBe(false);
+  const detected = 'inc' in napplet && Object.hasOwn(napplet, 'inc');
+  if (detected) napplet.inc.channel.onOpened(channel => {
     channel.on(() => {
       const block = { type: 'block', t0: 0, frames: 1, pcm: Float32Array.of(0.25, -0.5) };
       channel.emit(block);
