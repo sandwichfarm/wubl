@@ -1,6 +1,6 @@
 # Cold studio startup
 
-The release and [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) both load from static files. On each browser we measured the complete visit to 16 playable modules, then repeated the comparison with 100 ms added to each Wasm response. The port loads the engine and mixer together. Both run locally.
+The release and [0e1f774](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) both load from static files. On each browser we measured the complete visit to 16 playable modules, then repeated the comparison with 100 ms added to each Wasm response. The port loads the engine and mixer together. Both run locally.
 
 In each comparison the [same runner](../../../tests/bench/sweep/cold-studio.mjs) opened 42 fresh, headless browser processes on an Apple M4 Max running macOS 15.6. Each engine ran seven pairs, alternating order. A static file host served the studio at `/app/`. The runner refused requests outside that origin, disabled service workers, intercepted Wasm requests on both arms and used muted Web Audio.
 
@@ -9,6 +9,70 @@ Values read **first / second** in milliseconds. “Context” is the first obser
 Each duration is a median with a separate minimum and maximum. The expandable table contains every signed paired change, second minus first. Browser startup, physical output latency and repeat visits with a populated browser cache are outside this experiment. [Reproduction steps](../../../tests/bench/sweep/README.md#cold-browser-startup) use `TRIALS=7` for these results.
 
 ## Release and port comparison
+
+[7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [0e1f774](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
+
+| Browser | Local 16 ready | Δ ms | Delayed 16 ready | Δ ms |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 403.1 / 400.3 | +1.0 | 392.1 / 452.3 | +49.0 |
+| Firefox | 644.0 / 649.0 | +3.0 | 644.0 / 650.0 | −8.0 |
+| WebKit | 360.0 / 388.0 | +21.0 | 375.0 / 394.0 | +22.0 |
+
+The [six signed-out visits](runs/document-idle.json.gz) requested 68 files on the reference and 71 on the port in all three browsers. The assets totaled 10,467,174 and 11,199,723 bytes respectively. Summing each file compressed independently at gzip level 9 gives 3,644,424 and 3,873,764 bytes, a change of 229,340 bytes or 6.29%. The two Wasm files account for 225,693 compressed bytes. The browser opened the sign-in dialog offline in all three port trials.
+
+### Local files
+
+[All 42 observations](runs/document-cold-0.jsonl.gz)
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 293.9 / 299.6 | 288–306 / 294–305 | 403.1 / 400.3 | 386–406 / 388–408 |
+| Firefox 159.0 | 366.0 / 348.0 | 355–370 / 341–528 | 644.0 / 649.0 | 637–665 / 619–865 |
+| WebKit 27.2 | 212.0 / 253.0 | 210–224 / 249–258 | 360.0 / 388.0 | 347–375 / 380–393 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | — / 13.0 | — / 13.0 | — / 0.0 | — / 13.6 |
+| Firefox 159.0 | — / 91.9 | — / 91.9 | — / 0.0 | — / 92.0 |
+| WebKit 27.2 | — / 14.1 | — / 14.1 | — / 0.0 | — / 14.5 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Δ Context | Δ 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | −11.9 · +1.0 · +11.7 · +11.0 · +8.2 · +0.5 · +17.6 | −3.4 · +3.1 · −0.9 · +10.0 · +1.0 · −15.6 · +2.5 |
+| Firefox 159.0 | −29 · −5 · −8 · −13 · +159 · −7 · −25 | −46 · +30 · +3 · +3 · +211 · +5 · +1 |
+| WebKit 27.2 | +31 · +41 · +46 · +45 · +28 · +40 · +45 | +23 · +15 · +33 · +41 · +14 · +14 · +21 |
+
+</details>
+
+### With a 100 ms delay per Wasm response
+
+[All 42 observations](runs/document-cold-100.jsonl.gz)
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 298.4 / 339.0 | 290–310 / 327–346 | 392.1 / 452.3 | 388–407 / 437–455 |
+| Firefox 159.0 | 367.0 / 349.0 | 357–373 / 344–362 | 644.0 / 650.0 | 628–662 / 615–663 |
+| WebKit 27.2 | 216.0 / 257.0 | 212–222 / 251–260 | 375.0 / 394.0 | 348–380 / 377–402 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | — / 14.2 | — / 14.2 | — / 0.0 | — / 14.8 |
+| Firefox 159.0 | — / 91.6 | — / 91.6 | — / 0.0 | — / 91.6 |
+| WebKit 27.2 | — / 14.2 | — / 14.2 | — / 0.0 | — / 14.3 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Δ Context | Δ 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | +25.8 · +50.3 · +42.0 · +42.8 · +27.6 · +55.8 · +36.8 | +49.0 · +63.2 · +65.8 · +47.6 · +34.5 · +63.9 · +32.7 |
+| Firefox 159.0 | −25 · −24 · −9 · −16 · −14 · −18 · +5 | −29 · −8 · +29 · −34 · +28 · −16 · +21 |
+| WebKit 27.2 | +31 · +44 · +42 · +41 · +44 · +46 · +35 | +3 · +34 · +40 · +18 · +22 · +24 · +19 |
+
+</details>
+
+## Earlier comparison before document fetches
 
 [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
 
@@ -74,7 +138,7 @@ The [six signed-out visits](runs/port-idle.json.gz) requested 68 files on the re
 
 ## Requesting the files during head parsing
 
-The [84 visits with asynchronous module startup](#release-and-port-comparison) exposed a delay before the first Wasm request. In Firefox and WebKit the browser first asked for the bindings roughly 110 ms after the runner started navigation. The delay varied with the browser and the server. We compared three changes on local copies of [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d). They used the same Rust bytes. Each browser still had to initialize audio, stream all 16 devices and advance the output clock.
+The [84 visits with asynchronous module startup](#earlier-comparison-before-document-fetches) exposed a delay before the first Wasm request. In Firefox and WebKit the browser first asked for the bindings roughly 110 ms after the runner started navigation. The delay varied with the browser and the server. We compared three changes on local copies of [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d). They used the same Rust bytes. Each browser still had to initialize audio, stream all 16 devices and advance the output clock.
 
 A preload hint for the engine caused WebKit to request that file twice. Inserting two preload links from a script caused WebKit to request both files twice. The third experiment used the browser’s own fetch promises in the head and consumed them in the module. Each engine then requested each file once. We ran seven more fresh pairs per browser and condition with this method.
 
