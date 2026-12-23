@@ -104,6 +104,16 @@ describe('automation edges', () => {
     expect(curvePoints({ ...cycle, wave: 'square', endTick: 200 * BAR }, 12)).toEqual(square);
   });
 
+  it('places sharp edges independently of the sampling resolution, even at half ticks', () => {
+    const odd = { ...cycle, endTick: 20, periodTicks: 5 };
+    for (const wave of ['square', 'saw', 'ramp_down'] as const) {
+      const points = curvePoints({ ...odd, wave, resolution: 1 });
+      expect(curvePoints({ ...odd, wave, resolution: 256 })).toEqual(points);
+      expect(points.map(p => p.tick)).toEqual(wave === 'square'
+        ? [10, 12, 13, 14, 15, 17, 18, 19] : [10, 14, 15, 19]);
+    }
+  });
+
   it('samples a triangle at both peaks and wraps a sine exactly at the cycle boundary', () => {
     const full = { ...cycle, periodTicks: BAR, endTick: 10 + BAR * 2, resolution: 4 };
     const points = curvePoints({ ...full, wave: 'triangle' });
