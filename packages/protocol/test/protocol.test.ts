@@ -20,6 +20,25 @@ it('respects shell PCM preference and rejects a connection without a shared enco
 });
 
 describe('checkHello', () => {
+  it('accepts direct, adapted and unmarked guests independently of the protocol version', () => {
+    for (const protocol of ['0.1.0', PROTOCOL_VERSION]) {
+      for (const hint of [{}, { transport: 'legacy' }, { transport: 'flow' }]) {
+        const hello = Object.freeze({ ...base, protocol, ...hint });
+        expect(checkHello(hello)).toBe(hello);
+        expect(checkHello({ ...hello, role: 'other' })).toBe('bad role');
+      }
+    }
+  });
+
+  it('ignores unrecognised transport hints and keeps other fields intact', () => {
+    const original = { ...base, extension: { revision: 3 } };
+    for (const transport of ['future', 'FLOW', null, { legacy: true }]) {
+      const hello = Object.freeze({ ...original, transport });
+      expect(checkHello(hello)).toEqual(original);
+      expect(hello.transport).toBe(transport);
+    }
+  });
+
   it('is protocol 0.6 and still accepts 0.1–0.5 devices', () => {
     expect(PROTOCOL_VERSION).toBe('0.6.0');
     for (const v of ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0']) expect(typeof checkHello({ ...base, protocol: v })).toBe('object');

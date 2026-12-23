@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { PROTOCOL_VERSION, type DeviceToShell, type ShellToDevice } from '@wubl/protocol';
+import { PROTOCOL_VERSION, type ShellToDevice } from '@wubl/protocol';
+import { deviceFlow } from '../../../tests/fixtures/device-flow.ts';
 import { sine } from '../src/bench/driver.ts';
 
 const pages = import.meta.glob('../../../devices/fx-{eq,limit,squash}/src/main.ts');
@@ -50,24 +51,18 @@ async function mount(name: string) {
     getElementById: () => null, createElement, createElementNS: () => new Control(),
     body: new Control(), head: new Control(), documentElement: new Control(),
   });
-  const replies: DeviceToShell[] = [];
-  const endpoint = {
-    emit: (payload: DeviceToShell) => replies.push(payload),
-    on: vi.fn<(deliver: (event: { payload: ShellToDevice }) => void) => void>(), onClosed: vi.fn(),
-  };
-  const onOpened = (accept: (h: typeof endpoint) => void) => { accept(endpoint); return { close: vi.fn() }; };
+  const { connect } = deviceFlow<ShellToDevice>();
   const raf = vi.fn<(cb: FrameRequestCallback) => void>();
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('document', doc);
-  vi.stubGlobal('napplet', { inc: { channel: { onOpened } } });
   vi.stubGlobal('requestAnimationFrame', raf);
   vi.stubGlobal('Path2D', Curve);
   await pages[`../../../devices/fx-${name}/src/main.ts`]!();
-  const send = (payload: ShellToDevice) => endpoint.on.mock.calls[0]![0]({ payload });
+  const { replies, send, pull } = connect(name);
   send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'f32' });
-  expect(replies.splice(0)).toMatchObject([{ type: 'hello', name: `fx-${name}` }, { type: 'ready' }]);
+  expect(replies.splice(0)).toMatchObject([{ type: 'hello', name: `fx-${name}`, transport: 'flow' }, { type: 'ready' }]);
   const tick = (now: number) => raf.mock.lastCall![0](now);
-  return { elements, replies, send, tick, traces: drawing.traces };
+  return { elements, replies, send, pull, tick, traces: drawing.traces };
 }
 
 it('clamps a limiter drag, ignores motion after release, and resets to the default on double click', async () => {
@@ -97,13 +92,13 @@ it('sends only changed SQUASH controls for a preset and preserves the individual
 });
 
 it('plots a live cut centred on the resonant tone without moving the static EQ curve', async () => {
-  const { send, tick, traces } = await mount('eq');
+  const { send, pull, tick, traces } = await mount('eq');
   tick(40);
   expect(traces).toHaveLength(1);
   const base = traces.pop()!.y;
   send({ type: 'state.set', state: { params: { p2_dyn: -12, p2_thr: -48 } } });
   const input = sine(4096, 800, 0.8);
-  send({ type: 'render', t0: 0, frames: 4096, events: [], bpm: 120, playing: true, input });
+  pull({ id: 'tone', start: 0, length: 4096, payload: { type: 'render', t0: 0, frames: 4096, events: [], bpm: 120, playing: true, input } });
   tick(80);
   expect(traces).toHaveLength(2);
   expect(traces[1]!.y).toEqual(base);

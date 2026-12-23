@@ -1,6 +1,12 @@
 # @wubl/sdk
 
-The napplet SDK, cut down to what a wubl module needs: NAP-INC, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.
+A wubl module uses NAP-FLOW for the device protocol. The SDK also exposes NAP-THEME, NAP-RESOURCE and wubl shell detection.
+
+Most modules use `runDevice` from `@wubl/device`. A module implementing its own protocol can call `connectToWubl({ module, onFlow })`. The host supplies `window.napplet.flow` in the NIP-5D Web projection. The SDK includes structural types for the [FLOW draft](https://github.com/napplet/naps/pull/170) and [Web binary payloads](https://github.com/napplet/naps/pull/166).
+
+A wubl flow uses format `wubl.device`, 48,000 ticks per second and capacity 256. Send `hello` with `transport: 'flow'` as a signal. Register signal, pull, cancellation and close handlers synchronously. A render pull carries the full render message. Check the interval with `isRenderPull(pull)`, then answer once with `flow.reply(pull.id, block)` or `flow.fail(pull.id, reason)`. The host supplies the clock. All other messages use signals.
+
+`legacyDeviceApi(flow)` is for hosts running previously built devices. It adapts the historical inbound channel interface to the same FLOW handle, preserving the original module bytes. New modules should bind directly.
 
 ## Install
 

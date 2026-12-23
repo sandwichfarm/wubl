@@ -1,9 +1,7 @@
 /**
- * wubl device protocol v0.6, carried as NAP-INC channel payloads
- * (napplet/naps@377bf93). One channel per device, opened by the shell.
- *
- * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
- * → per block: shell `render` → device `block` (exactly one reply per render).
+ * wubl device protocol v0.6 over NAP-FLOW. The shell opens the flow.
+ * The device sends `hello`, the shell sends `configure` and the device replies `ready`.
+ * Each `render` pull gets one `block`. Signals carry the other messages.
  * Every event time is an absolute sample frame on the shell's clock.
  *
  * 0.2 (backward compatible with 0.1 devices): `hello.noteFx` declares per-note
@@ -43,7 +41,7 @@
  * presets (at most `MAX_PRESETS`, checked by `checkPresets`) so the shell can
  * list, apply and search them. Devices that omit it behave as before.
  */
-
+export { WUBL_FLOW, flowPayload, type FlowValue } from './flow.ts';
 
 export const PROTOCOL_VERSION = '0.6.0';
 
@@ -98,6 +96,8 @@ export interface PageSpec {
 export interface Hello {
   readonly type: 'hello';
   readonly protocol: string;
+  /** Advisory only. Direct FLOW clients report `flow`, the guest compatibility adapter stamps `legacy`. */
+  readonly transport?: 'flow' | 'legacy';
   readonly name: string;
   readonly role: Role;
   readonly params: readonly ParamSpec[];
@@ -347,12 +347,20 @@ function validNoteFx(f: unknown): f is NoteFxSpec {
   return true;
 }
 
+// Ignore unknown hints from older or third-party guests without changing the original message.
+function helloFields(m: Record<string, unknown>) {
+  if (m.transport === undefined || m.transport === 'flow' || m.transport === 'legacy') return m;
+  const { transport: _ignored, ...fields } = m;
+  return fields;
+}
+
 /**
  * Validate a device's hello. Returns a reason string on failure.
  * The shell never trusts device input: bad hellos stop the device.
  */
-export function checkHello(m: unknown): Hello | string {
-  if (!isObj(m) || m.type !== 'hello') return 'not a hello';
+export function checkHello(input: unknown): Hello | string {
+  if (!isObj(input) || input.type !== 'hello') return 'not a hello';
+  const m = helloFields(input);
   if (!isStr(m.protocol) || major(m.protocol) !== major(PROTOCOL_VERSION)) return `protocol ${String(m.protocol)} unsupported`;
   if (!isStr(m.name) || m.name.length === 0 || m.name.length > 40) return 'bad name';
   if (m.role !== 'instrument' && m.role !== 'effect') return 'bad role';

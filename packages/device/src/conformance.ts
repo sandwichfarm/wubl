@@ -96,7 +96,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
 
 /**
  * The same checks against any transport. `@wubl/conformance` runs them over
- * NAP-INC against a built module in a browser, one fresh frame per harness.
+ * NAP-FLOW against a built module in a browser, one fresh frame per harness.
  */
 export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: number; budgetMs?: number } = {}): ConformanceResult {
   const checks: { name: string; ok: boolean; detail?: string }[] = [];
