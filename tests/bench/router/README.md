@@ -1,5 +1,7 @@
 # NAP-INC router comparison
 
+> This is a historical transport experiment. The [current processor binding](../../../docs/rust.md#module-compatibility) uses FLOW. These numbers isolate the choice of INC dispatcher on the original release.
+
 This experiment holds the Studio, UI, audio engine and device bytes at
 [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21).
 It measures the cost of changing the routing authority in isolation. All three builds use NIP-5D's Web projection and the released device SDK.

@@ -33,7 +33,7 @@ The module SDK also describes domains a standalone host can expose.
 
 | NAP | for | revision |
 |---|---|---|
-| NAP-FLOW | control signals and clocked render pulls | [napplet/naps#170](https://github.com/napplet/naps/pull/170) (draft) |
+| NAP-FLOW | control signals and clocked render pulls | [NAP-FLOW at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) (draft) |
 | NAP-THEME | following host colours | napplet/naps@005a70f (merged) |
 | NAP-RESOURCE | remote samples (reserved) | napplet/naps#80@ae5b9c6 (draft) |
 

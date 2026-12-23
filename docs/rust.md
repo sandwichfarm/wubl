@@ -58,7 +58,9 @@ The browser and native mixer preserve their previous rounding points. Each platf
 
 Modules keep the NIP-5D **Web projection**. Browser, desktop and wubl live mount each instance in an opaque sandbox. Kehto opens one `wubl.device` flow on the authenticated frame's existing private port. The studio grants only `flow`. Processing is local, works offline and has no access to the signer, relays, network or persistent storage.
 
-The binding follows [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). At 48000 ticks per second each tick names one stereo frame. The flow permits up to 256 outstanding pulls. A pull carries a `render` for exactly its start and length. Only one `block` can satisfy the pull ID and interval. Other messages use signals. Typed arrays retain their precision. The binding clones by default and can transfer exclusively owned buffers. Devices can still negotiate the legacy `i16b64` block encoding.
+The experimental binding uses the [FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md). [Proposal #170](https://github.com/napplet/naps/pull/170) closed without merging. Binary payloads depend on [Web transfer proposal #166](https://github.com/napplet/naps/pull/166). The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects for the whole envelope. The sandbox and registration work with this binding, but binary conformance requires a change to the wire specification.
+
+At 48,000 ticks per second each tick names one stereo frame. A flow permits up to 256 outstanding pulls. A pull carries a `render` for exactly its start and length. Only one `block` can satisfy the pull ID and interval. Other messages use signals. Typed arrays retain their precision. The binding clones by default and can transfer exclusively owned buffers. Devices can still negotiate the legacy `i16b64` block encoding.
 
 Bundled devices use FLOW directly. For older modules, a guest-side adapter translates the existing API to the same binding and stamps the outgoing `hello` with `transport: "legacy"`. Direct devices report `transport: "flow"`. The [migration hint](../site/dev/agents/runtime-modules.md#helping-with-an-upgrade) is advisory. It never authorizes access or silently changes a module. The host still distinguishes bundled modules, local Workbench sources and signed publications, preserving the original HTML and hashes.
 
@@ -81,12 +83,13 @@ Before a social operation, the desktop host asks Chromium for the proxy route fo
 | Library | Tracked change | Where it runs |
 | --- | --- | --- |
 | [Kehto Rust](https://github.com/kehto/rust/pull/4) | Opt in to Web-compatible text decoding and manifest validation. [Pinned revision](https://github.com/kehto/rust/commit/ded314923be69dfe4e81d88dde29e83c578ff725) | Native verifier and lazy browser worker |
-| [Kehto Web](https://github.com/kehto/web) | Open and retire flows for authenticated frames on their private bindings | Browser, desktop and wubl live |
-| [napplet Web](https://github.com/napplet/web) | NAP-FLOW guest API, typed values and single-recipient transfers | Kehto prelude and standalone shim |
+| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames on their private bindings | Browser, desktop and wubl live |
+| [napplet Web](https://github.com/napplet/web/pull/391) | FLOW guest API, typed values and single-recipient transfers | Kehto prelude and standalone shim |
+| [Kehto Rust FLOW](https://github.com/kehto/rust/pull/7) | Rust scheduler, native host and browser example | Separate prototype. The Studio uses the Web host for iframe processing. |
 | [Rustic Applesauce](https://github.com/hzrd149/rustic-applesauce/commit/6c7bc2e12895e329dfc52bc705b56fc6570ffd56) | [Bounded delivery](https://github.com/hzrd149/rustic-applesauce/pull/13) and [caller-supplied WebSocket streams](https://github.com/hzrd149/rustic-applesauce/pull/12) at a combined revision | Desktop and live social relay service |
 | [Kehto Rust typed channel values](https://github.com/kehto/rust/pull/5) | Host-routed structured values, including shared typed views and large samples | Comparative benchmark only |
 
-When updating a pin, rerun its integration and parity tests. Retire local patches when the locked releases include the changes. Keep the device SDK and negotiated wire format independent from the host build.
+[Rebuild the guest and host pins](../scripts/flow/README.md) from clean upstream checkouts. When updating a pin, rerun its integration and parity tests. Retire local patches when the locked releases include the changes. Keep the device SDK and negotiated wire format independent from the host build.
 
 ## Verification
 
@@ -110,6 +113,7 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Further checks | Instructions |
 | --- | --- |
 | Frozen traces and seeded comparisons | [Engine parity](../tests/parity/engine.md) |
+| Processor parity | Run `pnpm devices` in a separate checkout at `7023da4`. Then run `node tests/parity/devices/compare.mjs --reference=/path/to/that/checkout --rows` here for all bundled devices, live and offline. |
 | Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
 | Upgrade, downgrade and file exchange on copies of old profiles | [Profile parity](../tests/parity/upgrade.md) |
 | Rust coverage by target | [Native and Wasm instrumentation](../scripts/coverage/rust.md) |

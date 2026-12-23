@@ -11,7 +11,7 @@ development time.
 | [Kehto Web host](https://github.com/kehto/web/commit/8fabff0ef3a9f53b26374fbae3e069c1105e5093) | `8fabff0ef3a9f53b26374fbae3e069c1105e5093` | Distribution patches for [runtime and shell](../../patches) |
 | [Kehto's guest prelude](https://github.com/napplet/web/commit/a112d0db9d28f3e999ee0ea6fb38676b8fa67daf) | `a112d0db9d28f3e999ee0ea6fb38676b8fa67daf` | Kehto builds this unreleased binding into its shell. No floating branch is fetched at startup. |
 
-The binding depends on [NAP-FLOW](https://github.com/napplet/naps/pull/170)
+The binding depends on [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
 and the [Web payload proposal](https://github.com/napplet/naps/pull/166).
 The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303)
 still needs to allow binary values on the private port for this draft binding

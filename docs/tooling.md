@@ -13,7 +13,7 @@ wubl's tools for module authors build on [napplet/napplet](https://github.com/na
 
 The packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (the npm `@wubl` scope is taken): protocol, sdk, shim, device, conformance, cvm and cli. See [releasing.md](releasing.md) for the names, the release workflow and the OIDC setup.
 
-The studio grants a module only `flow`, using [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170)
+The studio grants a module only `flow`, using [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
 and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166).
 Control messages travel as signals. Each pull carries a `render` for one sample
 interval and expects a single `block` reply with its ID. All processing is

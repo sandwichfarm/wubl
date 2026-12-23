@@ -33,7 +33,7 @@ package supplies the types and runtime glue. A separate install of the draft
 NAP is unnecessary. To update an older module, ask before rebuilding from
 its source and keep the original artifact intact.
 
-See `packages/protocol/src/index.ts`, [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170)
+See `packages/protocol/src/index.ts`, [NAP-FLOW at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
 and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). Use the
 [direct Web example](https://docs.wubl.one/dev/protocol/#implementing-a-device-without-the-sdk)
 only when you need a custom runtime. Controls use `handle.signal`, renders

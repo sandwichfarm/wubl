@@ -69,7 +69,7 @@ The SDK's `WUBL_NAPS` table in `packages/sdk/src/domains.ts` also covers domains
 
 | NAP | Purpose | Stage |
 |---|---|---|
-| NAP-FLOW | control signals, render pulls and block replies | [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) |
+| NAP-FLOW | control signals, render pulls and block replies | [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) |
 | NAP-THEME | host colours | merged |
 | NAP-RESOURCE | sample resources, reserved for future use | draft |
 

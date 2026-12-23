@@ -88,7 +88,7 @@ The shell isolates a module from the project, UI and other modules. If a module 
 | `resolveDevice` | resolves a `naddr1…`/`nevent1…` address: finds the manifest on relays, fetches blobs from the manifest's servers, and has kehto verify the signature and every hash |
 | `isNappletAddress`, `DEFAULT_RELAYS` | address test and the relays asked by default |
 
-Kehto authenticates each frame on its private NIP-5D port. `DeviceFlows` opens one `wubl.device` flow on that same port, using [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The shell sends controls as signals. Each pull names a sample interval and gets one block for that ID. Even two instances of the same signed publication have independent outstanding pulls.
+Kehto authenticates each frame on its private NIP-5D port. `DeviceFlows` opens one `wubl.device` flow on that same port, using [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The shell sends controls as signals. Each pull names a sample interval and gets one block for that ID. Even two instances of the same signed publication have independent outstanding pulls.
 
 The [guest adapter](/protocol/versioning#identifying-the-binding) translates older module calls inside the frame. It preserves the stored HTML and signature. All device traffic travels over FLOW.
 

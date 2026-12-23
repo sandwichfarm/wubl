@@ -1,5 +1,7 @@
 # kehto runtime placement: benchmarks
 
+> These measurements use the earlier channel transport. The [current host](rust.md#module-compatibility) opens one local flow per module and needs no loopback endpoint.
+
 kehto 0.40 (`@kehto/shell` 0.40.0, `@kehto/runtime` 0.33.0) can move its runtime (napplet ports, routing, ACL, NAP-INC) off the shell's main thread into a runtime worker, using `createShellBridge(adapter, { experimental: { runtimePlacement: 'worker' } })` (kehto/web#568). wubl updated to 0.40 in main placement. This page compares that update with the previous release, and with worker placement.
 
 ## Arms
