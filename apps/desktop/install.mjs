@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import {
-  accessSync, constants, cpSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync,
+  mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { appBundle, dir, executable, platform, resources } from './paths.mjs';
+import * as paths from './paths.mjs';
+import { installBundle } from './install-bundle.mjs';
+
+const { appBundle, dir, executable, platform, resources } = paths;
 
 function installDestination() {
   if (platform === 'macos') return join('/Applications', basename(appBundle));
@@ -89,61 +92,10 @@ function installLauncher(destination) {
   }
 }
 
-function install() {
-  const destination = installDestination();
-  const source = platform === 'macos' ? appBundle : dir;
-  try {
-    accessSync(executable, constants.X_OK);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    throw new Error(`Build not found at ${source}. Run pnpm desktop:build first.`);
-  }
-
-  const parent = dirname(destination);
-  mkdirSync(parent, { recursive: true });
-  const staging = join(parent, '.wubl-install.noindex');
-  const stagedApp = join(staging, basename(destination));
-  const previousApp = join(staging, 'previous');
-
-  // An exclusive staging directory also keeps two installs from replacing the app at once.
-  mkdirSync(staging, { mode: 0o700 });
-  let keepBackup = false;
-  try {
-    if (platform === 'macos') {
-      execFileSync('/usr/bin/ditto', [source, stagedApp], { stdio: 'inherit' });
-      execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', stagedApp], { stdio: 'inherit' });
-    } else {
-      cpSync(source, stagedApp, { recursive: true, verbatimSymlinks: true });
-    }
-
-    const previous = lstatSync(destination, { throwIfNoEntry: false });
-    if (previous) {
-      if (!previous.isDirectory()) throw new Error(`Expected an app directory at ${destination}.`);
-      accessSync(join(destination, relative(source, executable)), constants.X_OK);
-      renameSync(destination, previousApp);
-    }
-    let installed = false;
-    try {
-      renameSync(stagedApp, destination);
-      installed = true;
-      installLauncher(destination);
-    } catch (error) {
-      keepBackup = Boolean(previous);
-      if (installed) renameSync(destination, stagedApp);
-      if (previous) {
-        renameSync(previousApp, destination);
-        keepBackup = false;
-      }
-      throw error;
-    }
-  } finally {
-    if (!keepBackup) rmSync(staging, { recursive: true, force: true });
-  }
-  console.log(`Installed ${destination}`);
-}
-
 try {
-  install();
+  const destination = installDestination();
+  installBundle(paths, destination, installLauncher);
+  console.log(`Installed ${destination}`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

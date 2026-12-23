@@ -1,5 +1,5 @@
 import { assets, digest } from './asset-digest.mjs';
-import { native } from './native.mjs';
+import { checkNativeBinaries, native } from './native.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync,readFileSync,writeFileSync,statSync,rmSync } from 'node:fs';
 import { join,resolve,relative } from 'node:path';
@@ -13,6 +13,7 @@ const checksums = folder => Object.fromEntries(native.map(({ key, filename }) =>
 // Read the signed binaries in the app, since signing can change the compiled bytes on macOS.
 const binaries = checksums(resources);
 function verify(folder) {
+  checkNativeBinaries(folder);
   assert.equal(assets(join(folder, 'app/studio')), studio, 'Packaged studio files changed');
   assert.deepEqual(checksums(folder), binaries, 'Extracted native binaries changed');
 }

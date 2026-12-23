@@ -1,3 +1,4 @@
+import { accessSync, constants, lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { root } from './paths.mjs';
 
@@ -14,3 +15,14 @@ export const native = targets.map(([key, folder, bin]) => {
   const target = resolve(process.env.CARGO_TARGET_DIR ?? join(dir, 'target'));
   return { key, dir, bin, filename, compiled: join(target, 'release', filename) };
 });
+
+export function checkNativeBinaries(resources) {
+  for (const { filename } of native) {
+    const file = join(resources, filename);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile() || stat.size === 0) {
+      throw new Error(`Incomplete desktop build. Expected a nonempty executable at ${file}.`);
+    }
+    accessSync(file, constants.X_OK);
+  }
+}
