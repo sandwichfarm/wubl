@@ -166,3 +166,47 @@ The [39 observations](runs/linux-hosted-editing.json.gz) span 30 seconds of edit
 | Tracker | 3,402–3,629 | 336 | 70 to 80 ms |
 
 There were no more increases through the final sample. The test recorded 4,502 FLOW messages per second, zero stopped devices and no single task over 50 ms. It ended with a 100 ms horizon and 143 ms estimated live latency. At 902 and 1,139 ms the displayed 99th percentile of reply time was 178.6 ms. These observations can share one outlier because the [load monitor](../../../apps/studio/src/audio/load.ts) uses a rolling window of 128 completions.
+
+## Measuring how fast to respond to late audio
+
+The [36 local runs](runs/linux-horizon.json.gz) recorded each decision by the [render horizon controller](../../../rust/time/src/horizon.rs) and submission times for 30 seconds. Each ran the same 24-device rapid editing test offline in Chromium 159 on four Linux arm64 cores. CPU throttling applies to the renderer. It cannot reproduce the timing of the hosted x86-64 runner exactly.
+
+A first pass using the hosted 378a8ed build lost 0, 40, 552 and 564 quanta at 1×, 2.1×, 2.4× and 2.8×. In the 2.8× run, 23 of 23 newly dispatched blocks in the first interval had already expired at submission. None of the next 23 expired. The rolling summary still reported the same 162.6 ms reply time at the 99th percentile. Several reports of slow replies can describe the same burst.
+
+The comparisons use local builds from [b328b02](https://github.com/sandwichfarm/wubl/commit/b328b029627b7c8b9eb4af5e5285759337196844). They use the same three instruments and effects as the hosted test. The later Torus changes do not affect those devices. Each pair shows unchanged / experimental. The order reverses in the second pair. The mean horizon weights each input horizon by the time since the preceding report. Late submissions count individual rings, including the initial grace period, and can still supply part of a block.
+
+### Trial A · Initial increase up to four blocks
+
+| CPU slowdown | Pair | Missing quanta | Late submissions | Mean horizon, ms | Peak horizon, ms | First increase in trial, ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1 | 0 / 0 | 0 / 0 | 39.8 / 43.2 | 50 / 50 | 10 |
+| 1× | 2 | 0 / 0 | 0 / 0 | 43.1 / 43.1 | 50 / 50 | 10 |
+| 2.1× | 1 | 108 / 280 | 83 / 102 | 60.2 / 53.5 | 70 / 90 | 10 |
+| 2.1× | 2 | 192 / 0 | 104 / 56 | 60.3 / 62.4 | 70 / 70 | 30 |
+| 2.4× | 1 | 172 / 308 | 108 / 150 | 76.1 / 72.3 | 90 / 90 | 10 |
+| 2.4× | 2 | 548 / 176 | 375 / 325 | 94.6 / 102.9 | 110 / 120 | 40 |
+| 2.8× | 1 | 404 / 140 | 365 / 212 | 88.4 / 99.1 | 100 / 110 | 40 |
+| 2.8× | 2 | 1460 / 392 | 867 / 501 | 132.1 / 131.2 | 150 / 150 | 40 |
+
+Trial A added up to three extra blocks to a normal increase. It required at least 48 completed requests, an oldest pending request younger than a block, a 99th percentile reply time at least as long as the horizon and a fifth percentile margin at least one block late. It rounded the deficit down to whole blocks.
+
+Both 2.8× pairs improved, but both still missed deadlines. The two pairs at 2.1× disagreed, as did the two at 2.4×. The first jump could add 40 ms to edit latency after one burst, even when every new submission was already on time. This variant did not ship.
+
+### Trial B · One earlier step after two fresh misses
+
+| CPU slowdown | Pair | Missing quanta | Late submissions | Mean horizon, ms | Peak horizon, ms | First increase in trial, ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1 | 128 / 0 | 32 / 0 | 45.0 / 43.6 | 50 / 50 | 10 |
+| 1× | 2 | 0 / 0 | 0 / 0 | 40.0 / 43.1 | 40 / 50 | 10 |
+| 2.1× | 1 | 172 / 164 | 160 / 114 | 65.3 / 85.9 | 80 / 100 | 10 |
+| 2.1× | 2 | 32 / 0 | 30 / 25 | 59.8 / 59.7 | 70 / 70 | 10 |
+| 2.4× | 1 | 412 / 684 | 359 / 373 | 84.4 / 93.5 | 100 / 130 | 10 |
+| 2.4× | 2 | 512 / 72 | 200 / 150 | 73.7 / 75.3 | 80 / 90 | 10 |
+| 2.8× | 1 | 652 / 1048 | 474 / 495 | 113.1 / 129.0 | 140 / 150 | 10 |
+| 2.8× | 2 | 948 / 792 | 534 / 334 | 125.6 / 103.5 | 150 / 120 | 10 |
+
+Trial B kept the usual first step. It could take one more 10 ms step after 500 ms when each of two consecutive windows had a new, fully expired block. Both audio clocks had to advance by at least 12 blocks in each window. The trial excluded recording, live input, idle transport, locked timing and native audio. It still required pressure and an oldest outstanding request younger than the current horizon.
+
+In Trial A, two of 61 increases with at least two subsequent observations were followed by fresh expirations in both intervals with no new reported loss. Both occurred in the unchanged arm at 2.8×. In Trial B the experimental arm made 39 voluntary increases with two subsequent observations. It never took the additional early step. The differences in the table cannot show a benefit from that step. We kept the original policy.
+
+One unthrottled control in Trial B missed 128 quanta. Each of the eight rings missed 16. The reported 99th percentile reply time before that incident was 15.5 ms and the fifth percentile margin was 38.27 ms. The next interval included a 66.1 ms gap between clock messages during a return to Groove at 25.46 seconds. There was no individual main-thread task above 50 ms. The timing shows when the disruption occurred. It does not isolate a cause.
