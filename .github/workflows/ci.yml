@@ -63,7 +63,7 @@ jobs:
       - name: Compare event and PCM traces with the frozen reference
         run: |
           pnpm test:parity
-          node --test tests/bench/sweep/*.test.mjs
+          node --test tests/bench/sweep/*.test.mjs tests/bench/router/*.test.mjs
       - name: Build the static studio with the tested bindings
         id: bundle
         run: |
@@ -115,6 +115,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+      - name: Compare every bundled processor with the frozen device SDK
+        run: |
+          mkdir -p test-results/parity
+          node tests/parity/devices/compare.mjs --reference=test-results/reference --rows \
+            > test-results/parity/devices.json
       - name: Compare actions, tool responses and profile upgrades
         run: |
           node tests/parity/actions.mjs --reference=test-results/reference --platform=web
