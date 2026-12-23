@@ -1,7 +1,57 @@
 import assert from 'node:assert/strict';
 import { brief } from './monitor-brief.mjs';
-import { bench } from './monitor-bench.mjs';
-export { configure } from './monitor-bench.mjs';
+import { bench, configure as configureTools } from './monitor-bench.mjs';
+import { pushControls, unavailableControls } from './monitor-push.mjs';
+import { virtualPorts } from '../../e2e/push-ports.mjs';
+
+export async function configure(page) {
+  await page.addInitScript(virtualPorts);
+  await configureTools(page);
+}
+
+async function discardMeterEdit(page) {
+  await page.keyboard.press('2');
+  const toggle = page.getByTitle('Edit the time signature at the cue');
+  await toggle.click();
+  const meter = page.getByRole('form', { name: 'Time signature' });
+  const beats = meter.getByLabel('Beats');
+  const original = await beats.inputValue();
+  await beats.fill(original === '7' ? '3' : '7');
+  await beats.blur();
+  await page.keyboard.press('1');
+  await page.locator('.gv').waitFor();
+  await page.keyboard.press('2');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.click();
+  assert.equal(await beats.inputValue(), original);
+  await meter.getByRole('button', { name: 'Close meter editor' }).click();
+}
+
+async function reloadStoppedModule(page) {
+  const id = await page.evaluate(() => {
+    const s = window.__wubl;
+    s.select({ track: 1, module: 0, page: 0 });
+    s.setLayout(l => ({ ...l, bottom: { open: true, view: 'chain', max: false } }));
+    s.focus = 'bottom';
+    return s.selectedTrack.instrument.id;
+  });
+  const running = () => page.waitForFunction(id => window.__wubl.studio.healthOf(id).state === 'running', id);
+  await running();
+  // The chain handles left and right but leaves parameter page navigation to Studio.
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => window.__wubl.page), 1);
+  // Unsupported encoding leaves a module stopped until a musician explicitly retries.
+  await page.evaluate(id => {
+    const studio = window.__wubl.studio;
+    studio.stopDevice(studio.devices.get(id), 'no common encoding');
+  }, id);
+  const chain = page.getByRole('region', { name: 'Module chain' });
+  assert.match(await chain.locator('.stopped').textContent(), /no common encoding/);
+  await chain.getByRole('button', { name: 'RELOAD', exact: true }).click();
+  await running();
+  assert.equal(await chain.locator('.stopped').count(), 0);
+  assert.equal(await page.evaluate(() => window.__wubl.selectedTrack.instrument.id), id);
+}
 
 async function settings(page) {
   await page.locator('[data-settings-open]').click();
@@ -215,8 +265,12 @@ async function stableFreeze(page, panel) {
 
 export async function exercise(page) {
   await settings(page);
+  await discardMeterEdit(page);
+  await reloadStoppedModule(page);
   await deckControls(page);
   await diagnostics(page);
   await brief(page);
   await bench(page);
+  await pushControls(page);
+  await unavailableControls(page);
 }

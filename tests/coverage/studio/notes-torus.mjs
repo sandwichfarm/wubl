@@ -36,12 +36,13 @@ export async function torus(page) {
 
 async function motion(page) {
   await page.locator('.torus .initial').click();
-  await tune(page, 432);
+  await tune(page, 440);
   await pad(page, 3, 4).click();
+  assert.equal((await pattern(page)).events.at(-1).scene.a4, 440);
   await tune(page, 442);
   await pad(page, 3, 8).click();
   const { initial, events } = await pattern(page);
-  assert.equal(initial.a4, 432);
+  assert.equal(initial.a4, 440);
   assert.deepEqual(events.filter(e => e.action === 'scene').map(e => [e.tick, e.scene.a4]),
     [[960, 442], [1920, 442]]);
   await page.locator('.torus').getByTitle('Delete selected event').click();

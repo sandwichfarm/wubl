@@ -5,6 +5,10 @@ import { FUZZSAW } from '../../e2e/fixtures/modules.mjs';
 export async function configure(page) {
   await page.addInitScript(() => {
     if (self !== top) return;
+    if (sessionStorage.getItem('without-webmcp')) {
+      for (const host of [document, navigator]) Object.defineProperty(host, 'modelContext', { value: undefined });
+      return;
+    }
     const tools = new Map();
     window.benchTools = tools;
     Object.defineProperty(document, 'modelContext', { value: {
