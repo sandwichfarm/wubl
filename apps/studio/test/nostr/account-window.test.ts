@@ -51,7 +51,8 @@ function fixture() {
 
 let host: ReturnType<typeof fixture>;
 let ui: typeof import('../../src/nostr/account.svelte.ts');
-vi.mock('../../src/nostr/signin.ts', () => ({
+vi.mock('../../src/nostr/signin.ts', async () => ({
+  describeRows: (await import('@sigport/core')).describeRows,
   get createSession() { return host.create; }, get moveToVault() { return host.migrate; },
 }));
 vi.mock('../../src/secrets.ts', () => ({

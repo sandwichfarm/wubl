@@ -74,6 +74,20 @@ async function render(page) {
   return wav;
 }
 
+async function offlineSignInMenu(page, host) {
+  await page.locator('[data-nostr-signin-open]').first().click();
+  for (const id of ['key', 'readonly']) {
+    await page.locator(`[data-nostr-adapter="${id}"]`).waitFor({ timeout: 5000 });
+  }
+  await page.locator('[data-nostr-close]').click();
+  await page.locator('[data-nostr-signin]').waitFor({ state: 'hidden' });
+  for (const name of ['check_header', 'verifyPublication']) {
+    const asset = host.modules.find(m => m.exports.includes(name));
+    assert.ok(asset, 'Expected Wasm implementation of ' + name);
+    assert.ok(!host.downloads.has(asset.url), 'Signed-out studio downloaded ' + asset.url);
+  }
+}
+
 async function editAndSave(page) {
   const { before, edited, saving } = await page.evaluate(() => {
     const s = window.__wubl;
@@ -148,6 +162,11 @@ async function journey(context, host, report) {
     assert.deepEqual(report.lateBindings, [], 'All startup bindings must start fetching before the first reply');
   }
   await starter(page);
+  // Give the header its normal idle turn to check for a remembered account.
+  await page.evaluate(() => new Promise(resolve => {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 3000 });
+    else setTimeout(resolve, 1500);
+  }));
   // Load the lazily imported render worker once, then disconnect even from
   // the file host while playing, exporting again, editing and saving.
   report.first = await render(page);
@@ -163,6 +182,8 @@ async function journey(context, host, report) {
     report.exportBlocks = await plans() - after;
   }
   const { file, saved } = await editAndSave(page);
+  await offlineSignInMenu(page, host);
+  report.offlineSignInMenu = true;
   report.proof = await page.evaluate(() => window.__staticProof);
   assert.ok(report.proof.shared.includes('wubl-render'), 'Render worker must request the compiled engine');
   for (const asset of modules) assert.equal(host.downloads.get(asset.url), 1, 'Duplicate engine download ' + asset.url);

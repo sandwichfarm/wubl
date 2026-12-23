@@ -52,12 +52,12 @@
     ];
   }
 
-  /** Recent projects for FILE › Recent: read when the menu opens. */
-  // A remembered nostr account comes back once the studio is idle; nothing loads when there is none.
+  // Prepare sign-in and restore any remembered account once the studio is idle.
   $effect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
     idle(() => { void restoreAccount().catch(() => {}); });
   });
+  /** Recent projects for FILE › Recent: read when the menu opens. */
   let recent = $state<ProjectInfo[]>([]);
   const loadRecent = () => { void library.list().then((l) => { recent = l; }, () => { recent = []; }); };
   const fail = (e: unknown) => store.flash(e instanceof Error ? e.message : String(e));
