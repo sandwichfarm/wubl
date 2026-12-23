@@ -98,8 +98,10 @@ impl TypedRelaySocket for Codec {
             .0
             .request_router()
             .expect("managed sockets provide per-request delivery");
-        Some(Box::new(move |ids, mode| {
-            Box::pin(route(ids, mode).map(account))
+        // Live history needs the bounded request inbox too. The worker can pause
+        // stdout during a burst. send_req keeps the subscription live after EOSE.
+        Some(Box::new(move |ids, _| {
+            Box::pin(route(ids, ReqMode::Request).map(account))
         }))
     }
 

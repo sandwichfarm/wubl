@@ -3,7 +3,7 @@ mod support;
 use futures_util::SinkExt;
 use serde_json::{Value, json};
 use std::time::Duration;
-use support::{Host, OWNER, receive, signed, write};
+use support::{Host, OWNER, Socket, receive, signed, write};
 use tokio_tungstenite::tungstenite::Message;
 
 #[tokio::test]
@@ -160,6 +160,15 @@ async fn refusal_of_authentication_cannot_be_mistaken_for_eose() {
     host.end(true).await;
 }
 
+async fn history(socket: &mut Socket, request: &Value, mut event: Value, count: usize) {
+    for index in 0..count {
+        event["id"] = Value::String(format!("{index:064x}"));
+        let frame = json!(["EVENT", request[1], event]);
+        socket.feed(Message::text(frame.to_string())).await.unwrap();
+    }
+    write(socket, json!(["EOSE", request[1]])).await;
+}
+
 #[tokio::test]
 async fn burst_read_with_a_competing_subscription_and_a_slow_consumer_loses_no_ids() {
     let mut host = Host::new(None).await;
@@ -169,13 +178,7 @@ async fn burst_read_with_a_competing_subscription_and_a_slow_consumer_loses_no_i
     host.read(2, true).await;
     let live = receive(&mut socket).await;
     let producer = tokio::spawn(async move {
-        let mut event = signed();
-        for index in 0..5000 {
-            event["id"] = Value::String(format!("{index:064x}"));
-            let frame = json!(["EVENT", request[1], event]);
-            socket.feed(Message::text(frame.to_string())).await.unwrap();
-        }
-        write(&mut socket, json!(["EOSE", request[1]])).await;
+        history(&mut socket, &request, signed(), 5000).await;
         write(&mut socket, json!(["EOSE", live[1]])).await;
         write(&mut socket, json!(["EVENT", live[1], signed()])).await;
         socket
@@ -204,6 +207,45 @@ async fn burst_read_with_a_competing_subscription_and_a_slow_consumer_loses_no_i
     for _ in 0..2 {
         assert_eq!(receive(&mut socket).await[0], "CLOSE");
     }
+    host.end(true).await;
+}
+
+#[tokio::test]
+async fn live_history_survives_backpressure_and_continues_after_eose_and_reconnect() {
+    let mut host = Host::new(None).await;
+    host.read(1, true).await;
+    let mut socket = host.connect().await;
+    let request = receive(&mut socket).await;
+    let producer = tokio::spawn(async move {
+        let mut event = signed();
+        event["content"] = json!("x".repeat(2048));
+        history(&mut socket, &request, event, 1000).await;
+        write(&mut socket, json!(["EVENT", request[1], signed()])).await;
+        (socket, request)
+    });
+
+    // The desktop pauses stdout until the worker has processed outstanding chunks.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    for index in 0..1000 {
+        let frame = host.next().await;
+        assert_eq!(frame["id"], 1);
+        assert_eq!(frame["value"]["id"], format!("{index:064x}"), "{frame}");
+    }
+    assert_eq!(host.next().await, json!({"id":1,"value":"EOSE"}));
+    assert_eq!(host.next().await, json!({"id":1,"value":signed()}));
+
+    let (first, original) = producer.await.unwrap();
+    drop(first);
+    let mut second = host.connect().await;
+    let retried = receive(&mut second).await;
+    assert_eq!(retried[0], "REQ");
+    assert_eq!(retried[2], original[2]);
+    write(&mut second, json!(["EOSE", retried[1]])).await;
+    write(&mut second, json!(["EVENT", retried[1], signed()])).await;
+    assert_eq!(host.next().await, json!({"id":1,"value":"EOSE"}));
+    assert_eq!(host.next().await, json!({"id":1,"value":signed()}));
+    host.send(json!({"id":1,"job":null})).await;
+    assert_eq!(receive(&mut second).await, json!(["CLOSE", retried[1]]));
     host.end(true).await;
 }
 
