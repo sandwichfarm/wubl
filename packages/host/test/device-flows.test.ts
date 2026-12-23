@@ -222,6 +222,44 @@ it('settles a failed asynchronous send against its own registration only', async
   survivor.close();
 });
 
+it.each(['error', 'replacement'])('retires the client on worker %s without a peer close event', async cause => {
+  const { port1, port2 } = new MessageChannel();
+  const replacement = new MessageChannel();
+  const receive = vi.fn(), failed = vi.fn();
+  // Browsers need not deliver the remote endpoint's close event.
+  port1.addEventListener('close', event => event.stopImmediatePropagation());
+  const runtime = new RuntimeDeviceClient(port1, receive, failed);
+  const flows = createRuntimeDeviceFlows();
+  flows.attach(port2);
+  if (cause === 'error') port2.dispatchEvent(new MessageEvent('messageerror'));
+  else flows.attach(replacement.port2);
+  try {
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith('runtime device control closed'));
+    expect(receive).not.toHaveBeenCalled();
+    expect(() => runtime.reopen('old')).toThrow('runtime unavailable');
+  } finally {
+    port1.close();
+    replacement.port1.close();
+    replacement.port2.close();
+  }
+});
+
+it('cleans up and accepts a replacement even if the damaged control cannot send its final notice', async () => {
+  const first = new MessageChannel(), next = new MessageChannel();
+  const failed = vi.fn();
+  new RuntimeDeviceClient(next.port1, vi.fn(), failed);
+  const flows = createRuntimeDeviceFlows();
+  const cleanup = vi.spyOn(flows, 'closeAll');
+  flows.attach(first.port2);
+  vi.spyOn(first.port2, 'postMessage').mockImplementation(() => { throw new Error('lost port'); });
+  flows.attach(next.port2);
+  expect(cleanup).toHaveBeenCalledOnce();
+  first.port1.close();
+  next.port2.dispatchEvent(new MessageEvent('messageerror'));
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  expect(cleanup).toHaveBeenCalledTimes(2);
+});
+
 it('does not process notices or move input after losing the runtime device control', async () => {
   const { port1, port2 } = new MessageChannel();
   const receive = vi.fn(), failed = vi.fn();

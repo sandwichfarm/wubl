@@ -7,16 +7,21 @@ type Command =
   | { t: 'device'; channel: string; payload: unknown }
   | { t: 'reopen'; channel: string }
   | { t: 'close'; channel: string };
+type RuntimeNotice = DeviceNotice | { t: 'disconnected' };
 
 export class RuntimeDeviceClient implements DeviceTransport {
   private disconnected = false;
   constructor(private readonly port: MessagePort, receive: (notice: DeviceNotice) => void, failed: (reason: string) => void) {
-    port.onmessage = ({ data }: MessageEvent<DeviceNotice>) => { if (!this.disconnected) receive(data); };
     const stop = () => {
       if (this.disconnected) return;
       this.disconnected = true;
       port.close();
       failed('runtime device control closed');
+    };
+    port.onmessage = ({ data }: MessageEvent<RuntimeNotice>) => {
+      if (this.disconnected) return;
+      if (data.t === 'disconnected') stop();
+      else receive(data);
     };
     port.onmessageerror = stop;
     port.addEventListener('close', stop, { once: true });
@@ -56,6 +61,10 @@ export function createRuntimeDeviceFlows() {
   const disconnect = (control: MessagePort) => {
     if (control !== port) return;
     port = undefined;
+    // The sink can still answer pings. Tell the owner of the device handles
+    // explicitly, since closing a browser port may leave its peer unaware.
+    try { control.postMessage({ t: 'disconnected' } satisfies RuntimeNotice); }
+    catch { /* An unusable old port must not prevent cleanup or replacement. */ }
     control.close();
     flows.closeAll();
   };

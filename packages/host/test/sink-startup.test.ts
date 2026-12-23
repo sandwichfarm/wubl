@@ -168,7 +168,10 @@ it('retires old handles when replacing device control and drops commands and rep
     { t: 'closed', channel: route, reason: 'Error: device flow no longer live' },
   ]));
   expect(handle.signal).not.toHaveBeenCalled();
-  expect(devices.seen).toHaveLength(1);
+  expect(devices.seen).toEqual([
+    expect.objectContaining({ t: 'opened', channel: route }),
+    { t: 'disconnected' },
+  ]);
   expect(chain.seen.at(-1)).toEqual({t:'done',id:1,ms:[],error:'channel closed'});
 });
 
