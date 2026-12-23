@@ -75,8 +75,8 @@ export type HandUp = "end-one" | "end-two" | "idle";
  */
 export class HandRig {
   private pts = new Map<number, Finger>();
-  private mode: "idle" | "one" | "two" | "swallow" = "idle";
-  private anchor: Finger = { x: 0, y: 0 };
+  // A lone contact can start a drag, but the survivor of a pair cannot.
+  private singleDrag = false;
   private mid: Finger = { x: 0, y: 0 };
   private span = 0;
   private angle = 0;
@@ -85,46 +85,42 @@ export class HandRig {
     return [...this.pts.values()].slice(0, 2);
   }
 
+  private anchorPair(): void {
+    const fingers = this.pair();
+    this.mid = centroid(fingers);
+    this.span = pairSpan(fingers);
+    this.angle = pairAngle(fingers);
+  }
+
   down(id: number, x: number, y: number): "one" | "two" {
     this.pts.set(id, { x, y });
-    if (this.pts.size >= 2) {
-      const fingers = this.pair();
-      this.mid = centroid(fingers);
-      this.span = pairSpan(fingers);
-      this.angle = pairAngle(fingers);
-      this.mode = "two";
-      return "two";
-    }
-    this.mode = "one";
-    this.anchor = { x, y };
-    return "one";
+    this.singleDrag = this.pts.size === 1;
+    if (this.singleDrag) return "one";
+    this.anchorPair();
+    return "two";
   }
 
   move(id: number, x: number, y: number): HandStep {
-    if (!this.pts.has(id) || this.mode === "swallow" || this.mode === "idle") return { kind: "none" };
+    const prior = this.pts.get(id);
+    if (!prior || (this.pts.size === 1 && !this.singleDrag)) return { kind: "none" };
     this.pts.set(id, { x, y });
-    if (this.mode === "two") {
-      const fingers = this.pair();
-      const mid = centroid(fingers);
-      const span = pairSpan(fingers);
-      const angle = pairAngle(fingers);
-      const twist = span < 16 || this.span < 16 ? 0 : pairTwist(this.angle, angle);
-      const step: HandStep = {
-        kind: "two",
-        dx: mid.x - this.mid.x,
-        dy: mid.y - this.mid.y,
-        zoom: pinchZoom(this.span, span),
-        twist,
-      };
-      this.mid = mid;
-      this.span = span;
-      this.angle = angle;
-      return step;
-    }
-    const dx = x - this.anchor.x;
-    const dy = y - this.anchor.y;
-    this.anchor = { x, y };
-    return { kind: "one", dx, dy, x, y };
+    if (this.singleDrag) return { kind: "one", dx: x - prior.x, dy: y - prior.y, x, y };
+    const fingers = this.pair();
+    const mid = centroid(fingers);
+    const span = pairSpan(fingers);
+    const angle = pairAngle(fingers);
+    const twist = span < 16 || this.span < 16 ? 0 : pairTwist(this.angle, angle);
+    const step: HandStep = {
+      kind: "two",
+      dx: mid.x - this.mid.x,
+      dy: mid.y - this.mid.y,
+      zoom: pinchZoom(this.span, span),
+      twist,
+    };
+    this.mid = mid;
+    this.span = span;
+    this.angle = angle;
+    return step;
   }
 
   count(): number {
@@ -134,33 +130,19 @@ export class HandRig {
   /** Drop all tracked pointers when the window blurs or hides so a lost cancel cannot jam input. */
   reset(): void {
     this.pts.clear();
-    this.mode = "idle";
+    this.singleDrag = false;
     this.span = 0;
     this.angle = 0;
   }
 
   up(id: number): HandUp {
-    if (!this.pts.has(id)) return "idle";
-    this.pts.delete(id);
-    if (this.mode === "two") {
-      if (this.pts.size >= 2) {
-        const fingers = this.pair();
-        this.mid = centroid(fingers);
-        this.span = pairSpan(fingers);
-        this.angle = pairAngle(fingers);
-        return "idle";
-      }
-      this.mode = this.pts.size === 0 ? "idle" : "swallow";
-      return "end-two";
-    }
-    if (this.mode === "swallow") {
-      if (this.pts.size === 0) this.mode = "idle";
-      return "idle";
-    }
-    if (this.pts.size === 0) {
-      this.mode = "idle";
+    if (!this.pts.delete(id)) return "idle";
+    if (this.singleDrag) {
+      this.singleDrag = false;
       return "end-one";
     }
+    if (this.pts.size === 1) return "end-two";
+    if (this.pts.size >= 2) this.anchorPair();
     return "idle";
   }
 }

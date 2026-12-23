@@ -80,6 +80,18 @@ describe("two fingers", () => {
     assert.equal(hand.count(), 0);
   });
 
+  it("keeps the surviving contact still until a new pair takes over", () => {
+    const hand = new HandRig();
+    hand.down(1, 40, 40);
+    hand.down(2, 140, 40);
+    assert.equal(hand.up(2), "end-two");
+    assert.deepEqual(hand.move(1, 80, 60), { kind: "none" });
+    assert.equal(hand.down(3, 140, 40), "two");
+    assert.deepEqual(hand.move(1, 40, 40), { kind: "two", dx: 0, dy: 0, zoom: 0, twist: 0 });
+    assert.equal(hand.up(1), "end-two");
+    assert.equal(hand.up(3), "idle");
+  });
+
   it("ends a one-finger drag on release", () => {
     const hand = new HandRig();
     assert.equal(hand.down(1, 4, 4), "one");
