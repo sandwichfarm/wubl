@@ -29,6 +29,7 @@ import { npubEncode, nsecEncode } from 'nostr-tools/nip19';
 import * as nip44 from 'nostr-tools/nip44';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
+import { publishingLayers } from './fixtures/publishing-layers.mjs';
 import { publishReserved } from './fixtures/publish-licence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -283,14 +284,7 @@ const newContext = async (dpr = 2, { stallMs = 0 } = {}) => {
   await ctx.addInitScript((o) => { try { localStorage.setItem('wubl:e2e:pairing-relays', JSON.stringify(o.relays)); if (o.stallMs) localStorage.setItem('wubl:e2e:blossom-stall-ms', String(o.stallMs)); } catch { /* sandboxed frames */ } }, { relays: [relayA.url], stallMs });
   return ctx;
 };
-// A small PNG for avatar pictures, and edge energy (sum of neighbour differences) to tell a blurred region from a sharp one.
 const avatarPng = (() => { const p = new PNG({ width: 16, height: 16 }); for (let i = 0; i < p.data.length; i += 4) p.data.set([255, 140, 0, 255], i); return PNG.sync.write(p); })();
-const edges = (buf) => {
-  const p = PNG.sync.read(buf); let sum = 0;
-  const lum = (i) => 0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2];
-  for (let y = 0; y < p.height; y++) for (let x = 1; x < p.width; x++) { const i = (y * p.width + x) * 4; sum += Math.abs(lum(i) - lum(i - 4)); }
-  return sum / (p.width * p.height);
-};
 const shot = async (page, file, opts = {}) => {
   const path = join(SHOTS, file);
   await page.waitForTimeout(250);
@@ -339,6 +333,7 @@ try {
   const ctx = await newContext();
   const page = await ctx.newPage(); watch(page); current = page;
   const ev = (fn, arg) => page.evaluate(fn, arg);
+  const layers = publishingLayers(page, check);
   check('web: the starter song boots (e2e build)', await boot(page));
   await step('sign in on web with a local key', async () => {
     await page.locator('[data-nostr-signin-open]').first().click();
@@ -501,17 +496,11 @@ try {
   let songName = null;
   await step('publish window', async () => {
     songName = await ev(() => window.__wubl.project.name);
-    const header = { x: 0, y: 0, width: 1440, height: 32 };
-    const sharp = edges(await page.screenshot({ clip: header }));
+    const sharp = await layers.headerEdges();
     await page.keyboard.press('Meta+Shift+P');
     await page.locator('[data-nostr-publish-window]').waitFor();
     await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 4);
-    // The header behind the window is blurred: the scrim has a backdrop blur, and the header's edges mostly go.
-    await page.waitForTimeout(300);
-    const blurred = edges(await page.screenshot({ clip: header }));
-    const filter = await page.evaluate(() => { const s = document.querySelector('[data-nostr-publish-window]')?.previousElementSibling; return s ? getComputedStyle(s).backdropFilter : ''; });
-    check('with PUBLISH open the header behind is blurred (scrim backdrop-filter, header edge energy drops)', /blur\(8px\)/.test(filter) && blurred < sharp * 0.5,
-      `${filter}; edges ${sharp.toFixed(2)} → ${blurred.toFixed(2)}`);
+    await layers.publish(sharp);
     // Presets are not named by the song: a user preset row can be unticked while the song stays ticked.
     const plan = await ev(() => window.__wublE2E.planRows());
     const songKey = plan.find((r) => r.kind === 'song')?.key, presetKey = plan.find((r) => r.kind === 'preset')?.key;
@@ -597,6 +586,7 @@ try {
     const raw = await page.locator('[data-nostr-raw-event="1"]').innerText({ timeout: 5000 }).catch(() => '');
     check('one batch prompt for the whole job, with a raw event expander', asks >= 4 && /"kind"/.test(raw), `${asks} rows`);
     await shot(page, '10-signer-batch.png');
+    await layers.signer();
     await page.locator('[data-nostr-sign]').click();
     await page.locator('[data-nostr-progress]').waitFor({ timeout: 20000 });
     jobId = await page.locator('[data-nostr-progress]').getAttribute('data-nostr-progress');
@@ -608,6 +598,7 @@ try {
     const reasons = await page.locator('[data-nostr-progress-reasons]').innerText().catch(() => '');
     check('the matrix shows the pow reason', /pow/i.test(reasons), reasons.replace(/\s+/g, ' ').slice(0, 120));
     await shot(page, '11-progress-partial.png');
+    await layers.progress();
     blossomB.hang = null;
     await page.locator('[data-nostr-retry]').click();
     await until(page, () => document.querySelector('[data-nostr-stage]')?.getAttribute('data-nostr-stage') === 'partial' && ![...document.querySelectorAll('[data-nostr-tone]')].some((c) => /pending|busy|work/.test(c.getAttribute('data-nostr-tone'))), null, 30000);
