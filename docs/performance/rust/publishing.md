@@ -56,3 +56,41 @@ The browser trace records delivery to Studio's audio backend on track index 2. A
 | Browser idle callback with 20 ms timeout | 51.1 ms | +10.7 ms | 0 ms |
 
 [All 62 observations](runs/publishing-trials.json.gz) include mix exports (`reserve1`, `reserve2`, `a1`, `p1`), playback trials (`b1`, `c1`) and profiled playback (`p2`, `p3`). A zero in a long-task column means no qualifying task was observed.
+
+## Signing with two dialogs
+
+We investigated the 11 ms interruption in the first release comparison by sampling the first four tracks in a local Chromium session at 1440 × 900. Each session used the same song, signing request, 24 test relays and 40 ms lead. We recorded the click, incoming audio clock messages and submissions to the mixer. The CPU profiler was off. We kept each result, including late arrivals.
+
+- **Time** is the median duration of the entire publish step. **Clock** is the range of delays from the Sign click to the next clock message.
+- **Gap** is the longest time between consecutive submissions for one of the four sampled tracks across the full publish step. **Margin** is the smallest difference between the block's start frame and the current audio context frame at submission, in a window from 5 ms before the click to 180 ms after it. Zero margin leaves no time for delivery.
+- **Lost** gives the worst track's increase in missed audio in each trial, across all tracks. The margin is diagnostic. The output counter measures actual missed playback blocks.
+
+We first varied the delay before signing. Six immediate repetitions were clean, but two had no time to spare. The following four-arm comparison included an idle callback with a 20 ms timeout. None consistently removed the clock delay. We then held the signing code constant and varied only the input. On the same build the immediate pointer click reproduced the dropout twice. The other input paths are diagnostic controls. The normal benchmark still clicks Sign immediately.
+
+| Trial | Runs | Time s | Clock ms | Gap ms | Margin ms | Lost ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 ms budget, 8 ms recovery, repeated | 6 | 7.34 | 27.7–37.3 | 55.7 | 0.0 | 0 / 0 / 0 / 0 / 0 / 0 |
+| 4 ms budget, 8 ms recovery | 4 | 7.34 | 30.7–31.8 | 56.5 | 0.0 | 0 / 0 / 0 / 0 |
+| Wait 8 ms initially | 4 | 7.38 | 28.8–32.9 | 53.1 | 5.3 | 0 / 0 / 0 / 0 |
+| Wait 16 ms initially | 4 | 7.36 | 29.6–31.2 | 52.0 | 5.3 | 0 / 0 / 0 / 0 |
+| Idle callback | 4 | 7.39 | 27.9–31.1 | 55.1 | 0.0 | 0 / 0 / 0 / 0 |
+| Immediate pointer click | 3 | 7.40 | 31.4–34.0 | 66.0 | −10.7 | 0 / 16 / 5 |
+| Scripted button activation | 3 | 7.38 | 9.0–9.8 | 37.9 | 21.3 | 0 / 0 / 0 |
+| Keyboard Enter | 3 | 7.32 | 9.1–11.2 | 37.6 | 21.3 | 0 / 0 / 0 |
+| Pointer after 200 ms hover | 3 | 7.54 | 10.5–12.7 | 35.7 | 21.3 | 0 / 0 / 0 |
+
+The fast click followed the opening of a modal signer above the progress dialog. Both layers blurred the entire studio. We repeated the normal pointer click after selectively disabling either blur pass or both in the test page. We recorded both computed filter values on every click. The dark layers, content, focus, request order and signing schedule stayed the same.
+
+| Trial | Runs | Time s | Clock ms | Gap ms | Margin ms | Lost ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Both blur passes | 4 | 7.37 | 32.3–38.8 | 57.9 | −5.3 | 0 / 0 / 0 / 5 |
+| Progress layer only | 4 | 7.34 | 16.9–22.6 | 42.4 | 16.0 | 0 / 0 / 0 / 0 |
+| Signer layer only | 4 | 7.32 | 18.0–25.0 | 50.6 | 10.7 | 0 / 0 / 0 / 0 |
+| Both blur passes off | 4 | 7.40 | 14.5–15.4 | 37.3 | 16.0 | 0 / 0 / 0 / 0 |
+| Built application | 6 | 7.33 | 16.8–19.0 | 47.2 | 10.7 | 0 / 0 / 0 / 0 / 0 / 0 |
+
+We checked the resulting [Studio build](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) with no injected styles. [The application change](https://github.com/sandwichfarm/wubl/commit/8cf0dce08f17d814ed03bdcc396b46a201719c0a) keeps the signer's blur over the progress dialog. It suspends the lower filter only while the modal signer is present. The [browser regression](../../../tests/e2e/nostr.mjs) checks the computed filters both during signing and after the progress dialog returns to the front. This removes one full-screen pass without delaying input, changing the playback lead or postponing the first signature.
+
+Both dark backdrops remain visible. With one blur pass the dimmed background looks slightly sharper while the prompt is open. The six checks of the built application ran on battery power after the runner waited for load to fall. They test the failure mode directly. Use the paired release comparison above for relative performance.
+
+[All 90 observations](runs/sign-followup.json.gz) include the 34 shared-sample retrievals from the scheduling and input trials.
