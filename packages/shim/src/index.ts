@@ -5,7 +5,7 @@
  */
 import type { NappletGlobal } from '@napplet/core';
 import { legacyDeviceApi, WUBL_DOMAINS, type FlowApi, type LegacyDeviceApi, type WublDomain } from '@wubl/sdk';
-import { connect, postFlow, type Envelope } from './boundary.ts';
+import { connect, postFlow, type DisconnectReason, type Envelope } from './boundary.ts';
 import { createFlow } from './generated/flow/binding.ts';
 import type { FlowBinding } from './generated/flow/types.ts';
 import * as theme from './generated/theme/shim.ts';
@@ -47,11 +47,11 @@ function processor(): FlowBinding {
 
 // Invalidate outstanding work immediately. Guest callbacks must run outside
 // the private port event, even when a new install precedes this task.
-function disconnected(): void {
+function disconnected(reason: DisconnectReason): void {
   enabled = false;
   const previous = binding;
   binding = undefined;
-  if (previous) schedule(() => previous.dispose(), 0);
+  if (previous) schedule(() => previous.dispose(reason), 0);
 }
 
 function receive(message: Envelope): void {

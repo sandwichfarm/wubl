@@ -6,7 +6,7 @@ The studio uses Kehto's prelude and grants only `flow`. The private local bindin
 
 ## Ending a session
 
-When a processor is still reachable, send `flow.closed` with its `flowId` and a close reason before you close the host port. Use `revoked` when withdrawing a grant. Retire outstanding work in the host immediately. A browser can [disentangle the ports](https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports) without notifying the guest. The shim also retires handles on a decoding error or a port close event where the runtime supports one.
+When a processor is still reachable, send `flow.closed` with its `flowId` and a close reason before you close the host port. Use `revoked` when withdrawing a grant. Retire outstanding work in the host immediately. A browser can [disentangle the ports](https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports) without notifying the guest. A decoding error ends outstanding work with `failed`. If the browser reports a closed port, the shim revokes the outstanding handles. An earlier terminal reason stays available to late listeners.
 
 After `onClosed`, a late `reply` returns `false` and leaves the buffer with the guest. A successful send means the local transport accepted the message. Only a response from the host can confirm receipt.
 

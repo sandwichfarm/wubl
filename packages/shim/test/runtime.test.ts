@@ -169,7 +169,7 @@ function captureChannels() {
   return devices;
 }
 
-it.each(['close', 'messageerror'])('revokes outstanding work on %s and isolates a replacement port', async mode => {
+it.each([['close', 'revoked'], ['messageerror', 'failed']])('retires outstanding work on %s and isolates a replacement port', async (mode, reason) => {
   const devices = captureChannels();
   const { port, full, install, postMessage } = await runtime();
   const device = devices[0]!;
@@ -195,11 +195,77 @@ it.each(['close', 'messageerror'])('revokes outstanding work on %s and isolates 
   expect(flow.signal(null)).toBe(false);
   device.dispatchEvent(new MessageEvent('messageerror'));
   const replacement = await opened(next, fresh.flow!.onOpened);
-  expect(closed).toHaveBeenCalledExactlyOnceWith('revoked');
+  expect(closed).toHaveBeenCalledExactlyOnceWith(reason);
+  const late = vi.fn();
+  flow.onClosed(late);
+  expect(late).toHaveBeenCalledExactlyOnceWith(reason);
   const sent = receive(next);
   expect(replacement.signal(null)).toBe(true);
   expect(await sent).toMatchObject({ type: 'flow.signal' });
   next.close();
+  port.close();
+});
+
+it('preserves the terminal reason received before a decoding error', async () => {
+  const devices = captureChannels();
+  const { port, full } = await runtime();
+  const flow = await opened(port, full.flow!.onOpened);
+  const closed = vi.fn();
+  flow.onClosed(closed);
+  const ended = new Promise<string>(resolve => flow.onClosed(resolve));
+  port.postMessage({ type: 'flow.closed', flowId: opening.flowId, reason: 'overloaded' });
+  await expect(ended).resolves.toBe('overloaded');
+  devices[0]!.dispatchEvent(new MessageEvent('messageerror'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(closed).toHaveBeenCalledExactlyOnceWith('overloaded');
+  expect(flow.signal(null)).toBe(false);
+  port.close();
+});
+
+it('preserves revocation at the queue limit and accepts a fresh processor after draining', async () => {
+  const devices = captureChannels();
+  const { port, full } = await runtime();
+  const handle = await opened(port, full.flow!.onOpened);
+  const closed = vi.fn();
+  const signal = vi.fn();
+  handle.onClosed(closed);
+  handle.onSignal(signal);
+  const rejected = receive(port);
+  // Hold a complete burst in one task, before the first guest callback runs.
+  const deliver = (data: object) => devices[0]!.dispatchEvent(new MessageEvent('message', { data }));
+  for (let i = 0; i < 1024; i++) deliver({ type: 'flow.signal', flowId: opening.flowId, payload: i });
+  deliver({ type: 'flow.closed', flowId: opening.flowId, reason: 'revoked' });
+  deliver({ ...opening, flowId: 'excess' });
+  deliver({ ...pull, flowId: 'excess' });
+  expect(closed).not.toHaveBeenCalled();
+  await expect(rejected).resolves.toEqual({ type: 'flow.close', flowId: 'excess' });
+  expect(closed).toHaveBeenCalledExactlyOnceWith('revoked');
+  expect(signal).not.toHaveBeenCalled();
+  const next = new Promise<FlowHandle>(resolve => full.flow!.onOpened(resolve));
+  port.postMessage({ ...opening, flowId: 'fresh' });
+  const received = receive(port);
+  expect((await next).signal('ready')).toBe(true);
+  await expect(received).resolves.toEqual({ type: 'flow.signal', flowId: 'fresh', payload: 'ready' });
+  port.close();
+});
+
+it('keeps an explicit close queued before a decoding error', async () => {
+  const devices = captureChannels();
+  const { port, full } = await runtime();
+  const handle = await opened(port, full.flow!.onOpened);
+  const signal = vi.fn();
+  const closed = vi.fn();
+  handle.onSignal(signal);
+  handle.onClosed(closed);
+  const ended = new Promise<string>(resolve => handle.onClosed(resolve));
+  const device = devices[0]!;
+  device.dispatchEvent(new MessageEvent('message', { data: { type: 'flow.signal', flowId: opening.flowId, payload: 0 } }));
+  device.dispatchEvent(new MessageEvent('message', { data: { type: 'flow.closed', flowId: opening.flowId, reason: 'overloaded' } }));
+  device.dispatchEvent(new MessageEvent('messageerror'));
+  expect(closed).not.toHaveBeenCalled();
+  await expect(ended).resolves.toBe('overloaded');
+  expect(signal).not.toHaveBeenCalled();
+  expect(closed).toHaveBeenCalledExactlyOnceWith('overloaded');
   port.close();
 });
 

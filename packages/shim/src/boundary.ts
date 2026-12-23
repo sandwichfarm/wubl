@@ -4,6 +4,8 @@
 import { sendPortEnvelope } from '@napplet/core';
 import type { FlowPost } from './generated/flow/types.ts';
 
+export type DisconnectReason = 'failed' | 'revoked';
+
 export interface Envelope {
   type: string;
   [field: string]: unknown;
@@ -20,7 +22,7 @@ let transport: Transport | undefined;
 export function connect(
   receive: (message: Envelope) => void,
   receiveFlow: (message: unknown) => void,
-  disconnected: () => void,
+  disconnected: (reason: DisconnectReason) => void,
 ): void {
   if (transport?.realm === window) return;
   const previous = transport;
@@ -34,14 +36,14 @@ export function connect(
   const own = Object.getOwnPropertyDescriptor;
   const dataOf = Function.call.bind(own(MessageEvent.prototype, 'data')!.get!);
   const isFlow = Function.call.bind(String.prototype.startsWith);
-  function retire(): void {
+  function retire(reason: DisconnectReason): void {
     if (transport !== active) return;
     transport = undefined;
     active.close();
-    disconnected();
+    disconnected(reason);
   }
-  port1.addEventListener('close', retire);
-  port1.onmessageerror = retire;
+  port1.addEventListener('close', () => retire('revoked'));
+  port1.onmessageerror = () => retire('failed');
   port1.onmessage = event => {
     const data = dataOf(event);
     if (transport !== active || !data || typeof data !== 'object') return;
