@@ -79,6 +79,52 @@ async function checkUnmount(page) {
   await page.evaluate(() => window.surface.unmount());
 }
 
+async function pressProbe(page, index) {
+  const { x, y } = await page.evaluate(i => window.__torus.probeScreen()[i], index);
+  const pointer = { pointerType: 'touch', pointerId: 7, clientX: x, clientY: y };
+  const canvas = page.locator('.stage-root > canvas');
+  await canvas.dispatchEvent('pointerdown', pointer);
+  return () => canvas.dispatchEvent('pointerup', pointer);
+}
+
+async function chooseVoice(page, index, name) {
+  const release = await pressProbe(page, index);
+  const menu = page.getByRole('menu', { name: 'Options for the Sphere' });
+  await menu.waitFor();
+  await release();
+  await menu.getByRole('menuitemradio', { name, exact: true }).click();
+  await menu.waitFor({ state: 'detached' });
+}
+
+async function checkProbeGestures(page) {
+  const probes = () => page.evaluate(() => window.__torus.snapshotSetup().probes);
+  await page.evaluate(() => window.surface.failNextFlush());
+  await chooseVoice(page, 0, 'Bell');
+  assert(await page.evaluate(() => window.surface.flushFailed), 'The first hold must reach the failing React commit');
+  assert.equal((await probes())[0].instrument, 'bell');
+
+  // Only the hit test is supplied. The stage must copy the muted sphere,
+  // switch the copy on and select it without changing the source.
+  await page.getByTestId('size-down').click();
+  await page.getByTestId('power-0').click();
+  const [source] = await probes();
+  assert.equal(source.on, false);
+  assert.equal(source.scale, 0.85);
+  await page.evaluate(() => window.surface.pickPlusOnce(0));
+  const release = await pressProbe(page, 0);
+  await release();
+  await page.waitForFunction(() => window.__torus.probeScreen().length === 2);
+  const [original, copy] = await probes();
+  assert.deepEqual(original, source);
+  assert(Number.isFinite(copy.u) && copy.u !== source.u, 'The copy starts beside the original');
+  assert.deepEqual(copy, { ...source, u: copy.u, on: true });
+  assert.match(await page.getByTestId('power-1').getAttribute('aria-label'), /selected \(Bell\)/);
+
+  // Both boundaries are back to normal. A hold on the copy edits only it.
+  await chooseVoice(page, 1, 'Pulse');
+  assert.deepEqual(await probes(), [source, { ...copy, instrument: 'pulse' }]);
+}
+
 async function checkStaticStage(page) {
   // CSP may permit the component script but deny compilation of its embedded
   // physics module. The instrument should still place shapes and play notes.
@@ -95,6 +141,7 @@ async function checkStaticStage(page) {
   assert.equal(before.length, 1);
   assert.deepEqual(after, before);
   assert.equal(await page.evaluate(() => window.__torus.probeScreen().length), 1);
+  await checkProbeGestures(page);
   await page.evaluate(() => window.surface.unmount());
 }
 
