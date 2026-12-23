@@ -63,7 +63,9 @@ pnpm wubl make "a detuned supersaw pad with slow attack" --cvm cvm.json --max 20
 
 ## SDK domains and studio permissions
 
-The studio grants each module only `flow`. Signals and clocked pulls travel locally on the frame's private NIP-5D Web binding. This path works offline without signer, network, relay or persistent storage access. The binding uses [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166).
+The studio grants each module only `flow`. Signals and clocked pulls travel locally on the frame's private NIP-5D Web binding. This path works offline without signer, network, relay or persistent storage access. The experimental binding depends on [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166).
+
+The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) specifies JSON objects for the whole message. In a `flow.pull.result`, `type`, `flowId` and `id` are strings. A `Float32Array` inside `payload` still puts the complete message outside JSON. Binary replies need a shell that supports the [experimental FLOW binding](https://github.com/napplet/naps/pull/170). That proposal closed without merging.
 
 The SDK's `WUBL_NAPS` table in `packages/sdk/src/domains.ts` also covers domains that a standalone host can expose.
 
