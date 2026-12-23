@@ -2,6 +2,8 @@
 
 Run the current device definitions through the earlier generated SDK with its guest compatibility adapter and through the current SDK directly. Both use the [pinned FLOW guest binding](../../../packages/shim/src/generated/flow/binding.ts). This isolates transport and SDK changes while keeping the DSP code identical.
 
+The [historical guest check](historical.md) also plays Keys and FX Delay with each release's original DSP and runtime across five revisions, from protocol 0.4.0 through 0.6.0.
+
 Use Node 26 and the workspace dependencies. Supply a trusted pre-FLOW checkout with `apps/studio/src/generated/device-runtime.ts` built. The test executes that file's SDK in Node. To prepare the [pre-port revision](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) and compare from the candidate root, run
 
 ```sh
