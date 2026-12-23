@@ -30,6 +30,30 @@ it('omits absent object fields while retaining aliases, binary offsets and the o
   expect(Object.hasOwn(data, 'omitted')).toBe(true);
 });
 
+it('preserves aliases when the first event is also referenced in a later branch', () => {
+  const pcm = Float32Array.of(0.25, -0.5);
+  const event = { pcm, absent: undefined };
+  const branch = { event, events: [event] };
+  const shared = { pcm };
+  const clean = { event: shared, events: [shared] };
+  const expected = { event: shared, branch: clean, alias: clean };
+  const result = flowPayload({ event, branch, alias: branch }) as typeof expected;
+  expect(result).toStrictEqual(expected);
+  expect(result.event.pcm).toBe(pcm);
+  expect(result.event).toBe(result.branch.event);
+  expect(result.event).toBe(result.branch.events[0]);
+  expect(result.branch).toBe(result.alias);
+  expect(Object.hasOwn(event, 'absent')).toBe(true);
+});
+
+it('rejects a cycle at the root, first child or a later child', () => {
+  const loop: unknown[] = [];
+  loop.push(loop);
+  for (const payload of [loop, { events: loop }, { first: [], events: loop }]) {
+    expect(() => flowPayload(payload)).toThrow('Cyclic device payload');
+  }
+});
+
 it('rejects cyclic or unsupported controls before any backing store could be transferred', () => {
   const views = [new Uint8Array(8)];
   const cyclic: unknown[] = [views];

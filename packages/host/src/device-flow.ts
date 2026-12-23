@@ -77,7 +77,7 @@ export class DeviceFlows implements DeviceTransport {
     const buffer = handOffInput ? handOff(payload) : undefined;
     const id = stream.handle.pull(interval.t0, interval.frames, payload, buffer ? { transfer: [buffer] } : undefined);
     if (!id) throw new Error('device pull refused');
-    const pull = { ...interval, stream, id, job, expires: job === undefined ? Date.now() + 5000 : 0 };
+    const pull = { t0: interval.t0, frames: interval.frames, stream, id, job, expires: job === undefined ? Date.now() + 5000 : 0 };
     stream.pending.set(id, pull);
     if (job !== undefined) this.jobs.set(job, pull);
     else {

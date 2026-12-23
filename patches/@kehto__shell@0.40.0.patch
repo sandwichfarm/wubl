@@ -363,7 +363,7 @@ index 1e1a05f..f564ee7 100644
  /**
   * Kehto compatibility layers a shell can keep or drop per napplet.
 diff --git a/dist/index.js b/dist/index.js
-index a3a6b88..ebc015e 100644
+index a3a6b88..8484eb0 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -15,6 +15,7 @@ import {
@@ -662,7 +662,7 @@ index a3a6b88..ebc015e 100644
      if (domain === "identity") return makeProtectedIdentity();
      if (domain === "theme") return makeProtectedTheme();
      if (domain === "intent") return makeProtectedIntent();
-@@ -2903,8 +3002,226 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2903,8 +3002,236 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
          return {};
      }
    }
@@ -695,21 +695,31 @@ index a3a6b88..ebc015e 100644
 +      }
 +      return copy ?? source;
 +    }
++    function fields(value, seen) {
++      return Array.isArray(value) ? arrayFields(value, seen) : objectFields(value, seen);
++    }
 +    function visit(value, seen) {
 +      if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) return value;
 +      if (value instanceof ArrayBuffer) return value;
 +      if (ArrayBuffer.isView(value) && "BYTES_PER_ELEMENT" in value) return value;
 +      if (typeof value !== "object") throw new TypeError("Expected a device payload value");
-+      const prior = seen.get(value);
-+      if (prior === null) throw new TypeError("Cyclic device payload");
++      if (!seen) return fields(value, { root: value, first: void 0, firstResult: null, rest: void 0 });
++      const prior = value === seen.first ? seen.firstResult : seen.rest?.get(value);
++      if (value === seen.root || prior === null) throw new TypeError("Cyclic device payload");
 +      if (prior !== void 0) return prior;
-+      seen.set(value, null);
-+      const result = Array.isArray(value) ? arrayFields(value, seen) : objectFields(value, seen);
-+      seen.set(value, result);
++      if (!seen.first) {
++        seen.first = value;
++        seen.firstResult = fields(value, seen);
++        return seen.firstResult;
++      }
++      const rest = seen.rest ??= /* @__PURE__ */ new Map();
++      rest.set(value, null);
++      const result = fields(value, seen);
++      rest.set(value, result);
 +      return result;
 +    }
 +    function flowPayload(message) {
-+      return visit(message, /* @__PURE__ */ new Map());
++      return visit(message);
 +    }
 +
 +    // packages/protocol/src/index.ts
@@ -889,7 +899,7 @@ index a3a6b88..ebc015e 100644
        set(obj, prop, value) {
          if (typeof prop !== "string" || !allowed.has(prop)) return true;
          obj[prop] = makeDomain(prop, value);
-@@ -4265,6 +4582,7 @@ export {
+@@ -4265,6 +4592,7 @@ export {
    classifyBrowserRemoteSources,
    createBrowserApprovalUi,
    createEnforceGate,
@@ -897,7 +907,7 @@ index a3a6b88..ebc015e 100644
    createIdentityProxy,
    createKeysProxy,
    createMediaProxy,
-@@ -4304,4 +4622,26 @@ export {
+@@ -4304,4 +4632,26 @@ export {
    startRuntimeWorker,
    startServiceWorker
  };
