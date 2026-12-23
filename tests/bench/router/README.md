@@ -1,5 +1,7 @@
 # NAP-INC router comparison
 
+The [dispatch breakdown](diagnostics.md) separates validation, a fixed Rust callback, routing and synchronous delivery. It also compares the revised single-recipient implementation.
+
 > This is a historical transport experiment. The [current processor binding](../../../docs/rust.md#module-compatibility) uses FLOW. These numbers isolate the choice of INC dispatcher on the original release.
 
 This experiment holds the Studio, UI, audio engine and device bytes at
