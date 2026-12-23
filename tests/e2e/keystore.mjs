@@ -320,7 +320,8 @@ try {
     await shot(p, '08-keystore-lost-the-key.png', panel(p));
     await p.locator('[data-vault-keystore] [data-reset]').click();
     await p.locator('[data-reset-yes]').click();
-    await p.waitForFunction(() => !document.querySelector('[data-keystore-unavailable]'), null, { timeout: 10000 });
+    // Leaving KEYS clears the warning before the replacement vault is open.
+    await p.waitForFunction(() => !!document.querySelector('[data-keystore]') && !document.querySelector('[data-keystore-unavailable]'), null, { timeout: 10000 });
     check('RESET KEYS: a new vault, the connection kept without its key', !!pc.kept && (await status(p)) === 'NO KEY', await status(p));
     await ctx.close();
   }
