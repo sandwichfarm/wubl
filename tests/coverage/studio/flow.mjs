@@ -87,21 +87,25 @@ export async function exercise(page) {
     const s = window.__wubl;
     s.addTrack({ name: 'Compatibility', at: s.project.tracks.length });
     s.addDevice('keys', s.track);
-    s.noteOn(60, 110);
     return s.loadBytes(html, { title: 'SWAP16', track: s.track });
   }, swap16);
   assert.ok(loaded.ok, loaded.reason);
   assert.equal(loaded.kind, 'sha256:' + createHash('sha256').update(swap16).digest('hex'));
   const old = await start(page, loaded.kind);
+  // The effect and its source mount independently. Keep the note held until
+  // both guests have actually replied to a pull on the connected chain.
+  await page.waitForFunction(track => window.__wubl.devices.some(d =>
+    d.track === track && d.slot === 0 && d.kind === 'keys' && d.status === 'streaming'), old.track - 1);
   const live = await page.evaluate(({ track }) => {
     const s = window.__wubl;
-    const id = s.project.tracks[track - 1].instrument.id;
-    s.noteOff(60);
-    return id;
+    s.track = track - 1;
+    s.noteOn(60, 110);
+    return s.project.tracks[s.track].instrument.id;
   }, old);
   assert.equal(old.marker, 'legacy');
   await verifyGuest(page, old.instance, 'legacy');
   await verifyGuest(page, live, 'flow');
+  await page.evaluate(() => window.__wubl.noteOff(60));
 
   const args = { track: old.track, chain: old.chain };
   const identity = await page.evaluate(() => JSON.stringify(window.__wubl.project));

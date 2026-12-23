@@ -80,8 +80,10 @@ export async function verifyGuest(page, instance, transport) {
   const iframe = page.locator('iframe[data-instance="' + instance + '"]');
   assert.equal(await iframe.getAttribute('sandbox'), 'allow-scripts');
   const frame = await (await iframe.elementHandle()).contentFrame();
+  // A mounted effect need not have a visible surface. Its port and audio clock
+  // run independently of requestAnimationFrame in the hidden document.
   await frame.waitForFunction(() => window.__flowCounts?.results || window.__flowCounts?.other.length,
-    undefined, { timeout: 10000 });
+    undefined, { timeout: 10000, polling: 50 });
   const snapshot = await frame.evaluate(() => ({
     ...window.__flowCounts, exposed: Object.keys(window.napplet),
     legacy: 'inc' in window.napplet && Object.hasOwn(window.napplet, 'inc'),
