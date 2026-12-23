@@ -34,6 +34,19 @@ it('changing from a felt to a wood beater changes the kick attack', () => {
   expect(play(kick, 0.02, { kick_beater: 1 }).mono).not.toEqual(play(kick, 0.02, { kick_beater: 3 }).mono);
 });
 
+it('a written buried kick overrides full rebound at the chosen strike position', () => {
+  const kick = BASE + V.KICK;
+  const hit = [fx(0, kick, 'pos', 30), on(0, kick, 0.8)];
+  const patch = { kick_beater: 3, auto: 0, life: 0, rebound: 100 };
+  const free = play(hit, 0.35, patch).mono;
+  const buried = play([fx(0, kick, 'art', ARTICULATIONS.indexOf('BURIED')), ...hit], 0.35, patch).mono;
+  const resting = play(hit, 0.35, { ...patch, rebound: 0 }).mono;
+  const defaultAttack = play([on(0, kick, 0.8)], 0.02, patch).mono;
+  expect(free.subarray(0, defaultAttack.length)).not.toEqual(defaultAttack);
+  expect(buried.every((v, i) => v === resting[i])).toBe(true);
+  expect(rms(buried, at(0.15), buried.length)).toBeLessThan(rms(free, at(0.15), free.length) * 0.7);
+});
+
 it('lifting a brush ends contact while its tap rings, clearing also stops the tail', () => {
   const brush = new Brush(SR);
   brush.configure(0.4, 0.7);
