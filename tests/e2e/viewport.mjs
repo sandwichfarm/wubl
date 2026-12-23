@@ -198,6 +198,10 @@ try {
 
   // ---------------------------------------------------------------- a small desktop window
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 2 });
+  const mixers = [];
+  page.on('request', request => {
+    if (/\/mixer-[^/]+\.wasm$/.test(request.url())) mixers.push(request.url());
+  });
   watch(page);
   await fence(page);
   await page.goto(`${url}?starter`);
@@ -212,6 +216,7 @@ try {
   check('1000 × 640: the "too small" screen, not the studio', g.gate && !g.studio && g.frames === 0, JSON.stringify(g));
   check('on a desktop it says viewport, and shows the size against the minimum', g.title?.includes('viewport') && g.w === '1000 / 1180', `${g.title} · ${g.w}`);
   check('the three.js field is drawing', g.drawn > 10, `${g.drawn} frames`);
+  check('the size gate leaves the Web mixer unloaded', mixers.length === 0, mixers.join(' '));
   const r0 = await page.evaluate(() => window.__gate.stats.ripples);
   await page.mouse.move(300, 500);
   await page.mouse.move(800, 420, { steps: 6 });
@@ -226,6 +231,7 @@ try {
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 }).catch(() => {});
   const grown = await page.evaluate(() => ({ gate: !!document.querySelector('[data-too-small]'), studio: !!window.__wubl, gateRunning: !!document.querySelector('[data-too-small] canvas') }));
   check('growing past the minimum lifts the screen and starts the studio', !grown.gate && grown.studio, JSON.stringify(grown));
+  check('the studio fetches the mixer once after resizing', mixers.length === 1, mixers.join(' '));
 
   // The header fits at every width from the minimum up (signed out, the production build, a long project name).
   await page.evaluate((n) => { window.__wubl.project.name = n; return document.fonts.ready; }, LONG_NAME);

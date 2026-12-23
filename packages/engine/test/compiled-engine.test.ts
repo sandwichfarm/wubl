@@ -28,6 +28,31 @@ async function host() {
 }
 
 describe('sharing an instantiated engine with workers', () => {
+  it('reuses one early response for the page and consumes it just once', async () => {
+    const { initializeEngine, prepareEngine } = await import('../src/worker.ts');
+    const response = new Response();
+    vi.stubGlobal('document', {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    prepareEngine();
+    prepareEngine();
+    expect(fetch).toHaveBeenCalledOnce();
+    const load = vi.fn(async () => {});
+    await initializeEngine(load, compiledEngine);
+    expect(load).toHaveBeenCalledExactlyOnceWith({ module_or_path: response });
+    await initializeEngine(load, compiledEngine);
+    expect(load).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('lets the streaming loader retry a transport failure during preparation', async () => {
+    const { initializeEngine, prepareEngine } = await import('../src/worker.ts');
+    vi.stubGlobal('document', {});
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('interrupted')));
+    prepareEngine();
+    const load = vi.fn(async () => {});
+    await initializeEngine(load, compiledEngine);
+    expect(load).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
   it('passes compiled code over the reply port without disturbing worker jobs', async () => {
     const { worker, initializeEngine } = await host();
     const jobs: unknown[] = [];
@@ -41,10 +66,10 @@ describe('sharing an instantiated engine with workers', () => {
       name: 'wubl-render',
       postMessage(data: string, { transfer }: { transfer: MessagePort[] }) { dispatch(data, transfer); },
     });
-    let shared: WebAssembly.Module | undefined;
+    let shared: WebAssembly.Module | Response | undefined;
     await initializeEngine(async input => { shared = input?.module_or_path; }, compiledEngine);
-    expect(shared).toBeInstanceOf(WebAssembly.Module);
-    expect(WebAssembly.Module.exports(shared!)).toEqual(WebAssembly.Module.exports(compiledEngine()));
+    if (!(shared instanceof WebAssembly.Module)) throw Error('Expected compiled code');
+    expect(WebAssembly.Module.exports(shared)).toEqual(WebAssembly.Module.exports(compiledEngine()));
     expect(shared).not.toBe(compiledEngine());
     dispatch('done');
     expect(jobs).toEqual(['ready', 'wubl:engine-module', 'done']);

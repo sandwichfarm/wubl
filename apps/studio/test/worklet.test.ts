@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { audioBackend, type AudioEvent } from '../src/audio/backend.ts';
+import { prepareMixer } from '../src/audio/worklet.ts';
 
 const ready = { t: 'ready', version: 1, engine: 'rust' };
 const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0).buffer;
@@ -103,11 +104,32 @@ it('compiles on the main thread and connects stereo only after a compatible firs
   expect(node.port.postMessage).toHaveBeenLastCalledWith({ t: 'flush' }, []);
 });
 
-it('falls back to bytes only when this engine cannot clone a compiled module', async () => {
+it('prepares once without starting audio and retains the clone fallback', async () => {
   const mixer = install({ cloneError: new DOMException('clone', 'DataCloneError') });
+  prepareMixer();
+  prepareMixer();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(mixer.nodes).toHaveLength(0);
+  expect(mixer.addModule).not.toHaveBeenCalled();
   await mixer.start();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(mixer.compile).toHaveBeenCalledOnce();
   expect(mixer.configs.map(o => o.processorOptions)).toEqual([{ module }, { bytes }]);
   expect(mixer.nodes).toHaveLength(1);
+  expect(mixer.backend.running).toBe(true);
+});
+
+it('delivers an early failure at startup and fetches fresh bytes on RETRY', async () => {
+  const mixer = install({ status: 503 });
+  prepareMixer();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(mixer.events).toEqual([]);
+  vi.mocked(fetch).mockResolvedValue(new Response(bytes));
+  await mixer.start();
+  expect(mixer.events).toEqual([{ t: 'error', message: expect.stringContaining('HTTP 503') }]);
+  expect(mixer.nodes).toHaveLength(0);
+  await mixer.start();
+  expect(fetch).toHaveBeenCalledTimes(2);
   expect(mixer.backend.running).toBe(true);
 });
 

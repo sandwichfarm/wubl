@@ -2,10 +2,18 @@
 // compiled code. A private reply port keeps this out of device and job traffic.
 const request = 'wubl:engine-module';
 let compiled: WebAssembly.Module | undefined;
+let initial: Promise<Response | undefined> | undefined;
 
-type Initialize = (input?: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
+type Initialize = (input?: { module_or_path: WebAssembly.Module | Response }) => Promise<unknown>;
+
+/** Leave streaming compilation to wasm-bindgen, including its normal fetch
+ * if this early request failed before initialization began. */
+export function prepareEngine() {
+  initial ??= fetch(new URL('./generated/bindings/engine_bg.wasm', import.meta.url)).catch(() => undefined);
+}
 
 function fromPage(): Promise<WebAssembly.Module | undefined> {
+  if (!self.name.startsWith('wubl-')) return Promise.resolve(undefined);
   const { port1, port2 } = new MessageChannel();
   return new Promise(resolve => {
     const finish = (module?: WebAssembly.Module) => {
@@ -25,7 +33,8 @@ function fromPage(): Promise<WebAssembly.Module | undefined> {
  * workers use the same streaming download as a cold page. */
 export async function initializeEngine(init: Initialize, module: () => WebAssembly.Module): Promise<void> {
   const page = typeof document !== 'undefined';
-  const shared = !page && self.name.startsWith('wubl-') ? await fromPage() : undefined;
+  const shared = page ? await initial : await fromPage();
+  initial = undefined;
   await init(shared && { module_or_path: shared });
   if (page) compiled = module();
 }

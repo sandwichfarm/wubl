@@ -29,11 +29,13 @@ try {
   await page.screenshot({path:join(dir,'timeline.png'),scale:'css'});
   const globals=await page.evaluate(()=>({
     node:typeof window.require,bridge:typeof window.wublAudio,
+    webMixer:performance.getEntriesByType('resource').some(r=>/\/mixer-[^/]+\.wasm$/.test(r.name)),
     ctx:!!window.__wubl.studio.ctx,callbacks:window.__wubl.studio.audio.diagnostics?.callbacks,
     masks:[...document.querySelectorAll('iframe[data-instance]')].map(f=>f.sandbox.value),
   }));
   assert.equal(globals.node,'undefined');
   assert.equal(globals.bridge,mode==='desktop'?'object':'undefined');
+  assert.equal(globals.webMixer,mode==='web');
   assert.equal(globals.ctx,mode==='web');
   if(mode==='desktop')assert.ok(globals.callbacks>0);
   assert.deepEqual(globals.masks,Array(16).fill('allow-scripts'));

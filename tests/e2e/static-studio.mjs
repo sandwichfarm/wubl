@@ -126,6 +126,12 @@ async function reopen(page, saved, file) {
   assert.deepEqual(await page.evaluate(() => window.__wubl.project.tracks), saved.tracks);
 }
 
+function mixerModule(host) {
+  const matches = host.modules.filter(m => /\/mixer-[^/]+\.wasm$/.test(m.url));
+  assert.equal(matches.length, 1, 'Expected one Web mixer');
+  return matches[0];
+}
+
 function assertRust(host, report) {
   for (const asset of host.modules.filter(m => m.url.includes('_bg-'))) {
     assert.equal(asset.named, process.env.WUBL_WASM_NAMES === '1', 'Rust function names in ' + asset.url);
@@ -133,8 +139,8 @@ function assertRust(host, report) {
   for (const asset of startupModules(host)) {
     assert.ok(report.wasm.includes(asset.url), 'Missing Rust asset ' + asset.url);
   }
-  const mixer = host.modules.find(m => /\/mixer-[^/]+\.wasm$/.test(m.url));
-  assert.ok(mixer && report.wasm.includes(mixer.url) && mixer.exports.includes('process'), 'Rust mixer asset');
+  const mixer = mixerModule(host);
+  assert.ok(report.wasm.includes(mixer.url) && mixer.exports.includes('process'), 'Rust mixer asset');
   const { mixer: passed, ready, peak, clock, muted, errors, calls } = report.proof;
   assert.deepEqual(passed, mixer.exports);
   assert.deepEqual(ready, { t: 'ready', engine: 'rust', version: 1 });
@@ -151,7 +157,8 @@ function assertRust(host, report) {
 async function journey(context, host, report) {
   await host.fence(context);
   const modules = startupModules(host);
-  if (report.base === '/app/') await context.addInitScript(holdBindings, modules.map(m => m.url));
+  const downloads = [...modules, mixerModule(host)];
+  if (report.base === '/app/') await context.addInitScript(holdBindings, downloads.map(m => m.url));
   await context.addInitScript(observeStudio, report.base === '/app/' ? modules : []);
   const page = await context.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
@@ -186,7 +193,7 @@ async function journey(context, host, report) {
   report.offlineSignInMenu = true;
   report.proof = await page.evaluate(() => window.__staticProof);
   assert.ok(report.proof.shared.includes('wubl-render'), 'Render worker must request the compiled engine');
-  for (const asset of modules) assert.equal(host.downloads.get(asset.url), 1, 'Duplicate engine download ' + asset.url);
+  for (const asset of downloads) assert.equal(host.downloads.get(asset.url), 1, 'Duplicate download ' + asset.url);
   assert.deepEqual(report.proof.rendered, [report.first.bytes, report.offline.bytes]);
   assert.equal(host.requests, requests, 'Nothing reached the file host while disconnected');
   await context.setOffline(false);

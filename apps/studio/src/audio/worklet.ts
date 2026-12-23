@@ -10,6 +10,25 @@ async function compileMixer() {
   return { module: await WebAssembly.compile(bytes), bytes };
 }
 
+// Even a fast failure must wait for the backend to report it through RETRY.
+function startMixer() {
+  return compileMixer().then(source => ({ source }), (error: unknown) => ({ error }));
+}
+
+let prepared: ReturnType<typeof startMixer> | undefined;
+export function prepareMixer() {
+  prepared ??= startMixer();
+}
+
+async function takeMixer() {
+  const first = prepared;
+  prepared = undefined;
+  if (!first) return compileMixer();
+  const result = await first;
+  if ('error' in result) throw result.error;
+  return result.source;
+}
+
 function createNode(ctx: AudioContext, source: Awaited<ReturnType<typeof compileMixer>>) {
   const options = { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] };
   try {
@@ -27,7 +46,7 @@ type Ready = { t: 'ready'; engine: string; version: number };
 /** Connect only once the processor has initialized its fixed memory. A failed
  * processor cannot resume. Release it and use Studio's existing RETRY path. */
 export async function connectMixer(ctx: AudioContext, receive: (event: AudioEvent) => void): Promise<AudioWorkletNode> {
-  const [source] = await Promise.all([compileMixer(), ctx.audioWorklet.addModule(workletUrl)]);
+  const [source] = await Promise.all([takeMixer(), ctx.audioWorklet.addModule(workletUrl)]);
   const node = createNode(ctx, source);
   return new Promise((resolve, reject) => {
     let ready = false;

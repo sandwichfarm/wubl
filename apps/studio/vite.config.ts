@@ -1,6 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
-import { engineBindings, rustModules } from './wasm.ts';
+import { audioStartup, engineBindings, rustModules } from './wasm.ts';
 
 export default defineConfig({
   base: './',
@@ -9,6 +9,6 @@ export default defineConfig({
   server: { port: 4317, strictPort: true },
   build: {
     target: 'es2022',
-    rolldownOptions: { output: { codeSplitting: { groups: [engineBindings] } } },
+    rolldownOptions: { output: { codeSplitting: { groups: [engineBindings, audioStartup] } } },
   },
 });
