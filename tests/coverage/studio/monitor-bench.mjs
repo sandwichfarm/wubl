@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { FUZZSAW } from '../../e2e/fixtures/modules.mjs';
 
 // Keep the tool registry inside this page and make withdrawal observable.
@@ -95,11 +96,48 @@ async function rejectUnchanged(page, version) {
   assert.equal(source.code, version.code);
 }
 
+// The window should give the musician the same diagnosis as an offline
+// check. Inferred articulations stay out of the list until requested.
+async function playerReport(page) {
+  const track = await page.evaluate(() => {
+    const s = window.__wubl;
+    s.addTrack({ name: 'Solo', at: s.project.tracks.length });
+    return s.track + 1;
+  });
+  const code = await readFile(new URL('../../../apps/studio/test/fixtures/reporter-module.js', import.meta.url), 'utf8');
+  const created = await run(page, 'create_module', { track, name: 'REPORTER', code });
+  assert.equal(created.ok, true, created.reason);
+  const clip = { track, slot: 1 };
+  const notes = [{ start: 0, length: 1, pitch: 60 }, { start: 3, length: 1, pitch: 90 }];
+  await run(page, 'write_clip', { ...clip, bars: 1, notes });
+  const report = await run(page, 'check_performance', { ...clip, inferred: true });
+  assert.equal(report.summary.infeasible, 1);
+  assert.equal(report.summary.inferred, 2);
+  const target = { track, chain: 0 };
+  await run(page, 'module', { ...target, action: 'open_window' });
+  const panel = page.getByRole('dialog', { name: 'REPORTER window' }).locator('[data-reports]');
+  await panel.waitFor();
+  const listed = () => panel.locator('[data-kind]').evaluateAll(rows => rows.map(row => [
+    row.dataset.kind, row.querySelector('.at').textContent, row.querySelector('.detail b').textContent,
+  ]));
+  const issue = ['infeasible', '1.4', 'F#6'];
+  assert.deepEqual(await listed(), [issue]);
+  assert.match(await panel.locator('.detail').innerText(), /outside.*range.*write it an octave lower/s);
+  const toggle = panel.locator('[data-show-inferred]');
+  await toggle.click();
+  assert.deepEqual(await listed(), report.entries.map(e => [e.kind, e.bar + '.' + e.beat, e.note]));
+  await toggle.click();
+  assert.deepEqual(await listed(), [issue]);
+  await run(page, 'module', { ...target, action: 'close_window' });
+  await panel.waitFor({ state: 'detached' });
+}
+
 export async function bench(page) {
   await registration(page, true);
   const version = await versions(page);
   await compare(page, version.module);
   await rejectUnchanged(page, version);
+  await playerReport(page);
   await registration(page, false);
   assert.equal(await page.evaluate(() => window.benchTools.size), 0);
 }

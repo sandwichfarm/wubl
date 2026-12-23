@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { publishReserved } from '../../e2e/fixtures/publish-licence.mjs';
-import { wav } from './discover-network.mjs';
+import { wav, rejectSocialCall } from './discover-network.mjs';
 import { dismiss, find, shortcut } from './workspace-commands.mjs';
 
 export async function cancelSeek(input) {
@@ -18,21 +18,36 @@ export async function cancelSeek(input) {
 
 async function unpaidInvoice(page, feed) {
   await page.clock.install();
-  await feed.locator('[data-feed-zap]:enabled').first().click();
-  await feed.locator('[data-feed-zap-request]').click();
+  const zap = feed.locator('[data-feed-zap]:enabled').first();
+  const request = feed.locator('[data-feed-zap-request]');
+  await zap.click();
+  await rejectSocialCall(page, 'watchZap', 'Receipt subscription interrupted');
+  await request.click();
+  await feed.locator('[data-feed-zap-error]').filter({ hasText: 'Receipt subscription interrupted' }).waitFor();
+  assert.equal(await feed.locator('[data-feed-zap-paid]').count(), 0);
+  await feed.locator('[data-feed-zap-copy]').press('Escape');
+  await zap.click();
+  await request.click();
   await feed.locator('[data-feed-zap-copy]').click();
+  assert.equal(await feed.locator('[data-feed-zap-error]').count(), 0);
   const ticket = await feed.locator('[data-feed-zap-invoice]').innerText();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ticket);
   await page.clock.setSystemTime(new Date(Date.now() + 3601000));
   await feed.locator('[data-feed-zap-error]').filter({ hasText: /invoice expired/ }).waitFor();
   await page.clock.setSystemTime(new Date());
   assert.equal(await feed.locator('[data-feed-zap-link]').count(), 0);
-  await feed.locator('[data-feed-zap-request]').press('Escape');
+  await request.press('Escape');
 }
 
 async function anonymous(page) {
+  await rejectSocialCall(page, 'feed', 'Feed lookup interrupted');
   await page.keyboard.press('Meta+Shift+KeyF');
   const feed = page.locator('[data-feed="global"]');
+  await feed.getByText('Feed lookup interrupted', { exact: true }).waitFor();
+  assert.equal(await feed.locator('[data-feed-item], [data-feed-loading]').count(), 0);
+  await feed.press('Escape');
+  await feed.waitFor({ state: 'detached' });
+  await page.keyboard.press('Meta+Shift+KeyF');
   await feed.locator('[data-feed-comments]').first().click();
   const panel = feed.locator('[data-feed-comments-panel]');
   await panel.getByText('No comments yet.').waitFor();

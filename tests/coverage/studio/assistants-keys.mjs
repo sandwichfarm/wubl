@@ -13,6 +13,27 @@ export function fakePasskeys() {
   Object.defineProperty(navigator, 'credentials', { value: { create: credential, get: credential } });
 }
 
+async function keySettings(page) {
+  await page.locator('[data-settings-open]').click();
+  await page.locator('[data-settings-section="agent"]').click();
+  await page.locator('[data-setting-row="agent.keys"] button.go').click();
+  await page.locator('[data-settings]').waitFor({ state: 'hidden' });
+}
+
+async function skippedKeys(page) {
+  const panel = page.locator('[data-agent]');
+  const saved = () => page.evaluate(() => localStorage.getItem('wubl.connections'));
+  const before = await saved();
+  await keySettings(page);
+  const keys = panel.locator('[data-vault-keys]');
+  assert.match(await keys.innerText(), /Keys are stored unencrypted/);
+  await keys.getByRole('button', { name: 'PROTECT KEYS' }).click();
+  await panel.locator('[data-vault-setup] [data-skip]').click();
+  await panel.locator('[data-conv-title]').filter({ hasText: 'Session review' }).waitFor();
+  assert.equal(await saved(), before);
+  assert.equal(await page.evaluate(() => localStorage.getItem('wubl.vault')), null);
+}
+
 async function lockMenu(page, label) {
   await page.locator('[data-lock-menu]').click();
   await page.locator('[data-context-menu]').getByText(label, { exact: true }).click();
@@ -114,6 +135,7 @@ function declinedLogin() {
 }
 
 export async function protectKeys(page) {
+  await skippedKeys(page);
   // Sign-in uses a synthetic callback and never opens an external window.
   await page.evaluate(declinedLogin);
   const panel = page.locator('[data-agent]');
@@ -160,7 +182,10 @@ export async function migrateKeys(page) {
 export async function missingKey(page) {
   await page.evaluate(declinedLogin);
   const panel = page.locator('[data-agent]');
-  await panel.locator('[data-connections]').click();
+  await keySettings(page);
+  await panel.getByText('Opening your keys…', { exact: true }).waitFor();
+  assert.equal(await panel.locator('[data-reset], [data-protect]').count(), 0);
+  await panel.getByRole('button', { name: 'Back' }).click();
   await panel.getByText('KEYS · opening…', { exact: true }).waitFor();
   await page.evaluate(() => window.completeKeyLookup());
   const back = panel.getByRole('button', { name: 'Back' });

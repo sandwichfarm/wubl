@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { browse, browserLibrary } from './discover-browser.mjs';
 import { review, cancelSeek, publishWithoutProject } from './discover-release.mjs';
-import { npub } from './discover-network.mjs';
+import { npub, rejectSocialCall } from './discover-network.mjs';
 export { configure } from './discover-network.mjs';
 
 const row = (dialog, name) => dialog.locator('[data-nostr-discover-row]').filter({ hasText: name });
@@ -73,6 +73,32 @@ async function instrument(page, dialog) {
   await note(dialog, /saved cedar/i);
 }
 
+async function recoverReads(page, dialog) {
+  const song = row(dialog, 'Empty crossing');
+  await song.click();
+  const unavailable = dialog.locator('[data-discover-panel="error"]').getByRole('alert');
+  assert.equal(await unavailable.innerText(), 'Song preview interrupted');
+  const before = await page.evaluate(() => JSON.stringify(window.__wubl.project));
+  await rejectSocialCall(page, 'open', 'Song download interrupted');
+  const open = dialog.locator('[data-nostr-discover-open]');
+  await open.click();
+  await note(dialog, 'Song download interrupted');
+  assert.ok(await open.isEnabled());
+  assert.equal(await page.evaluate(() => JSON.stringify(window.__wubl.project)), before);
+  await row(dialog, 'Second crossing').click();
+  await dialog.locator('[data-discover-panel="song"]').waitFor();
+  assert.equal(await unavailable.count(), 0);
+
+  await rejectSocialCall(page, 'members', 'Pack lookup interrupted');
+  await row(dialog, 'Outside').click();
+  await dialog.getByText('none of its members were found on relays').waitFor();
+  assert.equal(await dialog.locator('[data-nostr-discover-member]').count(), 0);
+  // Reselecting the pack should ask again and restore the whole list.
+  await song.click();
+  await row(dialog, 'Outside').click();
+  await dialog.locator('[data-nostr-discover-members="3"]').waitFor();
+}
+
 async function nestedPack(dialog) {
   await row(dialog, 'Outside').click();
   const action = verb => dialog.locator('[data-nostr-discover-member-open][data-act="' + verb + '"]');
@@ -130,8 +156,10 @@ async function profile(page, dialog) {
 }
 
 export async function exercise(page) {
+  await rejectSocialCall(page, 'preview', 'Song preview interrupted', ':empty');
   await page.locator('[data-nostr-discover-open]').click();
   const dialog = page.locator('[data-nostr-discover]');
+  await recoverReads(page, dialog);
   await filters(dialog);
   await instrument(page, dialog);
   await nestedPack(dialog);

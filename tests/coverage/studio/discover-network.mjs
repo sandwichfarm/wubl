@@ -133,3 +133,21 @@ export async function configure(page) {
     return assets.has(pathname) ? route.fulfill({ headers, body: assets.get(pathname) }) : route.fallback();
   });
 }
+
+// Simulate one rejected RPC at the worker boundary. All other reads and the
+// retry use the real session, including signature checks and preview caching.
+export async function rejectSocialCall(page, operation, message, suffix = '') {
+  await page.evaluate(({ operation, message, suffix }) => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data, ...rest) {
+      if (data?.t !== 'call' || data.op !== operation || (suffix && !data.args[0].endsWith(suffix))) {
+        return post.call(this, data, ...rest);
+      }
+      Worker.prototype.postMessage = post;
+      const error = { name: 'NetworkError', message };
+      queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
+        data: { t: 'done', id: data.id, error },
+      })));
+    };
+  }, { operation, message, suffix });
+}

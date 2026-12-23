@@ -30,6 +30,24 @@ async function setup(page) {
   await page.locator(`.tl [data-bar-px="${px}"]`).waitFor();
 }
 
+// A tab switch can land between a scroll event and the next paint. If the
+// hidden view reads its collapsed geometry it loses the musician's position.
+async function pendingScroll(page) {
+  const view = page.locator('.tl');
+  const groove = page.getByRole('tab', { name: 'GROOVE', exact: true });
+  await groove.evaluate((button, left) => {
+    const timeline = document.querySelector('.tl');
+    timeline.scrollLeft = left;
+    timeline.dispatchEvent(new Event('scroll'));
+    button.click();
+  }, px * 5);
+  await view.waitFor({ state: 'hidden' });
+  await page.getByRole('tab', { name: 'TIMELINE', exact: true }).click();
+  await view.waitFor();
+  assert.equal(await view.evaluate(el => el.scrollLeft), px * 5);
+  assert.equal(await page.evaluate(() => window.__wubl.openTakes[0].startTick), 0);
+}
+
 async function ruler(page) {
   const scale = page.getByRole('slider', { name: /^Song position/ });
   await scale.click({ position: atBar(2) });
@@ -285,6 +303,7 @@ async function recordAndFollow(page) {
     assert.equal(await follow.getAttribute('aria-pressed'), 'false');
   };
   await lookAhead();
+  await pendingScroll(page);
   await follow.click();
   await offscreen.waitFor({ state: 'hidden' });
   assert.ok(await page.locator('.tl .playhead').evaluate(head => {
