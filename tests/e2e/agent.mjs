@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
+import { legacyAgentStorage } from './fixtures/legacy-agent.mjs';
 import { EXAMPLE_MODULE } from '../../apps/studio/src/agent/prompt.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -68,12 +69,9 @@ function reply(body) {
 try {
   for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
-  // The prompt belongs to the first startup that migrates the key. Seeding a
-  // running page before reloading lets that page consume the migration.
-  const value = JSON.stringify({ apiKey: 'sk-ant-test', model: 'claude-opus-5-5', effort: 'medium', baseURL: 'https://stub.wubl.test' });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2,
-    storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'wubl.agent', value }] }] },
+    storageState: legacyAgentStorage(PORT),
   });
   page = await context.newPage();
   const errors = [];
