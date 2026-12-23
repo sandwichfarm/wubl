@@ -405,6 +405,10 @@ The PCM test uses a local MessageChannel to isolate sending and validation. It r
 
 `bench:sink` exercises Poly → fx-saturate with `MODE=control|sink` and `TARGET=web|desktop`. It captures a stereo reference, live timing, routing, recovery and two offline renders. The fault probe holds one live note, terminates the worker, then measures mixer output in 256-frame bins. It records both the longest and total quiet time. A nonzero gap always counts as an interruption, even within the configurable recovery limit. The later attack is a separate test.
 
+A timing probe records the scheduler frontier at key down and key up. It finds the first sample above 0.0001 inside the pressed interval. The pre-roll must be quiet, the final held block must still have signal and the last 512-frame block must be quiet after release. The first valid onset supplies the 2,048 stereo values used for a paired comparison. Missing data, overlap and nonfinite audio invalidate the probe.
+
+Recovery measurements start immediately before worker termination. The page polls every 100 ms. The last negative observation and first confirmed recovery bound the elapsed time. If the first poll succeeds, the lower bound is zero. A timeout has no upper bound. These observations can include delays on the page. Use the mixer capture to measure audible interruptions.
+
 For a zero-latency Filter slot on Poly, supply `SLOT=stereo`, `mid`, `side` or `dry`. The first three use a 60% insert blend. Dry uses 0% and still requires the effect to process every block. Each run measures routing, and the worker run also checks fault recovery. Compare the `sample` array and offline hashes for each pair.
 
 ```sh

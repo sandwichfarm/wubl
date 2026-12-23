@@ -13,6 +13,7 @@ import { watchSession } from './session-status.mjs';
 import { launch, ready, OUT_DIR } from './lib.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { recover, recoverKey } from './sink-recovery.mjs';
+import { installNoteProbe } from './sink-note.mjs';
 import { launchBenchmark as desktop, exportScene } from '../../../apps/desktop/test/session.mjs';
 
 // A filter has zero declared delay. Shaped Saturate would need Studio's dry history.
@@ -63,6 +64,7 @@ async function setup(page, row) {
   },row.variant);
   await ready(page, 2);
   await awaitOpenCounters(page);
+  await page.evaluate(installNoteProbe);
   await page.evaluate(installClockProof,lock);
   await page.evaluate(prepareStartupProbe);
   const started=await page.evaluate(async () => {
@@ -132,22 +134,25 @@ async function probe(page) {
       // Native clocks carry the END frame of the submitted buffer. CPAL timestamps its beginning.
       // Anchor to the beginning before interpolating, retaining the raw clock and delay for review.
       const {frame,clockAgeMs,bufferMs,delay,timestamp} = noteClock(at);
+      const pressFrame=st.scheduler.frontier;
       s.noteOn(60, 0.85);
       await wait(80);
+      const releaseFrame=st.scheduler.frontier;
       s.noteOff(60);
       const signal = await capture;
-      const j = signal.pcm.findIndex(v => Math.abs(v) > 0.0001);
-      const onset = j < 0 ? null : signal.frame + Math.floor(j/2);
+      const note=window.__sinkNote.measure(signal,pressFrame,releaseFrame,14400);
+      const onset=note.onset;
+      const j=onset===null ? -1 : (onset-signal.frame)*2;
       const {engineMs,outputMs} = outputLatency({onset,frame,delay,timestamp,at});
       // Exercise UI-originated controls on the live path without changing the first parity sample.
       if (i === 0) { s.setParam('ref-poly','cutoff',1300); s.setParam('ref-fx','drive',12); }
-      return { result:{engineMs,outputMs,delay,onset,frame,clockAgeMs,bufferMs,horizon:st.horizonLock ?? st.horizonMs}, pcm:signal.pcm, j };
+      return { result:{engineMs,outputMs,delay,onset,frame,clockAgeMs,bufferMs,horizon:st.horizonLock ?? st.horizonMs,note}, pcm:signal.pcm, j };
     }
     for (let i = 0; i < count; i++) {
       const current = await captureProbe(i);
       results.push(current.result);
-      if (current.j >= 0 && !sample) sample = Array.from(current.pcm.subarray(current.j & ~1, (current.j & ~1) + 2048));
-      for (const value of current.pcm) peak = Math.max(peak, Math.abs(value));
+      if (current.j >= 0 && !sample) sample = Array.from(current.pcm.subarray(current.j,current.j+2048));
+      peak = Math.max(peak,current.result.note.peak);
     }
     const route = st.routingDiagnostics;
     if (route) for (const k of ['sinkBlocks','directBlocks','sinkErrors']) route[k] -= routes[k];
@@ -247,6 +252,7 @@ for (let trial = 1; trial <= trials; trial++) {
     const effect = variant ? 'fx-filter' : 'fx-saturate';
     assert.equal(row.devices.find(d=>d.kind===effect)?.latency,variant ? 0 : 21);
     assert.ok(row.results.every(r=>r.onset !== null) && Number.isFinite(row.peak) && row.peak>.01, 'Missing live onset');
+    assert.ok(row.results.every(r=>r.note.valid), 'Live note overlap, missing attack, short hold or audible release');
     if (mode === 'sink') assert.ok(row.route.sinkBlocks > 0 && row.route.directBlocks > 0 && !row.route.sinkErrors && !row.route.sinkWorkerFailures);
     row.transition = await transition(page);
     const handoff = row.transition;
@@ -260,6 +266,7 @@ for (let trial = 1; trial <= trials; trial++) {
       assert.deepEqual(r.errors,[]);
       assert.ok(r.recovery?.detected && r.recovery.kind==='resumed' && r.reconciled>0 && r.delta.lost>0,'Missing transition was not accounted for');
       assert.ok(fault==='on' ? r.fault.beforePeak<.001 && r.audio.peak>.01 : r.fault.beforePeak>.01 && r.audio.peak<.001,'Interrupted key stuck or lost');
+      assert.ok(fault==='on' ? r.audio.tailPeak>.01 : r.fault.beforeTailPeak>.01,'Held key ended early');
       assert.ok(r.release.releaseTailPeak<.001 && r.release.retriggerPeak>.01,'Subsequent key handling failed');
     } else if (row.recovery) {
       const r=row.recovery, held=r.continuity;
@@ -268,6 +275,7 @@ for (let trial = 1; trial <= trials; trial++) {
         'Held note did not recover within the recorded gap limit');
       assert.ok(r.release?.releaseTailPeak<.001, 'Held note did not release after recovery');
     }
+    if (row.recovery) assert.ok(row.recovery.release.retrigger.valid,'Invalid attack, hold or release on retrigger');
     if (target === 'desktop') {
       if (!row.recovery) await page.evaluate(() => window.__wublNativeTiming?.drain());
       await page.waitForTimeout(250);

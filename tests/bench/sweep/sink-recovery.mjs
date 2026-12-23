@@ -42,16 +42,17 @@ function injectFault() {
   if(!st.host.worker) throw Error('No active sink worker to fault');
   window.__sinkRecoveryBefore=before.map(session=>({session,id:session.info.instanceId,blocks:session.blocks,resumed:session.recovery?.resumed ?? 0}));
   window.__wublNativeTiming?.mark('afterFault');
+  const terminatedAt=performance.now();
   st.host.worker.terminate();
-  return {counters,diagnostics,frame,anchor:st.audio.native ? 'latest submitted native frame' : 'WebAudio currentTime',
+  return {counters,diagnostics,frame,terminatedAt,anchor:st.audio.native ? 'latest submitted native frame' : 'WebAudio currentTime',
     clockAgeMs:st.audio.native && Number.isFinite(st.audio.last) ? performance.now()-st.audio.last : null,
     bufferFrames:st.audio.diagnostics?.buffer ?? null,at:performance.now(),method:'sink worker termination'};
 }
-export async function waitForRecovery({baseline}) {
+export async function waitForRecovery({baseline,terminatedAt}) {
   const st=window.__wubl.studio, started=performance.now(), wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  let evidence;
-  while(performance.now()-started<4000) {
-    await wait(100);
+  if (!Number.isFinite(terminatedAt) || terminatedAt<0 || terminatedAt>started) throw Error('Invalid fault timestamp');
+  const pollMs=100;
+  function observeSessions() {
     const before=window.__sinkRecoveryBefore, devices=[...st.devices.values()], d=st.routingDiagnostics;
     const detected=Number.isFinite(d.sinkWorkerFailures) && Number.isFinite(baseline?.sinkWorkerFailures) && d.sinkWorkerFailures>baseline.sinkWorkerFailures;
     const matched=before.map(old=>({old,current:devices.find(s=>s.info.instanceId===old.id)}));
@@ -59,12 +60,26 @@ export async function waitForRecovery({baseline}) {
     const remounted=streaming && matched.every(({old,current})=>current!==old.session && current.blocks>0);
     const resumed=streaming && matched.every(({old,current})=>current===old.session && Number.isFinite(old.blocks) &&
       Number.isFinite(current.blocks) && current.blocks>old.blocks && Number.isFinite(current.recovery?.resumed) && current.recovery.resumed>old.resumed);
-    evidence={detected,kind:remounted ? 'remount' : resumed ? 'resumed' : null,
+    return {detected,kind:remounted ? 'remount' : resumed ? 'resumed' : null,
       devices:matched.map(({old,current})=>({id:old.id,same:current===old.session,beforeBlocks:old.blocks,blocks:current?.blocks ?? null,
-        beforeResumed:old.resumed,resumed:current?.recovery?.resumed ?? null})),elapsedMs:performance.now()-started};
-    if(detected && evidence.kind) return evidence;
+        beforeResumed:old.resumed,resumed:current?.recovery?.resumed ?? null}))};
   }
-  return evidence ?? {detected:false,kind:null,elapsedMs:performance.now()-started};
+  let evidence, lastNegativeAt=null;
+  while(performance.now()-started<4000) {
+    await wait(pollMs);
+    const state=observeSessions();
+    // Both endpoints are renderer performance.now() readings. The previous
+    // negative poll and the first positive one bracket observed recovery.
+    // Keep elapsedMs relative to the old polling origin for existing readers.
+    const observedAt=performance.now(), recovered=state.detected && state.kind!==null;
+    if (!recovered) lastNegativeAt=observedAt;
+    evidence={...state,elapsedMs:observedAt-started,
+      observedAt,lastNegativeAt,pollMs,lowerMs:(lastNegativeAt ?? terminatedAt)-terminatedAt,
+      upperMs:recovered ? observedAt-terminatedAt : null};
+    if(recovered) return evidence;
+  }
+  return evidence ?? {detected:false,kind:null,elapsedMs:performance.now()-started,pollMs,
+    observedAt:null,lastNegativeAt:null,lowerMs:0,upperMs:null};
 }
 async function finishCapture() {
   const capture=await window.__sinkRecoveryCapture;
@@ -85,9 +100,15 @@ async function releaseAndRetrigger() {
   const release=await st.listen(.45,0);
   const tail=peak(release.pcm.subarray(Math.max(0,release.pcm.length-9600)));
   const capture=st.listen(.45,0);
-  await wait(100); s.noteOn(60,.85); await wait(120); s.noteOff(60);
+  await wait(100);
+  const pressFrame=st.scheduler.frontier;
+  s.noteOn(60,.85);
+  await wait(120);
+  const releaseFrame=st.scheduler.frontier;
+  s.noteOff(60);
   const retrigger=await capture;
-  return {releaseTailPeak:tail,retriggerPeak:peak(retrigger.pcm)};
+  return {releaseTailPeak:tail,retriggerPeak:peak(retrigger.pcm),
+    retrigger:window.__sinkNote.measure(retrigger,pressFrame,releaseFrame,21600)};
 }
 function finishFaultPhase() { window.__wublNativeTiming?.drain(); }
 function releaseNote() { window.__wubl?.noteOff(69); }
@@ -115,7 +136,7 @@ export async function recover(page,mode,{maxGapMs=250}={}) {
     await bounded(page.evaluate(startCapture),1500,'capture start');
     await bounded(page.waitForTimeout(250),1500,'capture pre-roll');
     result.fault=await bounded(page.evaluate(injectFault),1500,'fault injection');
-    result.recovery=await bounded(page.evaluate(waitForRecovery,{mode,baseline:result.fault.diagnostics}),5500,'recovery observation');
+    result.recovery=await bounded(page.evaluate(waitForRecovery,{baseline:result.fault.diagnostics,terminatedAt:result.fault.terminatedAt}),5500,'recovery observation');
     const capture=await bounded(page.evaluate(finishCapture),8500,'mixer capture');
     result.capture=capture.error ? {error:capture.error} : {frame:capture.frame,binFrames:capture.binFrames,frameCount:capture.frameCount,
       missingFrames:capture.missingFrames ?? null,peaks:capture.peaks,invalid:capture.invalid,analysisMs:capture.analysisMs};
@@ -154,9 +175,7 @@ async function interruptKey(kind) {
     s.noteOn(69,.8);
     await new Promise(resolve=>setTimeout(resolve,300));
   }
-  const {pcm}=await st.listen(.30,0);
-  let beforePeak=0;
-  for (const x of pcm) beforePeak=Math.max(beforePeak,Math.abs(x));
+  const beforeLevel=window.__sinkNote.level(await st.listen(.30,0));
   const port=st.host.worker;
   if (!port?.terminate || !['on','off'].includes(kind)) throw Error('A dedicated sink worker and an on/off transition are required');
   const post=port.postMessage;
@@ -170,8 +189,9 @@ async function interruptKey(kind) {
         if (!match) return post.call(this,message,...args);
         clearTimeout(timer);
         const counters={frame:st.audibleFrame,xruns:st.xruns,lost:st.lostBlocks,native:st.audio.diagnostics && {...st.audio.diagnostics}};
-        const fault={kind,beforePeak,counters,t0:message.block.t0,diagnostics:st.routingDiagnostics};
+        const fault={kind,beforePeak:beforeLevel.peak,beforeTailPeak:beforeLevel.tailPeak,counters,t0:message.block.t0,diagnostics:st.routingDiagnostics};
         window.__wublNativeTiming?.mark('afterFault');
+        fault.terminatedAt=performance.now();
         port.terminate();
         resolve(fault);
       };
@@ -185,14 +205,11 @@ export async function recoverKey(page,kind) {
   const result={kind,errors:[]};
   try {
     result.fault=await bounded(page.evaluate(interruptKey,kind),6000,'interrupting key');
-    result.recovery=await bounded(page.evaluate(waitForRecovery,{baseline:result.fault.diagnostics}),5500,'restoring endpoint');
+    result.recovery=await bounded(page.evaluate(waitForRecovery,{baseline:result.fault.diagnostics,terminatedAt:result.fault.terminatedAt}),5500,'restoring endpoint');
     result.audio=await bounded(page.evaluate(async ()=>{
       const st=window.__wubl.studio;
       await new Promise(r=>setTimeout(r,350));
-      const {pcm}=await st.listen(.35,0);
-      let peak=0;
-      for (const x of pcm) peak=Math.max(peak,Math.abs(x));
-      return {peak,frames:pcm.length/2};
+      return window.__sinkNote.level(await st.listen(.35,0));
     }),4000,'capturing restored key');
     const after=await page.evaluate(recoveryState);
     result.delta=counterDelta(result.fault.counters,after);
