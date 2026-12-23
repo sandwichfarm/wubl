@@ -1,0 +1,108 @@
+{
+  "run": 51454696959,
+  "revision": "e6158458e98f8f1f9cce7c8b66fb8f8410cb138b",
+  "offline": true,
+  "bootReports": {
+    "17716156122": "sha256:986df1e2142aad7ae378d5d40d19add83972909d7ca0861051f62f1e8c6c8715",
+    "17715352174": "sha256:7746152222ddbc1bc64d37c981057ecba0a717ab06186704fd03b2efc0b75204"
+  },
+  "candidate": {
+    "recipe": "6a215ee177cd314592b3c650cde12252ab072a7c",
+    "image": "wubl-live-0.31.0-amd64.iso",
+    "bytes": 609918976,
+    "sha256": "ce03b2b6ae7cfc3a7c74f2839e6e01fd66416421ca3f1753b14d5aaec866f9c0",
+    "linux": {
+      "revision": "6a215ee177cd314592b3c650cde12252ab072a7c",
+      "version": "0.31.0",
+      "archive": "wubl-linux-x64.tar.gz",
+      "sha256": "94d2a6f0bb71c9a0ab9da55cf44abba4f76526841d54f44b070571f3fe8f88d3",
+      "bytes": 135119613,
+      "studio": "5692c20880f8aef3d8db8a8d5745493b7ed9e2d1533c51463ea18df33815a60b",
+      "helper": "9c77c28f8f9bdadf3f2cd4eac5566196fa50e7da32c87fe78f5f03227d902446",
+      "relay": "9a3d1b6187e14222a589506fd843bca576ac57c9d2d800e69bb21b26913705dc",
+      "verifier": "157e9dc3906f6b6a68353b18e739b02bad1cb659d55ed95e954834d1f633c2d5",
+      "modules": [
+        {
+          "path": "assets/community_bg-BI0Id14C.wasm",
+          "sha256": "92b6bddd35585e7af17841826b4fac06833f9dcd9f5d874c703516193e798d84"
+        },
+        {
+          "path": "assets/engine_bg-z3AUAcIp.wasm",
+          "sha256": "fbeb35d67214e4175e52aec64dfe25b9b88b90982f5808b1c85799615e3fbd91"
+        },
+        {
+          "path": "assets/mixer-9jsxDKOf.wasm",
+          "sha256": "fba25272603312c2a6c553a3c04f36c8402bb1fe1fa0f5426be84857a7b414f8"
+        },
+        {
+          "path": "assets/verification_bg-CruVnr0k.wasm",
+          "sha256": "ffcaff4eac6c2013addd6777885ff300f5ece64822f5c2d50443e304fab12d7e"
+        }
+      ]
+    }
+  },
+  "observations": [
+    {
+      "build": "port",
+      "firmware": "bios",
+      "accel": "kvm",
+      "mode": "RAM",
+      "startup": 16.74,
+      "guestMiB": 1207,
+      "peakGuestMiB": 1330,
+      "afterRemovalMiB": 1251,
+      "usbTimes": [
+        32.35,
+        35.49
+      ],
+      "closed": "ctrl+w",
+      "soundBytes": 1437696,
+      "peakDbfs": -12.9
+    },
+    {
+      "build": "port-first",
+      "firmware": "bios",
+      "accel": "kvm",
+      "mode": "drive",
+      "startup": 15.07,
+      "guestMiB": 726,
+      "peakGuestMiB": 829,
+      "afterRemovalMiB": null,
+      "usbTimes": null,
+      "closed": "ctrl+w",
+      "soundBytes": 1437696,
+      "peakDbfs": -12.9
+    },
+    {
+      "build": "port-second",
+      "firmware": "bios",
+      "accel": "kvm",
+      "mode": "drive",
+      "startup": 15.37,
+      "guestMiB": 728,
+      "peakGuestMiB": 862,
+      "afterRemovalMiB": null,
+      "usbTimes": null,
+      "closed": "ctrl+w",
+      "soundBytes": 1437696,
+      "peakDbfs": -12.9
+    },
+    {
+      "build": "port",
+      "firmware": "uefi",
+      "accel": "kvm",
+      "mode": "RAM",
+      "startup": 15.89,
+      "guestMiB": 1210,
+      "peakGuestMiB": 1348,
+      "afterRemovalMiB": 1280,
+      "usbTimes": [
+        31.52,
+        34.64
+      ],
+      "closed": "ctrl+w",
+      "soundBytes": 1441792,
+      "peakDbfs": -12.9
+    }
+  ]
+}

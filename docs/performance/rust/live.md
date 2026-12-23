@@ -35,3 +35,16 @@ Follow the [Live build instructions](../../../iso/README.md) and select the ISO.
 node iso/test/boot.mjs --iso "$image" --offline --accel "$accel" --firmware bios --out "$dir/bios"
 node iso/test/boot.mjs --iso "$image" --offline --accel "$accel" --firmware uefi --out "$dir/uefi"
 ```
+
+## Second KVM run
+
+[e615845](https://github.com/sandwichfarm/wubl/actions/runs/51454696959) passed all four boots again. The BIOS and UEFI reports carry identical [image and package data](runs/live-repeat.json). Both name test merge `6a215ee177cd`. The digests for Studio, all four Wasm files, the audio helper, the relay and the verifier matched the first run. The two Linux archives and images have different digests. The second image has the same size and reported SHA-256 `ce03b2b6ae7cfc3a7c74f2839e6e01fd66416421ca3f1753b14d5aaec866f9c0`. We checked the second pair of boot archives locally and took the image digest from their records.
+
+| Boot | Firmware | Startup, s | RAM, MiB | After eject, MiB | Peak, MiB | Sound, dBFS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RAM | BIOS | 16.74 | 1,207 | 1,251 | 1,330 | -12.9 |
+| Drive 1 | BIOS | 15.07 | 726 | — | 829 | -12.9 |
+| Drive 2 | BIOS | 15.37 | 728 | — | 862 | -12.9 |
+| RAM | UEFI | 15.89 | 1,210 | 1,280 | 1,348 | -12.9 |
+
+All four audio captures contain signal. Both RAM boots stayed active after eject. The two drive boots again shared the Studio port and the second loaded the exact preceding IndexedDB log. Runner load was uncontrolled, so the timing difference alone cannot establish a change in startup performance.
