@@ -86,6 +86,20 @@ A preload hint for the engine caused WebKit to request that file twice. Insertin
 
 The figures are median paired differences. Request times and readiness times have different clocks. The [102 measurements](runs/head-trials.jsonl.gz) retain the 18 exploratory visits and the 84 repeated comparisons. The host received the same number of requests in every repeated pair. The delayed test isolates the effect of Wasm delivery. Real delivery times depend on the network.
 
+### The production change
+
+We repeated the comparison with the built files from [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) and [c355314](https://github.com/sandwichfarm/wubl/commit/c3553141821ab488c02980c3c9b6921040fa293e). Every pair used the same two Wasm binaries. Times show the median change to 16 streaming devices, with the number of faster pairs in parentheses. After Chromium took longer in the first local series we ran 14 more local pairs per browser.
+
+| Browser | Local, first series | Local, second series | Local, pooled | 100 ms delay per Wasm response |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | +16.3 ms (1/7) | +1.6 ms (4/14) | +6.9 ms (5/21) | −1.9 ms (5/7) |
+| Firefox | −2.0 ms (4/7) | −9.0 ms (8/14) | −2.0 ms (12/21) | −80.0 ms (7/7) |
+| WebKit | +1.0 ms (3/7) | −0.5 ms (7/14) | +0.0 ms (10/21) | −91.0 ms (7/7) |
+
+The local Chromium cost varied between series. Firefox and WebKit gained most when the Wasm responses took longer. All [168 sessions](runs/head-integrated.jsonl.gz) requested each Wasm file once and advanced the audio clock. At that point Chromium and Firefox had made 71 requests each and WebKit had made 65 in both builds. The earlier attempts with preload hints remain in the exploratory results.
+
+The page starts these requests after its frame policy and path checks. We [interrupted the first request for each file](../../../tests/e2e/static-studio.mjs) in Chromium, Firefox and WebKit. The engine fetched its file again during initialization. The mixer failure surfaced through the existing Retry action. Each browser reloaded and streamed all 16 devices after retrying.
+
 ## Starting the mixer with the linked engine
 
 After [linking the engine](linking.md), the Web mixer still waited for the application to initialize. Holding each Wasm response for 100 ms delayed the two downloads in sequence. The [static check](../../../tests/e2e/static-studio.mjs) now holds the first responses until both requests arrive. With the [previous build](https://github.com/sandwichfarm/wubl/commit/906ca79d8d1db8de7f948094adbe2d5139873083), only the mixer missed that deadline.
