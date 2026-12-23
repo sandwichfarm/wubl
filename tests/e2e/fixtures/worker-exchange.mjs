@@ -19,7 +19,7 @@ function entry(dist, name) {
 
 // A Studio worker can ask for code the page has already compiled. Time the
 // request and reply, and keep the page's original compilation outside the probe.
-async function exchange({ file, name, library, handoff }) {
+async function exchange({ file, name, library, handoff, init }) {
   const module = library ? await WebAssembly.compileStreaming(fetch(library)) : null;
   const started = performance.now();
   let firstMs, requests = 0;
@@ -31,8 +31,11 @@ async function exchange({ file, name, library, handoff }) {
     event.ports[0].postMessage(handoff === 'share' ? module : null);
   }, true);
   let port = worker;
-  if (name === 'runtime-sink-worker') {
+  if (init) {
     const { port1, port2 } = new MessageChannel();
+    // Queue the port and first pings immediately, before Kehto has finished
+    // initializing the worker or the engine has finished loading.
+    worker.postMessage(init);
     worker.postMessage({ t: 'media-port', name: 'wubl-sink-control', port: port2 }, [port2]);
     port = port1;
   }
@@ -50,15 +53,23 @@ async function exchange({ file, name, library, handoff }) {
   try {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Error(name + ' lost a message after ' + received.length + ' replies')), 15000);
+      let ready = !init;
+      const finish = () => {
+        if (!ready || received.length !== 3) return;
+        clearTimeout(timer);
+        resolve();
+      };
       worker.onerror = event => reject(Error(name + ' ' + event.message));
+      if (init) worker.onmessage = ({ data }) => {
+        if (data.t === 'fatal') reject(Error(data.code + ' ' + data.detail));
+        if (data.t === 'ready') ready = true;
+        finish();
+      };
       port.onmessage = ({ data }) => {
         firstMs ??= performance.now() - started;
         received.push(data.pcm ? { job: data.job, id: data.id, pcm: [...data.pcm] } : data);
         if (received.length === 2) send(3);
-        if (received.length === 3) {
-          clearTimeout(timer);
-          resolve();
-        }
+        finish();
       };
       send(1);
       send(2);
@@ -68,6 +79,25 @@ async function exchange({ file, name, library, handoff }) {
     if (port !== worker) port.close();
     worker.terminate();
   }
+}
+
+// A host with no registered guests, remote services, grants or persisted data.
+// The combined sink installs its media listener in Kehto's setup callback.
+function runtimeInit() {
+  return {
+    t: 'init', services: [], placed: [], persisted: [],
+    mainOnly: { permissions: false, legacyFirewall: false, filterNappletMessage: false },
+    policy: {
+      rpcTimeoutMs: 60000, revokeDeadlineMs: 2000, activityIntervalMs: 16,
+      serviceStartTimeoutMs: 10000, servicePlanTimeoutMs: 10000, maxPendingServiceRequests: 4096,
+    },
+    snapshot: {
+      userPubkey: null, hasSigner: false, nappUpdateBehavior: 'banner',
+      relayConfig: { discovery: [], super: [], outbox: [] }, nip66Suggestions: null, defaultRelayTier: [],
+      relayPoolAvailable: false, workerRelayAvailable: false, workerRelayCount: false,
+      relayPoolCount: false, dmAvailable: false, observers: [],
+    },
+  };
 }
 
 function verify(name, rows) {
@@ -102,6 +132,7 @@ export async function workerStart({ browser, name, dist, host, hold, handoff = '
     const previous = host.downloads.get(library) ?? 0;
     const { received, requests, firstMs, allMs } = await page.evaluate(exchange, {
       name, file: entry(dist, name), library, handoff,
+      init: name === 'runtime-sink-worker' ? runtimeInit() : undefined,
     });
     verify(name, received);
     assert.equal(requests, library ? 1 : 0, 'Engine requests from ' + name);
