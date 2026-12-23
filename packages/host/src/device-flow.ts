@@ -4,17 +4,21 @@ import { WUBL_FLOW, flowPayload } from '@wubl/protocol';
 import { handOff, record, renderInterval, type Interval } from './device-payload.ts';
 
 type Binding = { capabilities: { domains: readonly string[] } };
-type Stream = { windowId: string; channel: string; handle: HostFlowHandle; pending: Map<string, Pull> };
+type Stream = { windowId: string; channel: string; handle: HostFlowHandle; pending: Map<string, Pull>; callerTimed?: boolean };
 type Pull = Interval & { stream: Stream; id: string; job?: number; expires: number };
+
+/** Ordered host controls. Neither is sent to the processor. */
+export type RenderControl = { t: 'callerTimed'; channel: string } | { t: 'cancelOffline' };
 
 export type DeviceNotice =
   | { t: 'opened'; windowId: string; channel: string; previous?: string }
   | { t: 'refused'; windowId: string; reason: string; previous?: string }
   | { t: 'closed'; channel: string; reason: string }
-  | { t: 'expired'; channel: string; t0: number }
+  | { t: 'expired' | 'cancelled'; channel: string; t0: number }
   | { t: 'message'; channel: string; payload: unknown; t0?: number };
 
 export interface DeviceTransport {
+  control(message: RenderControl): void;
   send(channel: string, payload: unknown, handOffInput?: boolean, job?: number): void;
   cancel(id: number, reason?: 'expired' | 'cancelled'): void;
   close(channel: string): void;
@@ -29,6 +33,7 @@ export class DeviceFlows implements DeviceTransport {
   private readonly streams = new Map<string, Stream>();
   private readonly jobs = new Map<number, Pull>();
   private readonly normal = new Set<Pull>();
+  private readonly offline = new Set<Pull>();
   private timer?: ReturnType<typeof setTimeout>;
   chainResult?: (id: number, channel: string, payload: unknown) => void;
   chainFailure?: (id: number, channel: string, error: string) => void;
@@ -64,12 +69,22 @@ export class DeviceFlows implements DeviceTransport {
     this.notify({ t: 'opened', windowId, channel, previous });
   }
 
+  control(command: RenderControl) {
+    if (command.t === 'cancelOffline') {
+      for (const pull of this.offline) this.release(pull, 'cancelled');
+      return;
+    }
+    const stream = this.streams.get(command.channel);
+    if (stream) stream.callerTimed = true;
+  }
+
   send(channel: string, value: unknown, handOffInput = false, job?: number): void {
     const stream = this.streams.get(channel);
     if (!stream) throw new Error('device flow closed');
     const interval = renderInterval(value);
     const payload = flowPayload(value);
     if (!interval) {
+      if (job === undefined && record(payload)?.type === 'configure') this.reset(stream);
       if (job !== undefined || !stream.handle.signal(payload)) throw new Error('device signal refused');
       return;
     }
@@ -77,10 +92,18 @@ export class DeviceFlows implements DeviceTransport {
     const buffer = handOffInput ? handOff(payload) : undefined;
     const id = stream.handle.pull(interval.t0, interval.frames, payload, buffer ? { transfer: [buffer] } : undefined);
     if (!id) throw new Error('device pull refused');
-    const pull = { t0: interval.t0, frames: interval.frames, stream, id, job, expires: job === undefined ? Date.now() + 5000 : 0 };
+    const pull = { t0: interval.t0, frames: interval.frames, stream, id, job, expires: 0 };
     stream.pending.set(id, pull);
     if (job !== undefined) this.jobs.set(job, pull);
-    else {
+    else this.schedule(pull, payload);
+  }
+
+  // The export can be held indefinitely. Quarantine owns its own timeout
+  // and resets or closes the processor when the check ends.
+  private schedule(pull: Pull, payload: unknown) {
+    if (record(payload)?.offline === true) this.offline.add(pull);
+    else if (!pull.stream.callerTimed) {
+      pull.expires = Date.now() + 5000;
       this.normal.add(pull);
       this.timer ??= setTimeout(this.expire, 5000);
     }
@@ -89,7 +112,8 @@ export class DeviceFlows implements DeviceTransport {
   private take(pull: Pull) {
     pull.stream.pending.delete(pull.id);
     if (pull.job !== undefined) this.jobs.delete(pull.job);
-    else this.normal.delete(pull);
+    else if (pull.expires) this.normal.delete(pull);
+    else this.offline.delete(pull);
   }
 
   /** After an asynchronous handoff the caller cannot catch a refused send. Retire only that route. */
@@ -114,7 +138,19 @@ export class DeviceFlows implements DeviceTransport {
     }
   }
 
-  /** One clock serves the ordinary pulls. The chain worker owns the deadlines of all job pulls. */
+  private reset(stream: Stream) {
+    for (const pull of stream.pending.values()) {
+      if (pull.job === undefined && !pull.expires) this.release(pull, 'cancelled');
+    }
+  }
+
+  private release(pull: Pull, reason: 'expired' | 'cancelled') {
+    this.take(pull);
+    pull.stream.handle.cancel(pull.id, reason);
+    this.notify({ t: reason, channel: pull.stream.channel, t0: pull.t0 });
+  }
+
+  /** One clock serves live pulls. The chain worker owns the deadlines of all job pulls. */
   private expire = () => {
     this.timer = undefined;
     const now = Date.now();
@@ -123,9 +159,7 @@ export class DeviceFlows implements DeviceTransport {
         this.timer = setTimeout(this.expire, pull.expires - now);
         break;
       }
-      this.take(pull);
-      pull.stream.handle.cancel(pull.id, 'expired');
-      this.notify({ t: 'expired', channel: pull.stream.channel, t0: pull.t0 });
+      this.release(pull, 'expired');
     }
   };
 

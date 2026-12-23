@@ -1,9 +1,10 @@
 /** A private host port to the runtime's FLOW service. Never transferred to a guest. */
-import { DeviceFlows, type DeviceNotice, type DeviceTransport } from './device-flow.ts';
+import { DeviceFlows, type DeviceNotice, type DeviceTransport, type RenderControl } from './device-flow.ts';
 import { handOff, record } from './device-payload.ts';
 import { ownedBuffer } from './pcm.ts';
 
 type Command =
+  | RenderControl
   | { t: 'device'; channel: string; payload: unknown }
   | { t: 'reopen'; channel: string }
   | { t: 'close'; channel: string };
@@ -35,6 +36,7 @@ export class RuntimeDeviceClient implements DeviceTransport {
   }
 
   cancel() { /* the combined chain worker cancels its own outstanding pull */ }
+  control(message: RenderControl) { this.port.postMessage(message); }
   close(channel: string) { this.port.postMessage({ t: 'close', channel } satisfies Command); }
   reopen(channel: string) {
     if (this.disconnected) throw new Error('device runtime unavailable');
@@ -76,6 +78,7 @@ export function createRuntimeDeviceFlows() {
     control.onmessage = ({ data }: MessageEvent<Command>) => {
       if (control !== port) return;
       if (data.t === 'device') flows.sendFromHost(data.channel, data.payload);
+      if (data.t === 'callerTimed' || data.t === 'cancelOffline') flows.control(data);
       if (data.t === 'close') flows.close(data.channel);
       if (data.t === 'reopen') {
         try { flows.reopen(data.channel); }

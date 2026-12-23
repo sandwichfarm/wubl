@@ -1297,7 +1297,9 @@ export class Studio extends ModuleRouter {
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
     let closedReason: string | null = null;
-    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, dTag: src.dTag, timeoutMs: PROBE_HELLO_MS }).then(
+    const mounting = this.host.mount(id, src.html, {
+      title: src.title, hash: src.hash, dTag: src.dTag, timeoutMs: PROBE_HELLO_MS, callerTimed: true,
+    }).then(
       (h) => {
         if (done) { h.close(); return null; }
         handle = h;
@@ -1903,6 +1905,7 @@ export class Studio extends ModuleRouter {
       return out;
     } finally {
       opts.signal?.removeEventListener('abort', stop);
+      this.host.cancelOffline();
       this.renderScheduler = null;
       this.renderProject = null;
       this.exportSink = null;

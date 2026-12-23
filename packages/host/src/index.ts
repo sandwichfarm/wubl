@@ -9,7 +9,7 @@ import { flowPayload, WUBL_FLOW } from '@wubl/protocol';
 import { createShellBridge } from '@kehto/shell';
 import { ownedBuffer } from './pcm.ts';
 import { createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
-import { DeviceFlows, type DeviceNotice, type DeviceTransport } from './device-flow.ts';
+import { DeviceFlows, type DeviceNotice, type DeviceTransport, type RenderControl } from './device-flow.ts';
 import { handOff, record, renderInterval } from './device-payload.ts';
 import { RuntimeDeviceClient } from './runtime-device-flows.ts';
 import { openMixerRoute, resolveStages, validChainRequest, type ChainStageRequest } from './sink-chain-request.ts';
@@ -158,7 +158,7 @@ export class DeviceHost {
   }
 
   /** Resolve when the shell has offered its flow. The guest's own hello still follows. */
-  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; dTag?: string; timeoutMs?: number; interactive?: boolean }): Promise<DeviceHandle> {
+  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; dTag?: string; timeoutMs?: number; interactive?: boolean; callerTimed?: boolean }): Promise<DeviceHandle> {
     const hash = opts.hash ?? (await sha256Hex(html));
     if (this.runtimeFailure) throw new Error(this.runtimeFailure);
     const { start, ...frame } = prepareDeviceFrame({container:this.container,bridge:this.bridge,adapter:this.adapter,sequence:++this.seq,instanceId,html,
@@ -176,6 +176,10 @@ export class DeviceHost {
         finish();
         const route: DeviceRoute = { ...frame, channelId, queuedRenders: 0, buffer: [], reconnecting: false, disposed: false };
         this.routes.set(channelId, route);
+        if (opts.callerTimed) {
+          this.renderControl({ t: 'callerTimed', channel: channelId });
+          if (route.disposed) return reject(new Error(route.closeReason));
+        }
         const handle = createDeviceHandle({ instanceId, hash, route,
           send: (r, payload, move) => this.sendRoute(r, payload, move),
           close: r => this.closeRoute(r),
@@ -228,6 +232,16 @@ export class DeviceHost {
     this.sinkMonitor.stopWhenIdle();
     return true;
   }
+
+  /** Follow the same queue as render requests, including during worker startup. */
+  private renderControl(command: RenderControl) {
+    if (!this.worker) return this.flows.control(command);
+    try { this.worker.postMessage(command); }
+    catch { this.workerFailed('render control unavailable'); }
+  }
+
+  /** Release every outstanding export credit, without touching live work or probes. */
+  cancelOffline() { this.renderControl({ t: 'cancelOffline' }); }
 
   private sendRoute(route: DeviceRoute, value: unknown, handOffInput: boolean): void {
     if (route.reconnecting || route.disposed) throw new Error('device flow is reconnecting or closed');
@@ -377,6 +391,10 @@ export class DeviceHost {
     // Forwarding an ordinary request is not its completion or a heartbeat response.
     if (message.t === 'device') {
       if (this.flows === this.local && this.routes.has(message.channel)) this.local.sendFromHost(message.channel, message.payload);
+      return;
+    }
+    if (message.t === 'callerTimed' || message.t === 'cancelOffline') {
+      if (this.flows === this.local) this.local.control(message);
       return;
     }
     this.sinkMonitor.progress();

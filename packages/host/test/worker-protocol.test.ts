@@ -5,6 +5,7 @@ it.each([
   null, 'pong', { t:'watch', id:42 },
   { t:'pong', id:'42' }, { t:'pong', id:Number.MAX_SAFE_INTEGER + 1 },
   { t:'device', channel:'x' }, { t:'device', channel:'', payload:null },
+  { t:'callerTimed' }, { t:'callerTimed', channel:'' },
   { t:'pull', channel:'a', payload:null }, { t:'pull',id:3,channel:'',payload:{type:'render'} },
   { t:'slow', id:42, stage:0.5 }, { t:'stalled', id:'42', stage:0 },
   { t:'done', id:42, ms:[null, Infinity] },

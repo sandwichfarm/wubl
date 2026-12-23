@@ -1,7 +1,7 @@
 /** Runs ordered render chains over the host's authenticated device flows. */
 import { slotInput, slotOutput, type SlotMs } from '@wubl/engine/slot';
 import { checkedBlock, ownedBuffer } from './pcm.ts';
-import type { DeviceFlows } from './device-flow.ts';
+import type { DeviceFlows, RenderControl } from './device-flow.ts';
 import { handOff, record } from './device-payload.ts';
 import { validChainRequest } from './sink-chain-request.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from './worker-protocol.ts';
@@ -17,7 +17,7 @@ const key = (channel: string, t0: number) => `${channel}:${t0}`;
 const LIMIT = 3000;
 
 /** Present only when the runtime owns both the processor flows and the chain worker. */
-type LocalFlows = Pick<DeviceFlows, 'sendFromHost' | 'send' | 'cancel'>;
+type LocalFlows = Pick<DeviceFlows, 'sendFromHost' | 'send' | 'cancel' | 'control'>;
 
 export class SinkWorkerCore {
   private readonly jobs = new Map<number, Job>();
@@ -41,6 +41,10 @@ export class SinkWorkerCore {
     port.start();
   }
   closeLiveness() { this.liveness?.close(); this.liveness = undefined; }
+  control(message: RenderControl) {
+    if (this.flows) this.flows.control(message);
+    else this.post(message);
+  }
   /** Configuration and pulls must travel in the same order as the host posted them. */
   device(channel: string, payload: unknown) {
     if (this.flows) return this.flows.sendFromHost(channel, payload);
@@ -189,6 +193,8 @@ export class SinkWorkerCore {
 /** Control messages come from the host, never from a napplet. */
 export function handleSinkMessage(core: SinkWorkerCore, data: HostWorkerMessage): void {
   switch (data.t) {
+    case 'cancelOffline':
+    case 'callerTimed': core.control(data); break;
     case 'device': core.device(data.channel, data.payload); break;
     case 'mixer': core.attachMixer(data.port, data.transfer); break;
     case 'result': core.result(data.id, data.channel, data.payload); break;

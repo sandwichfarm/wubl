@@ -373,7 +373,7 @@ it('never retries a direct mixer delivery when reporting completion on a closed 
 
 it('returns combined-worker credits on expiry, explicit cancellation and teardown', () => {
   vi.useFakeTimers();
-  const flows = {send:vi.fn(),sendFromHost:vi.fn(),cancel:vi.fn()};
+  const flows = {send:vi.fn(),sendFromHost:vi.fn(),cancel:vi.fn(),control:vi.fn()};
   const post = vi.fn();
   const core = new SinkWorkerCore(post,flows);
   core.start(1, stages, {...block,slowAfterMs:5000});

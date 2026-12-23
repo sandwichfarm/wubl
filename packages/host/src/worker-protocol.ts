@@ -1,9 +1,11 @@
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
+import type { RenderControl } from './device-flow.ts';
 import { record, validInterval } from './device-payload.ts';
 
 type DeviceMessage = { t: 'device'; channel: string; payload: unknown };
 
 export type HostWorkerMessage =
+  | RenderControl
   | DeviceMessage
   | { t: 'mixer'; port: MessagePort; transfer: boolean }
   | { t: 'chain'; id: number; stages: Stage[]; block: ChainBlock }
@@ -17,6 +19,7 @@ export type HostWorkerMessage =
   | { t: 'watch'; port: MessagePort };
 
 export type WorkerHostMessage =
+  | RenderControl
   | DeviceMessage
   | { t: 'done'; id: number; ms: (number | null)[]; error?: string; stage?: number; pcm?: Float32Array }
   | { t: 'slow'; id: number; stage: number }
@@ -51,6 +54,10 @@ export function readWorkerMessage(value: unknown): WorkerHostMessage | null {
   if (!message) return null;
   switch (message.t) {
     case 'done': return readDone(message);
+    case 'cancelOffline': return { t: 'cancelOffline' };
+    case 'callerTimed':
+      return typeof message.channel === 'string' && message.channel
+        ? { t: 'callerTimed', channel: message.channel } : null;
     case 'slow': return readSlow(message);
     case 'stalled': return readStalled(message);
     case 'device':
