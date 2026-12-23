@@ -269,12 +269,15 @@ pnpm --filter @wubl/nostr bench --relay
 cargo llvm-cov --manifest-path rust/Cargo.toml -p wubl-community --summary-only
 ```
 
-Vitest measures the TypeScript sources and exercises the compiled module. The
+Vitest requires 100% statement, branch, function and line coverage of the
+TypeScript sources and exercises the compiled module. The
 generated bindings in `src/generated/` are build output. The Rust coverage command
 uses `cargo-llvm-cov` and `llvm-tools-preview` to measure the source of the module.
 
-The browser smoke test uses Playwright Chromium, a temporary IndexedDB and a guest
-signer. The benchmark checks 500 signed clips and 400 matches on memory, native and
+The browser smoke test runs classic and ES module builds in separate Chromium
+contexts. Each uses a temporary IndexedDB and a guest signer. Playwright serves
+every asset locally and verifies that only SQLite needs a separate Wasm request.
+The benchmark checks 500 signed clips and 400 matches on memory, native and
 WASM SQLite. The optional relay leg uses two loopback WebSockets, one silent, and
 40 duplicate frames. The benchmark reports signature verifier startup separately.
 Storage timings exclude opening the database and loading SQLite WASM.

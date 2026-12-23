@@ -97,6 +97,8 @@ jobs:
       - name: Compose the homepage and studio at /app/
         run: pnpm --filter @wubl/web build && node scripts/build-site.mjs
       - run: pnpm check:site
+      - name: Check offline discovery in classic and ES module scripts
+        run: node packages/nostr/test/browser.mjs
       - name: Check the isolated studio at both mount points
         env:
           WUBL_ENGINES: chromium,firefox,webkit
@@ -206,6 +208,8 @@ jobs:
           cargo install cargo-llvm-cov --version 0.9.1 --locked
           pnpm exec playwright install --with-deps chromium firefox
       - run: pnpm build:native
+      - name: Require full coverage of the Nostr package
+        run: pnpm --filter @wubl/nostr test:coverage
       - name: Check coverage reporting and production scope classification
         run: |
           node --test tests/coverage/*.test.mjs

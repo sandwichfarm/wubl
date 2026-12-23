@@ -7,7 +7,7 @@
     "build:community": "node ../../scripts/build-rust.mjs --only=community --locked",
     "type-check": "pnpm run build:community && tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "pnpm run build:community && vitest run",
-    "test:coverage": "pnpm run build:community && vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/generated/**' --coverage.reporter=text --coverage.thresholds.lines=95 --coverage.thresholds.branches=90 --coverage.thresholds.functions=95 --coverage.thresholds.statements=95",
+    "test:coverage": "pnpm run build:community && vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/generated/**' --coverage.reporter=text --coverage.thresholds.100",
     "test:browser": "pnpm run build:community && node test/browser.mjs",
     "bench": "pnpm run build:community && node test/benchmark.mjs"
   },
