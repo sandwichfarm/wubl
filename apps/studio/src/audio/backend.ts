@@ -79,8 +79,17 @@ class WebAudio {
 
   async start(receive: Listener) {
     try {
+      let expiredThrough = -1;
       this.node = await connectMixer(this.ctx, event => {
         if (event.t === 'error') this.node = undefined;
+        if (event.t === 'clock') {
+          // A paused renderer can receive seconds of ordered clocks before a
+          // guest gets to reply. Beyond the live job retention window, let the
+          // planner resume at the latest full block on the worklet's own clock.
+          const now = this.ctx.currentTime * SAMPLE_RATE;
+          if (now - event.frame > SAMPLE_RATE) expiredThrough = now - BLOCK;
+          if (event.frame <= expiredThrough) return;
+        }
         receive(event);
       });
     } catch (error) {

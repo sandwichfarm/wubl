@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { audioBackend, type AudioEvent } from '../src/audio/backend.ts';
+import { audioBackend, BLOCK, SAMPLE_RATE, type AudioEvent } from '../src/audio/backend.ts';
 import { prepareMixer } from '../src/audio/worklet.ts';
 
 const ready = { t: 'ready', version: 1, engine: 'rust' };
@@ -21,6 +21,7 @@ class Node {
 }
 
 interface Startup {
+  currentTime?: number;
   onNode?: (node: Node) => void;
   status?: number;
   cloneError?: Error;
@@ -46,7 +47,7 @@ function install(options: Startup = {}) {
     get state() { return audio.state; }
     resume = audio.resume;
     setSinkId(id: string) { return audio.sink(id); }
-    currentTime = 1;
+    currentTime = options.currentTime ?? 1;
     outputLatency = 0.125;
   });
   vi.stubGlobal('AudioWorkletNode', class extends Node {
@@ -102,6 +103,24 @@ it('compiles on the main thread and connects stereo only after a compatible firs
   expect(node.port.postMessage).toHaveBeenCalledExactlyOnceWith(block, [data.buffer]);
   backend.send({ t: 'flush' });
   expect(node.port.postMessage).toHaveBeenLastCalledWith({ t: 'flush' }, []);
+});
+
+it('catches up from queued worklet clocks without replaying expired pulls or dropping meter reports', async () => {
+  const { start, nodes, events } = install({ currentTime: 4 });
+  await start();
+  const now = SAMPLE_RATE * 4;
+  const node = nodes[0]!;
+  const meters = { t: 'meters', frame: 2 * BLOCK, peaks: [], master: [0, 0], starved: [7] };
+  // No guest has received a turn. Replaying all 375 clocks would consume
+  // more than the 256 outstanding pulls available on a single device flow.
+  for (let frame = BLOCK; frame <= now; frame += BLOCK) {
+    node.emit({ t: 'clock', frame });
+    if (frame === meters.frame) node.emit(meters);
+  }
+  node.emit({ t: 'clock', frame: now + BLOCK });
+  expect(events.filter(e => e.t !== 'output')).toEqual([
+    meters, { t: 'clock', frame: now }, { t: 'clock', frame: now + BLOCK },
+  ]);
 });
 
 it.each(['document', 'module'])('uses one %s mixer request and retains the clone fallback', async source => {
