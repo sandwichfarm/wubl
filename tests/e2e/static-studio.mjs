@@ -167,6 +167,7 @@ async function journey(context, host, report) {
   if (report.base === '/app/') {
     report.lateBindings = await page.evaluate(() => window.__lateBindings);
     assert.deepEqual(report.lateBindings, [], 'All startup bindings must start fetching before the first reply');
+    assert.deepEqual(await page.evaluate(() => window.__afterHead), [], 'Begin both downloads while parsing the head');
   }
   await starter(page);
   // Give the header its normal idle turn to check for a remembered account.
@@ -232,12 +233,58 @@ async function check(browser, engine, base) {
   }
 }
 
+// Interrupt both requests before any module can observe the failures.
+// The engine fetches again during initialization. The mixer waits for RETRY.
+async function recoverDownloads(browser) {
+  const host = await distribution(dist, '/app/');
+  let page;
+  try {
+    page = await browser.newPage({
+      viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', proxy: host.proxy,
+    });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await host.fence(page.context());
+    await page.addInitScript(observeStudio, []);
+    const engine = startupModules(host)[0].url;
+    const mixer = mixerModule(host).url;
+    await page.addInitScript(paths => {
+      if (self !== top || sessionStorage.getItem('tried')) return;
+      sessionStorage.setItem('tried', 'yes');
+      const first = new Set(paths);
+      const request = window.fetch;
+      window.fetch = (input, options) => {
+        const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+        if (first.delete(path)) return Promise.reject(new TypeError('Interrupted startup download'));
+        return request(input, options);
+      };
+    }, [engine, mixer]);
+    await page.goto(host.url);
+    const retry = page.locator('[data-audio-off]');
+    await retry.waitFor();
+    assert.match(await retry.getAttribute('title'), /Interrupted startup download/);
+    assert.equal(host.downloads.get(engine), 1);
+    assert.ok(!host.downloads.has(mixer));
+    // RETRY reloads the document on the Web backend.
+    await Promise.all([page.waitForEvent('framenavigated', frame => frame === page.mainFrame()), retry.click()]);
+    await wake(page, 16);
+    assert.equal(host.downloads.get(mixer), 1);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(host.denied, []);
+  } finally {
+    host.close();
+    await page?.close();
+  }
+}
+
 const failures = [];
 for (const engine of (process.env.WUBL_ENGINES || 'chromium').split(',').map(s => s.trim())) {
   const browser = await launchBrowser(engine);
   try {
     try { await standaloneHost(browser); }
     catch (error) { failures.push(new Error(engine + ' standalone guest', { cause: error })); }
+    try { await recoverDownloads(browser); }
+    catch (error) { failures.push(new Error(engine + ' interrupted downloads', { cause: error })); }
     for (const base of ['/app/', '/']) {
       try { await check(browser, engine, base); }
       catch (error) { failures.push(new Error(engine + ' ' + base, { cause: error })); }

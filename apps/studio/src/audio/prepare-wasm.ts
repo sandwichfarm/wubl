@@ -1,8 +1,18 @@
-// Start both downloads while the rest of the studio loads. A native bridge
-// or a window behind the size gate has no use for a Web mixer yet.
+// Consume requests started in the document head. Development builds and
+// hosts that block inline scripts still fetch both files here.
 import { prepareEngine } from '@wubl/engine/worker';
 import { fitsNow } from '../viewport.ts';
 import { prepareMixer } from './worklet.ts';
 
-prepareEngine();
-if (!window.wublAudio && fitsNow()) prepareMixer();
+interface StartupScript extends HTMLScriptElement {
+  downloads?: { engine: Promise<Response>; mixer?: Promise<Response> };
+}
+
+function prepare() {
+  const script = document.querySelector<StartupScript>('script[data-wubl-wasm]');
+  prepareEngine(script?.downloads?.engine);
+  if (!window.wublAudio && fitsNow()) prepareMixer(script?.downloads?.mixer);
+  if (script) delete script.downloads;
+}
+
+prepare();

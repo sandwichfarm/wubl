@@ -104,18 +104,32 @@ it('compiles on the main thread and connects stereo only after a compatible firs
   expect(node.port.postMessage).toHaveBeenLastCalledWith({ t: 'flush' }, []);
 });
 
-it('prepares once without starting audio and retains the clone fallback', async () => {
+it.each(['document', 'module'])('uses one %s mixer request and retains the clone fallback', async source => {
+  const early = source === 'document';
   const mixer = install({ cloneError: new DOMException('clone', 'DataCloneError') });
+  prepareMixer(early ? Promise.resolve(new Response(bytes)) : undefined);
   prepareMixer();
-  prepareMixer();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledTimes(early ? 0 : 1);
   expect(mixer.nodes).toHaveLength(0);
   expect(mixer.addModule).not.toHaveBeenCalled();
   await mixer.start();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledTimes(early ? 0 : 1);
   expect(mixer.compile).toHaveBeenCalledOnce();
   expect(mixer.configs.map(o => o.processorOptions)).toEqual([{ module }, { bytes }]);
   expect(mixer.nodes).toHaveLength(1);
+  expect(mixer.backend.running).toBe(true);
+});
+
+it('retains the document request error until startup and uses a fresh request on retry', async () => {
+  const mixer = install();
+  const interrupted = Promise.reject(new Error('interrupted in the document'));
+  void Promise.allSettled([interrupted]);
+  prepareMixer(interrupted);
+  await mixer.start();
+  expect(mixer.events).toEqual([{ t: 'error', message: expect.stringContaining('interrupted in the document') }]);
+  expect(fetch).not.toHaveBeenCalled();
+  await mixer.start();
+  expect(fetch).toHaveBeenCalledOnce();
   expect(mixer.backend.running).toBe(true);
 });
 

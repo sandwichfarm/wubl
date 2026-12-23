@@ -8,8 +8,9 @@ type Initialize = (input?: { module_or_path: WebAssembly.Module | Response }) =>
 
 /** Leave streaming compilation to wasm-bindgen, including its normal fetch
  * if this early request failed before initialization began. */
-export function prepareEngine() {
-  initial ??= fetch(new URL('./generated/bindings/engine_bg.wasm', import.meta.url)).catch(() => undefined);
+export function prepareEngine(download?: Promise<Response>) {
+  const url = new URL('./generated/bindings/engine_bg.wasm', import.meta.url);
+  initial ??= (download ?? fetch(url)).catch(() => undefined);
 }
 
 function fromPage(): Promise<WebAssembly.Module | undefined> {

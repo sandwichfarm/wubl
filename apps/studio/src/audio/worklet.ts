@@ -3,21 +3,21 @@ import wasmUrl from '@wubl/worklet/mixer.wasm?url';
 
 import type { AudioEvent } from './backend.ts';
 
-async function compileMixer() {
-  const response = await fetch(wasmUrl);
+async function compileMixer(download?: Promise<Response>) {
+  const response = await (download ?? fetch(wasmUrl));
   if (!response.ok) throw Error(`Could not load the audio mixer (HTTP ${response.status})`);
   const bytes = await response.arrayBuffer();
   return { module: await WebAssembly.compile(bytes), bytes };
 }
 
 // Even a fast failure must wait for the backend to report it through RETRY.
-function startMixer() {
-  return compileMixer().then(source => ({ source }), (error: unknown) => ({ error }));
+function startMixer(download?: Promise<Response>) {
+  return compileMixer(download).then(source => ({ source }), (error: unknown) => ({ error }));
 }
 
 let prepared: ReturnType<typeof startMixer> | undefined;
-export function prepareMixer() {
-  prepared ??= startMixer();
+export function prepareMixer(download?: Promise<Response>) {
+  prepared ??= startMixer(download);
 }
 
 async function takeMixer() {

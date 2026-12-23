@@ -28,14 +28,15 @@ async function host() {
 }
 
 describe('sharing an instantiated engine with workers', () => {
-  it('reuses one early response for the page and consumes it just once', async () => {
+  it.each(['document', 'module'])('consumes the %s engine request exactly once', async source => {
+    const early = source === 'document';
     const { initializeEngine, prepareEngine } = await import('../src/worker.ts');
     const response = new Response();
     vi.stubGlobal('document', {});
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    prepareEngine(early ? Promise.resolve(response) : undefined);
     prepareEngine();
-    prepareEngine();
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(early ? 0 : 1);
     const load = vi.fn(async () => {});
     await initializeEngine(load, compiledEngine);
     expect(load).toHaveBeenCalledExactlyOnceWith({ module_or_path: response });

@@ -22,11 +22,13 @@ export function launchBrowser(engine) {
 export function holdBindings(paths) {
   if (self !== top || !paths.length) return;
   const pending = new Set(paths);
+  const afterHead = [];
   const original = window.fetch;
   let release, timer;
   const gate = new Promise(resolve => { release = resolve; });
   function resume() {
     window.__lateBindings = [...pending];
+    window.__afterHead = afterHead;
     window.fetch = original;
     clearTimeout(timer);
     release();
@@ -34,6 +36,7 @@ export function holdBindings(paths) {
   window.fetch = async (input, options) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
     if (pending.delete(url.pathname)) {
+      if (document.body || document.readyState !== 'loading') afterHead.push(url.pathname);
       timer ??= setTimeout(resume, 5000);
       if (!pending.size) resume();
       await gate;
