@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 4f6b91e..32919f1 100644
+index 4f6b91e..a9a20a1 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -8,32 +8,6 @@ import { NapMessage } from '@kehto/acl';
@@ -49,7 +49,7 @@ index 4f6b91e..32919f1 100644
  }
 
 +/**
-+ * Web binding of the NAP-FLOW draft, https://github.com/napplet/naps/pull/170.
++ * Web binding of the reviewed experimental NAP-FLOW text.
 + * Web payloads follow https://github.com/napplet/naps/pull/166.
 + * The selected format determines the meaning of each opaque payload.
 + */

@@ -98,8 +98,8 @@ Before a social operation, the desktop host asks Chromium for the proxy route fo
 | Library | Tracked change | Where it runs |
 | --- | --- | --- |
 | [Kehto Rust](https://github.com/kehto/rust/pull/4) | Opt in to Web-compatible text decoding and manifest validation. [Pinned revision](https://github.com/kehto/rust/commit/ded314923be69dfe4e81d88dde29e83c578ff725) | Native verifier and lazy browser worker |
-| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames, including [worker registration teardown](https://github.com/kehto/web/pull/578) | Browser, desktop and wubl live |
-| [napplet Web](https://github.com/napplet/web/pull/391) | FLOW guest API, typed values and single-recipient transfers | Kehto prelude and standalone shim |
+| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames, including [worker registration teardown](https://github.com/kehto/web/pull/578) and [frame ownership checks](https://github.com/kehto/web/pull/580) | Browser, desktop and wubl live |
+| [napplet Web](https://github.com/napplet/web/pull/391) | FLOW processor API, single-recipient transfers and [bounded shutdown](../packages/shim/README.md) | Kehto prelude and standalone shim |
 | [Kehto Rust FLOW](https://github.com/kehto/rust/pull/7) | Rust scheduler, native host and browser example | Separate prototype. The Studio uses the Web host for iframe processing. |
 | [Rustic Applesauce](https://github.com/hzrd149/rustic-applesauce/commit/6c7bc2e12895e329dfc52bc705b56fc6570ffd56) | [Bounded delivery](https://github.com/hzrd149/rustic-applesauce/pull/13) and [caller-supplied WebSocket streams](https://github.com/hzrd149/rustic-applesauce/pull/12) at a combined revision | Desktop and live social relay service |
 | [Kehto Rust typed channel values](https://github.com/kehto/rust/pull/5) | Host-routed structured values, including shared typed views and large samples | Comparative benchmark only |

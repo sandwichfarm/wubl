@@ -11,7 +11,7 @@ import { buildSync } from 'esbuild';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const [checkout, stock] = process.argv.slice(2);
 assert(checkout && stock, 'Expected a built kehto/web checkout and the unpatched packages directory');
-const revision = '653292c9bab2073ea863dced443a77f5357cbb91';
+const revision = '2c51137c137fd9fff0124160fe7c755e4ce8dcdd';
 const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim();
 assert.equal(git('rev-parse', 'HEAD'), revision, 'Check out the pinned Kehto source before building');
 assert.equal(git('status', '--porcelain', '--untracked-files=normal'), '', 'Use a clean upstream checkout');
