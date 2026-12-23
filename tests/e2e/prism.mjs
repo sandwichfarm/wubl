@@ -19,6 +19,7 @@ try {
   const url = `http://127.0.0.1:${PORT}/`;
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const deferCoverage = page[Symbol.for('wubl.coverage.deferSample')];
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -79,6 +80,7 @@ try {
 
   // Sound, and keeping up with the interface drawn.
   await ev(() => window.__wubl.launchScene(1));
+  const profileChords = await deferCoverage?.();
   await page.waitForTimeout(2000);
   const x0 = await ev(() => window.__wubl.xruns);
   const peaks = await ev(async () => { const out = []; const t0 = performance.now(); while (performance.now() - t0 < 4000) { out.push(window.__wubl.meters.peaks[4]); await new Promise((r) => setTimeout(r, 25)); } return out; });
@@ -86,6 +88,7 @@ try {
   const peak = Math.max(...peaks);
   check('it sounds: track 5 meters a chord progression', peak > 0.05 && peak <= 1, `peak ${peak.toFixed(3)}`);
   check('no underruns over 4 s of 9-voice unison chords, interface open', xruns <= 1, `xruns +${xruns}`);
+  if (profileChords) await profileChords(4000);
   // Shoot while a chord is held, so the live views (lit frame, keyboard, voice count) show it.
   const held = await sf.waitForFunction(() => /VOICES [1-9]/.test(document.querySelector('.vc')?.textContent ?? ''), null, { timeout: 4000 }).then(() => true, () => false);
   check('the header counts the voices playing', held, await sf.$eval('.vc', (e) => e.textContent));
@@ -176,11 +179,13 @@ try {
   await click('[data-role="preset"]'); await (await sf.$('.menu button:has-text("GROWL GATE")')).click(); await page.waitForTimeout(500);
   if (!(await ev(() => window.__wubl.playing))) await ev(() => window.__wubl.togglePlay());
   await ev(() => window.__wubl.launchScene(1));
+  const profileModulation = await deferCoverage?.();
   await page.waitForTimeout(1500);
   const gx0 = await ev(() => window.__wubl.xruns);
   await page.waitForTimeout(4000);
   const gx = (await ev(() => window.__wubl.xruns)) - gx0;
   check('no underruns over 4 s of an LFO-modulated patch with its views moving', gx <= 1, `xruns +${gx}`);
+  if (profileModulation) await profileModulation(4000);
   await shot('prism-growl.png');
   // A free-running LFO (mode OFF) must still export the same bytes twice.
   await ev(() => { const s = window.__wubl; const id = s.selectedTrack.instrument.id; s.setParam(id, 'l1mode', 2); if (s.playing) s.togglePlay(); });

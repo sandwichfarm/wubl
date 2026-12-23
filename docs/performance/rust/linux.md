@@ -2,6 +2,21 @@
 
 ## Hosted results
 
+### First hosted run
+
+The [initial Linux checks](https://github.com/sandwichfarm/wubl/actions/runs/51370835802) ran on [98c9770](https://github.com/sandwichfarm/wubl/commit/98c9770a1f6a445f387f30c64c79f60758565cf6). The [desktop workflow](https://github.com/sandwichfarm/wubl/actions/runs/51370835984) passed, including the Linux and Windows x64 packages and four Live boots.
+
+| Check | Observation | Follow-up on this branch |
+| --- | --- | --- |
+| Native and Wasm coverage, types, unit, parity, packaging, documentation and tooling | Passed | The Linux job also required both production Wasm profiles. |
+| Static site | Firefox initialized the mixer but its clock stayed at zero at both mount points. Chromium and WebKit exported byte-identical WAVs offline. | The Ubuntu browser jobs start a 48 kHz stereo null sink. The check still requires the audio clock to advance. |
+| Preview servers | A second journey found port 4317 occupied. Some custom ports refused connections. | Each journey now starts and closes its own in-process preview. A regression test binds the port first, verifies rejection, then serves two different builds on that port. |
+| Clip rename and compact header | Linux appended HOOK to STAB. The account control extended up to eight pixels beyond the header at 1180 and 1340 px. | Select all with the platform shortcut. Reduce MIDI and Export padding by 14 px in total at widths below 1480 px. The original interaction and viewport assertions pass locally. |
+| Upload | The test timed out after placing a 40 s sample. | Separate render preparation from the signer deadline and check for the selected sample. Preparation took 11.08 s locally. All 16 files uploaded, and the silent server timed out at the original threshold. |
+| Playback under UI load | The 24-device Linux acceptance check reported 513 missing mixer quanta in 30 seconds. | The next run still missed deadlines. The limit remains three. |
+
+### Preview and audio repairs
+
 The [Linux workflow](https://github.com/sandwichfarm/wubl/actions/runs/51379966732) on [2ae46de](https://github.com/sandwichfarm/wubl/commit/2ae46de9710f672ddd79c2e7149e5e314443f348) finished seven jobs successfully. Four journey shards and the application coverage job failed. The [desktop workflow](https://github.com/sandwichfarm/wubl/actions/runs/51379966762) built the Linux and Windows x64 packages and passed the Live image and both boot jobs. These are historical results. The local experiments below test the repairs through [7cec629](https://github.com/sandwichfarm/wubl/commit/7cec629d367ba4047772b9a23f67fe74bf9363f6).
 
 | Area | Hosted observation | Change or remaining check |
@@ -42,7 +57,7 @@ Block the host thread for 3.2 seconds with seven processors attached. The audio 
 
 Every refusal occurred at the 256-request limit on a registered channel. The Studio's earlier counter included requests that had already failed. The host now drops expired clock notifications and uses the existing planner restart path. It keeps meter reports, counts the skipped time and releases local request accounting when a job is discarded. The forced interruption remains audible. It cannot be recovered after its playback deadline.
 
-## Second hosted run
+## Linux run after the preview and audio repairs
 
 The [b328b02 build](https://github.com/sandwichfarm/wubl/actions/runs/51400691123) passed 65 of 68 release journeys on Linux x86-64. The same revision passed all 68 locally. The attached [journey and Torus data](runs/linux-torus.json.gz) include artifact digests, exit codes and diagnostic windows.
 
@@ -52,6 +67,8 @@ The [b328b02 build](https://github.com/sandwichfarm/wubl/actions/runs/5140069112
 | [Shard 2](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138395) | 15/17 | The second Torus case timed out on track index 6 after enabling sound. The separate 24-module case missed 176 mixer quanta with no single task over 50 ms. |
 | [Shard 3](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138325) | 17/17 | Preview and legacy guest checks passed. |
 | [Shard 4](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138484) | 17/17 | All 23 OP-1 windows and the eight-module rig produced sound with zero misses. |
+
+The [application coverage job](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138169) passed 52 of 57 journeys. Each Torus timeout recurred with both the released and unminified guest. Prism missed 3,116 mixer quanta during the unison check and 320 during modulation. The same two four-second windows on the release build passed with zero misses. The failed coverage run mapped 720 sources and counted 59,265/59,516 lines. Of 3,782 added lines, only the offline-span comparison at `packages/device/src/conformance.ts:117` lacked a hit. A separate local run passed all 57 profiled journeys and missed that line and a modified-state glyph in Studio. The [comparison tests](../../../packages/device/test/offline-spans.test.ts) and [component fixture](../../../tests/coverage/components.mjs) now exercise both cases.
 
 ### Torus under software rendering
 
@@ -67,3 +84,17 @@ On offline Linux arm64, pin the browser to one CPU and use 2.1× Chromium CPU th
 | Allow up to 640 ms between slow populated frames | Passed twice | Passed twice | One instrumented run and one unchanged run. At the close check, 19 of 39 audible submissions arrived in time. |
 
 Closing the large stage leaves its card visible. The canvas still draws at the original size. The [software scheduler](../../../devices/torus/src/instrument/software-paint.ts) reserves time for audio after a slow draw. It keeps an 80 ms minimum draw interval, bounds the delay after inactivity and reuses an empty scene until its pose, geometry, camera or context changes. Hardware rendering, physics and audio continue on their existing paths. These trials establish that sound returns under artificial load. They still show missed deadlines. The hosted runner did not capture the same diagnostics, so the local results alone cannot establish the cause of the hosted timeouts.
+
+### Timing Prism with the profiler attached
+
+[Prism](../../../tests/e2e/prism.mjs) measures four seconds with a nine-voice unison chord and four seconds with a modulated patch. V8 disables optimized execution while precise coverage counters are running. On Linux arm64 we replayed the two windows under increasing CPU pressure on the same unminified Studio build. The final row uses the same [counter handoff](../../../scripts/coverage/web-cdp.mjs) as OP-1. It saves prior coverage, times playback with optimization enabled, then profiles four more seconds of the same playing patch. The ordinary release journey still runs without a profiler.
+
+| Environment | Clock and counters | Missing mixer quanta, unison | Missing mixer quanta, modulation |
+| --- | --- | ---: | ---: |
+| Hosted Linux x86-64 | Release build | 0 | 0 |
+| Hosted Linux x86-64 | Precise coverage during playback | 3,116 | 320 |
+| Local Linux arm64 at 2.1× CPU throttling | Precise coverage during playback | 0 | 0 |
+| Local Linux arm64 at 3.5× | Precise coverage during playback | 3,268 | 3,620 |
+| Local Linux arm64 at 3.5× | Separate timing and coverage windows | 0 | 0 |
+
+All five runs exported twice with the same 6,329,848-byte length and 32-bit test digest of `3025102772`. The two exports matched within each run. Each timing window still allows at most one missed mixer quantum. The instrumented run produced four coverage snapshots after separation, up from two. The table shows one run per condition.
