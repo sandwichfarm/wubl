@@ -67,16 +67,18 @@ fn id_of(device: &Device) -> Option<String> {
     device.id().ok().map(|id| public_id(id.id()))
 }
 fn describe(device: &Device) -> (String, bool) {
-    let bluetooth = device.id().is_ok_and(|id| system::bluetooth(id.id()));
-    device.description().map_or_else(
-        |_| ("Unknown device".into(), bluetooth),
+    let (name, reported_bluetooth) = device.description().map_or_else(
+        |_| ("Unknown device".into(), false),
         |d| {
             (
                 d.name().to_string(),
-                bluetooth || d.interface_type() == InterfaceType::Bluetooth,
+                d.interface_type() == InterfaceType::Bluetooth,
             )
         },
-    )
+    );
+    // The Core Audio fallback walks the whole device list to resolve a UID.
+    let bluetooth = reported_bluetooth || device.id().is_ok_and(|id| system::bluetooth(id.id()));
+    (name, bluetooth)
 }
 
 pub fn list(test: bool) -> Devices {

@@ -51,6 +51,23 @@ fn enumerates_each_available_id_once_and_preserves_per_direction_defaults() {
 }
 
 #[test]
+fn reported_bluetooth_survives_a_missing_system_id() {
+    let mut device = Device::new("mobile", SampleFormat::I16);
+    device.uid = None;
+    device.interface = InterfaceType::Bluetooth;
+    assert_eq!(describe(&device), ("mobile".into(), true));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn core_audio_identifies_bluetooth_when_the_description_is_unavailable() {
+    let mut device = Device::new("headset", SampleFormat::I16);
+    device.name = None;
+    system::present(c"headset", 0.53);
+    assert_eq!(describe(&device), ("Unknown device".into(), true));
+}
+
+#[test]
 fn every_supported_sample_format_runs_both_real_callbacks_at_the_device_clock() {
     for format in [
         SampleFormat::F32,
