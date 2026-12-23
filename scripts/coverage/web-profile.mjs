@@ -129,14 +129,28 @@ const routes = [
   ['runtimeWorker', '?kehto=worker', 'worker'],
   ['combinedWorker', '?sink=worker&kehto=worker', 'worker'],
   ['runtimeFallback', '?sink=worker&kehto=worker', 'main'],
+  ['sinkControlFallback', '?sink=worker&kehto=worker', 'worker', 'wubl-sink-control'],
+  ['deviceControlFallback', '?sink=worker&kehto=worker', 'main', 'wubl-device-control'],
 ];
 
-function denyCombinedWorker() {
+function interruptWorkerSetup({ control, main }) {
   const Worker = window.Worker;
+  let interrupted = false;
   window.Worker = class extends Worker {
     constructor(url, options) {
-      if (options?.name === 'wubl-runtime-sink') throw new DOMException('Worker blocked by host policy', 'SecurityError');
+      const combined = options?.name === 'wubl-runtime-sink';
+      if ((combined && !control) || (interrupted && main && !options?.name)) {
+        throw new DOMException('Worker blocked by host policy', 'SecurityError');
+      }
       super(url, options);
+      if (!combined) return;
+      this.postMessage = (message, ...args) => {
+        if (message?.t === 'media-port' && message.name === control) {
+          interrupted = true;
+          throw new DOMException('Control port transfer failed', 'DataCloneError');
+        }
+        super.postMessage(message, ...args);
+      };
     }
   };
 }
@@ -157,17 +171,20 @@ export async function collectProfiles(directory) {
     await page.close();
     // FLOW supports both runtime placements. Exercise the failure fallback
     // separately so silent fallback cannot make a requested worker look healthy.
-    for (const [name, query, expected] of routes) {
+    for (const [name, query, expected, control] of routes) {
       const session = await browser.newPage(options);
-      const fallback = name === 'runtimeFallback';
-      if (fallback) await session.addInitScript(denyCombinedWorker);
+      const main = expected === 'main' && query.includes('kehto=worker');
+      if (main || control) await session.addInitScript(interruptWorkerSetup, { control, main });
       const warnings = [];
       session.on('console', message => {
-        if (message.type() === 'warning' && message.text().includes('using main runtime')) warnings.push(message.text());
+        if (message.type() === 'warning') warnings.push(message.text());
       });
-      const worker = await play(session, server.origin, query);
+      const worker = await play(session, server.origin, query).catch(cause => {
+        throw new Error(`${name} playback failed. ${warnings.join('\n')}`, { cause });
+      });
       assert.equal(worker.recording.route.runtime, expected, name);
-      assert.equal(warnings.length > 0, fallback);
+      assert.equal(warnings.some(text => text.includes('using main runtime')), main, name);
+      assert.equal(warnings.some(text => text.includes('trying independent sink')), !!control, name);
       assert.equal(worker.recording.sha, result.recording.sha, 'Sink placement changed exported audio');
       result.profiles.push(...worker.profiles);
       result.recording[name] = worker.recording;

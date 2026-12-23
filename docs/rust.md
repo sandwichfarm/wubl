@@ -83,7 +83,7 @@ The default keeps Kehto and the render chain on the Studio thread. The other pla
 
 Desktop uses `WUBL_RUNTIME_WORKER=1` and `WUBL_SINK_WORKER=1`. The two private host links carry device and render controls. Guests see only the original authenticated port. When the browser denies construction of the combined worker, the Studio can keep the independent sink and run Kehto on the Studio thread.
 
-The [browser coverage run](../scripts/coverage/web-profile.mjs) checks the reported placement, demand for sink blocks, virtual input and the complete exported WAV for every row. It also forces a worker construction failure and checks that playback recovers on the expected route. The [startup probe](../tests/e2e/worker-start.mjs) delays Wasm while the worker is receiving its first messages.
+The [browser coverage run](../scripts/coverage/web-profile.mjs) checks the reported placement, demand for sink blocks, virtual input and the complete exported WAV for every row. It also blocks worker construction and interrupts each control port transfer in turn. A failed transfer must release the partially started runtime immediately so that an independent worker or the Studio thread can bind all devices. The [startup probe](../tests/e2e/worker-start.mjs) delays Wasm while the worker is receiving its first messages.
 
 ### Native services
 
@@ -98,7 +98,7 @@ Before a social operation, the desktop host asks Chromium for the proxy route fo
 | Library | Tracked change | Where it runs |
 | --- | --- | --- |
 | [Kehto Rust](https://github.com/kehto/rust/pull/4) | Opt in to Web-compatible text decoding and manifest validation. [Pinned revision](https://github.com/kehto/rust/commit/ded314923be69dfe4e81d88dde29e83c578ff725) | Native verifier and lazy browser worker |
-| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames on their private bindings | Browser, desktop and wubl live |
+| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames, including [worker registration teardown](https://github.com/kehto/web/pull/578) | Browser, desktop and wubl live |
 | [napplet Web](https://github.com/napplet/web/pull/391) | FLOW guest API, typed values and single-recipient transfers | Kehto prelude and standalone shim |
 | [Kehto Rust FLOW](https://github.com/kehto/rust/pull/7) | Rust scheduler, native host and browser example | Separate prototype. The Studio uses the Web host for iframe processing. |
 | [Rustic Applesauce](https://github.com/hzrd149/rustic-applesauce/commit/6c7bc2e12895e329dfc52bc705b56fc6570ffd56) | [Bounded delivery](https://github.com/hzrd149/rustic-applesauce/pull/13) and [caller-supplied WebSocket streams](https://github.com/hzrd149/rustic-applesauce/pull/12) at a combined revision | Desktop and live social relay service |
