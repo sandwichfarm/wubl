@@ -1,6 +1,7 @@
 // Real Torus surfaces in the studio's sandbox. Mobile sites may have immediate
 // motion readings, a permission prompt or a blocked WebGL context.
 import assert from 'node:assert/strict';
+import { openEditor } from './notes-controls.mjs';
 
 export async function configure(page) {
   const emulation = await page.context().newCDPSession(page);
@@ -215,18 +216,45 @@ async function deferredPreview(page) {
   const dialog = frame.getByRole('dialog', { name: 'About Torus' });
   await dialog.locator('..').dispatchEvent('click');
   await dialog.waitFor({ state: 'detached' });
+  return frame;
+}
+
+async function spatialHandoff(page, frame) {
+  // The clip and the live stage own separate audio graphs. Changing the host
+  // encoder to match a playing clip should survive the handoff on stop.
+  assert.equal(await frame.evaluate(() => window.__torus.getSpatialMode()), 'wide');
+  await page.getByLabel('Close torus', { exact: true }).click();
+  await openEditor(page, 'steps', 6);
+  const editor = page.locator('[data-torus-editor]');
+  await editor.getByLabel('Spatial', { exact: true }).selectOption('inside');
+  await editor.locator('[data-torus-step="0:0"]').click();
+  await editor.getByRole('button', { name: '▶ LAUNCH' }).click();
+  await editor.getByRole('button', { name: 'STAGE ↗' }).click();
+  await frame.waitForFunction(() => window.__torus.snapshotSetup()?.spatial === 'inside');
+  const start = await page.evaluate(() => {
+    const state = window.__wubl;
+    state.setParam(state.selectedTrack.instrument.id, 'space', 1);
+    return state.studio.audibleFrame;
+  });
+  await page.waitForFunction(start => window.__wubl.studio.audibleFrame > start + 9600, start);
+  await page.evaluate(() => window.__wubl.togglePlay());
+  await frame.waitForFunction(() => !window.__torus.snapshotSetup());
+  assert.equal(await frame.evaluate(() => window.__torus.getSpatialMode()), 'inside');
 }
 
 function restrictedBrowser() {
   if (self === top) return;
-  let refused = false;
+  // Simulate a webview withdrawing its permission method after a failed
+  // request. A tap during that gap must leave the next retry available.
+  window.motionAccess = 'prompt';
   window.DeviceMotionEvent = window.DeviceOrientationEvent = class extends Event {
-    static requestPermission() {
-      if (!refused) {
-        refused = true;
+    static get requestPermission() {
+      if (window.motionAccess === 'missing') return undefined;
+      if (window.motionAccess === 'granted') return () => Promise.resolve('granted');
+      return () => {
+        window.motionAccess = 'missing';
         throw new DOMException('Gesture required', 'NotAllowedError');
-      }
-      return Promise.resolve('granted');
+      };
     }
   };
   const getContext = HTMLCanvasElement.prototype.getContext;
@@ -254,7 +282,11 @@ async function recover(page) {
   assert.equal(await frame.getByTestId('voice-organ').getAttribute('aria-pressed'), 'true');
   await frame.getByTestId('preset-next').click();
   await frame.waitForFunction(() => window.__torus.getNotes()[0]?.length === 1);
+  assert.equal(await frame.evaluate(() => window.motionAccess), 'missing');
   assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
+  await frame.getByTestId('gyro-toggle').click();
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
+  await frame.evaluate(() => { window.motionAccess = 'granted'; });
   await frame.getByTestId('gyro-toggle').click();
   await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
   const enable = frame.getByTestId('enable-sound');
@@ -281,5 +313,6 @@ export async function exercise(page) {
   await page.getByLabel('Close torus', { exact: true }).click();
   await recover(page);
   await page.getByLabel('Close torus', { exact: true }).click();
-  await deferredPreview(page);
+  const preview = await deferredPreview(page);
+  await spatialHandoff(page, preview);
 }

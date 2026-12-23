@@ -82,11 +82,28 @@ async function glassGesture(frame, action) {
         return;
       }
       point('pointermove', dx, dy);
-      point('pointerup', dx, dy);
+      if (action !== 'drag') point('pointerup', dx, dy);
       return;
     }
     throw Error('Could not find a second point on the glass');
   }, action);
+}
+
+async function deleteWhileDragging(frame) {
+  // A keyboard delete can arrive between dragging a shape onto the glass
+  // and lifting the finger. Releasing must not leave a pin in the vacant slot.
+  await frame.waitForFunction(() => window.__torus.probeScreen().length === 1);
+  await glassGesture(frame, 'drag');
+  await frame.getByTestId('unpin-selected').waitFor();
+  await frame.getByTestId('recenter').press('Delete');
+  await frame.waitForFunction(() => window.__torus.getBodies().length === 0);
+  await canvas(frame).dispatchEvent('pointerup', { pointerId: 7, pointerType: 'touch' });
+  await frame.waitForFunction(() => window.__torus.probeScreen().length === 0);
+  await frame.getByTestId('add-box').click();
+  await frame.waitForFunction(() => window.__torus.getNotes()[0]?.length > 0);
+  const [probe] = (await snapshot(frame)).probes;
+  assert.equal(probe.shape, 'box');
+  assert.equal(probe.pinned, false);
 }
 
 async function pinAndRetune(frame) {
@@ -306,6 +323,7 @@ export async function exerciseTorus(page, instance) {
   await camera(frame);
   assert.equal(await tilt.getAttribute('aria-pressed'), 'true');
   await shortcuts(frame);
+  await deleteWhileDragging(frame);
   await page.getByLabel('Close torus', { exact: true }).click();
   await touch(page);
 }

@@ -12,6 +12,7 @@ import {
   hexAt,
   hexPitch,
   mergedHexes,
+  mergedNotes,
   mergedTriangles,
   midiLabel,
   midiToHz,
@@ -106,6 +107,23 @@ describe("triangle merge", () => {
     const dv = TAU / 6;
     assert.deepEqual(triangleAt(du / 3, dv / 3), { iu: 0, iv: 0, flip: 0 });
     assert.deepEqual(triangleAt((du * 2) / 3, (dv * 2) / 3), { iu: 0, iv: 0, flip: 1 });
+  });
+
+  it("keeps the last triangle up to each seam at every grid density", () => {
+    // At 2π one representable step is four times the spacing at 1.
+    const step = 4 * Number.EPSILON;
+    for (let detail = 4; detail <= 36; detail++) {
+      const grid = gridFromDetail(detail);
+      const iu = grid.u - 1;
+      const iv = grid.v - 1;
+      assert.deepEqual(triangleAt(-step, 0, grid), { iu, iv: 0, flip: 0 });
+      assert.deepEqual(triangleAt(0, -step, grid), { iu: 0, iv, flip: 0 });
+      const chord = mergedNotes(-step, -step, 3, grid);
+      assert.deepEqual(chord.tri, { iu, iv, flip: 1 });
+      // The last G minor chord reaches across the seam for its fifth, D.
+      assert.deepEqual(chord.pcs, [10, 7, START_D]);
+      assert.deepEqual(triangleAt(TAU, -TAU, grid), { iu: 0, iv: 0, flip: 0 });
+    }
   });
 
   it("sounds one triangle by default", () => {
