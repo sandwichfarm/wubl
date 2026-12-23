@@ -36,6 +36,19 @@ it('round trips a named moving triad, its selection and the stage through the de
   expect(readSetup('{"presets":false}')).toBeNull();
 });
 
+it('opens an empty setup with no active preset and ignores controls missing on the host', () => {
+  const empty = { setup: null, presets: [], active: null, slot: 0 };
+  expect(readSetup('')).toEqual(empty);
+  expect(readSetup(saveSetup(null, [], null))).toEqual(empty);
+  const h = harness(definition);
+  const applied = vi.fn();
+  const sync = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, applied);
+  sync({ unknown: 1 }, true);
+  sync({ unknown: 2 }, false);
+  expect(applied).not.toHaveBeenCalled();
+  expect(h.out.filter(m => m.type === 'param')).toEqual([]);
+});
+
 it('distinguishes a local drag from a late host echo followed immediately by undo', () => {
   const h = harness(definition);
   const applied = vi.fn();
@@ -53,6 +66,25 @@ it('distinguishes a local drag from a late host echo followed immediately by und
   sync({ grid: 6 }, false);
   expect(applied.mock.calls).toEqual([['grid', 6], ['grid', 8]]);
   expect(h.out.filter(m => m.type === 'param')).toEqual([{ type: 'param', id: 'grid', value: 10 }]);
+});
+
+it.each([
+  { host: 0, restoring: false, applied: [], sent: [0, 7] },
+  { host: 11, restoring: false, applied: [['voice', 11]], sent: [0] },
+  { host: 0, restoring: true, applied: [['voice', 0]], sent: [0] },
+])('reconciles a quick Bass recall with host voice $host (restore $restoring)', ({ host, restoring, applied, sent }) => {
+  const h = harness(definition);
+  const apply = vi.fn();
+  const sync = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, apply);
+  const voice = (value: number) => h.render([{ kind: 'param', id: 'voice', value, t: h.t }]);
+  voice(7);
+  sync({ voice: 7 }, true);
+  sync({ voice: 0 }, false); // Removing the final shape selects Glass.
+  sync({ voice: 7 }, false); // Recall Bass before the next audio block.
+  voice(host);
+  sync({ voice: 7 }, restoring);
+  expect(apply.mock.calls).toEqual(applied);
+  expect(h.out.filter(m => m.type === 'param').map(m => m.value)).toEqual(sent);
 });
 
 it('ignores malformed clip messages, reuses an absent reserved slot and stops on the requested frame', () => {

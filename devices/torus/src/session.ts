@@ -26,6 +26,7 @@ export function readSetup(state: string) {
 export function bindControls(api: SurfaceApi, apply: (id: string, value: number) => void) {
   const local: Record<string, number> = {};
   const remote: Record<string, number> = {};
+  const pending = new Map<string, number>();
   return (values: Record<string, number>, restoring: boolean) => {
     const params = api.view().params;
     for (const [id, value] of Object.entries(values)) {
@@ -33,11 +34,17 @@ export function bindControls(api: SurfaceApi, apply: (id: string, value: number)
       if (host === undefined) continue;
       const edit = !restoring && id in local && local[id] !== value;
       const changed = restoring || remote[id] !== host;
+      const echo = !restoring && pending.get(id) === host;
+      if (changed) pending.delete(id);
       remote[id] = host;
       local[id] = value;
       if (value === host) continue;
-      if (edit) api.setParam(id, value);
-      else if (changed) {
+      // A quick return to the last observed host value needs no write
+      // until the intervening edit arrives (e.g. empty stage, then recall).
+      if (edit || echo) {
+        pending.set(id, value);
+        api.setParam(id, value);
+      } else if (changed) {
         // An applied host value is already accounted for, even when the
         // next render delivers undo or another automation point immediately.
         local[id] = host;
