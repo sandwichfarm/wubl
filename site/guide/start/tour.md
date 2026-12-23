@@ -95,13 +95,13 @@ The editor also has **⤢** to fill the screen with it (ESC restores it), and ev
 
 The bar along the bottom shows how the studio is doing.
 
-![The left of the status bar: FOCUS CENTRE, HORIZON 40ms with an AUTO button, LIVE 75ms, XRUN 0 in green, INC with a message rate, and MODULES 7.](/img/tour-status.webp)
+![The status bar shows FOCUS CENTRE, HORIZON 40ms with an AUTO button, LIVE 75ms, XRUN 0 in green, the message rate and MODULES 7.](/img/tour-status.webp)
 
 - **FOCUS** names the focused pane.
 - **HORIZON** is how far ahead the studio asks modules to render. Click its button to switch between AUTO, SAFE 150 and TIGHT 20.
 - **LIVE** is the delay, in milliseconds, between a key you press and the note you hear.
 - **XRUN** counts moments when audio arrived late. It stays green at 0.
-- **INC** is the number of messages per second between the studio and its modules.
+- **FLOW** counts module render requests and block replies per second. A completed render counts twice.
 - **MODULES** counts the running modules, and how many have stopped.
 
 On the right, the status bar shows a hint for the focused pane and short messages, such as "copied A1".

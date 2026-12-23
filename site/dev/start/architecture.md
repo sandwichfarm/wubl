@@ -11,7 +11,7 @@ studio page (apps/studio)
                                           │ BlockPlan per 512 frames: events at absolute frames
    clock ▲ (frame, every 512 frames)      ▼
  AudioWorklet mixer (@wubl/worklet) ◄── Studio block router + watchdog (apps/studio/src/audio/studio.ts)
-   one ring per chain, by frame            │ render ▲ block      one NAP-INC channel per instance
+   one ring per chain, by frame            │ render ▲ block      one NAP-FLOW handle per instance
                                            ▼        │
                         DeviceHost (@wubl/host) ── kehto ── sandboxed module frames (devices/*, or by address)
 ```
@@ -26,7 +26,7 @@ Render pacing follows that clock, never device or page timers (`Studio.onAudio` 
 
 ## The scheduler
 
-`Scheduler` (`packages/engine/src/scheduler.ts`) is a pure state machine over a `frontier`, the first frame not yet requested from devices. `Scheduler.next()` returns a `BlockPlan` for `[frontier, frontier + blockFrames)`: per-track note events, per-instance param events, `bpm` and `playing`. Everything the user does lands at the frontier or later, never in a block already sent.
+`Scheduler` (`packages/engine/src/scheduler.ts`) drives the Rust planner compiled to WebAssembly. Its `frontier` is the first frame the studio has yet to request from devices. `Scheduler.next()` returns a `BlockPlan` for `[frontier, frontier + blockFrames)`: per-track note events, per-instance param events, `bpm` and `playing`. Everything the user does lands at the frontier or later, never in a block already sent.
 
 Musical time is integer ticks (`PPQ = 960`) mapped to frames from a tempo anchor every time (`frameAt` in `packages/engine/src/time.ts`), so there is no accumulated rounding over a long song. Event order inside a block is in [Timing and the horizon](/protocol/timing#event-order).
 
@@ -44,9 +44,9 @@ The horizon exists because every module frame shares one renderer process with t
 
 ## The worklet mixer
 
-The mixer (`packages/worklet/src/mixer.ts`) allocates a ring for each chain when its first block arrives. It addresses each ring by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block leaves silence in its slot and the mixer counts a starved quantum for that ring. The worklet applies the strip gains, the master gain and the metronome, and posts meters with the starved counts. When the master chain is live, the shell has already summed every strip into the last ring, so the worklet plays only that ring and meters the others.
+The AudioWorklet (`packages/worklet/src/mixer.ts`) runs the Rust mixer compiled to WebAssembly. The mixer holds each chain’s PCM in a ring. It addresses each ring by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block leaves silence in its slot and the mixer counts a starved quantum for that ring. The worklet applies the strip gains, the master gain and the metronome, and posts meters with the starved counts. When the master chain is live, the shell has already summed every strip into the last ring, so the worklet plays only that ring and meters the others.
 
-Blocks reach the worklet by `port.postMessage` with transfer. Export (`Studio.exportWav`, and `Studio.exportStems` for one WAV per track) renders through the same devices and the same mixer math (`mixInto` from `@wubl/engine/mix`) offline, so the WAV equals playback.
+Blocks reach the worklet by `port.postMessage` with transfer. Offline export (`Studio.exportWav` and `Studio.exportStems`) drives the same modules with the same sample clock. The Rust export code sums the stems in order and writes the WAV data.
 
 ## Effects and chains
 
@@ -74,23 +74,25 @@ The scheduler maps ticks to frames through a compiled tempo map (`packages/engin
 
 ## Sandboxed frames
 
-Each module instance is one frame: `srcdoc`, `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"`, and kehto's zero-network CSP. A module has no network, no workers, no AudioWorklet and no same-origin access. It sees `window.napplet` with NAP-INC, and the shell talks to it over one NAP-INC channel it opens. Bundled modules may opt into `fullscreen`, `accelerometer` and `gyroscope` through the bundled registry's `interactive` flag (`package.json` `wubl.interactive`); untrusted HTML cannot.
+Each module runs in a separate `srcdoc` frame with `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"` and Kehto's zero-network CSP. The studio grants only `flow`. Processing works offline without a signer, relays, network, storage, workers, an AudioWorklet or same-origin access. Bundled modules can request `fullscreen`, `accelerometer` and `gyroscope` through the registry's `interactive` flag. Untrusted HTML has no such opt-in.
 
-Why frames and not code in the shell: a module is a guest. It cannot touch the project, the UI, the network or other modules, and a broken one is marked **stopped** while the song goes on. The [protocol](/protocol/) is the whole interface.
+The shell isolates a module from the project, UI and other modules. If a module fails, the shell marks it **stopped** while the song continues. The [device protocol](/protocol/) defines the interface.
 
 ## The host package
 
-`@wubl/host` (`packages/host/src`) is the only package that imports kehto, so a later switch to kernl replaces it and nothing above it.
+`@wubl/host` (`packages/host/src`) binds each sandboxed guest using Kehto Web. Desktop, wubl live and the static browser build all use the NIP-5D Web projection. Compiling host code to WebAssembly leaves the module format unchanged.
 
 | Export | Does |
 |---|---|
-| `DeviceHost` | mounts module HTML as a sandboxed frame and opens the shell's channel to it; returns a `DeviceHandle` (`send`, `onMessage`, `onClosed`, `close`, `frame`, `hash`) |
+| `DeviceHost` | mounts a sandboxed frame, opens its device flow and returns a `DeviceHandle` (`send`, `onMessage`, `onClosed`, `close`, `frame`, `hash`) |
 | `resolveDevice` | resolves a `naddr1…`/`nevent1…` address: finds the manifest on relays, fetches blobs from the manifest's servers, and has kehto verify the signature and every hash |
 | `isNappletAddress`, `DEFAULT_RELAYS` | address test and the relays asked by default |
 
-kehto has no host INC endpoint yet, so `DeviceHost` registers an inert `about:blank` frame as a loopback NIP-5D session and opens channels from it. kehto caps channels per window at 32, so the host shards instances over several such sinks, 30 channels each.
+Kehto authenticates each frame on its private NIP-5D port. `DeviceFlows` opens one `wubl.device` flow on that same port, using [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The shell sends controls as signals. Each pull names a sample interval and gets one block for that ID. Even two instances of the same signed publication have independent outstanding pulls.
 
-The block router, the watchdog and the quarantine probe are not in `@wubl/host`. They live in `Studio` (`apps/studio/src/audio/studio.ts`).
+The [guest adapter](/protocol/versioning#identifying-the-binding) translates older module calls inside the frame. It preserves the stored HTML and signature. All device traffic travels over FLOW.
+
+`Studio` (`apps/studio/src/audio/studio.ts`) owns the watchdog and quarantine probe. The host can run the chain worker alongside the Kehto runtime and forward blocks directly to the mixer.
 
 ## Packages
 
@@ -100,7 +102,7 @@ The block router, the watchdog and the quarantine probe are not in `@wubl/host`.
 | `@wubl/device` | the device SDK: `DeviceDefinition`, `runDevice`, DSP helpers, `checkDevice` |
 | `@wubl/engine` | musical time, scheduler, project model, mixer math, sidechain routing, WAV |
 | `@wubl/worklet` | the AudioWorklet mixer and the live-input capture worklet |
-| `@wubl/host` | frames, channels and address resolution over kehto |
-| `@wubl/sdk`, `@wubl/shim` | the module side of NAP-INC, NAP-THEME and NAP-RESOURCE; shell detection |
+| `@wubl/host` | frames, FLOW bindings and address resolution over Kehto |
+| `@wubl/sdk`, `@wubl/shim` | FLOW bindings, shell detection and optional standalone host domains |
 | `@wubl/cli`, `@wubl/conformance`, `@wubl/cvm` | the [tooling](/tooling/) |
 | `apps/studio`, `apps/desktop` | the shell (browser) and its Electron + native audio wrapper |

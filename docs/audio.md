@@ -165,8 +165,9 @@ gets every loaded sample by id, and the processor's `zone(note, zone, pcm)` is c
 `pcm` null if the sample is missing. The SDK keeps samples across reconfigure, ignores a second load of the same
 id, and holds at most 32M frames (about 256 MB). The bundled `devices/sampler` is the reference.
 
-Samples travel over the device's channel today. NAP-RESOURCE is the planned route for delivering sample bytes to
-modules, especially remote samples.
+The shell delivers `sample.load` and `sample.drop` as NAP-FLOW signals on the same private binding as
+render pulls. The Web binding preserves `Float32Array` samples even when a device negotiates `i16b64`
+for blocks. The studio grants only `flow`. Loading a sample inside the module requires no network access.
 
 ## Known gaps
 

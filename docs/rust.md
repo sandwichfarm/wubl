@@ -56,11 +56,15 @@ The browser and native mixer preserve their previous rounding points. Each platf
 
 ### Module compatibility
 
-Modules keep the NIP-5D **Web projection**. They run in opaque, sandboxed frames with the existing SDK, permissions and NAP-INC channels. They can negotiate the existing typed stereo PCM path or its legacy encoding. The host still distinguishes bundled modules, local Workbench sources and signed publications.
+Modules keep the NIP-5D **Web projection**. Browser, desktop and wubl live mount each instance in an opaque sandbox. Kehto opens one `wubl.device` flow on the authenticated frame's existing private port. The studio grants only `flow`. Processing is local, works offline and has no access to the signer, relays, network or persistent storage.
+
+The binding follows [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). At 48000 ticks per second each tick names one stereo frame. The flow permits up to 256 outstanding pulls. A pull carries a `render` for exactly its start and length. Only one `block` can satisfy the pull ID and interval. Other messages use signals. Typed arrays retain their precision. The binding clones by default and can transfer exclusively owned buffers. Devices can still negotiate the legacy `i16b64` block encoding.
+
+Bundled devices use FLOW directly. For older modules, a guest-side adapter translates the existing API to the same binding and stamps the outgoing `hello` with `transport: "legacy"`. Direct devices report `transport: "flow"`. The [migration hint](../site/dev/agents/runtime-modules.md#helping-with-an-upgrade) is advisory. It never authorizes access or silently changes a module. The host still distinguishes bundled modules, local Workbench sources and signed publications, preserving the original HTML and hashes.
 
 Kehto Web and Kehto Rust are host libraries. Compiling host code to Wasm leaves the module format unchanged. A future **WASM projection** can use its own execution adapter at the module boundary. That work depends on its separate specification.
 
-The [matched routing trials](../tests/bench/router/README.md) compare Kehto Web with a Rust adapter that preserves typed arrays and routes the same channel traffic. At 64 modules the Rust adapter increased CPU time in all six paired browser and desktop trials. Kehto Web remains the router on both targets. The host can register two independent live endpoints with the same signed publication identity. An explicit self-channel can deliver a direct message. Broadcasts exclude the sender.
+The [earlier routing trials](../tests/bench/router/README.md) measured the former channel transport. At 64 modules a Rust adapter increased CPU time in all six paired browser and desktop trials. Those measurements predate FLOW. Kehto Web supplies the current Web binding on all three targets.
 
 The host and studio both consult the deadline policy exposed by `@wubl/engine/lifecycle`. The host also uses `@wubl/engine/slot` for stateless insert math. Neither import exposes the project or the editor to a guest.
 
@@ -77,11 +81,12 @@ Before a social operation, the desktop host asks Chromium for the proxy route fo
 | Library | Tracked change | Where it runs |
 | --- | --- | --- |
 | [Kehto Rust](https://github.com/kehto/rust/pull/4) | Opt in to Web-compatible text decoding and manifest validation. [Pinned revision](https://github.com/kehto/rust/commit/ded314923be69dfe4e81d88dde29e83c578ff725) | Native verifier and lazy browser worker |
-| [Kehto Web](https://github.com/kehto/web/pull/575) | [Runtime 0.33.0 patch](../patches/@kehto__runtime@0.33.0.patch) for self-channel broadcast and cleanup | Browser, desktop and live NAP-INC |
+| [Kehto Web](https://github.com/kehto/web) | Open and retire flows for authenticated frames on their private bindings | Browser, desktop and wubl live |
+| [napplet Web](https://github.com/napplet/web) | NAP-FLOW guest API, typed values and single-recipient transfers | Kehto prelude and standalone shim |
 | [Rustic Applesauce](https://github.com/hzrd149/rustic-applesauce/commit/6c7bc2e12895e329dfc52bc705b56fc6570ffd56) | [Bounded delivery](https://github.com/hzrd149/rustic-applesauce/pull/13) and [caller-supplied WebSocket streams](https://github.com/hzrd149/rustic-applesauce/pull/12) at a combined revision | Desktop and live social relay service |
 | [Kehto Rust typed channel values](https://github.com/kehto/rust/pull/5) | Host-routed structured values, including shared typed views and large samples | Comparative benchmark only |
 
-When updating a pin, rerun its integration and parity tests. Remove the pnpm patch once the locked runtime includes the fix. Keep the published device SDK and negotiated wire format independent from the host build.
+When updating a pin, rerun its integration and parity tests. Retire local patches when the locked releases include the changes. Keep the device SDK and negotiated wire format independent from the host build.
 
 ## Verification
 

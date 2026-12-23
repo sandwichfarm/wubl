@@ -116,11 +116,11 @@ pnpm wubl check acid
 
 ## How it works
 
-The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. The host sends each module one `render` per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each module renders in its own sandboxed frame and answers with one PCM block over its channel. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
+The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. The host requests one `render` per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each module runs in a sandboxed NIP-5D Web frame. It answers each [NAP-FLOW pull](site/dev/protocol/index.md#transport) with one PCM block for that interval. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
 
 ## Build a module
 
-Modules are small: a `DeviceDefinition` object that `runDevice` runs, built from the DSP blocks in `@wubl/device`. Start from [skills/build-device](skills/build-device), whose template passes conformance, then check it with the `wubl` CLI:
+Build a `DeviceDefinition` with the DSP blocks in `@wubl/device` and call `runDevice`. The studio supplies the binding, so modules work offline without a signer or network access. The [device template](skills/build-device) and [direct Web example](site/dev/protocol/index.md#implementing-a-device-without-the-sdk) both run through `wubl check`.
 
 ```bash
 npm install -g @wubl.one/cli
@@ -143,7 +143,7 @@ packages/
   cli/ conformance/ cvm/ sdk/ shim/   module tooling and the `wubl` CLI
   device/      the module SDK: DSP building blocks and the conformance harness
   engine/      musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV
-  host/        mounts sandboxed modules, opens their channels and resolves them by address
+  host/        mounts sandboxed modules, opens device flows and resolves modules by address
   op1/         the OP-1 modules' shared layer: screens, synth voices, effect mix, meter
   protocol/    the module protocol, versioned and validated
   worklet/     the browser AudioWorklet mixer and sample clock

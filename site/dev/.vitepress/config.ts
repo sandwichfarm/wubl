@@ -5,7 +5,7 @@ export default suiteConfig({
   title: 'wubl developers',
   badge: 'DEV',
   accent: '#3D7BFF',
-  description: 'Build modules for wubl: the device protocol over NAP-INC, JSON Schemas, the device SDK, the wubl CLI, conformance, publishing and the agent tools.',
+  description: 'Build modules for wubl using the device protocol over NAP-FLOW, JSON Schemas, the SDK, the wubl CLI, conformance, publishing and agent tools.',
   nav: [
     { text: 'start', link: '/start/first-module', activeMatch: '/start/' },
     { text: 'protocol', link: '/protocol/', activeMatch: '/protocol/' },

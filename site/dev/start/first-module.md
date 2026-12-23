@@ -100,7 +100,7 @@ The template's test runs `checkDevice(definition)` from `@wubl/device/conformanc
 pnpm wubl check wobble
 ```
 
-[`wubl check`](/reference/cli#wubl-check) bundles `src/main.ts` into `dist/device.html`, then runs two passes in headless Chromium: the same suite as `checkDevice`, over a NAP-INC channel against the built file, and upstream napplet-conformance (sandbox, boot, forbidden globals). Both must pass. `--json` prints the report as JSON; `--no-upstream` runs the wubl pass only.
+[`wubl check`](/reference/cli#wubl-check) bundles `src/main.ts` into `dist/device.html`, then runs two passes in headless Chromium. The first applies the `checkDevice` suite to the built file through a NAP-FLOW harness. The second runs upstream napplet-conformance (sandbox, boot, forbidden globals). Both must pass. Use `--json` to check for `module.transport` set to `"flow"`, or `--no-upstream` to run only the wubl checks.
 
 ## 5. Play it in the studio
 

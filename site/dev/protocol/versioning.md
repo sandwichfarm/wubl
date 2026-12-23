@@ -1,6 +1,6 @@
 ---
 title: "Versioning"
-description: "How the device protocol is versioned, what the shell checks in hello, and what changed from 0.1 to 0.5."
+description: "How the device protocol is versioned, what the shell checks in hello, and what changed from 0.1 to 0.6."
 ---
 
 # Versioning
@@ -34,6 +34,12 @@ Within a major version:
 - Both sides MUST ignore fields and message types they do not know. The JSON Schemas allow extra fields for this reason, and `createDeviceCore.handle` and `Studio.onDeviceMessage` skip unknown `type`s.
 
 A change that breaks these rules needs a new major version, which current shells will refuse.
+
+## Identifying the binding
+
+The application protocol stays at `0.6.0` on [NAP-FLOW](/protocol/#transport). Direct clients should include `transport: 'flow'` in `hello`. For an older build, a compatibility adapter inside the guest translates its existing API calls to FLOW and adds `transport: 'legacy'` to its outgoing `hello`. The original bytes, hashes and publication stay intact. There is only one transport on the wire.
+
+This optional field is advisory. Missing or unfamiliar values leave the client type unknown. No marker grants permissions. See [helping with an upgrade](/agents/runtime-modules#helping-with-an-upgrade).
 
 ## History
 

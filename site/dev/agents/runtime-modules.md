@@ -78,8 +78,16 @@ On success, `Store.loadBytes`:
 
 The project refers to the module by its `sha256:` kind. On load, `Studio.mountDevice` reads the bytes from `wubl-modules`. On another machine, or another profile, the same project shows the module as stopped with `module bytes are not on this machine` until the same bytes are loaded there, for example by passing the same HTML to `load_module`.
 
+## Helping with an upgrade
+
+Use [`get_session`](/reference/agent-tools#get-session) or [`describe_module`](/reference/agent-tools#describe-module) for the running instance. When the guest compatibility adapter identifies itself in the live handshake, these tools include `transport: "legacy"` and an `upgrade` hint. A module name, cached handshake or missing hint cannot establish how the instance connects. The marker is advisory and grants no permissions.
+
+1. Offer to help and obtain explicit consent before changing anything.
+2. Check [`get_module_source`](/reference/agent-tools#get-module-source) for editable Workbench code. Use a separate fork or ask for source if the original is only available as a built file. Keep signed publications and original bytes intact.
+3. Rebuild with the current `wubl.runDevice` or the [direct Web binding](/protocol/#implementing-a-device-without-the-sdk). Verify `transport: "flow"` on the new instance and check its sound and controls before replacing an arrangement's module.
+
 ## Safety
 
-- Every module runs in the same sandbox as any other: no network, no same-origin access, only NAP-INC.
+- The module sandbox permits only NAP-FLOW. It has no same-origin access, signer, network or storage.
 - `create_module` and `load_module` are `consequential` in `tools.ts`. Only the WebMCP adapter passes that on (as `consequentialHint`); the built-in agent and the desktop MCP endpoint run them without a prompt of their own. See [Driving the studio](/agents/).
 - Surface state (`state` with `id: 'surface'`) is accepted only from bundled modules, so a runtime module cannot write opaque data into the project.

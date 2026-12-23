@@ -13,7 +13,7 @@ export function connectToWubl(opts: ConnectOptions): Connection;
 
 export interface ConnectOptions {
   readonly module: NoticeModule;            // { name, role? }, named in the notice
-  onChannel(handle: ChannelHandle): void;   // once per channel a shell opens
+  onFlow(handle: FlowHandle): void;         // once for each matching device flow
   readonly timeoutMs?: number;              // default 4000
   readonly notice?: boolean;                // default true
 }
@@ -28,16 +28,16 @@ A module is an ordinary NIP-5D napplet, so other NIP-5D shells may find and moun
 
 ## Detection
 
-A wubl shell opens a NAP-INC channel to every module it mounts. Nothing else does, so an opened channel is the positive signal.
+A wubl shell opens a `wubl.device` flow for every module. `connectToWubl` compares the format, rate and capacity with `WUBL_FLOW`. It closes handles for other formats or settings and keeps listening.
 
 | Situation | Decided | `kind` | Notice |
 |---|---|---|---|
 | no `window.napplet` (a plain tab) | at once | `standalone` | shown at once |
-| `window.napplet` without `inc` | at once | `nip5d` | shown at once |
-| NAP-INC present, a channel opens | on open | `wubl` | never shown, or removed |
-| NAP-INC present, no channel within `timeoutMs` | after 4000 ms | `nip5d` | shown, removed if a channel opens later |
+| `window.napplet` without `flow` | at once | `nip5d` | shown at once |
+| a matching flow opens before the timeout | on open | `wubl` | hidden |
+| FLOW present, no matching handle within `timeoutMs` | after 4000 ms by default | `nip5d` | shown until a matching flow opens |
 
-The module does nothing else outside wubl: it sends nothing, opens nothing, and the other shell keeps working as before.
+A later match still removes the notice and calls `onFlow`. The `kind` promise keeps its first result. Call `connection.close()` to stop listening and remove the notice. This detection runs entirely in the frame and requires no network.
 
 ## The notice
 
@@ -53,7 +53,7 @@ It shows:
 
 ## Conformance
 
-`wubl check` mounts the built file with no NAP-INC runtime and looks for `#wubl-module-notice` after 150 ms. If it is missing, the check "outside wubl it shows the wubl module notice" fails as a **warning**: the module still passes. A module SHOULD show the notice; one written without `@wubl/device` gets it by calling `connectToWubl` from `@wubl/sdk`, or by rendering its own element with that id.
+`wubl check` mounts the built file without a runtime and looks for `#wubl-module-notice` after 150 ms. Its absence produces a warning. A module SHOULD show the notice through `runDevice`, `connectToWubl` or its own element with that ID.
 
 ## Discovery
 

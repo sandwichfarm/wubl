@@ -9,18 +9,23 @@ The device protocol is how a wubl shell drives a module. It is defined in `packa
 
 ```ts
 // packages/protocol/src/index.ts
-export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet;
-export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault;
+export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet | SampleLoad | SampleDrop;
+export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault | ReportMessage;
 ```
 
 ## Transport
 
-- A module is a single-file NIP-5D napplet. The shell mounts it in a sandboxed frame.
-- Every protocol message is one NAP-INC channel payload: a JSON-compatible object with a `type`. The header of `packages/protocol/src/index.ts` names the NAP-INC revision the protocol was written against.
-- The shell opens one channel per module instance to the frame's endpoint. No topics are used.
-- NAP-INC types a payload as any JSON-compatible value. kehto, the runtime under the studio, delivers payloads by structured clone, so a `Float32Array` arrives as one; the `f32` encoding relies on that, and `i16b64` does not. See [PCM encodings](/protocol/encodings).
+A module is a single HTML file using the NIP-5D Web projection. The shell opens one `wubl.device` flow to each sandboxed instance through its private, authenticated binding. The handle has `ticksPerSecond: 48000` and `capacity: 256`. One tick is one stereo sample frame. Capacity limits outstanding pulls and is independent of the block size.
 
-A module may use only NAP-INC, NAP-THEME and NAP-RESOURCE (`WUBL_DOMAINS` in `packages/sdk/src/domains.ts`). It has no relays, signer, storage or network.
+The Web binding follows [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and depends on [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The studio grants only `flow`. Processing is local and works offline. A module has no access to the signer, relays, network or persistent storage.
+
+| Operation | Device API | Payload |
+|---|---|---|
+| Control | `handle.onSignal(message => …)` and `handle.signal(message)` | An ordinary wubl message such as `hello`, `configure`, `ready`, `sample.load` or `report` |
+| Render request | `handle.onPull(({ id, start, length, payload }) => …)` | A `render` with `t0 === start` and `frames === length` |
+| Render result | `handle.reply(id, block, options)` | One `block` for the same interval, correlated by the pull's `id` |
+
+The binding preserves typed arrays in both directions. Use [PCM encodings](/protocol/encodings) to choose when to transfer a buffer and when to keep it.
 
 ## The model in one paragraph
 
@@ -41,7 +46,7 @@ The keywords MUST, SHOULD and MAY are used as in RFC 2119. Each rule names where
 
 A device:
 
-- MUST send a `hello` that passes `checkHello` within 8 s of the channel opening (`Studio.mountDevice`, `checkHello`).
+- MUST send a `hello` that passes `checkHello` within 8 s of the flow opening (`Studio.mountDevice`, `checkHello`).
 - MUST list at least one of `f32` and `i16b64` in `hello.encodings`, and MUST then send PCM only in the encoding `configure` names (`negotiateEncoding`, `decodePcm`).
 - MUST answer each `configure` with `ready`.
 - MUST answer each `render` with exactly one `block` with the same `t0` and `frames`, holding `frames × 2` finite interleaved stereo samples (`Studio.onBlock`; conformance "one block per render, right shape").
@@ -52,7 +57,7 @@ A device:
 - MUST reply in time: a device with renders outstanding for more than 1500 ms is stopped (`WATCHDOG_MS`). The conformance budget is 1.5 ms per 512-frame block with 8 voices, measured in Node by `checkDevice` and in headless Chromium by `wubl check`.
 - MUST ignore `fx` events whose `id` it did not declare, and MUST treat a malformed or wrong-length `render.sidechain` as silence, never as a fault (conformance).
 - SHOULD send `fault` with a message rather than stop answering when it cannot go on.
-- SHOULD show the outside-wubl notice when no wubl shell opens its channel (conformance warning; see [Outside wubl](/tooling/outside-wubl)).
+- SHOULD show the [outside-wubl notice](/tooling/outside-wubl) when no device flow opens. Conformance reports a warning if it is missing.
 
 A shell:
 
@@ -64,8 +69,50 @@ A shell:
 
 ## Errors
 
-There is one error message: the [`fault`](/reference/messages#fault) message, device → shell, fatal. The shell has no error reply; it stops a device that breaks the rules and shows the reason. Every reason the studio shows is listed in [Lifecycle](/protocol/lifecycle#what-the-shell-does-with-bad-input).
+Send a [`fault`](/reference/messages#fault) signal for a fatal device error. The shell stops a device that breaks the rules and shows the reason. See [Lifecycle](/protocol/lifecycle#what-the-shell-does-with-bad-input). A malformed pull can also be rejected individually with `handle.fail(id, reason)`.
 
 ## Implementing a device without the SDK
 
-`@wubl/device` implements every device-side rule above. To write a device in another language or framework, start from `createDeviceCore` in `packages/device/src/core.ts` (it is transport-free, about 150 lines) and validate your `hello` against [`hello.schema.json`](/schemas/hello.schema.json). Then run `wubl check` on the built HTML: it drives the file through a real NAP-INC channel and does not care how it was written.
+Most authors can call [`runDevice`](/sdk/) and let the SDK handle the binding. For a custom runtime, listen to `window.napplet.flow.onOpened` and install the signal and pull listeners before sending `hello`. The host supplies the API, so this path needs no package install. Save this effect as `half.html` and run `wubl check half.html --json`.
+
+```html
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Half</title></head>
+<body>
+<p id="wubl-module-notice">Half is an effect for wubl. Load it in the studio.</p>
+<script>
+window.napplet?.flow?.onOpened(handle => {
+  if (handle.format !== 'wubl.device' || handle.ticksPerSecond !== 48000 ||
+      handle.capacity !== 256) return handle.close();
+  document.querySelector('#wubl-module-notice')?.remove();
+  let blockFrames = 0;
+  handle.onSignal(message => {
+    if (message?.type === 'configure') {
+      blockFrames = message.blockFrames;
+      handle.signal({ type: 'ready' });
+    }
+    if (message?.type === 'state.get') {
+      handle.signal({ type: 'state', id: message.id, state: { params: {}, device: null } });
+    }
+  });
+  handle.onPull(({ id, start, length, payload }) => {
+    if (payload?.type !== 'render' || payload.t0 !== start || payload.frames !== length ||
+        length !== blockFrames || length <= 0) return handle.fail(id, 'Invalid render interval');
+    const pcm = new Float32Array(length * 2);
+    const input = payload.input;
+    if (input instanceof Float32Array && input.length === pcm.length) {
+      for (let i = 0; i < pcm.length; i++) pcm[i] = input[i] * 0.5;
+    }
+    const block = { type: 'block', t0: start, frames: length, pcm };
+    handle.reply(id, block, { transfer: [pcm.buffer] });
+  });
+  handle.signal({
+    type: 'hello', protocol: '0.6.0', transport: 'flow',
+    name: 'Half', role: 'effect', params: [], pages: [], encodings: ['f32'],
+  });
+});
+</script>
+</body></html>
+```
+
+This effect has no parameters or private state. Each pull finishes synchronously and gives away a fresh buffer. If work outlives a callback, retire it on `handle.onCancel(({ pullId }) => …)` or `handle.onClosed(reason => …)`. A listener registration returns a function that removes the listener. Validate your own handshake against [`hello.schema.json`](/schemas/hello.schema.json) and check the [lifecycle](/protocol/lifecycle) before adding parameters or state.

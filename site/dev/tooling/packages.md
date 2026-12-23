@@ -11,8 +11,8 @@ The module toolchain is published to two registries under two scopes:
 |---|---|---|---|
 | protocol | [`@wubl/protocol`](https://jsr.io/@wubl/protocol) | [`@wubl.one/protocol`](https://www.npmjs.com/package/@wubl.one/protocol) | message types, `checkHello`, encoding negotiation, PCM encode/decode, param mapping |
 | device | [`@wubl/device`](https://jsr.io/@wubl/device) | [`@wubl.one/device`](https://www.npmjs.com/package/@wubl.one/device) | the [device SDK](/sdk/): `DeviceDefinition`, `runDevice`, DSP blocks, `checkDevice` |
-| sdk | [`@wubl/sdk`](https://jsr.io/@wubl/sdk) | [`@wubl.one/sdk`](https://www.npmjs.com/package/@wubl.one/sdk) | NAP-INC, NAP-THEME and NAP-RESOURCE for a module, `connectToWubl`, the notice |
-| shim | [`@wubl/shim`](https://jsr.io/@wubl/shim) | [`@wubl.one/shim`](https://www.npmjs.com/package/@wubl.one/shim) | `installWublRuntime`: `window.napplet` with those three domains |
+| sdk | [`@wubl/sdk`](https://jsr.io/@wubl/sdk) | [`@wubl.one/sdk`](https://www.npmjs.com/package/@wubl.one/sdk) | FLOW types, `connectToWubl`, the notice, the compatibility adapter and optional theme and resource APIs |
+| shim | [`@wubl/shim`](https://jsr.io/@wubl/shim) | [`@wubl.one/shim`](https://www.npmjs.com/package/@wubl.one/shim) | `installWublRuntime` for a standalone host with a subset of `flow`, `theme` and `resource` |
 | conformance | [`@wubl/conformance`](https://jsr.io/@wubl/conformance) | [`@wubl.one/conformance`](https://www.npmjs.com/package/@wubl.one/conformance) | `runConformance` and the `wubl-conformance` binary |
 | cvm | [`@wubl/cvm`](https://jsr.io/@wubl/cvm) | [`@wubl.one/cvm`](https://www.npmjs.com/package/@wubl.one/cvm) | module generation through a napplet CVM |
 | cli | [`@wubl/cli`](https://jsr.io/@wubl/cli) | [`@wubl.one/cli`](https://www.npmjs.com/package/@wubl.one/cli) | the [`wubl` command](/reference/cli) and `buildModule` |

@@ -21,7 +21,7 @@ const walk = (dir, keep) => readdirSync(dir).flatMap((f) => {
 });
 
 // ---------------------------------------------------------------- sources
-const FORBIDDEN_IN_GUIDE = /\b(napplets?|NIP-5D|NAP-INC|NAP-[A-Z]+|kehto|kernl)\b/i;
+const FORBIDDEN_IN_GUIDE = /\b(napplets?|NIP-5D|NAP-[A-Z]+|kehto|kernl)\b/i;
 for (const suite of ['guide', 'dev']) {
   for (const file of walk(join(site, suite), (p) => p.endsWith('.md'))) {
     const rel = `${suite}/${relative(join(site, suite), file)}`;
@@ -42,6 +42,9 @@ for (const suite of ['guide', 'dev']) {
     if (suite === 'guide') {
       const m = FORBIDDEN_IN_GUIDE.exec(prose.replace(/https?:\/\/\S+/g, ''));
       if (m) fail(rel, `says "${m[0]}": the guide says "module" (site/CONTENT.md)`);
+    }
+    if (suite === 'dev' && /(?:napplet\??\.inc\b|\bonChannel\(|\bincOnChannelOpened\b)/.test(body)) {
+      fail(rel, 'module examples should use runDevice, connectToWubl with onFlow or window.napplet.flow');
     }
     // Names in backticks must exist in the code.
     for (const [, tool] of prose.matchAll(/`((?:get|list|describe|add|remove|set|write|read|create|load)_[a-z_]+)`/g)) {
@@ -95,6 +98,14 @@ for (const file of htmlFiles) {
   const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
   if (!ld.length) fail(rel, 'no JSON-LD');
   for (const [, j] of ld) { try { JSON.parse(j); } catch { fail(rel, 'JSON-LD does not parse'); } }
+  if (rel === 'dev/reference/messages.html') {
+    // A union such as 'flow' | 'legacy' must stay in one code cell with its optionality intact.
+    const transport = /<tr><td><code>transport<\/code><\/td><td><code>([^<]+)<\/code><\/td><td>no<\/td>/.exec(html)?.[1];
+    if (!transport?.includes('flow') || !transport.includes('legacy')) fail(rel, 'missing or malformed optional hello.transport');
+    for (const type of facts.messageTypes) {
+      if (!existsSync(join(dist, 'dev/schemas', type + '.schema.json'))) fail(rel, 'missing schema for ' + type);
+    }
+  }
   const twin = file.replace(/\.html$/, '.md');
   if (!existsSync(twin)) fail(rel, `no Markdown twin ${relative(dist, twin)}`);
   // Every same-site link with an anchor must land on an id.

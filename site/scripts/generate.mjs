@@ -88,7 +88,7 @@ const fmtNum = (n) => (Number.isInteger(n) ? String(n) : String(+n.toFixed(4)));
 const range = (p) => (p.options ? p.options.join(' · ') : `${fmtNum(p.min)} – ${fmtNum(p.max)}${p.unit ? ' ' + p.unit : ''}`);
 const dflt = (p) => (p.options ? p.options[p.default] ?? p.default : `${fmtNum(p.default)}${p.unit ? ' ' + p.unit : ''}`);
 const ENC = ['Q', 'W', 'E', 'R'];
-const plain = (s) => s.replace(/\bnapplets?\b/gi, 'module').replace(/NIP-5D|NAP-INC|kehto|kernl/g, 'wubl');
+const plain = (s) => s.replace(/\bnapplets?\b/gi, 'module').replace(/NIP-5D|NAP-[A-Z]+|kehto|kernl/g, 'wubl');
 
 const instruments = modules.filter((m) => m.def.role === 'instrument');
 const effects = modules.filter((m) => m.def.role === 'effect');
@@ -161,28 +161,34 @@ const typeText = (t) => t.getText(sf).replace(/\breadonly\s+/g, '').replace(/\s+
 const members = (node) => node.members.filter(ts.isPropertySignature).map((m) => ({ name: m.name.getText(sf), optional: !!m.questionToken, type: typeText(m.type), node: m.type, doc: jsdoc(m) }));
 
 const MESSAGES = [
-  ['Hello', 'hello', 'device → shell', 'The device introduces itself as soon as the channel opens: name, role, parameters, pages and the PCM encodings it can send.'],
+  ['Hello', 'hello', 'device → shell', 'When the flow opens, the device sends its name, role, parameters, pages and supported PCM encodings. Direct clients report `transport: "flow"`. The guest adapter stamps `"legacy"`. This optional field is advisory.'],
   ['Configure', 'configure', 'shell → device', 'The shell fixes the sample rate, block size, channel count and the negotiated encoding.'],
   ['Ready', 'ready', 'device → shell', 'The device is configured and can render.'],
-  ['Render', 'render', 'shell → device', 'Asks for one block of audio, a horizon ahead of playback. The device answers with exactly one `block` for the same `t0`.'],
-  ['Block', 'block', 'device → shell', 'One block of interleaved stereo PCM in the negotiated encoding, answering the `render` with the same `t0`.'],
+  ['Render', 'render', 'shell → device', 'The pull requests one block. Its `start` and `length` must match `t0` and `frames`.'],
+  ['Block', 'block', 'device → shell', 'The reply carries interleaved stereo PCM in the negotiated encoding. Use the original pull ID and match both `t0` and `frames`.'],
   ['ParamReport', 'param', 'device → shell', 'The device\'s own surface changed a parameter. The shell owns the value and echoes it back as a `param` event.'],
   ['StateGet', 'state.get', 'shell → device', 'Asks for the device\'s opaque state, for saving a project.'],
   ['State', 'state', 'device → shell', 'Answers `state.get` with the same `id`.'],
   ['StateSet', 'state.set', 'shell → device', 'Restores state the device returned earlier.'],
+  ['SampleLoad', 'sample.load', 'shell → device', 'Supply a sample as a stereo Float32Array before a render uses it.'],
+  ['SampleDrop', 'sample.drop', 'shell → device', 'Release a previously loaded sample.'],
+  ['ReportMessage', 'report', 'device → shell', 'An optional performance report sent before the block reply.'],
   ['Fault', 'fault', 'device → shell', 'A fatal device-side error. The shell marks the device stopped and mutes its track.'],
 ];
 const docOfFile = (/^\/\*\*([\s\S]*?)\*\//.exec(protoText)?.[1] ?? '').split('\n').map((l) => l.replace(/^\s*\*\s?/, '')).join('\n').trim();
-const fieldTable = (ms) => `| Field | Type | Required | Meaning |\n|---|---|---|---|\n${ms.map((m) => `| ${code(m.name)} | ${code(m.type)} | ${m.optional ? 'no' : 'yes'} | ${cell(m.doc)} |`).join('\n')}\n`;
+const capture = decls.get('ShellToDevice').type.types.find(t =>
+  ts.isTypeLiteralNode(t) && members(t).some(m => m.name === 'type' && m.type === "'capture'"));
+const operation = (type) => type === 'render' ? 'flow.pull' : type === 'block' ? 'flow.pull.result' : 'flow.signal';
+const fieldTable = (ms) => `| Field | Type | Required | Meaning |\n|---|---|---|---|\n${ms.map((m) => `| ${code(m.name)} | ${code(cell(m.type))} | ${m.optional ? 'no' : 'yes'} | ${cell(m.doc)} |`).join('\n')}\n`;
 let msgs = fm('Protocol messages', `Every message of the wubl device protocol ${PROTOCOL_VERSION}, with its direction, fields and JSON Schema, generated from packages/protocol.`) +
   `# Protocol messages\n\n${GENERATED.replace('the source named above', 'packages/protocol/src/index.ts')}\n\n` +
-  `Protocol version **${PROTOCOL_VERSION}**. Every message is one NAP-INC channel payload, a JSON-compatible object with a \`type\`. For the order they flow in, see [Lifecycle](../protocol/lifecycle.html).\n\n` +
-  `| type | Direction | TypeScript |\n|---|---|---|\n${MESSAGES.map(([n, t, dir]) => `| [${code(t)}](#${slug(t)}) | ${dir} | ${code(n)} |`).join('\n')}\n| ${code('capture')} | shell → device | inline in ${code('ShellToDevice')} |\n\n`;
+  `Protocol version **${PROTOCOL_VERSION}** runs over [NAP-FLOW](../protocol/#transport). Signals carry control messages. Each render pull receives one block reply. The Web binding preserves typed arrays in both directions. See [Lifecycle](../protocol/lifecycle.html) for the order.\n\n` +
+  `| Type | Direction | FLOW operation | TypeScript |\n|---|---|---|---|\n${MESSAGES.map(([n, t, dir]) => `| [${code(t)}](#${slug(t)}) | ${dir} | ${code(operation(t))} | ${code(n)} |`).join('\n')}\n| ${code('capture')} | shell → device | ${code(operation('capture'))} | inline in ${code('ShellToDevice')} |\n\n`;
 for (const [name, type, dir, about] of MESSAGES) {
   const node = decls.get(name);
   msgs += `## ${type}\n\n**${dir}** · \`${name}\` · [JSON Schema](/schemas/${type}.schema.json)\n\n${about}\n\n${fieldTable(members(node))}\n`;
 }
-msgs += `## capture\n\n**shell → device** · inline in \`ShellToDevice\`\n\n\`{ type: 'capture', id: string }\`: the shell asks a device that draws a surface for a snapshot of it. Devices without a surface may ignore it.\n`;
+msgs += `## capture\n\n**shell → device** · inline in \`ShellToDevice\` · [JSON Schema](/schemas/capture.schema.json)\n\nThe shell asks a device for a snapshot of its surface. Devices without a surface may ignore this signal.\n\n${fieldTable(members(capture))}\n`;
 out('dev/reference/messages.md', msgs);
 
 const eventsNode = decls.get('DeviceEvent').type;
@@ -190,7 +196,7 @@ const eventRows = eventsNode.types.map((t) => ({ kind: /kind: '([^']+)'/.exec(t.
 const typeSection = (name, about) => `## ${name}\n\n${about ? about + '\n\n' : ''}${fieldTable(members(decls.get(name)))}\n`;
 out('dev/reference/types.md', fm('Protocol types', `Events, ParamSpec, PageSpec, NoteFxSpec, roles and PCM encodings of the wubl device protocol ${PROTOCOL_VERSION}.`) +
   `# Protocol types\n\n${GENERATED.replace('the source named above', 'packages/protocol/src/index.ts')}\n\n` +
-  `## DeviceEvent\n\nEvents ride in \`render.events\`, sorted by \`t\`, an absolute sample frame inside the block.\n\n| kind | Shape | Notes |\n|---|---|---|\n${eventRows.map((e) => `| ${code(e.kind)} | ${code(e.shape)} | ${cell(e.doc)} |`).join('\n')}\n\n` +
+  `## DeviceEvent\n\nEvents ride in \`render.events\`, sorted by \`t\`, an absolute sample frame inside the block.\n\n| kind | Shape | Notes |\n|---|---|---|\n${eventRows.map((e) => `| ${code(e.kind)} | ${code(cell(e.shape))} | ${cell(e.doc)} |`).join('\n')}\n\n` +
   typeSection('ParamSpec', jsdoc(decls.get('ParamSpec'))) + typeSection('PageSpec', jsdoc(decls.get('PageSpec'))) + typeSection('NoteFxSpec', jsdoc(decls.get('NoteFxSpec'))) +
   `## Role\n\n${code(typeText(decls.get('Role').type))}\n\n## Encoding\n\n${code(typeText(decls.get('Encoding').type))}. ${jsdoc(decls.get('Encoding'))}\n\n## Pcm\n\n${code(typeText(decls.get('Pcm').type))}: a \`Float32Array\` for \`f32\`, a base64 string for \`i16b64\`. Interleaved stereo, \`frames × 2\` samples.\n`);
 
@@ -218,7 +224,7 @@ function schemaOf(t) {
     case ts.SyntaxKind.IndexedAccessType: return {};
     case ts.SyntaxKind.TypeReference: {
       const n = t.typeName.getText(sf);
-      if (n === 'Float32Array') return { description: 'Float32Array of interleaved stereo samples (structured clone; f32 encoding only)' };
+      if (n === 'Float32Array') return { description: 'Interleaved stereo Float32Array preserved by the Web binding' };
       if (decls.has(n)) { if (!defs[n]) { defs[n] = true; defs[n] = declSchema(n); } return { $ref: `#/$defs/${n}` }; }
       return {};
     }
@@ -240,18 +246,17 @@ function declSchema(n) {
   const s = ts.isInterfaceDeclaration(d) ? objectSchema(d.members) : schemaOf(d.type);
   return jsdoc(d) ? { description: jsdoc(d), ...s } : s;
 }
-const schemaFiles = [];
-for (const [name, type, dir, about] of MESSAGES) {
+const schemas = [...MESSAGES, ['ShellToDevice', 'capture', 'shell → device', 'Request a snapshot of a device surface.']];
+for (const [name, type, dir, about] of schemas) {
   for (const k of Object.keys(defs)) delete defs[k];
-  const body = declSchema(name);
+  const body = type === 'capture' ? schemaOf(capture) : declSchema(name);
   const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', $id: `https://docs.wubl.one/dev/schemas/${type}.schema.json`, title: `wubl ${type} (${dir}), protocol ${PROTOCOL_VERSION}`, description: about.replace(/`/g, ''), ...body, ...(Object.keys(defs).length ? { $defs: { ...defs } } : {}) };
   out(`dev/public/schemas/${type}.schema.json`, JSON.stringify(schema, null, 2) + '\n');
-  schemaFiles.push([type, dir]);
 }
 out('dev/reference/schemas.md', fm('JSON Schemas', `JSON Schema (2020-12) for every wubl device protocol ${PROTOCOL_VERSION} message, generated from the TypeScript source.`) +
   `# JSON Schemas\n\n${GENERATED.replace('the source named above', 'packages/protocol/src/index.ts')}\n\n` +
-  `One JSON Schema (draft 2020-12) per message, generated from the same TypeScript as the [message reference](./messages.html). The shell's own validator is \`checkHello\` in \`packages/protocol\`, which also checks the rules a schema can't express (unique param ids, pages naming known params, \`min ≤ default ≤ max\`). Schemas allow extra fields, as the protocol does.\n\n` +
-  `| Message | Direction | Schema |\n|---|---|---|\n${schemaFiles.map(([t, dir]) => `| ${code(t)} | ${dir} | [${t}.schema.json](/schemas/${t}.schema.json) |`).join('\n')}\n`);
+  `One JSON Schema (draft 2020-12) per message, generated from the same TypeScript as the [message reference](./messages.html). The shell's own validator is \`checkHello\` in \`packages/protocol\`, which also checks the rules a schema can't express (unique param ids, pages naming known params, \`min ≤ default ≤ max\`). Schemas allow extra fields, as the protocol does. A JSON Schema describes the application payload. It cannot validate a live Float32Array or correlate a block with its FLOW pull. See [PCM encodings](../protocol/encodings.html).\n\n` +
+  `| Message | Direction | Schema |\n|---|---|---|\n${schemas.map(([, t, dir]) => `| ${code(t)} | ${dir} | [${t}.schema.json](/schemas/${t}.schema.json) |`).join('\n')}\n`);
 
 // ------------------------------------------------------------------ CLI
 const cli = (args) => execFileSync(process.execPath, [join(root, 'packages/cli/bin/wubl.mjs'), '--no-color', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } }).replace(/\x1b\[[0-9;]*m/g, '');
@@ -292,10 +297,10 @@ const sha = (() => { try { return execFileSync('git', ['rev-parse', '--short', '
 out('.generated/facts.json', JSON.stringify({
   sha, protocolVersion: PROTOCOL_VERSION,
   modules: modules.map((m) => ({ dir: m.dir, name: m.def.name, title: m.title, role: m.def.role })),
-  messageTypes: [...MESSAGES.map((m) => m[1]), 'capture'],
+  messageTypes: schemas.map((m) => m[1]),
   eventKinds: eventRows.map((e) => e.kind),
   cliCommands: commands,
   agentTools: TOOLS.map((t) => t.name),
   keyGroups: groups,
 }, null, 2) + '\n');
-console.log(`generated: ${modules.length} modules, ${keysMod.KEYMAP.length} keys, ${MESSAGES.length + 1} messages, ${commands.length} CLI commands, ${TOOLS.length} agent tools (protocol ${PROTOCOL_VERSION}, ${sha})`);
+console.log(`generated: ${modules.length} modules, ${keysMod.KEYMAP.length} keys, ${schemas.length} messages, ${commands.length} CLI commands, ${TOOLS.length} agent tools (protocol ${PROTOCOL_VERSION}, ${sha})`);
