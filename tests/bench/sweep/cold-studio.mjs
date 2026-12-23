@@ -8,16 +8,22 @@ import { assets } from '../../../apps/desktop/asset-digest.mjs';
 import { ready } from '../../../apps/desktop/test/session.mjs';
 import { distribution } from '../../e2e/fixtures/static-distribution.mjs';
 import { launchBrowser, observeStudio } from '../../e2e/fixtures/static-probe.mjs';
+import { downloadProfile, shapeDownloads } from './download-profile.mjs';
 import { startupWorkers, workerStart } from '../../e2e/fixtures/worker-exchange.mjs';
 
 const [before, after, out, mode] = process.argv.slice(2);
-assert(before && after && out && (!mode || mode === '--workers' || mode === '--shared-workers'),
-  'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl [--workers|--shared-workers]');
+const link = mode === '--link' ? downloadProfile(process.env) : null;
+assert(before && after && out && (!mode || link || mode === '--workers' || mode === '--shared-workers'),
+  'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl [--workers|--shared-workers|--link]');
 assert(!existsSync(out), 'Use a new output file for every comparison');
 const trials = Number(process.env.TRIALS ?? 3);
-const engines = (process.env.WUBL_ENGINES ?? 'chromium,firefox,webkit').split(',');
+const engines = (process.env.WUBL_ENGINES ?? (link ? 'chromium' : 'chromium,firefox,webkit')).split(',');
 const hold = Number(process.env.WASM_DELAY_MS ?? 0);
 assert(Number.isSafeInteger(trials) && trials > 0 && Number.isFinite(hold) && hold >= 0);
+if (link) {
+  assert.deepEqual(engines, ['chromium'], 'Download emulation requires Chromium');
+  assert.equal(hold, 0, 'Measure delayed Wasm and the compressed site separately');
+}
 const builds = [before, after].map(path => ({ directory: resolve(path), digest: assets(resolve(path)) }));
 
 async function load(page, host, row) {
@@ -50,12 +56,12 @@ async function load(page, host, row) {
 async function trial(engine, number, index) {
   const { directory, digest } = builds[index];
   const row = { arm: index ? 'feature' : 'baseline', digest, engine, trial: number, wasmDelayMs: hold, errors: [] };
-  const host = await distribution(directory, '/app/');
+  const host = await distribution(directory, '/app/', { gzip: !!link });
   let browser;
   try {
     browser = await launchBrowser(engine);
     row.version = browser.version();
-    if (mode) {
+    if (mode && !link) {
       const handoff = mode === '--shared-workers' && index ? 'share' : 'cold';
       row.workers = [];
       for (const name of startupWorkers) {
@@ -70,7 +76,9 @@ async function trial(engine, number, index) {
     await context.addInitScript(observeStudio);
     const page = await context.newPage();
     page.on('pageerror', error => row.errors.push(error.message));
+    const profile = link && await shapeDownloads(page, link);
     await load(page, host, row);
+    if (profile) row.link = profile();
     assert.deepEqual(host.denied, []);
     assert.deepEqual(row.errors, []);
     await context.close();

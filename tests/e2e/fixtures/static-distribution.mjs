@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, relative, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -12,7 +13,7 @@ const types = {
 
 // Each run mounts the build at exactly one prefix. A root-relative asset in the
 // /app/ build must fail, even though a separate run also checks the site root.
-function manifest(dir, base) {
+function manifest(dir, base, gzip) {
   const files = new Map();
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -21,15 +22,31 @@ function manifest(dir, base) {
     const type = types[extname(path)] ?? 'application/octet-stream';
     const bytes = readFileSync(path);
     const module = type === 'application/wasm' ? new WebAssembly.Module(bytes) : null;
-    files.set(url, { type, bytes, module });
+    // Compress before navigation starts. Wasm checks still use the original bytes.
+    const compressed = gzip && /^(text\/|application\/|image\/svg)/.test(type) ? gzipSync(bytes, { level: 9 }) : undefined;
+    files.set(url, { type, bytes, module, compressed });
   }
   assert.ok(files.has(base + 'index.html'), 'Build the studio first');
   files.set(base, files.get(base + 'index.html'));
   return files;
 }
 
-export async function distribution(dir, base) {
-  const files = manifest(dir, base);
+function sendFile(req, res, file) {
+  const headers = { 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' };
+  const compressed = file.compressed;
+  const gzip = /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding'] ?? '');
+  if (compressed) headers.Vary = 'Accept-Encoding';
+  if (compressed && gzip) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': compressed.length });
+    res.end(compressed);
+  } else {
+    res.writeHead(200, headers);
+    res.end(file.bytes);
+  }
+}
+
+export async function distribution(dir, base, { gzip = false } = {}) {
+  const files = manifest(dir, base, gzip);
   const denied = [];
   const served = new Set();
   const downloads = new Map();
@@ -46,8 +63,7 @@ export async function distribution(dir, base) {
     }
     served.add(path);
     downloads.set(path, (downloads.get(path) ?? 0) + 1);
-    res.writeHead(200, { 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' });
-    res.end(file.bytes);
+    sendFile(req, res, file);
   });
   for (const event of ['connect', 'upgrade']) {
     server.on(event, (req, socket) => {

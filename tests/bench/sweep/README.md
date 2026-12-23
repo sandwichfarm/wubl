@@ -67,6 +67,24 @@ TRIALS=5 WASM_DELAY_MS=100 node tests/bench/sweep/cold-studio.mjs \
 
 The delay applies independently to each Wasm request. This is a controlled test of dependency ordering. All other assets use the unthrottled loopback connection. [The static suite](../../e2e/static-studio.mjs) checks the ordering without a timing threshold by holding the first request until all the startup bindings have asked for their files.
 
+Use `--link` to measure a complete compressed visit in Chromium. The fixture
+prepares gzip at level 9 for HTML, scripts, styles, SVG and Wasm before starting
+the clock. Fonts and raster images use their existing bytes. The browser applies
+[one download rule](https://chromedevtools.github.io/devtools-protocol/tot/Network/#method-emulateNetworkConditionsByRule)
+to the whole page. The default profile sets a 40 ms minimum time to response
+headers and 20 Mbit/s of aggregate download capacity. Upload is unrestricted.
+Use a separate run for `WASM_DELAY_MS`.
+
+```sh
+TRIALS=7 COLD_DOWN_MBPS=20 COLD_LATENCY_MS=40 WUBL_ENGINES=chromium \
+  node tests/bench/sweep/cold-studio.mjs "$a" "$b" test-results/sweep/visit.jsonl --link
+```
+
+The `link` field records the applied settings, the number of page requests
+matched by Chromium and the number of those with a gzip response. The run fails
+if no compressed response carries the rule. The file host can see additional
+worker requests. Each visit uses a fresh browser without a service worker.
+
 ## Find the limit
 
 ```sh
