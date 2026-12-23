@@ -1,6 +1,8 @@
 # @wubl/shim
 
-The napplet runtime shim, cut down to the three NAP domains a wubl module gets: inc, theme, resource.
+A standalone NIP-5D Web host can install `window.napplet` with `installWublRuntime({ domains: ['flow'] })` before a module's script runs. The shim supports `flow`, `theme` and `resource` and drops unknown domains.
+
+The studio uses Kehto's prelude and grants only `flow`. The private local binding implements [NAP-FLOW draft #170](https://github.com/napplet/naps/pull/170) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). It needs no signer, relay or network access. Module authors use the injected `window.napplet.flow` API or `runDevice` from `@wubl/device`.
 
 ## Install
 
