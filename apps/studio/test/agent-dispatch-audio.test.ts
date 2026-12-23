@@ -3,6 +3,26 @@ import { SAMPLE_RATE } from '@wubl/engine';
 import { dispatch, runTool, sampleSong, tone } from './agent-dispatch.ts';
 import * as samples from '../src/samples.ts';
 
+it('trims silence in place, leaves a missing sample alone and restores the original region on undo', async () => {
+  const pcm = new Float32Array(SAMPLE_RATE * 2);
+  pcm.fill(.25, SAMPLE_RATE / 2, 3 * SAMPLE_RATE / 2);
+  const { s, info, read } = await sampleSong(pcm);
+  const target = { track: 1, slot: 2 };
+  await dispatch(s, 'clip', { ...target, action: 'audio', sample: info.name, gain_db: -3 });
+  const before = s.project;
+  const tidy = () => dispatch(s, 'sample', { ...target, action: 'tidy' });
+  read.mockResolvedValueOnce(null);
+  expect((await tidy()).result).toMatchObject({ ok: false, reason: expect.stringMatching(/sample is not on this machine/) });
+  expect(s.project).toBe(before);
+  // The trim keeps 2 ms before the signal and 8 ms after it.
+  expect((await tidy()).result).toMatchObject({
+    ok: true, ...target, sample: info.id, start_seconds: .248, length_seconds: .51, gain_db: -3,
+  });
+  expect(s.project.tracks[0]!.slots[1]!.audio).toMatchObject({ sample: info.id, start: 11904, frames: 24480 });
+  s.undo();
+  expect(s.project).toBe(before);
+});
+
 it('snaps stereo clip edges independently and undoes the last trim without copying the sample', async () => {
   // A 100 Hz square wave at 48 kHz changes sign every 240 frames.
   const pcm = Float32Array.from({ length: 2 * SAMPLE_RATE }, (_, i) => i % 960 < 480 ? .2 : -.2);

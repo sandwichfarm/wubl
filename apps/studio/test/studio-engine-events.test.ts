@@ -1,6 +1,25 @@
 import { expect, it, vi } from 'vitest';
 import { emptyArrangement, emptyClip, emptyProject, mixDevice, newRegion, projectGains } from '@wubl/engine';
+import { XRUN_WINDOW_MS } from '../src/audio/health.ts';
 import { rig, playable } from './simulated-studio.ts';
+
+it('counts cumulative meter changes once and ages the affected track out of the underrun report', async () => {
+  const { studio, event } = rig();
+  await studio.start();
+  studio.horizonLock = 80;
+  const meters = (misses: number) => event({ t: 'meters', frame: 0, peaks: [0, 0], master: [0, 0], starved: [0, misses] });
+  meters(2);
+  meters(2);
+  meters(5);
+  expect(studio.xrunReport()).toMatchObject({
+    total: 5, horizon_ms: 80, pattern: 'one chain', starving: [{ chain: 'track 2' }],
+  });
+  vi.advanceTimersByTime(XRUN_WINDOW_MS + 1);
+  studio.horizonLock = null;
+  expect(studio.xrunReport()).toMatchObject({
+    total: 5, horizon_ms: studio.horizonMs, pattern: 'none', per_second: 0, starving: [],
+  });
+});
 
 it('surfaces a rejected startup, clears it after an in-place restart and falls back to reload if unsupported', async () => {
   const { studio, bridge, reload } = rig();

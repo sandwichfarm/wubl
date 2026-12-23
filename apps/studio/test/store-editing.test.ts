@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { torusBody, torusScene } from '@wubl/device-torus/performance';
 import { BUS_FX, emptyClip, MASTER_CHAIN, PPQ, TICKS_PER_BAR as BAR, type Clip } from '@wubl/engine';
 import { groupMembers, ungroup } from '../src/edit.ts';
@@ -133,4 +133,88 @@ it('does not claim a tempo point moved when only the list was copied', () => {
   const arr = s.arrangement;
   s.edit(p => ({ ...p, arrangement: { ...arr, tempo: [...arr.tempo!] } }));
   expect(s.history.at(-1)?.label).toBe('tempo points');
+});
+
+it('removes a single marker by position even when two have the same name', () => {
+  const s = song();
+  s.addMarker(BAR, 'BREAK');
+  s.addMarker(3 * BAR, 'BREAK');
+  const before = s.arrangement.markers;
+  s.removeMarker(BAR);
+  expect(s.arrangement.markers).toEqual([{ tick: 3 * BAR, name: 'BREAK' }]);
+  s.undo();
+  expect(s.arrangement.markers).toEqual(before);
+});
+
+it('shortens an unselected clip in its own meter and keeps the editor on the original slot', () => {
+  const s = song();
+  const selected = emptyClip('INTRO');
+  const end = 3 * PPQ;
+  const clip: Clip = {
+    ...emptyClip('WALTZ', 2), meter: { beats: 3, unit: 4 },
+    notes: [end - PPQ, end].map(tick => ({ tick, pitch: 60, dur: PPQ, vel: 1 })),
+  };
+  s.setClip(0, 0, selected);
+  s.setClip(1, 2, clip);
+  const before = s.project;
+  s.setClipBarsAt(1, 1, 1);
+  expect(s.project).toBe(before);
+  s.setClipBarsAt(1, 2, 1);
+  expect(s.project.tracks[1]!.slots[2]).toMatchObject({ lengthTicks: end, notes: [clip.notes[0]] });
+  expect(s.selectedClip).toBe(selected);
+  s.undo();
+  expect(s.project).toBe(before);
+});
+
+it('swaps just one module, retaining its identity and clamping saved values to the new ranges', () => {
+  const s = song();
+  s.studio.scheduler.param = vi.fn();
+  const params = { gain: 2, pan: -2, shape: 0.4, retired: 1 };
+  const module = { id: 'one', kind: 'poly', params };
+  const other = { ...module, id: 'two' };
+  s.editTrack(0, t => ({ ...t, instrument: module }));
+  s.editTrack(1, t => ({ ...t, instrument: other }));
+  const before = s.project;
+  const specs = ['gain', 'pan', 'shape'].map(id => ({ id, name: id, min: -1, max: 1, default: 0 }));
+  expect(s.swapModule(module.kind, 'keys', specs, module.id)).toEqual({ swapped: 1, dropped: ['retired'] });
+  expect(s.selectedTrack.instrument).toEqual({ id: 'one', kind: 'keys', params: { gain: 1, pan: -1, shape: 0.4 } });
+  expect(s.project.tracks[1]!.instrument).toBe(other);
+  s.undo();
+  expect(s.project).toBe(before);
+  expect(s.studio.scheduler.param).toHaveBeenCalledWith(module.id, 'retired', 1);
+});
+
+it('removes a numbered master effect, resets selection and ignores the instrument slot', () => {
+  const s = song();
+  s.selectBus(MASTER_CHAIN);
+  s.addDevice('fx-eq');
+  s.addDevice('fx-limit');
+  const before = s.chainView().effects;
+  expect(s.deviceSlot).toBe(2);
+  s.removeDevice(MASTER_CHAIN, 0);
+  expect(s.chainView().effects).toEqual(before);
+  expect(s.deviceSlot).toBe(2);
+  s.removeDevice(MASTER_CHAIN, 1);
+  expect(s.chainView().effects).toEqual([before[1]]);
+  expect(s.deviceSlot).toBe(1);
+  s.undo();
+  expect(s.chainView().effects).toEqual(before);
+});
+
+it('averages tap intervals and starts a fresh tempo after a pause', () => {
+  const s = song();
+  const time = vi.spyOn(performance, 'now');
+  const tap = (ms: number) => { time.mockReturnValue(ms); s.tap(); };
+  const initial = s.project.bpm;
+  tap(0);
+  expect(s.project.bpm).toBe(initial);
+  tap(600);
+  expect(s.project.bpm).toBe(100);
+  tap(1000);
+  expect(s.project.bpm).toBe(120);
+  tap(3100);
+  expect(s.project.bpm).toBe(120);
+  tap(3850);
+  expect(s.project.bpm).toBe(80);
+  expect(s.studio.scheduler.setBpm).toHaveBeenLastCalledWith(80);
 });

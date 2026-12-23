@@ -3,6 +3,7 @@ import { nip19 } from 'nostr-tools';
 import { emptyClip, sampleId, Scheduler, TICKS_PER_BAR as BAR } from '@wubl/engine';
 import { sha256Hex } from '@wubl/host';
 import { song } from './agent-session.ts';
+import { dispatch } from './agent-dispatch.ts';
 import { newAudioClip } from '../src/audio-clips.ts';
 import { BLOCK, SAMPLE_RATE } from '../src/audio/studio.ts';
 import { midiMap } from '../src/midi-map.ts';
@@ -60,6 +61,34 @@ it('records a scene launch over an existing marker, keeping later markers and th
   expect(s.arrangement.lanes[0]).toMatchObject([{ slot: 0, startTick: 0 }]);
   s.undo();
   expect(s.project).toBe(before);
+});
+
+it('launches the requested one-based scene and queues stops on both playing tracks', async () => {
+  const s = session(), clock = s.studio.scheduler;
+  s.setClip(0, 1, emptyClip('HOOK'));
+  s.setClip(1, 1, emptyClip('BASS'));
+  await dispatch(s, 'transport', { action: 'launch_scene', scene: 2 });
+  clock.next();
+  for (const track of [0, 1]) expect(clock.trackAt(track, clock.frontier).slot).toBe(1);
+  const stopped = await dispatch(s, 'transport', { action: 'stop_clips' });
+  expect(stopped.result).toMatchObject({ playing: true });
+  for (const track of [0, 1]) expect(clock.trackAt(track, clock.frontier).queued).toBeNull();
+});
+
+it('joins the song from a clip and honours repeated play commands before the next screen refresh', async () => {
+  const s = session(), clock = s.studio.scheduler;
+  const transport = async (action: string) => (await dispatch(s, 'transport', { action })).result;
+  s.setClip(0, 0, emptyClip('INTRO'));
+  await dispatch(s, 'transport', { action: 'launch_clip', track: 1, slot: 1 });
+  clock.next();
+  expect(clock.grooveOnly).toBe(true);
+  await transport('play_song');
+  expect(clock.grooveOnly).toBe(false);
+  expect(await transport('stop')).toMatchObject({ playing: false });
+  expect(await transport('play')).toMatchObject({ playing: true });
+  expect(s.playing).toBe(false);
+  expect(await transport('play')).toMatchObject({ playing: true });
+  expect(await transport('stop')).toMatchObject({ playing: false });
 });
 
 it('routes desktop key releases to the original track and consumes mapped notes', () => {

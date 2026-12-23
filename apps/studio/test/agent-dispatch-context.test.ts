@@ -29,7 +29,11 @@ it('reports the musician’s scope, including a locked clip, module, parameter a
   for (const id of [clip.id, delay.id, 'lead:cutoff', 'retired']) s.setLock(id, true);
   s.editTrack(0, t => ({ ...t, effects: [delay] }));
   s.agentMode = 'assist';
-  s.agentScope = [s.project.tracks[0]!.id];
+  const other = s.project.tracks[1]!;
+  s.toggleAgentScope(s.project.tracks[0]!.id);
+  s.toggleAgentScope(other.id);
+  expect((await brief('get')).result).toMatchObject({ may_change: ['track 1 KEYS', `track 2 ${other.name}`] });
+  s.toggleAgentScope(other.id);
   expect((await brief('get')).result).toMatchObject({
     variants: ['Take'], may_change: ['track 1 KEYS'],
     locked: ['clip HOOK (track 1 slot 1)', 'fx-delay (track 1 chain 1)', 'param cutoff of poly (track 1 chain 0)', 'retired'],

@@ -105,3 +105,26 @@ it('cleans up a failed quarantine mount without changing the live module list', 
   expect(studio.helloOfKind(source.address)).toBeUndefined();
   expect(studio.devices.size).toBe(0);
 });
+
+it.each([true, false])('validates and drains workbench reports once (capability declared: %s)', async declared => {
+  const { studio, bridge } = rig();
+  const port = channel('workbench', hash);
+  vi.spyOn(studio.host, 'mount').mockResolvedValue(port.handle);
+  const listen = port.handle.onMessage;
+  port.handle.onMessage = cb => { listen(cb); port.reply(declared ? { ...instrument, reports: true } : instrument); };
+  const entry = { kind: 'adjusted', detail: 'Reduced overlap' };
+  port.respond(({ t0, frames }) => {
+    port.reply({ type: 'report', t0, frames: 0, entries: [entry] });
+    port.reply({ type: 'report', t0, frames, entries: [entry, { kind: 'invalid' }] });
+    return new Float32Array(frames * 2);
+  });
+  const driver = await studio.benchDriver(source);
+  try {
+    await driver.reset();
+    await driver.render(0, BLOCK, []);
+    expect(driver.reports!()).toMatchObject(declared ? [{ t0: 0, frames: BLOCK, entries: [entry], dropped: 1 }] : []);
+    expect(driver.reports!()).toEqual([]);
+    expect(bridge.send.mock.calls.some(([m]) => m.t === 'blk')).toBe(false);
+  } finally { driver.close(); }
+  expect(port.close).toHaveBeenCalledOnce();
+});
