@@ -109,19 +109,108 @@ class BandBank {
     }
   }
 
-  /** Band k of input x (one sample). b1 = 0 and b2 = −b0 for this band-pass. */
-  run(k: number, x: number): number {
-    const b0 = this.b0[k]!; const a1 = this.a1[k]!; const a2 = this.a2[k]!; const s = this.s; const j = k * 4;
-    const y1 = b0 * x + s[j]!;
-    s[j] = -a1 * y1 + s[j + 1]!; s[j + 1] = -b0 * x - a2 * y1;
-    const y2 = b0 * y1 + s[j + 2]!;
-    s[j + 2] = -a1 * y2 + s[j + 3]!; s[j + 3] = -b0 * y1 - a2 * y2;
-    return y2;
+  /** Advance the two cascades and the envelope together, in sample order.
+   * Keep the four delays of each band local until this chunk is complete. */
+  add(k: number, car: BandBank, mix: BandMix, frames: number, quiet: boolean): void {
+    const j = k * 4;
+    const mb = this.b0[k]!, ma1 = this.a1[k]!, ma2 = this.a2[k]!;
+    const cb = car.b0[k]!, ca1 = car.a1[k]!, ca2 = car.a2[k]!;
+    let m0 = this.s[j]!, m1 = this.s[j + 1]!, m2 = this.s[j + 2]!, m3 = this.s[j + 3]!;
+    let c0 = car.s[j]!, c1 = car.s[j + 1]!, c2 = car.s[j + 2]!, c3 = car.s[j + 3]!;
+    const { speech, keys, left, right, attack, release } = mix;
+    const pl = mix.pan[2 * k]!, pr = mix.pan[2 * k + 1]!;
+    let envelope = mix.follow[k]!;
+    for (let i = 0; i < frames; i++) {
+      const m = speech[i]!;
+      const first = mb * m + m0;
+      m0 = -ma1 * first + m1;
+      m1 = -mb * m - ma2 * first;
+      const voice = mb * first + m2;
+      m2 = -ma1 * voice + m3;
+      m3 = -mb * first - ma2 * voice;
+      const level = voice < 0 ? -voice : voice;
+      envelope += (level - envelope) * (level > envelope ? attack : release);
+      if (quiet) continue;
+
+      // Even at zero envelope the carrier state matters on reconnection.
+      const c = keys[i]!;
+      const stage = cb * c + c0;
+      c0 = -ca1 * stage + c1;
+      c1 = -cb * c - ca2 * stage;
+      const tone = cb * stage + c2;
+      c2 = -ca1 * tone + c3;
+      c3 = -cb * stage - ca2 * tone;
+      const sample = tone * envelope;
+      left[i] = left[i]! + sample * pl;
+      right[i] = right[i]! + sample * pr;
+    }
+    mix.follow[k] = envelope;
+    this.s[j] = m0;
+    this.s[j + 1] = m1;
+    this.s[j + 2] = m2;
+    this.s[j + 3] = m3;
+    car.s[j] = c0;
+    car.s[j + 1] = c1;
+    car.s[j + 2] = c2;
+    car.s[j + 3] = c3;
   }
 
   /** Largest state magnitude (to skip a silent carrier bank). */
   energy(): number { let m = 0; for (const v of this.s) { const a = v < 0 ? -v : v; if (a > m) m = a; } return m; }
   reset(): void { this.s.fill(0); }
+}
+
+// Stage mono inputs once. Bands accumulate in their original order at full
+// precision, with just one Float32 rounding at the final dry/wet mix.
+const CHUNK = 256;
+
+class BandMix {
+  readonly speech = new Float64Array(CHUNK);
+  readonly keys = new Float64Array(CHUNK);
+  readonly left = new Float64Array(CHUNK);
+  readonly right = new Float64Array(CHUNK);
+  readonly attack: number;
+  readonly release: number;
+  follow = new Float64Array(0);
+  pan = new Float64Array(0);
+
+  constructor(sr: number) {
+    this.attack = 1 - Math.exp(-1 / (0.002 * sr));
+    this.release = 1 - Math.exp(-1 / (0.03 * sr));
+  }
+
+  resize(n: number): void {
+    this.follow = new Float64Array(n);
+    this.pan = new Float64Array(n * 2);
+    for (let k = 0; k < n; k++) {
+      const p = (k % 2 ? 1 : -1) * 0.35;
+      this.pan[k * 2] = Math.sqrt(0.5 * (1 - p)) * Math.SQRT2;
+      this.pan[k * 2 + 1] = Math.sqrt(0.5 * (1 + p)) * Math.SQRT2;
+    }
+  }
+
+  read(out: Float32Array, sc: Float32Array | null, start: number, frames: number): number {
+    let peak = 0;
+    for (let i = 0; i < frames; i++) {
+      const j = 2 * (start + i);
+      const m = sc ? (sc[j]! + sc[j + 1]!) * 0.5 : 0;
+      const level = Math.abs(m);
+      if (level > peak) peak = level;
+      this.speech[i] = m;
+      this.keys[i] = (out[j]! + out[j + 1]!) * 0.5;
+      this.left[i] = 0;
+      this.right[i] = 0;
+    }
+    return peak;
+  }
+
+  write(out: Float32Array, start: number, frames: number, gain: number, mix: number): void {
+    for (let i = 0; i < frames; i++) {
+      const j = 2 * (start + i);
+      out[j] = softclip(out[j]! * (1 - mix) + this.left[i]! * gain * mix);
+      out[j + 1] = softclip(out[j + 1]! * (1 - mix) + this.right[i]! * gain * mix);
+    }
+  }
 }
 
 export const definition: DeviceDefinition = {
@@ -134,16 +223,9 @@ export const definition: DeviceDefinition = {
     const mod = new BandBank(sr);
     const car = new BandBank(sr);
     let n = bandCount(65); let ratio = 1; let mix = 85 / 99;
-    let follow = new Float64Array(n);
-    let pan = new Float64Array(n * 2);
-    const att = 1 - Math.exp(-1 / (0.002 * sr));
-    const rel = 1 - Math.exp(-1 / (0.03 * sr));
+    const bands = new BandMix(sr);
     const retune = (): void => {
-      if (mod.n !== n) {
-        follow = new Float64Array(n);
-        pan = new Float64Array(n * 2);
-        for (let k = 0; k < n; k++) { const p = (k % 2 ? 1 : -1) * 0.35; pan[k * 2] = Math.sqrt(0.5 * (1 - p)) * Math.SQRT2; pan[k * 2 + 1] = Math.sqrt(0.5 * (1 + p)) * Math.SQRT2; }
-      }
+      if (mod.n !== n) bands.resize(n);
       mod.tune(n, 1);
       car.tune(n, ratio);
     };
@@ -159,7 +241,7 @@ export const definition: DeviceDefinition = {
       },
       panic() {
         inner.panic?.();
-        mod.reset(); car.reset(); follow.fill(0); carrierQuiet = true;
+        mod.reset(); car.reset(); bands.follow.fill(0); carrierQuiet = true;
       },
       render(out, offset, frames, ctx) {
         inner.render(out, offset, frames, ctx);
@@ -173,30 +255,18 @@ export const definition: DeviceDefinition = {
         // carrier's own level. Narrower bands pass less of both sides, hence the n^0.73.
         const g = 22 * Math.pow(n, 0.73);
         let scPeak = 0;
-        for (let i = offset; i < end; i++) {
-          const m = sc ? (sc[i * 2]! + sc[i * 2 + 1]!) * 0.5 : 0;
-          const am = m < 0 ? -m : m; if (am > scPeak) scPeak = am;
-          const cl = out[i * 2]!; const cr = out[i * 2 + 1]!;
-          const c = (cl + cr) * 0.5;
-          let vl = 0; let vr = 0;
-          for (let k = 0; k < n; k++) {
-            const b = mod.run(k, m);
-            const a = b < 0 ? -b : b;
-            const e = follow[k]!;
-            follow[k] = e + (a - e) * (a > e ? att : rel);
-            if (carrierQuiet) continue;
-            const y = car.run(k, c) * follow[k]!;
-            vl += y * pan[k * 2]!; vr += y * pan[k * 2 + 1]!;
-          }
-          if (carrierQuiet) continue;
-          out[i * 2] = softclip(cl * (1 - mix) + vl * g * mix);
-          out[i * 2 + 1] = softclip(cr * (1 - mix) + vr * g * mix);
+        for (let start = offset; start < end; start += CHUNK) {
+          const count = Math.min(end - start, CHUNK);
+          const peak = bands.read(out, sc, start, count);
+          if (peak > scPeak) scPeak = peak;
+          for (let k = 0; k < n; k++) mod.add(k, car, bands, count, carrierQuiet);
+          if (!carrierQuiet) bands.write(out, start, count, g, mix);
         }
         meterSpan(out, offset, frames, sr);
         auxSpan(scPeak, frames, sr);
         // The screen's band display: follower levels, scaled to read 0..1 on speech-level input.
         if (!meter.bands || meter.bands.length !== n) meter.bands = new Float32Array(n);
-        for (let k = 0; k < n; k++) meter.bands[k] = Math.min(1, follow[k]! * 4);
+        for (let k = 0; k < n; k++) meter.bands[k] = Math.min(1, bands.follow[k]! * 4);
       },
     };
   },
