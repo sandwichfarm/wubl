@@ -24,6 +24,8 @@ The build installs the separately locked Electron packaging tools in `apps/deskt
 
 Run `pnpm desktop:install` to install an existing build from `dist`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling.
 
+The installer checks the staged audio, relay and verification executables before moving an existing installation. A missing, empty or non-executable helper stops the upgrade. Rebuild the desktop package if that happens. You can upgrade an older installation that predates those helpers.
+
 | Platform | Install location | Launcher |
 | --- | --- | --- |
 | macOS | `/Applications/wubl.app` | Applications |
@@ -82,7 +84,9 @@ The test clock exercises the same mixer and bridge without requiring an endpoint
 
 ## CI and distribution
 
-[Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The first job builds and tests the web studio, hashes the compressed output and passes it to all three native runners. Each packages a host-specific binary, checks the studio tree after archive extraction, runs the app with the test clock, and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
+[Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The Studio job builds the web app, tests it and passes the compressed output and its digest to all three native runners. Each packages the audio, relay and verification binaries for its host, checks the Studio tree and binaries after archive extraction, runs the app with the test clock and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
+
+On a PR the Linux job runs the same packaging steps independently. [Live verification](../../.github/workflows/iso-verify.yml) can build the image from that job's archive as soon as Linux finishes. A missing Linux archive fails verification.
 
 Use manual dispatch on the reviewed revision to make test candidates. Linux uses a tarball, macOS and Windows use ZIP. [The release workflow](../../.github/workflows/release.yml) attaches Linux and Windows builds. The owner separately approves the [macOS release](../releasing.md#macos-release) for a specific tag and commit. Each archive has a checksum, manifest and attestation, and the release lists the checksums in `SHA256SUMS`. The macOS application has an ad hoc signature, and none of the builds are publisher-signed or notarized, so they ship as previews: the release notes and the README say how to check the checksum and open an unsigned app. Before signed distribution, sign the helper and GUI, notarize on macOS, and test hardware I/O and first launch on clean systems. To roll back a candidate, retrieve or rebuild the previous revision, preserve the profile, and check a copy of the saved project with it.
 

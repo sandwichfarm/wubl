@@ -48,6 +48,7 @@ jobs:
       contents: write
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
+      matrix: ${{ steps.plan.outputs.matrix }}
       ref: ${{ steps.plan.outputs.ref }}
       key: ${{ steps.plan.outputs.key }}
     steps:
@@ -90,6 +91,12 @@ jobs:
           targets=$(jq -cn --arg list "$want" '$list | [splits("\\s+") | select(length > 0)] | unique')
           {
             echo "targets=$targets"
+            # The PR's Linux package has its own job so Live can use it immediately.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo "matrix=$(jq -c '. - ["linux-x64"]' <<<"$targets")"
+            else
+              echo "matrix=$targets"
+            fi
             echo "ref=$ref"
             # Separate artifacts from calls in the same run.
             echo "key=$SHA-$(jq -r 'join("+")' <<<"$targets")"
@@ -147,12 +154,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'windows-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 60
-    env:
+    env: &desktop-toolchain
       RUSTUP_TOOLCHAIN: 1.99.1
-    steps:
+    steps: &package-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 2
@@ -281,10 +288,22 @@ jobs:
             test-results/native/push/
           retention-days: 7
 
-  # A failed Windows or macOS leg must not hide a Linux boot regression.
+  # A queued or failed build on another system cannot delay a PR's boot checks.
+  package-linux:
+    name: package (${{ matrix.target }})
+    needs: [plan, studio]
+    if: github.event_name == 'pull_request'
+    strategy:
+      matrix:
+        target: [linux-x64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: *desktop-toolchain
+    steps: *package-steps
+
   # The verifier requires this run's Linux artifact and fails if it is absent.
   live:
-    needs: [studio, package]
+    needs: [studio, package-linux]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.studio.result == 'success' }}
     uses: ./.github/workflows/iso-verify.yml
     with:
