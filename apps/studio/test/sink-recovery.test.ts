@@ -15,7 +15,7 @@ interface StudioHarness {
   audio: { native?: boolean; running?: boolean; start?: (receive: (message: unknown) => void) => Promise<void>; send?: (message: unknown) => void };
   sinkWorker: boolean; dsp?: undefined; pushGains: () => void;
   devices: Map<string, TestSession>; jobs: Map<number, TestJob>; sessionAt: (_track: number, slot: number) => TestSession | undefined;
-  levelTaps: Set<unknown>; nextStage: (_job: TestJob) => TestSession | undefined; chainDone: () => void; incCount: number;
+  levelTaps: Set<unknown>; nextStage: (_job: TestJob) => TestSession | undefined; chainDone: () => void; flowCount: number;
   listeners: Set<() => void>; governor: LoadGovernor; exporting: boolean;
   host: { sendChain: (_stages: unknown, _block: unknown, done: (reply: TestReply) => void, _open?: unknown, onSlow?: (stage: number) => void) => boolean };
   canRender: (_session: TestSession) => boolean; drainMixerRoute: () => void; stopDevice: (session: TestSession, reason: string) => void;
@@ -38,7 +38,7 @@ it('does not credit stale or duplicate blocks toward a later outstanding render'
   studio.devices = new Map([['instrument',s]]);
   studio.jobs = new Map(); studio.sessionAt = () => s;
   studio.levelTaps = new Set(); studio.nextStage = () => undefined;
-  studio.chainDone = vi.fn(); studio.incCount = 0;
+  studio.chainDone = vi.fn(); studio.flowCount = 0;
   s.outstanding = 1;
   const block = {t0:512,frames:512,pcm:new Float32Array(1024),ms:1};
   studio.onBlock(s, block);
@@ -63,7 +63,7 @@ it('routes zero-latency shaped inserts with their own events and skips bypassed 
   studio.sessionAt = (_track, slot) => slot === 1 ? first : slot === 3 ? last : undefined;
   studio.canRender = () => true; studio.drainMixerRoute = vi.fn();
   studio.levelTaps = new Set(); studio.plan = { busy:false }; studio.inputTracks = new Set();
-  studio.mounting = new Map(); studio.incCount = 0;
+  studio.mounting = new Map(); studio.flowCount = 0;
   const track = { effects:[{id:'first',kind:'first',ms:'mid' as const,mix:0.4},
     {id:'bypass',kind:'bypass',bypass:true}, {id:'last',kind:'last',ms:'side' as const}] };
   const event = { type:'param', id:'gain', value:0.5 };
@@ -151,7 +151,7 @@ it('targets the bad or stalled sink stage instead of innocent chain peers', () =
   studio.canRender = () => true; studio.drainMixerRoute = vi.fn(); studio.stopDevice = vi.fn();
   studio.levelTaps = new Set(); studio.plan = {busy:false}; studio.inputTracks = new Set();
   studio.directOwners = new Map(); studio.mounting = new Map(); studio.sinkWorker = true;
-  studio.routedFailures = 0; studio.lostBlocks = 0; studio.incCount = 0;
+  studio.routedFailures = 0; studio.lostBlocks = 0; studio.flowCount = 0;
   const track = {effects:[{id:'effect',kind:'effect'}]};
   const job = {track:0,t0:512,frames:512,bpm:120,playing:true,direct:false,fxEvents:[[]],lat:{out:[0]}};
   expect(studio.routeChain(inst,track,job,[])).toBe(true);

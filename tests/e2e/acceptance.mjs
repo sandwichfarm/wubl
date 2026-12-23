@@ -165,12 +165,12 @@ try {
       }
     }
     const load = await page.evaluate(() => ({
-      xruns: window.__wubl.xruns - window.__x0, horizon: window.__wubl.horizon, live: window.__wubl.liveMs, inc: window.__wubl.incPerSec,
+      xruns: window.__wubl.xruns - window.__x0, horizon: window.__wubl.horizon, live: window.__wubl.liveMs, flow: window.__wubl.flowPerSec,
       long: window.__long.length, longMax: Math.round(Math.max(0, ...window.__long)), stopped: window.__wubl.devices.filter((d) => d.status === 'stopped').length,
       peak: Math.max(...window.__wubl.meters.master),
     }));
     check('2/6/9 24 devices (8 × poly→delay→reverb) stream', ok24 && load.stopped === 0, `${load.stopped} stopped`);
-    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, INC ${load.inc}/s`);
+    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, FLOW ${load.flow}/s`);
     check('9 main-thread long tasks (>50 ms) during playback', load.long <= 2, `${load.long} long tasks, max ${load.longMax} ms`);
     await page.keyboard.press(' ');
   }

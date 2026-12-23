@@ -187,7 +187,7 @@ export class Store {
   lockedHorizon = $state<number | null>(null);
   liveMs = $state(0);
   xruns = $state(0);
-  incPerSec = $state(0);
+  flowPerSec = $state(0);
   playing = $state(false);
   /** Started by a clip launch: only GROOVE clips sound and the song is parked at the cue (see `joinSong`). */
   grooveOnly = $state(false);

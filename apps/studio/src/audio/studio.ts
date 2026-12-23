@@ -162,7 +162,7 @@ export class Studio extends ModuleRouter {
   xruns = 0;
   /** Starved quanta per mixer ring, per meters report, over the last XRUN_WINDOW_MS (see xrunReport). */
   private readonly starveLog: { at: number; rings: number[] }[] = [];
-  incPerSec = 0;
+  flowPerSec = 0;
   onRender?: (progress: number | null) => void;
 
   private reportRender(progress: number | null): void {
@@ -199,7 +199,7 @@ export class Studio extends ModuleRouter {
   metronome = false;
   private lead?: RenderLead;
   private get renderLead() { return this.lead ??= new RenderLead(BLOCK, SAMPLE_RATE); }
-  private incWindowStart = 0;
+  private flowWindowStart = 0;
   private readonly listeners = new Set<Listener>();
   /** While exporting: each chain's block as the mixer would get it (`pcm`), and its chain output before the strip (`raw`). */
   private exportSink: ((track: number, t0: number, pcm: Float32Array, raw: Float32Array) => void) | null = null;
@@ -620,10 +620,10 @@ export class Studio extends ModuleRouter {
     if (!this.exporting) for (const w of this.levelTaps) w.meters(m.peaks, m.master);
     const now = performance.now();
     this.observeStarvation(now, m.starved);
-    if (now - this.incWindowStart > 1000) {
-      this.incPerSec = Math.round((this.incCount * 1000) / (now - this.incWindowStart || 1));
-      this.incCount = 0;
-      this.incWindowStart = now;
+    if (now - this.flowWindowStart > 1000) {
+      this.flowPerSec = Math.round((this.flowCount * 1000) / (now - this.flowWindowStart || 1));
+      this.flowCount = 0;
+      this.flowWindowStart = now;
     }
     this.watchdog(now);
     if (!this.exporting) this.observeLoad(now, m);
@@ -818,7 +818,7 @@ export class Studio extends ModuleRouter {
   }
 
   protected onBlock(s: Session, m: Record<string, unknown>): void {
-    this.incCount++;
+    this.flowCount++;
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
     if (!Number.isSafeInteger(t0) || frames !== BLOCK) { this.stopDevice(s, 'invalid block size or time'); return; }
@@ -865,7 +865,7 @@ export class Studio extends ModuleRouter {
   protected chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
-    // INC postMessage clones before returning. Every sidechain has finished reading before the mixer transfer.
+    // A FLOW pull snapshots borrowed sidechains before returning. Every sidechain has finished reading before the mixer transfer.
     const key = job.lat.delayKeys?.[job.track] ?? job.track;
     if (isTrackChain(job.track) && this.sidechains.wants(key, t0)) this.sidechains.deliver(key, t0, pcm);
     const strip = this.stripOf(job.position ?? job.track);

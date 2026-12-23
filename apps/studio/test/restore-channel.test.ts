@@ -92,7 +92,7 @@ it.each(['timeout','too early','queue','changed','removed','offline','samples'] 
 
 it.each(['before', 'after'])('keeps restored patch values when undo lands %s sink loss', when => {
   const studio = Object.assign(Object.create(Studio.prototype), {
-    devices: new Map<string, Session>(), scheduler: { discardParams:vi.fn() }, incCount:0, reconciledEvents:0,
+    devices: new Map<string, Session>(), scheduler: { discardParams:vi.fn() }, flowCount:0, reconciledEvents:0,
   });
   const restore = () => studio.restoreState({ id:'p1', kind:'piano', params:{ quality:2, cutoff:960 } });
   const {session,original,recovery,connected} = recovering(s => {

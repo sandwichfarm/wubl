@@ -70,7 +70,7 @@ export abstract class ModuleRouter {
   protected readonly sidechains = new SidechainRouter();
   protected liveFifo: LiveFifo | null = null;
   private readonly liveInputBlock = new Float32Array(BLOCK * 2);
-  protected incCount = 0;
+  protected flowCount = 0;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
   protected readonly busPlans = new Map<number, { position?: number; readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: ChainJob['fxEvents']; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
   protected readonly governor = new LoadGovernor(SAMPLE_RATE, BLOCK, globalThis.navigator?.hardwareConcurrency || 1);
@@ -371,7 +371,7 @@ export abstract class ModuleRouter {
       s.sinkOutstanding = (s.sinkOutstanding ?? 0) + 1;
       s.recovery?.events.sent(t0, events[i]!);
     }
-    this.incCount += stages.length;
+    this.flowCount += stages.length;
   }
 
   private chainCompleted(stages: Session[], t0: number, ms: readonly (number | null)[]) {
@@ -382,7 +382,7 @@ export abstract class ModuleRouter {
       s.recovery?.events.settled(t0);
       this.received(s, t0, ms[i] ?? NaN, now);
     }
-    this.incCount += stages.length;
+    this.flowCount += stages.length;
   }
 
   /** Shaped slots retain the dry input until the wet block returns. */
@@ -407,7 +407,7 @@ export abstract class ModuleRouter {
       ledger.sent(r.t0, events);
     }
     s.outstanding++;
-    this.incCount++;
+    this.flowCount++;
     // Construct one request and keep optional fields absent unless needed.
     const msg: { -readonly [K in keyof Render]: Render[K] } = {
       type: 'render', t0: r.t0, frames: r.frames, events, bpm: r.bpm, playing: r.playing,

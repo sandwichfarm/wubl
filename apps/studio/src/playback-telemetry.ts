@@ -25,7 +25,7 @@ export function connectPlaybackTelemetry(store: Store, nativeInputs: (count: num
       store.horizon = store.lockedHorizon ?? store.studio.horizonMs;
       store.liveMs = store.studio.liveLatencyMs;
       store.xruns = store.studio.xruns;
-      store.incPerSec = store.studio.incPerSec;
+      store.flowPerSec = store.studio.flowPerSec;
       store.live = store.studio.live;
       store.liveError = store.studio.liveError;
       store.liveErrorName = store.studio.liveErrorName;

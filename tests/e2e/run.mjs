@@ -1,5 +1,5 @@
 // Headless end-to-end check of the built studio: real sandboxed device frames,
-// real kehto INC routing, the real worklet. Never opens a visible window.
+// real kehto FLOW delivery, the real worklet. Never opens a visible window.
 //
 //   node tests/e2e/run.mjs            (expects apps/studio/dist to be built)
 //
@@ -37,12 +37,12 @@ try {
   await page.waitForTimeout(6000);
   const s1 = await page.evaluate(() => {
     const s = window.__wubl;
-    return { playing: s.playing, master: Math.max(...s.meters.master), xruns: s.xruns, horizon: s.horizon, tick: s.tick, inc: s.incPerSec, stopped: s.devices.filter((d) => d.status === 'stopped').length };
+    return { playing: s.playing, master: Math.max(...s.meters.master), xruns: s.xruns, horizon: s.horizon, tick: s.tick, flow: s.flowPerSec, stopped: s.devices.filter((d) => d.status === 'stopped').length };
   });
   check('transport runs', s1.playing && s1.tick > 0, `tick ${s1.tick}`);
   check('sound reaches the master', s1.master > 0.01, `peak ${s1.master.toFixed(3)}`);
   check('no device stopped', s1.stopped === 0, `${s1.stopped} stopped`);
-  check('underruns stay near zero', s1.xruns <= 2, `xruns ${s1.xruns}, horizon ${s1.horizon}ms, INC ${s1.inc}/s`);
+  check('underruns stay near zero', s1.xruns <= 2, `xruns ${s1.xruns}, horizon ${s1.horizon}ms, FLOW ${s1.flow}/s`);
 
   await page.evaluate(() => window.__wubl.launchScene(3));
   await page.waitForTimeout(3000);
