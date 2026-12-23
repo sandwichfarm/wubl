@@ -21,6 +21,22 @@ pnpm coverage:rust --native --only=audio,relay
 
 A Wasm filter such as `--only=time` builds the same linked engine as the released studio. LLVM can also map the other eight member crates. A native filter still selects individual crates.
 
+## Require full production line coverage
+
+```sh
+pnpm coverage:rust --require-full --base=HEAD^1
+```
+
+`--require-full` rejects target, crate and test filters before measurement. It requires a complete run of the shared workspace, both desktop packages, the studio and worklet Wasm modules, the independent audio unit profile and the standalone Wasm mixer tests. A successful collection can still fail the gate. The command writes both summaries before checking the results so the original counters and missed locations stay available.
+
+Three distinct production source-line counts must each be nonzero and exactly 100% covered.
+
+- `sourceLines` combines native with studio and worklet Wasm.
+- `sourceLines.native` uses native evidence alone, including the independent audio unit run.
+- `supplemental.withStudio` combines the studio, worklet and standalone mixer Wasm runs. Native hits cannot fill its gaps.
+
+The studio and worklet count in `sourceLines.wasm` stays separate, as do the raw LLVM counts. The gate checks the complete crate and file inventory against Cargo and the checkout, including sources without mappings. [The target rules](./rust-gate.mjs) identify declaration modules, test scopes and files that define functions for just one target. Every emitted production mapping still counts. Linux and macOS compile different audio paths, so the gate uses each runner’s own mapped line numbers and requires the audio sources on both.
+
 ## How to read the report
 
 - Each target lists mapped files, unmapped files, raw totals, production totals, and individual crate and file counts. `allNative` combines the shared workspace and the two desktop packages. Wasm results are separate because adding them would count shared source twice.

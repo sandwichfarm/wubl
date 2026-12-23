@@ -8,11 +8,13 @@ import { describe, inventoryFiles } from './rust-report.mjs';
 import { changesSince, markdown } from './rust-summary.mjs';
 import { sourceCoverage, supplementalCoverage } from './rust-lines.mjs';
 import { mixerReport, wasmReport } from './rust-wasm.mjs';
+import { coverageInventory, requireCoverage, requireFullSelection } from './rust-gate.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     native: { type: 'boolean' }, wasm: { type: 'boolean' }, only: { type: 'string' },
+    'require-full': { type: 'boolean' },
     base: { type: 'string', default: 'origin/main' },
   },
 });
@@ -24,6 +26,7 @@ const selection = {
   target: values.native ? 'native' : values.wasm ? 'wasm' : 'both',
   crates: only ?? null, testFilters: positionals,
 };
+if (values['require-full']) requireFullSelection(selection);
 const workspace = inventory('rust');
 const suites = ['rust', 'apps/desktop/audio', 'apps/desktop/social']
   .filter(directory => !values.wasm || directory === 'rust')
@@ -115,6 +118,7 @@ function publish({ results, failures, mixer }, { base, head, changes }) {
   }
   console.log(join(out, 'summary.json'));
   if (failures.length) process.exitCode = 1;
+  else if (values['require-full']) requireCoverage(report, coverageInventory(suites.flatMap(s => s.crates)));
 }
 
 try {
