@@ -211,6 +211,8 @@ async function refusedClip(page, dialog) {
   await queued.locator('[data-nostr-job-action="open"]').click();
   await progress.locator('[data-nostr-ignore]').click();
   await page.locator('[data-nostr-progress]').waitFor({ state: 'detached' });
+  // The dialog can close before the queue's next snapshot reaches the drawer.
+  await queued.and(page.locator('[data-nostr-job-stage="published"]')).waitFor();
   assert.equal(await queued.getAttribute('data-nostr-job-stage'), 'published');
 }
 
