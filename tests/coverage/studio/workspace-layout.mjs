@@ -39,19 +39,26 @@ async function presets(page) {
 async function finderKeys(page) {
   const box = await finder(page);
   const input = box.getByLabel('Find');
+  // The preceding file picker left the pointer over the list. Keep it on the
+  // input so a new option cannot receive pointerenter after a keyboard move.
+  await input.hover();
   await input.fill('command number 1234567');
   await box.getByText('nothing matches').waitFor();
   await input.press('ArrowDown');
   assert.equal(await input.getAttribute('aria-activedescendant'), null);
   await input.fill('Layout');
   const choices = box.getByRole('option');
+  const first = await choices.first().getAttribute('id');
   const last = await choices.last().getAttribute('id');
+  assert.notEqual(first, last);
+  assert.equal(await input.getAttribute('aria-activedescendant'), first);
   await input.press('ArrowUp');
   assert.equal(await input.getAttribute('aria-activedescendant'), last);
   await choices.last().focus();
   await page.keyboard.press('ArrowDown');
   const active = box.locator('[aria-selected="true"]:focus');
-  assert.equal(await active.getAttribute('id'), await choices.first().getAttribute('id'));
+  assert.equal(await active.getAttribute('id'), first);
+  assert.equal(await input.getAttribute('aria-activedescendant'), first);
   await dismiss(page, box);
 }
 
