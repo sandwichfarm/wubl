@@ -320,7 +320,8 @@ fn watch_system(opened: &mut Opened) {
 }
 
 /// True when the stream no longer fits its device: the default is another device now or has another format (a headset
-/// between music and phone quality), or the chosen device came back. `None` while that cannot be told cheaply.
+/// between music and phone quality), or the chosen device came back. ALSA finds devices by opening them, which
+/// disturbs playback, and its default output already follows the system.
 #[cfg(not(target_os = "linux"))]
 fn outdated(opened: &Opened, want: Option<&str>) -> bool {
     if want.is_some() && !opened.info.missing {
@@ -341,17 +342,20 @@ fn outdated(opened: &Opened, want: Option<&str>) -> bool {
         || format.sample_rate() != opened.info.rate
         || format.channels() != opened.info.channels
 }
-// ALSA finds devices by opening them, which disturbs the one that plays, and its "default" already follows the system.
-#[cfg(target_os = "linux")]
-fn outdated(_: &Opened, _: Option<&str>) -> bool {
-    false
-}
 
 /// What the person asks of the output.
 pub enum Ask {
     /// Play to this device (None: the system default).
     Play(Option<String>),
     Unmute,
+}
+
+fn stalled(moved: &mut (u64, Instant), frame: u64, now: Instant) -> bool {
+    if frame == moved.0 {
+        return now.duration_since(moved.1) >= STALL;
+    }
+    *moved = (frame, now);
+    false
 }
 
 /// The output's own thread. It opens, owns and drops the stream (opening can block for seconds when a Bluetooth
@@ -375,14 +379,16 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
             };
             send_json(serde_json::json!({"t":"ready","driver":driver}));
         }
+        send_json(serde_json::json!({"t":"output","output":opened.info}));
+        #[cfg(target_os = "macos")]
         let mut said = opened.info.clone();
-        send_json(serde_json::json!({"t":"output","output":said}));
 
         let began = Instant::now();
         let first = p.frame.load(Relaxed);
         let mut moved = (first, Instant::now());
         let mut polled = Instant::now();
-        let mut unfit = 0;
+        #[cfg(not(target_os = "linux"))]
+        let mut was_outdated = false;
         loop {
             let wait = if opened.stream.is_some() {
                 POLL
@@ -425,26 +431,27 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
             if opened.trouble.load(Relaxed) != FINE {
                 break;
             }
-            let frame = p.frame.load(Relaxed);
-            if frame != moved.0 {
-                moved = (frame, Instant::now());
-            } else if moved.1.elapsed() >= STALL {
+            if stalled(&mut moved, p.frame.load(Relaxed), Instant::now()) {
                 eprintln!("the output stopped asking for sound: opening it again");
                 break;
             }
             // Twice in a row: a device that is switching passes through formats it does not keep.
-            unfit = if outdated(&opened, want.as_deref()) {
-                unfit + 1
-            } else {
-                0
-            };
-            if unfit >= 2 {
-                break;
+            #[cfg(not(target_os = "linux"))]
+            {
+                let changed = outdated(&opened, want.as_deref());
+                if changed && was_outdated {
+                    break;
+                }
+                was_outdated = changed;
             }
-            watch_system(&mut opened);
-            if opened.info != said {
-                said = opened.info.clone();
-                send_json(serde_json::json!({"t":"output","output":said}));
+            // Only Core Audio exposes system controls that can change while the stream stays open.
+            #[cfg(target_os = "macos")]
+            {
+                watch_system(&mut opened);
+                if opened.info != said {
+                    said = opened.info.clone();
+                    send_json(serde_json::json!({"t":"output","output":said}));
+                }
             }
         }
     }

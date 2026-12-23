@@ -248,6 +248,7 @@ fn the_stream_reports_build_errors_and_skips_an_empty_device_identifier() {
     });
 }
 
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn a_previously_missing_choice_stays_on_the_default_if_it_still_cannot_open() {
     let device = Device::new("desk", SampleFormat::F32);
@@ -258,6 +259,26 @@ fn a_previously_missing_choice_stays_on_the_default_if_it_still_cannot_open() {
     assert!(!outdated(&opened, Some(&public_id("desk"))));
     opened.info.error = None;
     assert!(!outdated(&opened, Some("unplugged")));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn alsa_keeps_the_fallback_stream_without_probing_the_default_again() {
+    let first = Device::new("desk", SampleFormat::F32);
+    let _mixer = fixture(first);
+    let next = Device::new("headphones", SampleFormat::F32);
+    scenario(|s| s.replacements.extend([Some(first), Some(next)]));
+    let (tx, rx) = mpsc::channel();
+    tx.send(Ask::Unmute).unwrap();
+    tx.send(Ask::Unmute).unwrap();
+    drop(tx);
+    output(Pipes::new(), Some("unplugged".into()), false, rx);
+    scenario(|s| {
+        assert_eq!(s.events.len(), 2);
+        assert_eq!(s.events[1]["output"]["name"], "desk");
+        assert_eq!(s.events[1]["output"]["missing"], true);
+        assert_eq!(s.replacements.len(), 1);
+    });
 }
 
 #[test]
@@ -343,6 +364,34 @@ fn output_watch_reports_a_changed_system_volume_even_when_the_device_stays() {
     assert_eq!(events[1]["output"]["bluetooth"], true);
     assert_eq!(events[1]["output"]["volume"], serde_json::json!(0.61f32));
     assert_eq!(events[2]["output"]["volume"], serde_json::json!(0.73f32));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn unmute_without_system_controls_does_not_invent_a_volume_change() {
+    let _mixer = fixture(Device::new("desk", SampleFormat::F32));
+    let (tx, rx) = mpsc::channel();
+    tx.send(Ask::Unmute).unwrap();
+    drop(tx);
+    output(Pipes::new(), None, false, rx);
+    scenario(|s| {
+        assert_eq!(s.events.len(), 2);
+        let output = &s.events[1]["output"];
+        assert_eq!(output["name"], "desk");
+        for field in ["volume", "muted", "capture"] {
+            assert_eq!(output.get(field), Some(&serde_json::Value::Null));
+        }
+    });
+}
+
+#[test]
+fn a_frame_advance_resets_the_stall_deadline_even_on_a_late_poll() {
+    let start = Instant::now();
+    let mut moved = (0, start);
+    let resumed = start + STALL + POLL;
+    assert!(!stalled(&mut moved, 128, resumed));
+    assert!(!stalled(&mut moved, 128, resumed + STALL - POLL));
+    assert!(stalled(&mut moved, 128, resumed + STALL));
 }
 
 #[test]
