@@ -7,12 +7,12 @@ import { readAt } from './changes.mjs';
 
 const root = 'packages/shim/src/generated/';
 const digests = new Map([
-  [root + 'flow/binding.ts', '9effb599ca53998506130a530ba08d5965cec5246df2d0c9be0198db7eb8f857'],
-  [root + 'flow/payload.ts', 'ea0428f0704b0496a1e687d22b367278624be33e28129f3452fec1c77136ad61'],
-  [root + 'flow/types.ts', 'c77235e9fe44b478803fd44f54d59f6ddd66c45c066dc8d414234cb1df1cebac'],
-  [root + 'resource/resource-transport.ts', 'cba612c4f3d7215f67026cc9ed5c482708432841194ecdcb3a4a9ce572878051'],
-  [root + 'resource/shim.ts', 'fe96c513c0ff0979a1828b226d930a023123d9c156b0fe0f68387f6a3286d85e'],
-  [root + 'theme/shim.ts', '752ab9f358a40a943f01530de4c4ee462b9319c48425028f1b878d469e54f0d9'],
+  [root + 'flow/binding.ts', 'bcd21ed1bcbf4e87ae6883805e6afbcb6c46088db1e63b19d08296bd1d84a50f'],
+  [root + 'flow/payload.ts', 'f9c7a1f886ca0024c6c33206c11d5ae9d09b89e7524f54a5457f1f6b0aef171a'],
+  [root + 'flow/types.ts', '9f3e3ae4bcf16ba57b0b68d955a2cc65414cb19b749469102e43de47d242bc10'],
+  [root + 'resource/resource-transport.ts', '605cb4255bc39c5fc70ec7e518c8d12eb9fd2b6d1f1a25905d13884647c9c84a'],
+  [root + 'resource/shim.ts', 'b238f07bc8788abc1e8b04a29c06a5ef1fd56bf00737dab44951ce64eb06b2f0'],
+  [root + 'theme/shim.ts', '6d16248b90cbf184d4228b997a440ea814ae9522d6621fb9e37e2e7c9dea817a'],
 ]);
 
 function source(file, committed) {
