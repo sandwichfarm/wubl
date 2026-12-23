@@ -213,6 +213,7 @@ class Publishing {
         owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: sessionBlossom(client),
         publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, relays),
         prompt: request => this.ask(request),
+        busy: () => this.busy,
         loadFile: (sha, from) => this.loadFile(sha, from),
       });
       const staged = trees.idbBlobs();

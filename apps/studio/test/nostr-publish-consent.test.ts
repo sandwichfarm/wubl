@@ -1,6 +1,46 @@
 import './nostr/no-network.ts';
+import { getEventHash } from 'nostr-tools/pure';
 import { expect, it, vi } from 'vitest';
 import { fakeBlossom, fakeRelays, fakeSigner, harness, RELAY_A, SERVER_S, SERVER_T, testAsset, until } from './nostr/fakes.ts';
+
+// Model a local signer that finishes without yielding to a browser task.
+// Queue an actual timer during the first signature and charge 10 ms for it.
+it.each(['playback', 'cancel', 'sign-out'])('lets %s run between signatures in one approved batch', async action => {
+  const h = await harness({ deps: { busy: () => true } });
+  const assets = ['one', 'two', 'three'].map(key => testAsset('preset', key));
+  const job = await h.queue.enqueue({ title: 'Three parts', projectKey: 'song:test', assets, start: false });
+  let elapsed = 0;
+  let completed = -1;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+  const localSign = h.signer.account.signEvent;
+  h.signer.account.signEvent = async template => {
+    const event = await localSign(template);
+    elapsed += 10;
+    if (h.signer.signed.length === 1) setTimeout(() => {
+      completed = h.signer.signed.length;
+      if (action === 'cancel') h.queue.cancel(job.id);
+      if (action === 'sign-out') h.queue.suspend();
+    }, 0);
+    return event;
+  };
+  try {
+    await h.queue.start(job.id);
+    expect(completed).toBe(1);
+    expect(h.prompts).toHaveLength(1);
+    expect(h.reviews).toBe(0);
+    if (action === 'playback') {
+      expect(job.stage).toBe('published');
+      const reviewed = h.prompts[0]!.entries.map(({ template }) =>
+        getEventHash({ ...template, tags: template.tags.map(t => [...t]) }));
+      expect(h.signer.signed.map(e => e.id)).toEqual(reviewed);
+    } else {
+      expect(h.signer.signed).toHaveLength(1);
+      expect(h.relays.sends).toEqual([]);
+      expect(job.stage).toBe(action === 'cancel' ? 'cancelled' : 'needs-signature');
+      expect(job.entries.filter(e => e.signed)).toHaveLength(action === 'cancel' ? 0 : 1);
+    }
+  } finally { clock.mockRestore(); }
+});
 
 it('keeps a simultaneous SIGN ALL approval private to that job, even for an identical preset', async () => {
   const signer = fakeSigner();

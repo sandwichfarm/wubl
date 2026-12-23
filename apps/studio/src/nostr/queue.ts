@@ -7,6 +7,7 @@ import { orderAssets } from './assets.ts';
 import type { BlossomClient } from './blossom.ts';
 import { outcomeOf, type Ledger, type LedgerRecord, type RelayStatus, type ServerStatus } from './ledger.ts';
 import { isRateLimited, Pacer } from './pacer.ts';
+import { signingBudget } from './signing-budget.ts';
 import { formatRate, realClock, store, type Clock, type KV, type Readable } from './store.ts';
 
 /** The parts of `Signing` the queue uses. */
@@ -59,6 +60,8 @@ export interface QueueDeps {
   targets: (signal?: AbortSignal) => Targets | Promise<Targets>;
   /** Choose batch approval or individual reviews, defer, or cancel the job. */
   prompt: (request: BatchRequest) => BatchResponse | Promise<BatchResponse>;
+  /** True while audio is playing or being recorded. */
+  busy?: () => boolean;
   /** Bytes for a file after a reload, when the original loader is gone. */
   loadFile?: (sha: string, from?: JobFile['from']) => Promise<Uint8Array | undefined>;
   clock?: Clock;
@@ -354,6 +357,7 @@ export class PublishQueue implements Readable<QueueState> {
   private async requestSignature(id: string, signal: AbortSignal, approval: BatchApproval | null,
     request: (signal: AbortSignal) => Promise<NostrEvent>): Promise<NostrEvent> {
     for (;;) {
+      signal.throwIfAborted();
       const attempt = new AbortController();
       const pending = AbortSignal.any([signal, attempt.signal]);
       this.attempts.set(id, attempt);
@@ -385,12 +389,14 @@ export class PublishQueue implements Readable<QueueState> {
       return false;
     }
     this.change(job, j => { j.stage = 'signing'; j.error = undefined; });
+    const yieldToAudio = signingBudget(this.deps.busy);
     const approval = decision === 'sign' ? {
       events: new Set(request.entries.map(e => templateHash(e.template))), hashes: new Set(request.permit?.hashes),
     } : null;
     try {
       const hashes = request.permit?.hashes ?? [];
       for (let i = 0; i < hashes.length; i += 100) {
+        await yieldToAudio();
         const permit = await this.requestSignature(job.id, signal, approval, s => signing.uploadPermit(hashes.slice(i, i + 100),
           { server: request.permit!.servers, expiration: this.nowSeconds() + permitSeconds(this.pendingUploads(job)), signal: s }));
         signal.throwIfAborted();
@@ -400,6 +406,7 @@ export class PublishQueue implements Readable<QueueState> {
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
+        await yieldToAudio();
         const signed = await this.requestSignature(job.id, signal, approval, s => signing.sign(entry.template, { signal: s }));
         // A signer may answer after STOP: drop that signature.
         signal.throwIfAborted();
