@@ -14,6 +14,7 @@ import Discover from '../../src/ui/Discover.svelte';
 import Pane from '../../src/ui/Pane.svelte';
 import Settings from '../../src/ui/Settings.svelte';
 import SignerPrompt from '../../src/ui/SignerPrompt.svelte';
+import StateGlyph from '../../src/ui/StateGlyph.svelte';
 
 const target = document.querySelector('main');
 
@@ -41,6 +42,13 @@ function panel() {
     children: snippet(() => '<section>Steps</section>'),
   };
   mount(Pane, { target, props });
+}
+
+function modifiedGlyph() {
+  // The isolated page has no Studio theme. Supply the published ring colour.
+  target.style.setProperty('--green', '#1FD18A');
+  mount(StateGlyph, { target, props: { state: 'modified', label: true } });
+  mount(StateGlyph, { target, props: { state: 'modified', size: 10 } });
 }
 
 function readOnly() {
@@ -108,5 +116,5 @@ function feedFormats() {
   mount(Discover, { target, props: { store: { project: emptyProject('Discovery') } } });
 }
 
-const examples = { panel, registry, readOnly, waiting, editions, feedFormats };
+const examples = { panel, registry, modifiedGlyph, readOnly, waiting, editions, feedFormats };
 examples[location.search.slice(1)]();

@@ -49,6 +49,19 @@ async function panel(page) {
   assert.equal(await page.getByText('Steps', { exact: true }).count(), 1);
 }
 
+async function modifiedGlyph(page) {
+  const glyphs = page.getByRole('img', { name: 'MODIFIED', exact: true });
+  assert.equal(await glyphs.locator('.lbl').innerText(), 'MODIFIED');
+  const styles = await glyphs.locator('.gl').evaluateAll(dots => dots.map(dot => {
+    const css = getComputedStyle(dot);
+    return [dot.style.width, css.borderWidth, css.borderStyle, css.borderColor, css.backgroundColor];
+  }));
+  assert.deepEqual(styles, [
+    ['14px', '3px', 'solid', 'rgb(31, 209, 138)', 'rgb(255, 107, 26)'],
+    ['10px', '2px', 'solid', 'rgb(31, 209, 138)', 'rgb(255, 107, 26)'],
+  ]);
+}
+
 async function readOnly(page, requestSignIn) {
   const prompt = page.getByRole('dialog', { name: 'Sign' });
   await prompt.getByText('This account only looks').waitFor();
@@ -164,7 +177,7 @@ export async function componentProfiles(root, directory) {
   ] });
   try {
     const profiles = [];
-    const cases = [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting], [editions], [feedFormats]];
+    const cases = [[prism], [panel], [registry], [modifiedGlyph], [readOnly, false], [readOnly, true], [waiting], [editions], [feedFormats]];
     for (const [check, argument] of cases) {
       profiles.push(await exercise({ browser, files, check, argument }));
     }
