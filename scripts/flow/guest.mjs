@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const revision = 'a13fa53547e782bab995919bf5b6b8508c148dc9';
+const revision = '08cd0ade620126edac8a1ea089c4583a261d2100';
 const repository = process.argv[2];
 if (!repository) throw new Error('Pass the local path of a napplet/web checkout.');
 const output = fileURLToPath(new URL('../../packages/shim/src/generated/', import.meta.url));

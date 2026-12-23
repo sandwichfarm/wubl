@@ -7,7 +7,7 @@ development time.
 
 | Input | Exact source | What is committed |
 | --- | --- | --- |
-| [napplet/web guest](https://github.com/napplet/web/commit/a13fa53547e782bab995919bf5b6b8508c148dc9) | `a13fa53547e782bab995919bf5b6b8508c148dc9` | Six TypeScript files in [the shim](../../packages/shim/src/generated), each with its upstream MIT notice |
+| [napplet/web guest](https://github.com/napplet/web/commit/08cd0ade620126edac8a1ea089c4583a261d2100) | `08cd0ade620126edac8a1ea089c4583a261d2100` | Six TypeScript files in [the shim](../../packages/shim/src/generated), each with its upstream MIT notice |
 | [Kehto Web host](https://github.com/kehto/web/commit/653292c9bab2073ea863dced443a77f5357cbb91) | `653292c9bab2073ea863dced443a77f5357cbb91` | Distribution patches for [runtime and shell](../../patches) |
 | [Kehto's guest prelude](https://github.com/napplet/web/commit/a13fa53547e782bab995919bf5b6b8508c148dc9) | `a13fa53547e782bab995919bf5b6b8508c148dc9` | Kehto builds this unreleased binding into its shell. No floating branch is fetched at startup. |
 
