@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { verifyGuestSources } from '../../scripts/slop/pinned-guest.mjs';
 
 const root = 'packages/shim/src/generated/';
-const pinned = globSync(root + '**/*.ts').map(path => ({ path }));
+const pinned = globSync(root + '**/*.ts').map(path => ({ path: path.replaceAll('\\', '/') }));
 
 test('all six standalone guest sources exactly match the upstream pins', () => {
   assert.equal(pinned.length, 6);
   assert.deepEqual(verifyGuestSources(pinned, false), { authored: [], problems: [] });
+});
+
+test('a checkout with automatic CRLF conversion preserves pinned sources and host patches', () => {
+  const patches = globSync('patches/@kehto__*.patch').map(file => file.replaceAll('\\', '/'));
+  assert.equal(patches.length, 2);
+  const paths = [...pinned.map(({ path }) => path), ...patches];
+  const args = ['-c', 'core.autocrlf=true', 'check-attr', '-z', 'eol', '--', ...paths];
+  const attributes = execFileSync('git', args, { encoding: 'utf8' });
+  assert.deepEqual(attributes.split('\0'), [...paths.flatMap(path => [path, 'eol', 'lf']), '']);
 });
 
 test('missing, unreadable or edited sources always fail even outside the diff', () => {
