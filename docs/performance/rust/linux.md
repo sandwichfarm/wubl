@@ -98,3 +98,33 @@ Closing the large stage leaves its card visible. The canvas still draws at the o
 | Local Linux arm64 at 3.5× | Separate timing and coverage windows | 0 | 0 |
 
 All five runs exported twice with the same 6,329,848-byte length and 32-bit test digest of `3025102772`. The two exports matched within each run. Each timing window still allows at most one missed mixer quantum. The instrumented run produced four coverage snapshots after separation, up from two. The table shows one run per condition.
+
+### Switching editors during playback
+
+The [release check](../../../tests/e2e/acceptance.mjs) plays eight polyphonic instruments, each with a delay and a reverb. For 30 seconds it switches the view every second and selects a track and edits its cutoff five times per second. It allows up to three missing mixer quanta. Each count is a missing 128-frame interval on one ring. Eight rings can miss the same interval. A late submission means the start of the submitted block had already passed. This includes startup, when misses can be masked.
+
+The [Linux observations](runs/linux-editing.json.gz) include 55 runs with pilots, counterexamples and repeats. Offline arm64 Linux used four logical CPUs unless indicated, with a 48 kHz stereo sink. The diagnostic observes callbacks and submissions. Later rows also record view timing, hence the separate labels. The initial local results use the hosted Studio assets from b328b02 and a frozen v0.31.0 reference at 7023da4. These are individual runs.
+
+| Build and activity | Chromium CPU slowdown | Missing quanta | Late submissions | First miss | Peak / last horizon |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hosted, four cores | 1× | 0 | 8 | — | 50 / 40 ms |
+| Hosted, two cores | 1× | 0 | 0 | — | 50 / 40 ms |
+| Hosted | 2.1× | 228 | 130 | 3,378 ms | 80 / 60 ms |
+| Reference | 2.1× | 80 | 48 | 3,389 ms | 90 / 80 ms |
+| Hosted, full Chromium in place of headless shell | 2.1× | 116 | 89 | 2,285 ms | 80 / 60 ms |
+| Hosted, move Tracker earlier | 2.1× | 100 | 321 | 1,923 ms | 90 / 90 ms |
+| Hosted, omit Tracker | 2.1× | 96 | 125 | 2,266 ms | 70 / 70 ms |
+
+Moving Tracker earlier moved the first miss. Omitting it left a miss during a different view change. In a separate four-switch trace, one 20.8 ms edit and the following 23.8 ms render occupied more than 40 ms together. The original 50 ms long-task test did not flag either task.
+
+Four groups alternated the hosted build and two local variants. Both variants reassigned visible cell buttons to different lanes after scrolling, keeping focused and pressed lanes stable. The second also predicted the horizontal scroll position before the browser revealed the cursor. Each build passed 108 track selection and 60 focus checks across Chromium, Firefox and WebKit at four viewport widths.
+
+| At 2.1× slowdown | Missing quanta by group | Passes | Main thread | Largest clock gap | Tracker to second animation callback |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Hosted | 0, 276, 32, 0 | 2/4 | 65.23% | 49.00 ms | 31.80 ms |
+| Reuse cells | 56, 188, 0, 0 | 2/4 | 65.35% | 44.95 ms | 29.20 ms |
+| Also predict the scroll position | 8, 56, 136, 0 | 1/4 | 65.25% | 45.75 ms | 30.05 ms |
+
+The last three columns are medians across the four runs. CPU is a share of one core. The last column uses each run's median delay from the Tracker keydown handler to the second animation callback. All runs had complete CPU samples and zero cgroup throttling events. The small differences in UI timing did not reliably prevent missing quanta. Neither cell reuse nor predicted scrolling shipped.
+
+A separate trial reserved one planning block plus the observed 99th percentiles of clock jitter and of reply time. It acted only during playback, after at least 100 samples and at least one block of jitter. The two slowed runs missed 64 and 0 quanta. Adding smaller batches of rows during high load yielded 88 and 156. At normal speed the original, reserve-only and combined builds missed 0, 0 and 32 quanta respectively. The reserve-only build ended at 50 ms versus 40 ms on the original. We kept the existing policy.
