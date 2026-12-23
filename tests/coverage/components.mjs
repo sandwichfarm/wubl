@@ -81,6 +81,21 @@ async function editions(page) {
   assert.deepEqual(after, [id, null]);
 }
 
+async function feedFormats(page) {
+  const pending = page.locator('[data-nostr-discover-soon]');
+  const open = page.locator('[data-nostr-discover-open]');
+  await pending.waitFor();
+  assert.equal(await pending.isDisabled(), true);
+  assert.equal(await open.count(), 0);
+  await page.locator('[data-nostr-discover-row="known"]').click();
+  assert.equal(await open.getAttribute('data-nostr-discover-open'), 'known');
+  assert.equal(await open.isEnabled(), true);
+  assert.equal(await pending.count(), 0);
+  await page.locator('[data-nostr-discover-row="future"]').click();
+  await pending.waitFor();
+  assert.equal(await open.count(), 0);
+}
+
 const origin = 'http://127.0.0.1/';
 function assets(directory) {
   const files = readdirSync(directory, { recursive: true }).filter(file => /\.(js|css|wasm)$/.test(file));
@@ -135,7 +150,8 @@ export async function componentProfiles(root, directory) {
   ] });
   try {
     const profiles = [];
-    for (const [check, argument] of [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting], [editions]]) {
+    const cases = [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting], [editions], [feedFormats]];
+    for (const [check, argument] of cases) {
       profiles.push(await exercise({ browser, files, check, argument }));
     }
     return profiles;

@@ -4,11 +4,13 @@ import { createRawSnippet, mount } from 'svelte';
 import { emptyProject } from '@wubl/engine';
 import { library } from '../../src/library.ts';
 import { account, signInUi } from '../../src/nostr/account.svelte.ts';
+import { DiscoverModel } from '../../src/nostr/discover.svelte.ts';
 import { localProjectOf } from '../../src/nostr/feed-open.ts';
 import { assetKey, unlistedKey } from '../../src/nostr/ledger.ts';
 import { publishing } from '../../src/nostr/publishing.svelte.ts';
 import { openSettings, settings } from '../../src/settings/live.svelte.ts';
 import { choice, text } from '../../src/settings/types.ts';
+import Discover from '../../src/ui/Discover.svelte';
 import Pane from '../../src/ui/Pane.svelte';
 import Settings from '../../src/ui/Settings.svelte';
 import SignerPrompt from '../../src/ui/SignerPrompt.svelte';
@@ -82,5 +84,29 @@ function editions() {
   };
 }
 
-const examples = { panel, registry, readOnly, waiting, editions };
+function feedFormats() {
+  // Simulate a newer feed recognizing a song format before this editor can
+  // open it. The current catalog filter excludes unknown kinds.
+  const song = (slot, kind, key) => ({
+    slot, kind, key, revision: key, title: key, group: 'songs', subtitle: 'Song', createdAt: 1,
+    trust: { kind: 'unknown', text: 'Unknown', n: 0 }, author: 'A', pubkey: 'a'.repeat(64), source: 'feed', score: 0,
+  });
+  DiscoverModel.prototype.connect = async function () {
+    this.session = {
+      discover: async (_, post) => post({
+        ...this.view, order: Int32Array.of(0, 1),
+        put: [song(0, 39999, 'future'), song(1, 33572, 'known')],
+        counts: { ...this.view.counts, songs: 2, everything: 2 },
+        progress: { ...this.view.progress, done: true },
+      }),
+      detail: async (_, post) => post(null),
+      preview: async () => ({ kind: 'error', message: 'No waveform' }),
+    };
+    this.ready = true;
+    this.setSource('global');
+  };
+  mount(Discover, { target, props: { store: { project: emptyProject('Discovery') } } });
+}
+
+const examples = { panel, registry, readOnly, waiting, editions, feedFormats };
 examples[location.search.slice(1)]();
