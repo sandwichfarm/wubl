@@ -1202,6 +1202,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           vx: replay?.vx ?? vel?.x ?? 0, vy: replay?.vy ?? vel?.y ?? 0, vz: replay?.vz ?? vel?.z ?? 0 };
       }) };
     };
+    session.receiveParam = controls.receive;
     session.capture = () => session.player?.active ? session.player.snapshot() : capture();
 
     const follow = (player: TorusPlayer) => {
@@ -1290,7 +1291,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       const instrument = specsRef.current[slotRef.current]?.instrument ?? voicePickRef.current ?? "glass";
       const { lowGain, midGain, highGain } = eqRef.current;
-      if (!player) controls({
+      if (!player) controls.sync({
         voice: INSTRUMENTS.indexOf(instrument), a4: a4HzRef.current,
         grid: detailRef.current, chord: mergeRef.current,
         space: SPATIAL_MODES.indexOf(spatialRef.current), lowGain, midGain, highGain,
@@ -2319,6 +2320,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     return () => {
       disposed = true;
       session.capture = undefined;
+      session.receiveParam = undefined;
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       visibility.disconnect();

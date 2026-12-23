@@ -195,17 +195,24 @@ try {
   await stage.getByTestId('save-preset-name').fill('Seven lights');
   await stage.getByTestId('save-preset-name').press('Enter');
   await page.waitForFunction(() => window.__wubl.selectedTrack.instrument.state?.includes('Seven lights'));
+  const saved = await page.evaluate(() => JSON.parse(window.__wubl.selectedTrack.instrument.state)
+    .presets.find(p => p.name === 'Seven lights'));
+  assert.deepEqual(saved.eq, edited.eq);
   await stage.getByLabel('Close', { exact: true }).click();
   await page.evaluate((id) => window.__wubl.setParam(id, 'a4', 440), id);
   await stage.waitForFunction(() => window.__torus.getA4Hz() === 440);
   await page.evaluate(() => window.__wubl.undo());
   await stage.waitForFunction(() => window.__torus.getA4Hz() === 444);
   await click('preset-next');
-  await stage.waitForFunction(() => !document.querySelector('[data-testid="preset-current"]').textContent.includes('Aurora Vortex'));
+  // The label changes before the fade installs the new bodies. Confirm the
+  // intervening preset really played before asking for the saved one.
+  await stage.waitForFunction(() => window.__torus.getBodies().length === 1 && window.__torus.getA4Hz() === 432);
+  assert.match(await stage.getByTestId('preset-current').innerText(), /Crystal Drop/i);
+  assert.equal((await snapshot()).eq.midGain, 0);
   await click('info');
   await stage.locator('[data-testid^="custom-preset-custom-"]').first().click();
   await stage.waitForFunction(() => window.__torus.getBodies().length === 7 && window.__torus.getA4Hz() === 444);
-  assert.equal((await snapshot()).eq.midGain, edited.eq.midGain);
+  assert.deepEqual((await snapshot()).eq, edited.eq);
   await page.getByLabel('Close torus', { exact: true }).click();
   await page.waitForFunction(() => window.__wubl.meters.peaks[4] > 0.005);
   await win.click();

@@ -6,11 +6,18 @@ import { buildCustomPreset, type LiveSetupSnapshot } from '../src/instrument/pre
 import { torusBody, torusScene, TORUS_LIMIT } from '../src/performance.ts';
 import { bindControls, readSetup, saveSetup } from '../src/session.ts';
 
+function controls(h: ReturnType<typeof harness>, apply: (id: string, value: number) => void) {
+  const binding = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, apply);
+  session.receiveParam = binding.receive;
+  return binding.sync;
+}
+
 beforeAll(async () => { await CavityWorld.prepare(); });
 afterEach(() => {
   session.player?.stop();
   delete session.saved;
   delete session.restore;
+  delete session.receiveParam;
   stage.panic();
   stage.wake();
 });
@@ -42,7 +49,7 @@ it('opens an empty setup with no active preset and ignores controls missing on t
   expect(readSetup(saveSetup(null, [], null))).toEqual(empty);
   const h = harness(definition);
   const applied = vi.fn();
-  const sync = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, applied);
+  const sync = controls(h, applied);
   sync({ unknown: 1 }, true);
   sync({ unknown: 2 }, false);
   expect(applied).not.toHaveBeenCalled();
@@ -52,7 +59,7 @@ it('opens an empty setup with no active preset and ignores controls missing on t
 it('distinguishes a local drag from a late host echo followed immediately by undo', () => {
   const h = harness(definition);
   const applied = vi.fn();
-  const sync = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, applied);
+  const sync = controls(h, applied);
   const grid = (value: number) => h.render([{ kind: 'param', id: 'grid', value, t: h.t }]);
   sync({ grid: 6 }, true);
   sync({ grid: 10 }, false);
@@ -75,7 +82,7 @@ it.each([
 ])('reconciles a quick Bass recall with host voice $host (restore $restoring)', ({ host, restoring, applied, sent }) => {
   const h = harness(definition);
   const apply = vi.fn();
-  const sync = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, apply);
+  const sync = controls(h, apply);
   const voice = (value: number) => h.render([{ kind: 'param', id: 'voice', value, t: h.t }]);
   voice(7);
   sync({ voice: 7 }, true);
@@ -128,4 +135,94 @@ it('steals the quietest of sixteen keys and releases a detuned chord without lea
   const reference = chord(false);
   expect(reference.some(x => Math.abs(x) > 0.01)).toBe(true);
   expect(chord(true)).toEqual(reference);
+});
+
+function gainDrag() {
+  const h = harness(definition);
+  const applied: number[] = [];
+  let midGain = 0;
+  const sync = controls(h, (_, gain) => {
+    applied.push(gain);
+    midGain = gain;
+  });
+  sync({ midGain }, true);
+  return {
+    applied,
+    drag(value: number) {
+      midGain = value;
+      sync({ midGain }, false);
+    },
+    render(...gains: number[]) {
+      h.render(gains.map(value => ({ kind: 'param', id: 'midGain', value, t: h.t })));
+      sync({ midGain }, false);
+      return midGain;
+    },
+    sent: () => h.out.filter(m => m.type === 'param').map(m => m.value),
+  };
+}
+
+it('keeps the final EQ gain visible to a preset saved between two replies', () => {
+  const stage = gainDrag();
+  stage.drag(2);
+  stage.drag(2.5);
+  expect(stage.render(2)).toBe(2.5);
+  expect(stage.render()).toBe(2.5);
+  expect(stage.render(2.5)).toBe(2.5);
+  expect(stage.applied).toEqual([]);
+  expect(stage.sent()).toEqual([2, 2.5]);
+  expect(stage.render(2)).toBe(2); // A later edit to an earlier value is real.
+});
+
+it.each([
+  [[2], [2.5], [2]],
+  [[2, 2.5], [2]],
+  [[2], [2.5, 2]],
+  [[2, 2.5, 2]],
+].map(blocks => ({ blocks })))('matches a reversing drag across render blocks $blocks', ({ blocks }) => {
+  const stage = gainDrag();
+  for (const gain of [2, 2.5, 2]) stage.drag(gain);
+  for (const block of blocks) expect(stage.render(...block)).toBe(2);
+  expect(stage.applied).toEqual([]);
+  expect(stage.sent()).toEqual([2, 2.5, 2]);
+  expect(stage.render(2.5)).toBe(2.5);
+});
+
+it('applies host automation after an echo even when both arrive before the next draw', () => {
+  const stage = gainDrag();
+  stage.drag(2);
+  expect(stage.render(2, 0)).toBe(0);
+  expect(stage.applied).toEqual([0]);
+  expect(stage.sent()).toEqual([2]);
+});
+
+it('gives an unrelated host change priority over a pending drag', () => {
+  const stage = gainDrag();
+  stage.drag(2);
+  stage.drag(2.5);
+  expect(stage.render(-1)).toBe(-1);
+  expect(stage.render(2)).toBe(2);
+  expect(stage.applied).toEqual([-1, 2]);
+  expect(stage.sent()).toEqual([2, 2.5]);
+});
+
+it('lets the host take over when a suspended render outlasts the edit history', () => {
+  const stage = gainDrag();
+  stage.drag(-3);
+  for (let i = 0; i < 256; i++) stage.drag(i % 2 + 1);
+  expect(stage.render(-3)).toBe(-3);
+  expect(stage.applied).toEqual([-3]);
+  stage.drag(3);
+  expect(stage.render(3)).toBe(3);
+  expect(stage.sent()).toHaveLength(258);
+});
+
+it('waits for all echoes before reasserting a return to the original gain', () => {
+  const stage = gainDrag();
+  for (const gain of [1, 2, 0]) stage.drag(gain);
+  expect(stage.render(1)).toBe(0);
+  expect(stage.sent()).toEqual([1, 2]);
+  expect(stage.render(2)).toBe(0);
+  expect(stage.sent()).toEqual([1, 2, 0]);
+  expect(stage.render(0)).toBe(0);
+  expect(stage.applied).toEqual([]);
 });
