@@ -109,6 +109,14 @@ describe("triangle merge", () => {
     assert.deepEqual(triangleAt((du * 2) / 3, (dv * 2) / 3), { iu: 0, iv: 0, flip: 1 });
   });
 
+  it("falls back to the seam on a collapsed grid axis and preserves the other cell", () => {
+    // Direct callers can supply a grid without going through the detail slider.
+    const u = -TAU / 8;
+    const v = TAU * 0.45;
+    assert.deepEqual(triangleAt(u, v, { u: 0, v: 6 }), { iu: 0, iv: 2, flip: 0 });
+    assert.deepEqual(triangleAt(u, v, { u: 12, v: 0 }), { iu: 10, iv: 0, flip: 0 });
+  });
+
   it("keeps the last triangle up to each seam at every grid density", () => {
     // At 2π one representable step is four times the spacing at 1.
     const step = 4 * Number.EPSILON;

@@ -1,7 +1,11 @@
 // Isolate the views from application startup. The full Studio exercises the
 // actual registry, login, publishing queue and transport in separate journeys.
 import { createRawSnippet, mount } from 'svelte';
+import { emptyProject } from '@wubl/engine';
+import { library } from '../../src/library.ts';
 import { account, signInUi } from '../../src/nostr/account.svelte.ts';
+import { localProjectOf } from '../../src/nostr/feed-open.ts';
+import { assetKey, unlistedKey } from '../../src/nostr/ledger.ts';
 import { publishing } from '../../src/nostr/publishing.svelte.ts';
 import { openSettings, settings } from '../../src/settings/live.svelte.ts';
 import { choice, text } from '../../src/settings/types.ts';
@@ -61,5 +65,22 @@ function waiting() {
   mount(SignerPrompt, { target });
 }
 
-const examples = { panel, registry, readOnly, waiting };
+function editions() {
+  window.checkEditions = async () => {
+    const { id } = await library.create(emptyProject('After midnight'));
+    const key = assetKey.song(id);
+    const listed = '33572:' + 'a'.repeat(64) + ':public';
+    const unlisted = '33572:' + 'a'.repeat(64) + ':private';
+    const resolve = async time => {
+      publishing.ledger = {
+        [key]: { coordinate: listed, publishedAt: time },
+        [unlistedKey(key)]: { coordinate: unlisted, publishedAt: 200 },
+      };
+      return Promise.all([listed, unlisted].map(localProjectOf));
+    };
+    return { id, before: await resolve(100), after: await resolve(300) };
+  };
+}
+
+const examples = { panel, registry, readOnly, waiting, editions };
 examples[location.search.slice(1)]();

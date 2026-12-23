@@ -73,6 +73,14 @@ async function waiting(page) {
   assert.deepEqual(await prompts(), ['save', 'save']);
 }
 
+async function editions(page) {
+  await page.waitForFunction(() => typeof window.checkEditions === 'function');
+  const { id, before, after } = await page.evaluate(() => window.checkEditions());
+  assert.ok(id);
+  assert.deepEqual(before, [null, id]);
+  assert.deepEqual(after, [id, null]);
+}
+
 const origin = 'http://127.0.0.1/';
 function assets(directory) {
   const files = readdirSync(directory, { recursive: true }).filter(file => /\.(js|css|wasm)$/.test(file));
@@ -127,7 +135,7 @@ export async function componentProfiles(root, directory) {
   ] });
   try {
     const profiles = [];
-    for (const [check, argument] of [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting]]) {
+    for (const [check, argument] of [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting], [editions]]) {
       profiles.push(await exercise({ browser, files, check, argument }));
     }
     return profiles;

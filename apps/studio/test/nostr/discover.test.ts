@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { comment, deletion, kinds, parseEvent, type NostrClient } from '@wubl/nostr';
+import { browse, comment, deletion, kinds, parseEvent, type NostrClient } from '@wubl/nostr';
 import { throwError } from 'rxjs';
 import { decode } from 'nostr-tools/nip19';
 import {
@@ -25,6 +25,28 @@ const directory = () => [
 ];
 
 describe('DISCOVER feed', () => {
+  it('reports an invalid feed query before opening a subscription, then accepts a corrected range', async () => {
+    const c = client(fakeRelays().io);
+    const notify = vi.fn(), discover = vi.spyOn(c, 'discover');
+    let high = 180;
+    const feed = new DiscoverFeed({
+      client: c, owner: null, notify,
+      get query() { return browse({ bpm: [110, high] }); },
+    });
+    open.push(feed, c);
+    feed.source = 'global';
+    feed.start();
+    expect(feed.done).toBe(true);
+    expect(feed.error).toMatch(/up to 50 tempos/);
+    expect(notify).toHaveBeenCalled();
+    expect(discover).not.toHaveBeenCalled();
+    high = 115;
+    feed.start();
+    await until(() => feed.done, 'restarted feed');
+    expect(discover).toHaveBeenCalled();
+    expect(feed.error).toBeNull();
+  });
+
   it('reads follows from each author\'s outbox relays only, and labels them', async () => {
     const wob = alice.module('wobble', 'Wobble'), spr = bob.module('spring', 'Spring Tank', now - 50);
     const { relays, feed } = setup({ [HUB]: directory(), [OUT_A]: [wob], [OUT_B]: [spr] }, me.pk);
