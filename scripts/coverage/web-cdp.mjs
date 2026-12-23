@@ -48,7 +48,8 @@ async function observe(page) {
   await cdp.send('Profiler.enable');
   // Keep the digests of script contexts even after a module is replaced.
   await cdp.send('Debugger.enable');
-  await cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
+  const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
+  await start();
   const flush = async () => {
     if (page.isClosed() || page.url() === 'about:blank') return;
     const { result } = await cdp.send('Profiler.takePreciseCoverage');
@@ -57,6 +58,17 @@ async function observe(page) {
     if (values.length) {
       writeFileSync(join(directory, ++serial + '.json.gz'), gzipSync(JSON.stringify(values), { level: 1 }));
     }
+  };
+  // The protocol disables optimized code while precise counters are enabled.
+  // Save all prior page and guest ranges, allow normal optimization during
+  // a timed check, then profile the same still-playing rig for a full window.
+  page[Symbol.for('wubl.coverage.deferSample')] = async () => {
+    await flush();
+    await cdp.send('Profiler.stopPreciseCoverage');
+    return async ms => {
+      await start();
+      await page.waitForTimeout(ms);
+    };
   };
   active.set(page, flush);
   before(page, 'reload', flush);

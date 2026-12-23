@@ -32,8 +32,10 @@ test('the CI shards cover the full local suite once, in order within each shard'
   for (const command of commands) {
     const [, script, area] = command.split(' ');
     assert.ok(existsSync(join(root, script)), command);
-    if (area) assert.ok(existsSync(join(root, 'tests/coverage/studio', area + '.mjs')), command);
+    if (script === 'tests/e2e/op1.mjs') assert.equal(area, 'test-results/op1');
+    else if (area) assert.ok(existsSync(join(root, 'tests/coverage/studio', area + '.mjs')), command);
   }
+  assert.ok(commands.includes('node tests/e2e/op1.mjs test-results/op1'));
   assert.ok(commands.includes('node tests/coverage/studio/check.mjs mixer'));
   for (let i = 1; i <= 4; i++) {
     assert.deepEqual(list('--skip-network', '--shard=' + i + '/4'),

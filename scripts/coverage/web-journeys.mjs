@@ -28,7 +28,7 @@ const extra = [
 const additional = {
   'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
   'web-actions': 'tests/coverage/web-actions.mjs',
-  'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs', op1: 'tests/e2e/op1.mjs',
+  'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs',
 };
 const expanded = [...journeys, ...extra, ...fixtureNames];
 
