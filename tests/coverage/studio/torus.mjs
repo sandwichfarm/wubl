@@ -50,20 +50,39 @@ async function browse(frame) {
   await dialog.waitFor({ state: 'detached' });
 }
 
-async function shapeMenu(frame, name) {
+async function shapeMenu(frame, name, offset = 0) {
   // Start the hold at the moving probe's current projection in a single frame.
   const canvas = frame.locator('.stage-root > canvas');
-  await canvas.evaluate(surface => {
-    const { x, y } = window.__torus.probeScreen()[0];
+  await canvas.evaluate((surface, offset) => {
+    const [{ x, y }, other] = window.__torus.probeScreen();
+    const clientX = other?.x > x ? x - offset : x + offset;
     surface.dispatchEvent(new PointerEvent('pointerdown', {
-      pointerId: 31, pointerType: 'touch', bubbles: true, clientX: x, clientY: y,
+      pointerId: 31, pointerType: 'touch', bubbles: true, clientX, clientY: y,
     }));
-  });
+  }, offset);
   const action = frame.getByRole('menuitem', { name, exact: true });
   await action.waitFor();
   await canvas.dispatchEvent('pointerup', { pointerId: 31, pointerType: 'touch' });
   await action.press('Enter');
   await frame.getByTestId('voice-menu').waitFor({ state: 'detached' });
+}
+
+async function steer(frame) {
+  const result = await frame.evaluate(async () => {
+    const stage = window.__torus;
+    const read = () => ({ bodies: stage.getBodies(), drone: stage.getNotes()[0], shelves: stage.getShelves() });
+    const before = read();
+    stage.setDrive(-2, 1);
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+    stage.setDrive(0, 0);
+    return { before, after: read() };
+  });
+  const { before, after } = result;
+  assert(before.drone.length > 0);
+  assert.deepEqual(after.drone, before.drone);
+  assert.deepEqual(after.bodies[0], before.bodies[0], 'The pin holds the drone in the same cell');
+  assert.notDeepEqual(after.bodies[1], before.bodies[1]);
+  assert.deepEqual(after.shelves, before.shelves);
 }
 
 async function releaseDrone(frame) {
@@ -74,7 +93,10 @@ async function releaseDrone(frame) {
   });
   const probes = () => frame.evaluate(() => window.__torus.snapshotSetup().probes);
   assert.equal((await probes())[0].pinned, true);
-  await shapeMenu(frame, 'Drop free');
+  await steer(frame);
+  // A finger can land just beside a tiny shape at the widest zoom.
+  await frame.evaluate(() => window.__torus.zoomBy(-1.5));
+  await shapeMenu(frame, 'Drop free', 30);
   assert.equal((await probes())[0].pinned, false);
   await shapeMenu(frame, 'Remove shape');
   assert.deepEqual((await probes()).map(p => p.instrument), ['harp']);
@@ -147,6 +169,52 @@ async function rotate(frame) {
   await frame.locator('.landscape-toast.is-show').waitFor({ state: 'detached' });
   assert.equal(await frame.getByTestId('spin-lock').getAttribute('aria-pressed'), 'false');
   assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup().probes.length), 2);
+  await frame.evaluate(() => window.__torus.setInstrument(1, 'pulse'));
+  await frame.getByTestId('power-1').click();
+  await frame.waitForFunction(() => {
+    const strip = document.querySelector('[data-testid="voice-strip"]');
+    return strip.scrollLeft > 0 && strip.scrollWidth - strip.clientWidth - strip.scrollLeft < 2;
+  });
+  assert.equal(await frame.getByTestId('voice-pulse').getAttribute('aria-pressed'), 'true');
+}
+
+function olderBrowser() {
+  if (self === top) return;
+  delete window.DeviceOrientationEvent;
+  delete window.DeviceMotionEvent;
+  delete window.ondeviceorientation;
+  // Keep the browser's real fullscreen implementation under the old names.
+  Element.prototype.webkitRequestFullscreen = Element.prototype.requestFullscreen;
+  Document.prototype.webkitExitFullscreen = Document.prototype.exitFullscreen;
+  delete Element.prototype.requestFullscreen;
+  delete Document.prototype.exitFullscreen;
+  window.AudioContext = class extends AudioContext {
+    constructor(options) {
+      super(options);
+      void this.suspend();
+    }
+    async resume() {
+      await new Promise(resolve => window.addEventListener('playbackallowed', resolve, { once: true }));
+      await super.resume();
+    }
+  };
+}
+
+async function deferredPreview(page) {
+  const frame = await mount(page, 6, olderBrowser);
+  await frame.getByTestId('voice-organ').click();
+  assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup()), null);
+  assert.equal(await page.evaluate(() => window.__wubl.meters.peaks[6]), 0);
+  await frame.evaluate(() => window.dispatchEvent(new Event('playbackallowed')));
+  await page.waitForFunction(() => window.__wubl.meters.peaks[6] > 0.005);
+  await frame.getByTestId('gyro-toggle').click();
+  await frame.getByRole('status').filter({ hasText: 'Motion sensor isn’t available' }).waitFor();
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'unavailable');
+  await fullscreen(frame);
+  await frame.getByTestId('info').click();
+  const dialog = frame.getByRole('dialog', { name: 'About Torus' });
+  await dialog.locator('..').dispatchEvent('click');
+  await dialog.waitFor({ state: 'detached' });
 }
 
 function restrictedBrowser() {
@@ -212,4 +280,6 @@ export async function exercise(page) {
   await rotate(frame);
   await page.getByLabel('Close torus', { exact: true }).click();
   await recover(page);
+  await page.getByLabel('Close torus', { exact: true }).click();
+  await deferredPreview(page);
 }

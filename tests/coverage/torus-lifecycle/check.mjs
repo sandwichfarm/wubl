@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { mergeScriptCovs } from '@bcoe/v8-coverage';
+import { build } from 'esbuild';
+import { chromium } from 'playwright';
+import torus from '../../../devices/torus/build.mjs';
+
+async function bundle(root) {
+  const { outputFiles } = await build({
+    absWorkingDir: root,
+    entryPoints: ['tests/coverage/torus-lifecycle/mount.mjs'],
+    nodePaths: [join(root, 'devices/torus/node_modules')],
+    outdir: 'tests/coverage/torus-lifecycle', write: false, bundle: true, format: 'iife',
+    target: 'es2022', sourcemap: 'external', legalComments: 'none', plugins: [torus],
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const js = outputFiles.find(file => file.path.endsWith('.js'));
+  const css = outputFiles.find(file => file.path.endsWith('.css'));
+  const map = outputFiles.find(file => file.path.endsWith('.js.map'));
+  return { path: js.path, sourceMap: JSON.parse(map.text), code: js.text, css: css.text };
+}
+
+async function pullPastRim(page) {
+  // Continue a drag beyond the projected silhouette. When the original point
+  // can no longer follow the pointer, the ring must still turn with the hand.
+  const { x, y } = await page.evaluate(() => {
+    const stage = window.__torus;
+    stage.zoomBy(-1.5);
+    const bounds = stage.getBounds();
+    const y = bounds.top + bounds.height / 2;
+    for (let x = bounds.right; x > bounds.left; x -= 2) {
+      if (stage.shellAt(x, y)) return { x, y };
+    }
+    throw Error('No visible rim');
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 54, y);
+  const start = await page.evaluate(() => window.__torus.getSpin().yaw);
+  await page.mouse.move(x + 86, y);
+  const end = await page.evaluate(() => window.__torus.getSpin().yaw);
+  await page.mouse.up();
+  assert(Math.sin(end - start) > 0.1);
+}
+
+async function checkUnmount(page) {
+  await page.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds());
+  await page.getByTestId('add-sphere').click();
+  await page.waitForFunction(() => window.surface.saved?.setup?.probes.length === 1
+    && window.__torus.getSpectrum(new Uint8Array(512)));
+  assert.equal(await page.evaluate(() => window.surface.capture().bodies.length), 1);
+  await page.setViewportSize({ width: 740, height: 390 });
+  await page.locator('.landscape-toast.is-show').waitFor();
+  // Tear down during a gesture while the landscape hint is still scheduled.
+  await page.mouse.move(8, 8);
+  await page.mouse.down();
+  assert.equal(await page.evaluate(() => document.body.style.cursor), 'grabbing');
+  const previous = await page.evaluateHandle(() => window.__torus);
+  await page.evaluate(() => window.surface.unmount());
+  await page.mouse.up();
+  const state = await page.evaluate(stage => ({
+    cursor: document.body.style.cursor, children: document.getElementById('root').childElementCount,
+    active: '__torus' in window, capture: window.surface.capture(),
+    analyser: stage.getSpectrum(new Uint8Array(512)),
+  }), previous);
+  assert.deepEqual(state, { cursor: '', children: 0, active: false, capture: null, analyser: false });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.evaluate(() => window.surface.mount());
+  await page.waitForFunction(() => window.__torus?.ready && window.__torus.getZoom() > 0);
+  const read = () => page.evaluate(stage => ({ old: stage.getZoom(), current: window.__torus.getZoom() }), previous);
+  const before = await read();
+  await page.keyboard.press('=');
+  const after = await read();
+  assert.equal(after.old, before.old, 'The removed surface must ignore keyboard events');
+  assert(after.current < before.current);
+  assert.equal(await page.evaluate(() => window.surface.capture().bodies.length), 0);
+  await pullPastRim(page);
+  await previous.dispose();
+  await page.evaluate(() => window.surface.unmount());
+}
+
+async function checkStaticStage(page) {
+  // CSP may permit the component script but deny compilation of its embedded
+  // physics module. The instrument should still place shapes and play notes.
+  await page.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds());
+  await page.getByTestId('add-sphere').click();
+  await page.waitForFunction(() => window.__torus.getNotes()[0]?.length === 1);
+  const { before, after } = await page.evaluate(async () => {
+    const stage = window.__torus;
+    const before = stage.getBodies();
+    stage.setDrive(1, -1);
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    return { before, after: stage.getBodies() };
+  });
+  assert.equal(before.length, 1);
+  assert.deepEqual(after, before);
+  assert.equal(await page.evaluate(() => window.__torus.probeScreen().length), 1);
+  await page.evaluate(() => window.surface.unmount());
+}
+
+async function measure(browser, { code, css }, check, policy = {}) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 740 }, hasTouch: true, serviceWorkers: 'block' });
+  const origin = 'http://127.0.0.1/';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    if (url === origin + 'mount.js') return route.fulfill({ contentType: 'application/javascript; charset=utf-8', body: code });
+    if (url !== origin) return route.abort();
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', headers: policy,
+      body: '<!doctype html><style>' + css + '</style><div id="root"></div><script src="/mount.js"></script>' });
+  });
+  await page.coverage.startJSCoverage();
+  await page.goto(origin);
+  await check(page);
+  assert.deepEqual(errors, []);
+  const scripts = await page.coverage.stopJSCoverage();
+  const script = scripts.find(entry => entry.url === origin + 'mount.js');
+  assert(script?.source === code, 'Unexpected component fixture bytes');
+  await page.close();
+  return { url: script.url, scriptId: script.scriptId, functions: script.functions };
+}
+
+export async function checkTorusLifecycle(root) {
+  const { path, sourceMap, code, css } = await bundle(root);
+  const browser = await chromium.launch({ headless: true, args: [
+    '--mute-audio', '--enable-unsafe-swiftshader', '--use-mock-keychain', '--password-store=basic',
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-background-networking',
+    '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1',
+  ] });
+  try {
+    const regular = await measure(browser, { code, css }, checkUnmount);
+    const limited = await measure(browser, { code, css }, checkStaticStage, {
+      'Content-Security-Policy': "script-src 'self'",
+    });
+    const profile = mergeScriptCovs([regular, limited]);
+    return { path, sourceMap, code, profile };
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.main) await checkTorusLifecycle(process.cwd());

@@ -53,22 +53,32 @@ async function scriptMap(root, device, minify) {
   return { path: join(dir, 'dist/main.js'), code: script.text, sourceMap };
 }
 
+async function mergeGuest(map, { root, sources, id }, { path, code, sourceMap, profile }) {
+  const data = await sourceCoverage(path, profile ? [profile] : [], sourceMap, code);
+  const mapped = Object.entries(data).filter(([file]) => sources.has(file));
+  const deviceRoot = join(root, 'devices', id, 'src') + sep;
+  const local = mapped.filter(([file]) => file.startsWith(deviceRoot));
+  assert(local.length > 0, 'Missing source map for ' + id);
+  for (const [, counters] of mapped) map.addFileCoverage(counters);
+  // Executing the shared SDK alone cannot establish that the module ran.
+  return local.some(([, counters]) => Object.values(counters.s).some(count => count > 0));
+}
+
+export async function componentCoverage(device, trace) {
+  const map = createCoverageMap();
+  assert(await mergeGuest(map, device, trace), 'No executed component code for ' + device.id);
+  return map;
+}
+
 export async function guestCoverage({ root, sources, devices, profiles, minify = true }) {
   const map = createCoverageMap();
   const measured = [], unmeasured = [];
   for (const device of devices) {
-    const { path, code, sourceMap } = await scriptMap(root, device, minify);
-    const profile = profiles.get(digest(code));
-    const data = await sourceCoverage(path, profile ? [profile] : [], sourceMap, code);
-    const mapped = Object.entries(data).filter(([file]) => sources.has(file));
-    const deviceRoot = join(root, 'devices', device.id, 'src') + sep;
-    const local = mapped.filter(([file]) => file.startsWith(deviceRoot));
-    assert(local.length > 0, 'Missing source map for ' + device.id);
-    // Executing the shared SDK alone cannot establish that the module ran.
-    const hit = local.some(([, counters]) => Object.values(counters.s).some(count => count > 0));
+    const script = await scriptMap(root, device, minify);
+    const profile = profiles.get(digest(script.code));
+    const hit = await mergeGuest(map, { root, sources, id: device.id }, { ...script, profile });
     if (hit) measured.push(device.id);
     else unmeasured.push(device.id);
-    for (const [, counters] of mapped) map.addFileCoverage(counters);
   }
   return { map, measured, unmeasured };
 }

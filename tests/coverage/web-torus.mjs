@@ -170,6 +170,17 @@ async function managePresets(page, frame) {
   await button('save-preset-desc').fill('One quiet sphere');
   await button('save-preset-submit').click();
   await page.waitForFunction(() => window.__wubl.selectedTrack.instrument.state?.includes('One quiet sphere'));
+  // Recall the saved ID from the host after changing the live shape. A
+  // personal preset must restore its own pin, voice and level.
+  const saved = await page.evaluate(() => JSON.parse(window.__wubl.selectedTrack.instrument.state).presets[0]);
+  await frame.getByLabel('Close', { exact: true }).click();
+  await button('remove-selected').click();
+  await frame.waitForFunction(() => !window.__torus.snapshotSetup());
+  await frame.evaluate(id => window.__torus.applyPreset(id), saved.id);
+  await frame.waitForFunction(() => window.__torus.snapshotSetup()?.probes.length === 1);
+  const [restored] = (await snapshot(frame)).probes;
+  assert.deepEqual([restored.instrument, restored.volume, restored.pinned], ['bass', 0.37, true]);
+  await button('preset-current').click();
   await frame.getByRole('button', { name: 'Delete saved preset Pinned bass' }).click();
   await page.waitForFunction(() => {
     const state = JSON.parse(window.__wubl.selectedTrack.instrument.state);

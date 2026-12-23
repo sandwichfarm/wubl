@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'vite';
 import { desktopCoverage } from './web-desktop.mjs';
-import { guestCoverage, unminifiedGuests } from './web-guests.mjs';
+import { componentCoverage, guestCoverage, unminifiedGuests } from './web-guests.mjs';
 import { collectJourneys } from './web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
@@ -120,6 +120,9 @@ async function journeyTests(directory) {
   const maps = { guest: guests.map, homepage: site.browser };
   if (traces.fixtures) maps.fixtures = traces.fixtures;
   if (extended) {
+    const { checkTorusLifecycle } = await import('../../tests/coverage/torus-lifecycle/check.mjs');
+    const trace = await checkTorusLifecycle(root);
+    maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);
     const { map, measured, unmeasured, runs } = await measureUnminified(devices);
     maps.unminifiedGuest = map;
     evidence.runs.push(...runs);

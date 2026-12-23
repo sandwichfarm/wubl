@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { transform } from 'esbuild';
-import { digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
+import { componentCoverage, digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
 import { mergeSnapshots, torusArtifact } from '../../scripts/coverage/web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
 import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
@@ -187,6 +187,23 @@ test('only identical journey scripts share counters across preview ports', t => 
   assert.equal(data.guests.get(guest.hash).functions[0].ranges[0].count, 1);
   record([{ ...sample(1003), hash: digest(code + ' ') }]);
   assert.throws(() => mergeSnapshots(data), /differs from the built asset/);
+});
+
+test('a component trace must execute the named device using its own source map', async t => {
+  const { root, directory, sources } = fixture(t);
+  const source = join(root, 'devices/tone/src/panel.ts');
+  sources.add(source);
+  const js = await transform('export const display = true;', {
+    loader: 'ts', sourcefile: '../devices/tone/src/panel.ts', sourcemap: 'external',
+  });
+  const options = { root, id: 'tone', sources };
+  const path = join(directory, 'panel.js');
+  const trace = { path, code: js.code, sourceMap: JSON.parse(js.map), profile: range('http://localhost/panel.js', js.code, 1) };
+  const result = await componentCoverage(options, trace);
+  assert.deepEqual(result.files(), [source]);
+  assert.equal(result.getCoverageSummary().lines.covered, 1);
+  await assert.rejects(componentCoverage({ ...options, id: 'other' }, trace), /Missing source map/);
+  await assert.rejects(componentCoverage(options, { ...trace, profile: null }), /No executed component code/);
 });
 
 test('unmounted guest source remains in the denominator and stale inline bytes fail', async t => {
