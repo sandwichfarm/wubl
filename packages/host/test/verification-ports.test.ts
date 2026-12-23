@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import vectors from '../../../rust/verification/tests/publications.json';
+import { installWasmWorker } from './verification-worker-fixture.ts';
 import { verifyPublication } from '../src/verification.ts';
 import * as wasm from '../src/verification-wasm.ts';
 
@@ -22,18 +23,7 @@ it('uses the same local Wasm when a browser lacks workers or denies worker creat
 });
 
 it('uses a single Wasm worker with independent ports and rejects every pending request if it fails', async () => {
-  const scope = { onmessage: (_: MessageEvent) => { throw new Error('worker not started'); } };
-  vi.stubGlobal('self', scope);
-  await import('../src/verification-worker.ts');
-  const workers: LocalWorker[] = [];
-  class LocalWorker extends EventTarget {
-    terminate = vi.fn();
-    constructor() { super(); workers.push(this); }
-    postMessage(data: null, ports: MessagePort[]) {
-      scope.onmessage(new MessageEvent('message', { data, ports }));
-    }
-  }
-  vi.stubGlobal('Worker', LocalWorker);
+  const workers = await installWasmWorker();
   vi.stubGlobal('window', {});
   const read = vi.fn(async () => new Uint8Array(files[0]!.bytes));
   const results = await Promise.all([verifyPublication(event, read), verifyPublication(event, read)]);
@@ -64,6 +54,42 @@ function desktop(serve: (port: MessagePort) => void) {
     },
   });
 }
+
+it('fails closed across a burst if the packaged helper cannot start', async () => {
+  const attach = vi.fn((port: MessagePort) => { port.onmessage = () => port.close(); });
+  desktop(attach);
+  const read = vi.fn(async () => new Uint8Array(files[0]!.bytes));
+  const pending = Array.from({ length: 9 }, () => verifyPublication(event, read));
+  await Promise.all(pending.map(result => expect(result).rejects.toThrow('publication verifier stopped')));
+  expect(attach).toHaveBeenCalledTimes(9);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('releases the native slot when the port closes during an unfinished read', async () => {
+  const ports: MessagePort[] = [];
+  desktop(port => {
+    ports.push(port);
+    port.onmessage = () => port.postMessage({ get: expected.hash, servers: [] });
+  });
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const read = vi.fn(async () => { await delayed; return new Uint8Array(files[0]!.bytes); });
+  const active = Array.from({ length: 4 }, () => verifyPublication(event, read));
+  const stopped = active.map(result => expect(result).rejects.toThrow('publication verifier stopped'));
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4));
+    ports[0]!.close();
+    await stopped[0];
+    desktop(port => {
+      port.onmessage = () => { port.postMessage({ error: 'native refusal' }); port.close(); };
+    });
+    await expect(verifyPublication(event, async () => new Uint8Array())).rejects.toThrow('native refusal');
+  } finally {
+    for (const port of ports) port.close();
+    release();
+    await Promise.all(stopped);
+  }
+});
 
 it('keeps transport in the trusted host and accepts the native verdict over its own port', async () => {
   const blob = new Uint8Array(files[0]!.bytes);

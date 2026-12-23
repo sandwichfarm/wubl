@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
-import { isNappletAddress, resolveDevice } from '../src/resolve.ts';
+import { isNappletAddress, resolveDevice, verifyDevice } from '../src/resolve.ts';
+import { installWasmWorker } from './verification-worker-fixture.ts';
 import vectors from '../../../rust/verification/tests/publications.json';
 
 const { event, files, expected } = vectors[0]!;
@@ -35,6 +36,50 @@ function answer(events: unknown[]) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('can still verify a kept copy when all four native helpers are waiting for network bytes', async () => {
+  answer([event]);
+  const workers = await installWasmWorker();
+  const native: MessagePort[] = [];
+  let busy = 0;
+  vi.stubGlobal('window', {
+    location: { origin: 'https://studio.invalid' }, wublVerification: true,
+    postMessage(_: object, _target: string, [port]: [MessagePort]) {
+      native.push(port);
+      // The desktop queue cannot dispatch a fifth port before a release.
+      // Fail immediately on overbooking instead of hanging the test.
+      if (busy === 4) return port.close();
+      busy++;
+      port.onmessage = () => {
+        port.onmessage = () => { busy--; port.postMessage(expected); port.close(); };
+        port.postMessage({ get: expected.hash, servers: ['https://blobs.invalid'] });
+      };
+    },
+  });
+  let release!: () => void;
+  const unblock = new Promise<void>(resolve => { release = resolve; });
+  const fetch = vi.fn(async () => ({
+    ok: true, arrayBuffer: async () => { await unblock; return bytes.buffer; },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  const active = Promise.all(Array.from({ length: 4 }, () => resolveDevice(address, { relays })));
+  try {
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    expect(workers).toHaveLength(0);
+    const blobs = new Map([[expected.hash, bytes]]);
+    await expect(verifyDevice(address, { event, blobs })).resolves.toMatchObject(expected);
+    await expect(verifyDevice(address, { event: { ...event, content: 'changed' }, blobs })).rejects.toThrow(/signature/);
+    await expect(verifyDevice(address, { event, blobs: new Map([[expected.hash, new Uint8Array()]]) })).rejects.toThrow(/hash/);
+    expect(native).toHaveLength(4);
+    expect(workers).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  } finally {
+    release();
+    await active;
+  }
+  await expect(verifyDevice(address, { event, blobs: new Map([[expected.hash, bytes]]) })).resolves.toMatchObject(expected);
+  expect(native).toHaveLength(5);
+});
 
 it('selects only a valid named candidate, deduplicates relays and loads from signed server hints', async () => {
   const forged = { ...event, created_at: event.created_at + 1 };

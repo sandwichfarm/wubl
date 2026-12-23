@@ -4,6 +4,11 @@ import { verifyInWasm, type ReadBlob, type Verified } from './verification-wasm.
 type Reply = Verified | { error: string } | { get: string; servers: string[] };
 let worker: Worker | undefined;
 
+// Match the process limit in apps/desktop/verification.cjs. A helper stays
+// occupied while its caller reads each file, including slow network bodies.
+const NATIVE_LIMIT = 4;
+const nativeStarts = new Set<Promise<boolean>>();
+
 function browserWorker(): Worker | undefined {
   if (typeof Worker === 'undefined') return;
   try {
@@ -36,10 +41,36 @@ function parseReply(data: string | Reply): Reply {
  */
 export async function verifyPublication(event: NostrEvent, read: ReadBlob): Promise<Verified> {
   const wire = JSON.stringify(event);
-  const browser = typeof window !== 'undefined';
-  const native = browser && 'wublVerification' in window && window.wublVerification === true;
-  const backend = browser && !native ? browserWorker() : undefined;
-  if (!native && !backend) return verifyInWasm(wire, read);
+  if (typeof window === 'undefined') return verifyInWasm(wire, read);
+  if ('wublVerification' in window && window.wublVerification === true) {
+    // At capacity, wait only for a helper's first blob request or exit. If
+    // it exits before asking for bytes, try the released native slot. A
+    // missing helper or a refusal must never trigger a retry in Wasm.
+    while (nativeStarts.size >= NATIVE_LIMIT) {
+      if (await Promise.race(nativeStarts)) break;
+    }
+    if (nativeStarts.size < NATIVE_LIMIT) return verifyNatively(wire, read);
+  }
+  const backend = browserWorker();
+  return backend ? exchange(wire, read, backend) : verifyInWasm(wire, read);
+}
+
+async function verifyNatively(wire: string, read: ReadBlob): Promise<Verified> {
+  let started!: (reading: boolean) => void;
+  const first = new Promise<boolean>(resolve => { started = resolve; });
+  nativeStarts.add(first);
+  try {
+    return await exchange(wire, (hash, servers) => {
+      started(true);
+      return read(hash, servers);
+    });
+  } finally {
+    nativeStarts.delete(first);
+    started(false);
+  }
+}
+
+function exchange(wire: string, read: ReadBlob, backend?: Worker): Promise<Verified> {
   const { port1: port, port2 } = new MessageChannel();
   if (backend) backend.postMessage(null, [port2]);
   else window.postMessage({ type: 'wubl.verify.attach' }, window.location.origin, [port2]);
