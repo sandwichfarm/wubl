@@ -8,6 +8,30 @@ Values read **first / second** in milliseconds. “Context” is the first obser
 
 Each duration is a median with a separate minimum and maximum. The expandable table contains every signed paired change, second minus first. Browser startup, physical output latency and repeat visits with a populated browser cache are outside this experiment. [Reproduction steps](../../../tests/bench/sweep/README.md#cold-browser-startup) use `TRIALS=7` for these results.
 
+## Starting the mixer with the linked engine
+
+After [linking the engine](linking.md), the Web mixer still waited for the application to initialize. Holding each Wasm response for 100 ms delayed the two downloads in sequence. The [static check](../../../tests/e2e/static-studio.mjs) now holds the first responses until both requests arrive. With the [previous build](https://github.com/sandwichfarm/wubl/commit/906ca79d8d1db8de7f948094adbe2d5139873083), only the mixer missed that deadline.
+
+| Browser | Previous build, no delay | Previous build, 100 ms delay | Reference, no delay | Reference, 100 ms delay |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 399.9 | 572.6 | 373.9 | 373.5 |
+| Firefox | 648 | 790 | 610 | 600 |
+| WebKit | 373 | 470 | 357 | 353 |
+
+These are median times to 16 ready in the [local](runs/sequential-cold-0.jsonl.gz) and [delayed](runs/sequential-cold-100.jsonl.gz) comparisons. The reference has no startup Wasm requests.
+
+We compared three ways to start the mixer earlier. Each had seven fresh pairs per browser and condition against that previous build. The table shows the median **paired change** to 16 ready in milliseconds. Negative means faster. The two numbers in each cell are for local files and a 100 ms delay per Wasm response.
+
+| Where the requests start | Chromium | Firefox | WebKit | Faster delayed pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Independent mixer import | −0.3 / −88 | +13 / −57 | −2 / −2 | 19/21 |
+| Both from an async module at the end of the head | −2.8 / −118.8 | +4 / −56 | −2 / −4 | 20/21 |
+| Both immediately after the path correction | −12.9 / −132.7 | −1 / −63 | +1 / −9 | 21/21 |
+
+The [selected module](../../../apps/studio/src/audio/prepare-wasm.ts) starts after the frame policy and the redirect from `/app` to `/app/`. The main script also imports it, so both paths use a single evaluation. The engine gets the response for streaming compilation. The mixer keeps its bytes in case the worklet cannot clone the compiled module. The first attempt is consumed once, so RETRY can fetch a fresh copy. A native bridge or a window below the minimum size skips mixer preparation. Audio still starts through the usual backend.
+
+The [306 observations](runs/startup-trials.jsonl.gz) include 54 exploratory runs and 252 balanced runs. The `together` and `paired` prototypes grouped preparation with engine initialization and failed during construction in all six attempts. We kept those failures in the file. The three balanced comparisons above are `independent`, `async-fetch` and `early`. The chosen placement left the median request count unchanged in every browser and condition.
+
 ## Reference and Rust studio
 
 The first column in each pair is [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21). The second is [a156c42](https://github.com/sandwichfarm/wubl/commit/a156c42). Neither arm has any injected delay. The nine startup bindings take 309,894 bytes at gzip level 9 and the separate mixer takes another 19,582 bytes. The community bindings can start later. The signed publication reader stayed unloaded throughout this test. [42 raw observations](runs/cold.jsonl.gz).
@@ -62,7 +86,7 @@ Both arms used the Rust application. The first build removed the custom Vite chu
 
 ## Trying asynchronous scripts
 
-We also kept the concurrent build and changed its nine engine preload links to asynchronous module scripts. Both variants requested each engine once. The result varied by browser with no added latency. Delaying each Wasm response made this change slower in Chromium and Firefox. The shipped build keeps preload links.
+We also kept the concurrent build and changed its nine engine preload links to asynchronous module scripts. Both variants requested each engine once. The result varied by browser with no added latency. Delaying each Wasm response made this change slower in Chromium and Firefox. We kept the preload links in that build. The linked engine above uses one small startup script.
 
 ## Module preload and async scripts with no delay
 
