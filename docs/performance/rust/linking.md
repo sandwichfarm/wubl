@@ -372,3 +372,80 @@ Studio tree digests read in column order.
 - `141dc08ebb0f8a99792fa27179afffda94ffc2b7ea0b9cd4b724fb3b5d5e1db9`
 
 </details>
+
+## Compiler settings for the browser engine
+
+Keep the release setting of optimization level 3 with thin link-time optimization (LTO). Full LTO made repeated planning slightly faster, but increased the cost of editing automation in every process. Lower optimization levels reduced download size at a larger cost to playback planning.
+
+Using [0e1f774](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) in an isolated checkout, we rebuilt the nine-crate browser engine with Rust 1.99.1 and five release settings. The default `3-thin` build reproduced the shipped engine byte for byte. All builds kept the same 349 Wasm exports and TypeScript declarations. Each matched [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) on 53,406 Rust plans and 5,870 checks in 24 traces. The size table counts the Wasm file alone, compressed at gzip level 9.
+
+| Optimization and LTO | Wasm bytes | gzip bytes | gzip change |
+| --- | ---: | ---: | ---: |
+| 3-thin | 596,306 | 206,111 | 0.0% |
+| 3-fat | 571,078 | 202,297 | −1.9% |
+| 2-thin | 566,784 | 198,698 | −3.6% |
+| s-thin | 570,062 | 190,565 | −7.5% |
+| z-thin | 529,426 | 174,992 | −15.1% |
+
+The smallest variant saved 31,119 compressed bytes and took 51–119% more thread CPU to plan a block. Full LTO saved 3,814 compressed bytes and reduced median paired planner CPU by 1.8–3.2%. That saves a fraction of a microsecond per block in these cases. We checked eight other operations in the same binary before deciding.
+
+[Individual observations and build digests](runs/compiler-trials.json.gz) include 864 paired measurements. The [planner comparison](../../../tests/bench/sweep/planner.mjs) checked the event stream and observed 1,000 Wasm calls in a separate pass for each case. Each timed run then planned 1,000 blocks across 64 tracks with a seek after 400 blocks. The runner alternated which build ran first between successive pairs. Short and long clips use one region. The dense arrangement adds 2,048 automation points to its 512 regions per track.
+
+Results show **3-thin / alternate**. Setup includes preparing the project and starting the transport. The other column reports mean time per 512-frame block in each run, summarized by the median across trials. Δ gives the median of paired percentage changes. The final column counts trials in which the alternate planned faster. The two tables come from separate runs on Node 26.14.0 on an M4 Max. They isolate planner work and exclude browser delivery, mixer and device costs.
+
+### Elapsed time
+
+| Profile | Material per track | Setup ms | Setup Δ | Plan µs per block | Plan Δ | Faster pairs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 3-fat | Short clip | 0.216 / 0.214 | −0.2% | 3.96 / 3.79 | −3.5% | 27/36 |
+| 3-fat | 512 regions | 2.528 / 2.496 | +0.5% | 13.52 / 13.43 | −1.1% | 20/36 |
+| 3-fat | 2,048 notes | 3.354 / 3.228 | +0.2% | 3.00 / 2.86 | −4.2% | 25/36 |
+| 2-thin | Short clip | 0.209 / 0.215 | +7.5% | 3.94 / 4.40 | +10.0% | 1/36 |
+| 2-thin | 512 regions | 2.499 / 2.494 | −0.9% | 13.79 / 14.27 | +2.6% | 8/36 |
+| 2-thin | 2,048 notes | 3.463 / 3.512 | −1.7% | 3.03 / 3.70 | +21.5% | 1/36 |
+| s-thin | Short clip | 0.230 / 0.272 | +26.7% | 4.04 / 5.11 | +26.9% | 1/36 |
+| s-thin | 512 regions | 2.462 / 2.444 | −1.6% | 13.61 / 16.23 | +18.8% | 0/36 |
+| s-thin | 2,048 notes | 3.562 / 4.166 | +17.0% | 3.07 / 4.43 | +43.8% | 1/36 |
+| z-thin | Short clip | 0.215 / 0.358 | +68.5% | 3.99 / 8.63 | +118.5% | 0/36 |
+| z-thin | 512 regions | 2.526 / 2.508 | −1.3% | 13.63 / 20.58 | +50.7% | 0/36 |
+| z-thin | 2,048 notes | 3.720 / 4.315 | +22.7% | 3.04 / 5.15 | +70.7% | 0/36 |
+
+### Main-thread CPU time
+
+| Profile | Material per track | Setup ms | Setup Δ | Plan µs per block | Plan Δ | Faster pairs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 3-fat | Short clip | 0.219 / 0.232 | +5.6% | 3.92 / 3.79 | −2.6% | 30/36 |
+| 3-fat | 512 regions | 2.512 / 2.499 | +0.1% | 13.45 / 13.21 | −1.8% | 26/36 |
+| 3-fat | 2,048 notes | 3.572 / 3.325 | +0.3% | 3.02 / 2.92 | −3.2% | 25/36 |
+| 2-thin | Short clip | 0.204 / 0.207 | −0.9% | 3.95 / 4.36 | +10.3% | 1/36 |
+| 2-thin | 512 regions | 2.493 / 2.524 | −0.3% | 13.79 / 14.36 | +4.7% | 4/36 |
+| 2-thin | 2,048 notes | 3.522 / 3.545 | −1.1% | 3.06 / 3.67 | +19.1% | 3/36 |
+| s-thin | Short clip | 0.248 / 0.291 | +20.6% | 3.96 / 5.04 | +26.0% | 0/36 |
+| s-thin | 512 regions | 2.490 / 2.503 | −0.1% | 13.65 / 16.20 | +18.1% | 0/36 |
+| s-thin | 2,048 notes | 3.428 / 4.233 | +14.6% | 3.01 / 4.46 | +48.1% | 1/36 |
+| z-thin | Short clip | 0.218 / 0.343 | +53.5% | 3.96 / 8.55 | +119.0% | 0/36 |
+| z-thin | 512 regions | 2.528 / 2.543 | +0.9% | 13.79 / 20.65 | +51.0% | 0/36 |
+| z-thin | 2,048 notes | 3.615 / 4.206 | +22.5% | 3.02 / 5.14 | +68.8% | 1/36 |
+
+To compare two clean checkouts, generate the normal engine in the first. In the second, set `CARGO_PROFILE_RELEASE_OPT_LEVEL` and `CARGO_PROFILE_RELEASE_LTO` to the two parts of the profile name, then run `node scripts/build-rust.mjs --only engine --locked`. From the second checkout, run `TRIALS=12 node tests/bench/sweep/planner.mjs "$first" .` for elapsed time. The CPU pass used the sum of user and system microseconds from `process.threadCpuUsage()` divided by 1,000 for each clock reading.
+
+### Other operations in the linked engine
+
+The planner shares the same Wasm file with audio processing and project edits. We compared full LTO with the shipped thin LTO build in 4 new Node processes. Each discarded six warmup pairs per operation, then measured 20 alternating pairs. Adjacent processes reversed the operation order, which engine loaded first and which engine ran first. Both clocks sampled the same calls. We compared the output hashes of the first four calls and the final post-timing call for each operation. Each pair matched.
+
+The bus and strip checks process 512 stereo frames. The sample and encoding checks use 48,000 stereo frames. The automation check normalizes 32 lanes of 256 points each. Times are microseconds per operation. The tables show **thin / full** medians. Δ is the median paired change. The faster count compares CPU time in each pair.
+
+| Operation | Calls per batch | CPU µs | CPU Δ | Full faster | Elapsed µs | Elapsed Δ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 sources, four groups and eight returns | 24 | 236.04 / 233.29 | −0.6% | 44/80 | 237.74 / 234.08 | −0.8% |
+| Two filters and stereo width | 500 | 3.97 / 4.00 | +0.6% | 30/80 | 4.00 / 4.02 | +0.7% |
+| 16-bit WAV | 40 | 168.16 / 165.86 | −3.1% | 58/80 | 169.36 / 167.61 | −3.8% |
+| Float32 WAV | 40 | 66.04 / 68.26 | +1.7% | 34/80 | 67.44 / 69.60 | +2.0% |
+| Convert stereo to mono | 100 | 39.27 / 39.89 | +2.6% | 33/80 | 40.65 / 42.16 | +2.6% |
+| Resample 44.1 kHz to 48 kHz | 24 | 142.31 / 138.88 | −0.9% | 44/80 | 142.84 / 139.24 | −1.1% |
+| Stretch to 1.5× | 6 | 1022.83 / 1009.75 | −0.3% | 46/80 | 1024.74 / 1012.62 | −0.3% |
+| Normalize automation lanes | 40 | 180.26 / 187.02 | +4.6% | 23/80 | 183.29 / 192.30 | +5.4% |
+
+With full LTO, 16-bit WAV encoding used less CPU in all four processes. Automation normalization took 4.6% more CPU across paired batches and increased in all four processes. The bus sums showed a 0.6% reduction with different results across processes. Earlier browser comparisons also found no consistent startup improvement from full LTO. These results favor keeping thin LTO for the shared engine.
+
+[Individual observations and output digests](runs/compiler-operations.json.gz) include the per-process changes. The [bus budget fixture](../../../packages/engine/test/bus-budget.test.ts) describes the routing graph.
