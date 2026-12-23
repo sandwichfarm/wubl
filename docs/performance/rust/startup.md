@@ -100,6 +100,21 @@ The local Chromium cost varied between series. Firefox and WebKit gained most wh
 
 The page starts these requests after its frame policy and path checks. We [interrupted the first request for each file](../../../tests/e2e/static-studio.mjs) in Chromium, Firefox and WebKit. The engine fetched its file again during initialization. The mixer failure surfaced through the existing Retry action. Each browser reloaded and streamed all 16 devices after retrying.
 
+### Starting compilation sooner and lowering request priority
+
+We tested two more changes to [c355314](https://github.com/sandwichfarm/wubl/commit/c3553141821ab488c02980c3c9b6921040fa293e). The first started streaming compilation when the engine response arrived. The second requested both Wasm assets at low priority to give the other scripts more bandwidth. Each trial changed one variable in a copy of the built HTML. Each browser requested the engine and mixer once.
+
+| Change | Browser | Local change to 16 ready | Faster pairs | With 100 ms delay per Wasm response | Faster pairs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Early compilation | Chromium | +16.7 ms | 2/5 | +0.3 ms | 2/5 |
+| Early compilation | Firefox | +38.0 ms | 1/5 | +4.0 ms | 2/5 |
+| Early compilation | WebKit | −8.0 ms | 3/5 | +2.0 ms | 0/5 |
+| Low fetch priority | Chromium | +1.7 ms | 2/5 | +4.5 ms | 1/5 |
+| Low fetch priority | Firefox | −16.0 ms | 3/5 | −22.0 ms | 4/5 |
+| Low fetch priority | WebKit | 0 ms | 2/5 | +5.0 ms | 1/5 |
+
+These are median paired differences from [120 visits](runs/compile-trials.jsonl.gz). Neither variant improved startup consistently. Low priority helped Firefox in four of five delayed pairs. Chromium and WebKit got slower in four of five each. The release keeps the early requests at the browser’s default priority and lets the existing loader compile the engine.
+
 ## Starting the mixer with the linked engine
 
 After [linking the engine](linking.md), the Web mixer still waited for the application to initialize. Holding each Wasm response for 100 ms delayed the two downloads in sequence. The [static check](../../../tests/e2e/static-studio.mjs) now holds the first responses until both requests arrive. With the [previous build](https://github.com/sandwichfarm/wubl/commit/906ca79d8d1db8de7f948094adbe2d5139873083), only the mixer missed that deadline.

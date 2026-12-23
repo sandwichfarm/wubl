@@ -66,7 +66,7 @@ Bundled devices use FLOW directly. For older modules, a guest-side adapter trans
 
 Kehto Web and Kehto Rust are host libraries. Compiling host code to Wasm leaves the module format unchanged. A future **WASM projection** can use its own execution adapter at the module boundary. That work depends on its separate specification.
 
-The [earlier routing trials](../tests/bench/router/README.md) measured the former channel transport. At 64 modules a Rust adapter increased CPU time in all six paired browser and desktop trials. Those measurements predate FLOW. Kehto Web supplies the current Web binding on all three targets.
+See the [direct comparison of both FLOW hosts](performance/rust/flow-hosts.md) for the current placement. The [earlier router trials](../tests/bench/router/README.md) measured the former INC path.
 
 The host and studio both consult the deadline policy exposed by `@wubl/engine/lifecycle`. The host also uses `@wubl/engine/slot` for stateless insert math. Neither import exposes the project or the editor to a guest.
 
