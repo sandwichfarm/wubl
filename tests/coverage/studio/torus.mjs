@@ -221,13 +221,14 @@ function olderBrowser() {
   Document.prototype.webkitExitFullscreen = Document.prototype.exitFullscreen;
   delete Element.prototype.requestFullscreen;
   delete Document.prototype.exitFullscreen;
+  const allowed = new Promise(resolve => window.addEventListener('playbackallowed', resolve, { once: true }));
   window.AudioContext = class extends AudioContext {
     constructor(options) {
       super(options);
-      void this.suspend();
+      window.previewSuspended = this.suspend().then(() => this.state);
     }
     async resume() {
-      await new Promise(resolve => window.addEventListener('playbackallowed', resolve, { once: true }));
+      await allowed;
       await super.resume();
     }
   };
@@ -235,15 +236,25 @@ function olderBrowser() {
 
 async function deferredPreview(page) {
   const frame = await mount(page, 6, olderBrowser);
-  await frame.getByTestId('voice-organ').click();
-  assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup()), null);
-  assert.equal(await page.evaluate(() => window.__wubl.meters.peaks[6]), 0);
-  await frame.evaluate(() => window.dispatchEvent(new Event('playbackallowed')));
-  await page.waitForFunction(() => window.__wubl.meters.peaks[6] > 0.005);
+  // A real click creates the graph. Finish suspending it before choosing the voice.
+  await fullscreen(frame);
+  assert.equal(await frame.evaluate(() => window.previewSuspended), 'suspended');
+  // The 260 ms audition can pass between UI repaints. Capture each post-fader report.
+  const tap = await page.evaluateHandle(() => window.__wubl.studio.openLevels());
+  try {
+    await frame.getByTestId('voice-organ').click();
+    assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup()), null);
+    await page.waitForFunction(tap => tap.window.strips[6] !== undefined, tap);
+    assert.equal(await tap.evaluate(tap => tap.window.strips[6]), 0);
+    await frame.evaluate(() => window.dispatchEvent(new Event('playbackallowed')));
+    await page.waitForFunction(tap => tap.window.strips[6] > 0.005, tap);
+  } finally {
+    await tap.evaluate(tap => tap.close());
+    await tap.dispose();
+  }
   await frame.getByTestId('gyro-toggle').click();
   await frame.getByRole('status').filter({ hasText: 'Motion sensor isn’t available' }).waitFor();
   assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'unavailable');
-  await fullscreen(frame);
   await frame.getByTestId('info').click();
   const dialog = frame.getByRole('dialog', { name: 'About Torus' });
   await dialog.locator('..').dispatchEvent('click');
