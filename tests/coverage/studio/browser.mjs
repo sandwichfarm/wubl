@@ -45,7 +45,7 @@ export async function checkStudio(cases) {
   const server = await startPreview();
   try {
     const browser = await chromium.launch({ headless: true, args: [
-      '--mute-audio', '--use-mock-keychain', '--password-store=basic',
+      '--mute-audio', '--use-mock-keychain', '--password-store=basic', '--enable-unsafe-swiftshader',
       '--autoplay-policy=no-user-gesture-required', '--disable-background-networking',
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',

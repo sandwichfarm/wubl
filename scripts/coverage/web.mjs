@@ -90,7 +90,7 @@ async function measureUnminified(released) {
   await buildBrowser('studio', directory, [plugin]);
   const traces = await collectJourneys({
     root, directory, devices, sources: sources.sources, out: join(out, 'guest-logs'),
-    diagnostic: true, names: ['web-modules', 'torus'],
+    diagnostic: true, names: ['web-modules', 'torus', 'controls-torus'],
   });
   const { map, measured, unmeasured } = await guestCoverage({
     root, devices, sources: sources.sources, profiles: traces.guests, minify: false,

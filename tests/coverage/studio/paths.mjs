@@ -2,6 +2,6 @@
 // coverage profile, each with a fresh preview server and browser process.
 export const areas = [
   'timeline', 'notes', 'mixer', 'outputs', 'sampling', 'monitor', 'workspace',
-  'assistants', 'signin', 'discover',
+  'assistants', 'signin', 'discover', 'torus',
 ];
 export const controls = new Map(areas.map(area => ['controls-' + area, area]));
