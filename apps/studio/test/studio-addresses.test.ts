@@ -128,3 +128,67 @@ it.each([true, false])('validates and drains workbench reports once (capability 
   } finally { driver.close(); }
   expect(port.close).toHaveBeenCalledOnce();
 });
+
+async function startWorkbench() {
+  const { studio } = rig();
+  const port = channel('workbench', hash);
+  vi.spyOn(studio.host, 'mount').mockResolvedValue(port.handle);
+  const listen = port.handle.onMessage;
+  port.handle.onMessage = cb => { listen(cb); port.reply(instrument); };
+  port.respond(() => undefined);
+  const driver = await studio.benchDriver(source);
+  await driver.reset();
+  const answer = (sample: number) => port.reply({
+    type: 'block', t0: 0, frames: 1, pcm: Float32Array.of(sample, -sample),
+  });
+  return { driver, port, answer };
+}
+
+it('discards a timed-out block already on its way from the worker during reset', async () => {
+  const { driver, port, answer } = await startWorkbench();
+  try {
+    const timeout = expect(driver.render(0, 1, [])).rejects.toThrow('within 10 s');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await timeout;
+    port.send.mockImplementationOnce(() => {
+      answer(-1);
+      port.reply({ type: 'ready' });
+    });
+    await driver.reset();
+    const next = driver.render(0, 1, []);
+    answer(1);
+    expect((await next).pcm).toEqual(Float32Array.of(1, -1));
+  } finally { driver.close(); }
+});
+
+it('prevents a waiter from a failed batch taking the next run’s reply at the same clock', async () => {
+  const { driver, port, answer } = await startWorkbench();
+  try {
+    const earlier = driver.render(0, 1, []);
+    const failed = Promise.all([earlier, driver.render(1, 1, [])]);
+    port.reply({ type: 'block', t0: 1, frames: 1, pcm: new Float32Array(1) });
+    await expect(failed).rejects.toThrow('malformed block');
+    await driver.reset();
+    const next = driver.render(0, 1, []);
+    answer(1);
+    await expect(earlier).rejects.toThrow('interrupted');
+    expect((await next).pcm).toEqual(Float32Array.of(1, -1));
+  } finally { driver.close(); }
+});
+
+it('matches a live batch out of order and retires its outstanding waits on close', async () => {
+  const { driver, port, answer } = await startWorkbench();
+  const before = vi.getTimerCount();
+  const first = driver.render(0, 1, []);
+  const second = driver.render(1, 1, []);
+  port.reply({ type: 'block', t0: 1, frames: 1, pcm: Float32Array.of(0, 1) });
+  expect((await second).pcm).toEqual(Float32Array.of(0, 1));
+  answer(1);
+  expect((await first).pcm).toEqual(Float32Array.of(1, -1));
+  expect(vi.getTimerCount()).toBe(before);
+  const last = driver.render(2, 1, []);
+  driver.close();
+  await expect(last).rejects.toThrow('interrupted');
+  expect(vi.getTimerCount()).toBe(before);
+  expect(port.close).toHaveBeenCalledOnce();
+});

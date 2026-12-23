@@ -1285,7 +1285,7 @@ export class Studio extends ModuleRouter {
    * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
    */
   private async quarantine(src: ModuleSource): Promise<
-    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
+    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; interrupt(): void; close(): void }
     | { ok: false; reason: string; hello?: Hello }
   > {
     const id = newId('probe');
@@ -1296,6 +1296,13 @@ export class Studio extends ModuleRouter {
     const reports: unknown[] = [];
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
+    // One rejected render can end a batch while siblings still await replies.
+    let generation = 0;
+    const interrupt = () => {
+      generation++;
+      inbox.length = 0;
+      wake();
+    };
     let closedReason: string | null = null;
     const mounting = this.host.mount(id, src.html, {
       title: src.title, hash: src.hash, dTag: src.dTag, timeoutMs: PROBE_HELLO_MS, callerTimed: true,
@@ -1312,6 +1319,7 @@ export class Studio extends ModuleRouter {
     if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
     const close = () => {
       done = true;
+      interrupt();
       (handle as DeviceHandle | null)?.close();
       if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
     };
@@ -1321,14 +1329,20 @@ export class Studio extends ModuleRouter {
     };
     /** Wait for a message matching `pred` until `deadline` (performance.now ms); null on timeout, fault or close. */
     const waitFor = async (pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null> => {
-      for (;;) {
+      const current = generation;
+      while (current === generation) {
         const i = inbox.findIndex(pred);
         if (i >= 0) return inbox.splice(i, 1)[0]!;
         if (fault() !== null) return null;
         const left = deadline - performance.now();
         if (left <= 0) return null;
-        await new Promise<void>((r) => { const w = () => { wakers.delete(w); r(); }; wakers.add(w); setTimeout(w, left); });
+        await new Promise<void>((resolve) => {
+          const resume = () => { clearTimeout(timer); wakers.delete(resume); resolve(); };
+          const timer = setTimeout(resume, left);
+          wakers.add(resume);
+        });
       }
+      throw new Error('Workbench interrupted before reply');
     };
     const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
     if (!h) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
@@ -1346,7 +1360,7 @@ export class Studio extends ModuleRouter {
     this.kindHellos.set(src.address, hello);
     const enc = negotiateEncoding(hello.encodings);
     if (!enc) { close(); return { ok: false, reason: 'no common encoding', hello }; }
-    return { ok: true, hello, enc, inbox, reports, send: (m) => h.send(m), waitFor, fault, close };
+    return { ok: true, hello, enc, inbox, reports, send: (m) => h.send(m), waitFor, fault, interrupt, close };
   }
 
   /**
@@ -1364,10 +1378,12 @@ export class Studio extends ModuleRouter {
     return {
       hello: q.hello,
       async reset() {
-        // A fault from the last run (the module threw) is cleared: configure starts a fresh processor.
-        for (let i = q.inbox.length - 1; i >= 0; i--) if (q.inbox[i]!.type === 'fault' || q.inbox[i]!.type === 'block') q.inbox.splice(i, 1);
+        q.interrupt();
         q.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
         if (!(await q.waitFor((m) => m.type === 'ready', performance.now() + 5000))) throw fail('no ready after configure');
+        // A worker can post a completed block just before processing configure.
+        // Until ready arrives, every block still belongs to the previous run.
+        for (let i = q.inbox.length - 1; i >= 0; i--) if (q.inbox[i]!.type === 'block') q.inbox.splice(i, 1);
       },
       async render(t0, frames, events, input) {
         q.send({ type: 'render', t0, frames, events, bpm: 120, playing: true, ...(input ? { input: encodePcm(input.slice(), enc) } : {}) });
