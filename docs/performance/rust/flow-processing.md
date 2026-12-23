@@ -2,6 +2,10 @@
 
 These paired measurements on an Apple M4 Max separate two costs in the browser path. All times are medians, in nanoseconds per operation. The change column takes the median of `100 × (after / before − 1)` within each pair. The two time columns take medians independently. [All rounds](runs/flow-processing.json.gz) include the slower cases.
 
+For the cost of checking the source, registration and port on each reply, see
+[Validating a reply from a module frame](frame-port.md). Those trials include
+the transport and keep delivery separate from synchronous handler time.
+
 ## Payload inspection
 
 The guest and the host both check FLOW payloads. We compared the generated inspector and binding from [87363c0](https://github.com/napplet/web/commit/87363c0fe5223bc885071a18f7788522c756e068) and [a13fa53](https://github.com/napplet/web/commit/a13fa53547e782bab995919bf5b6b8508c148dc9) in Chromium 149.0.7827.55. The new inspector handles one backing store without allocating the collection needed for multiple stores. It still validates aliases, transfer ownership, structural limits and byte counts.
