@@ -2074,8 +2074,8 @@ export class Studio extends ModuleRouter {
         onProgress?.(b / blocks);
       }
       if (this.exportAbort) throw aborted('rendering');
-      // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
-      // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).
+      // Yield until at most 32 positions are incomplete. A slow guest gets a turn
+      // even when the remaining tracks answer synchronously from frozen audio.
       while (watch.backpressure(b + 1)) {
         if (this.exportAbort) throw aborted('rendering');
         checkStall('rendering');

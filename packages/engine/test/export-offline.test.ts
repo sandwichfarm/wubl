@@ -97,6 +97,33 @@ describe('offline replies and stem parity', () => {
     expect(render.gains.size).toBe(0);
   });
 
+  it('yields to one frame before seven frozen tracks consume its FLOW capacity', () => {
+    const render = new OfflineRender(0, 5000, 1000);
+    const tracks = Array.from({ length: 8 }, (_, ring) => ring);
+    const silence = new Float32Array(1024);
+    const blocks = render.prepare({
+      ...plan, bodyFrames: 512 * 257, tailSeconds: 0, expected: new Set(tracks), outs: [{ only: null }],
+    });
+    const frozen = tracks.slice(0, -1);
+    try {
+      let sent = 0;
+      while (sent < blocks && !render.backpressure(sent)) {
+        request(render, sent);
+        for (const ring of frozen) render.accept(ring, base + 512 * sent, silence);
+        sent++;
+      }
+      expect(sent).toBe(33);
+      // One out-of-order completion frees one position, even though the
+      // oldest request is still in flight. A duplicate cannot free a second.
+      render.accept(7, base + 512, silence);
+      render.accept(7, base + 512, silence);
+      expect(render.backpressure(sent)).toBe(false);
+      request(render, sent);
+      expect(render.backpressure(sent + 1)).toBe(true);
+      expect(render.partialBlocks()).toEqual([0]);
+    } finally { render.dispose(); }
+  });
+
   it('uses the strip when an unprocessed block has no separate raw view', () => {
     const render = new OfflineRender(0, 5000, 1000);
     render.prepare({ ...plan, bodyFrames: 512, tailSeconds: 0, expected: new Set([0]), outs: [{ only: new Set([0]), tap: 'post-fx' }] });

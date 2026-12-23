@@ -103,10 +103,10 @@ impl RenderCursor {
         self.last_block
     }
 
-    /// Keep a bounded number of outstanding replies, regardless of the
-    /// order in which the modules and bus chains complete.
-    pub fn backpressure(&self, sent: f64, received: f64) -> bool {
-        sent * self.per_block - received > WINDOW * self.per_block.max(1.0)
+    /// Release a slot only when every ring at that position has answered.
+    /// Frozen tracks can answer synchronously while a guest still needs a turn.
+    pub fn backpressure(&self, sent: f64) -> bool {
+        self.per_block > 0.0 && sent - self.flushed > WINDOW
     }
 
     pub fn draining(&self, received: f64) -> bool {
@@ -187,19 +187,19 @@ mod tests {
         c.schedule(512., 0.5 / HZ, 2);
         assert_eq!(c.frames(), 513.);
         assert_eq!(c.blocks(), 2.);
-        assert!(!c.backpressure(32., 0.));
-        assert!(c.backpressure(33., 1.));
-        assert!(!c.backpressure(33., 2.));
+        assert!(!c.backpressure(32.));
+        assert!(c.backpressure(33.));
         assert!(c.draining(3.));
         assert!(!c.draining(4.));
         c.flush(1.);
+        assert!(!c.backpressure(33.));
         assert_eq!(c.rendered(), 512.);
         c.flush(0.);
         assert_eq!(c.rendered(), 513.);
         assert_eq!(c.last_block(), 1.);
         c.schedule(100000., 0., 0);
         assert!(!c.draining(0.));
-        assert!(!c.backpressure(1000., 0.));
+        assert!(!c.backpressure(1000.));
     }
 
     #[test]

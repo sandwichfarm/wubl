@@ -103,7 +103,7 @@ export class OfflineRender {
     return first === undefined ? [] : [(first - this.base) / this.block];
   }
 
-  backpressure(sent: number): boolean { return this.cursor.backpressure(sent, this.received); }
+  backpressure(sent: number): boolean { return this.cursor.backpressure(sent); }
   draining(): boolean { return this.cursor.draining(this.received); }
 
   finish(): Float32Array[] {
