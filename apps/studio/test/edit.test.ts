@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyClip, emptyProject, newRegion, SCENES, TICKS_PER_BAR, type Project } from '@wubl/engine';
-import { clearTrack, deleteScene, dropClip, dropModule, dropOrder, dropScene, dropTrack, insertModule, insertScene, splitRegion } from '../src/edit.ts';
+import { emptyClip, emptyProject, mixDevice, newRegion, SCENES, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { clearTrack, deleteScene, deleteTrack, dropClip, dropModule, dropOrder, dropScene, dropTrack, insertModule, insertScene, splitRegion } from '../src/edit.ts';
 
 const BAR = TICKS_PER_BAR;
 const clip = (name: string) => ({ ...emptyClip(name, 1) });
@@ -90,6 +90,25 @@ describe('scenes', () => {
 });
 
 describe('tracks', () => {
+  it('drops automation for the deleted strip, instrument and effects while keeping the next track’s lanes', () => {
+    const p = song();
+    const points = [{ tick: 0, value: 0.4 }];
+    const keep = { device: 'inst-1', param: 'cutoff', points };
+    const automation = [
+      { device: mixDevice(p.tracks[0]!.id), param: 'pan', points },
+      { device: 'inst-0', param: 'cutoff', points },
+      { device: 'fx-a', param: 'mix', points },
+      keep,
+    ];
+    const songWithLanes = { ...p, arrangement: { ...p.arrangement!, automation } };
+    const first = ok(deleteTrack(songWithLanes, 0));
+    expect(first.arrangement!.automation).toEqual([keep]);
+    expect(first.tracks[0]!.instrument?.id).toBe(keep.device);
+    const second = ok(deleteTrack(first, 0));
+    expect(second.arrangement).not.toHaveProperty('automation');
+    expect(songWithLanes.arrangement.automation).toHaveLength(4);
+  });
+
   it('duplicating a track copies modules (new ids, same params), clips and lane', () => {
     const p = song();
     const d = ok(dropTrack(p, 0, 1, true));

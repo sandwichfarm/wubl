@@ -61,6 +61,27 @@ it('returns actual PNG and WAV data and compares a stored variant without swappi
   expect(s.project).toBe(live);
 });
 
+it('reports equal bass tones competing across the original song bars without rendering twice', async () => {
+  const { s, render } = studio();
+  s.addDevice('poly', 0);
+  s.addDevice('poly', 1);
+  s.renameTrack(0, 'LEAD');
+  s.renameTrack(1, 'PAD');
+  const preview = await dispatch(s, 'render_preview', { range: { bars: [3, 4] } });
+  const { result } = await dispatch(s, 'analyse_audio', { what: 'masking' });
+  expect(result).toMatchObject({
+    render: s.ears!.id,
+    clashes: expect.arrayContaining([expect.objectContaining({
+      a: '1 LEAD', b: '2 PAD', band: 'bass', bars: '3–4', severity: 1,
+    })]),
+    in_time: expect.arrayContaining([expect.objectContaining({
+      pair: '1 LEAD / 2 PAD', band: 'bass', bars: '3–4', kind: 'compete', simultaneous: 1, gap_db: 0,
+    })]),
+  });
+  expect(preview.result).toMatchObject({ first_bar: 3, render: s.ears!.id });
+  expect(render).toHaveBeenCalledOnce();
+});
+
 it('keeps the original stereo rate and song position when attaching a simulated live strip', async () => {
   const s = editingSong();
   const listen = vi.fn(async () => ({ pcm: tone(SAMPLE_RATE / 4), frame: 48_000, songTick: BAR }));
@@ -91,6 +112,12 @@ it('analyses a clip, the active scene and selected timeline bars using the actua
 
 it('validates structured objective criteria before measuring a default scene', async () => {
   const { s, render } = studio();
+  const metrics = await dispatch(s, 'objective', { action: 'metrics' });
+  expect(metrics.result).toMatchObject({
+    metrics: expect.arrayContaining([expect.objectContaining({
+      id: 'lufs', unit: 'LUFS', directions: expect.arrayContaining(['target']), default_direction: 'preserve',
+    })]),
+  });
   const start = (criterion: unknown) => runTool(s, 'objective', { action: 'start', goal: 'hold level', evaluate: [criterion] });
   for (const invalid of [null, {}, { direction: 'sideways' }, { metric: 'lufs', target: 'loud' }]) {
     expect(await start(invalid)).toMatchObject({ ok: false, error: expect.stringContaining('evaluate[0]') });

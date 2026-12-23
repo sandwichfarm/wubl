@@ -165,6 +165,29 @@ describe('agent profiles', () => {
 });
 
 describe('conversation data portability', () => {
+  it('pins a saved conversation without switching chats and deletes its transcript when it is open', async () => {
+    const { agent } = await panel();
+    const saved = agent.current;
+    saved.entries.push({ kind: 'user', text: 'Keep this mix' });
+    await agent.save();
+    agent.newConversation();
+    const second = agent.current;
+    second.entries.push({ kind: 'user', text: 'Try a slower tempo' });
+    await agent.save();
+    await agent.pin(saved.id, true);
+    expect(agent.current).toBe(second);
+    expect(agent.shown.find(c => c.id === saved.id)?.pinned).toBe(true);
+    await agent.open(saved.id);
+    expect(agent.current.meta.pinned).toBe(true);
+    expect(agent.current.entries).toEqual(saved.entries);
+    await agent.remove(saved.id);
+    expect(agent.current.id).not.toBe(saved.id);
+    expect(agent.current.entries).toEqual([]);
+    expect(agent.shown.map(c => c.id)).toEqual([second.id]);
+    expect(await agent.convs.body(saved.id)).toBeNull();
+    expect((await agent.convs.body(second.id))?.entries).toEqual(second.entries);
+  });
+
   it('exports only the requested project, includes live edits once and assigns the importing profile new ids', async () => {
     const { agent, flash } = await panel();
     await agent.saveConnection(blank(), 'never export this');

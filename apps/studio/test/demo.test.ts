@@ -75,6 +75,21 @@ describe('demo song', () => {
     for (const c of t.slots) if (c) for (const n of c.notes) expect(n.tick % S, `${c.name} tick ${n.tick}`).toBe(0);
   });
 
+  it('walks into each next bass root from the nearest scale note, including the loop back to bar one', () => {
+    const walk = p.tracks.flatMap(t => t.slots).find(c => c?.name === 'WALK')!;
+    const approaches = walk.notes.filter(n => n.tick % BAR === 14 * S);
+    expect(approaches).toHaveLength(PROG.A.length);
+    for (const [i, note] of approaches.entries()) {
+      const root = PROG.A[i]!.root;
+      const next = PROG.A[(i + 1) % PROG.A.length]!.root;
+      const direction = Math.sign(root - next);
+      expect(Math.sign(note.pitch - next)).toBe(direction);
+      expect(KEY_PCS).toContain(note.pitch % 12);
+      expect(Math.abs(note.pitch - next)).toBeLessThanOrEqual(2);
+      if (Math.abs(note.pitch - next) === 2) expect(KEY_PCS).not.toContain((next + direction) % 12);
+    }
+  });
+
   it('pitched parts stay in D minor (E♭ only in the bridge, B only over Am9)', () => {
     const pc = (n: Note) => ((n.pitch % 12) + 12) % 12;
     const pitched = p.tracks.filter((t) => t.instrument!.kind !== 'drums' && t.instrument!.kind !== 'dust');

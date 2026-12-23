@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { emptyClip, returnsOf, TICKS_PER_BAR } from '@wubl/engine';
+import { emptyClip, mixDevice, RETURN_A, returnsOf, sendParam, TICKS_PER_BAR } from '@wubl/engine';
 import { dispatch, editingSong, runTool } from './agent-dispatch.ts';
 import { codeOpener } from './bench-driver.ts';
 import { EXAMPLE_MODULE } from '../src/agent/prompt.ts';
@@ -65,6 +65,44 @@ it('reports pending effects in return and master chains using the saved title un
     })]),
     master: { effects: [{ chain: 1, module: 'fx-limit', bypassed: true, status: 'loading' }] },
   });
+});
+
+it('keeps sends and automation attached to the same bus when return B moves up to A', async () => {
+  const s = editingSong();
+  s.addDevice('fx-delay', RETURN_A + 1);
+  const buses = returnsOf(s.project);
+  const device = mixDevice(s.project.tracks[0]!.id);
+  for (const [i, bus] of buses.entries()) {
+    const db = i ? -12 : -6;
+    s.setSend(0, i, { db });
+    s.setAutomation(device, sendParam(bus.id), [{ tick: 0, value: db }]);
+  }
+  const before = s.project;
+  await dispatch(s, 'returns', { action: 'remove', return: 'A' });
+  const list = await dispatch(s, 'returns', { action: 'list' });
+  expect(list.result).toEqual({ returns: [{ track: 'A', name: 'RETURN A', effects: 1 }] });
+  expect(returnsOf(s.project)[0]!.id).toBe(buses[1]!.id);
+  expect(s.project.tracks[0]!.sends).toEqual([{ db: -12 }]);
+  expect(s.arrangement.automation).toEqual([{ device, param: sendParam(buses[1]!.id), points: [{ tick: 0, value: -12 }] }]);
+  s.undo();
+  expect(s.project).toBe(before);
+});
+
+it('unfreezes a track in one step and keeps its instrument and notes for editing', async () => {
+  const s = editingSong();
+  s.addDevice('poly', 1);
+  const clip = { ...emptyClip('PAD'), notes: [{ tick: 0, dur: 240, pitch: 60, vel: .8 }] };
+  s.setClip(1, 0, clip);
+  s.placeClip(1, 0, 0);
+  s.editTrack(1, t => ({ ...t, frozen: { sample: 'sha256:' + 'ca'.repeat(32), frames: 48000, at: 1 } }));
+  const frozen = s.project;
+  const out = await dispatch(s, 'track', { action: 'unfreeze', track: 2 });
+  expect(out.result).toEqual({ ok: true, track: 2, frozen: false });
+  expect(s.project.tracks[1]!.frozen).toBeUndefined();
+  expect(s.project.tracks[1]!.instrument).toBe(frozen.tracks[1]!.instrument);
+  expect(s.project.tracks[1]!.slots[0]).toBe(clip);
+  s.undo();
+  expect(s.project).toBe(frozen);
 });
 
 it('edits an independent region by ID after a different clip was selected, preserving placement and meter', async () => {

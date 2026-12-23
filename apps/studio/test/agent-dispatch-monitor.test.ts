@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { dispatch, editingSong } from './agent-dispatch.ts';
+import { dispatch, editingSong, runTool } from './agent-dispatch.ts';
 import { LevelWindow } from '../src/audio/levels.ts';
 import { moduleHealth, reportXruns } from '../src/audio/health.ts';
 
@@ -38,6 +38,20 @@ it('distinguishes an exhausted audio restart from a stopped instrument needing r
     modules: [{ module: 'acid', state: 'stopped', error: 'render failed', automatic_restarts: 2 }],
     next: 'module_health recover',
   });
+  const recover = vi.fn<typeof s.studio.recover>().mockResolvedValueOnce([stopped]).mockResolvedValueOnce([]);
+  s.studio.recover = recover;
+  expect(await runTool(s, 'module_health', { action: 'recover', ids: [1] })).toMatchObject({
+    ok: false, error: 'ids are module ids',
+  });
+  expect(recover).not.toHaveBeenCalled();
+  const retry = await dispatch(s, 'module_health', { action: 'recover', ids: [id] });
+  expect(recover).toHaveBeenCalledWith([id]);
+  expect(retry.result).toMatchObject({
+    ok: false, reloaded: [{ module: 'acid', where: 'track 1 chain 0', state: 'stopped', error: 'render failed' }],
+    note: expect.stringContaining('1 still not running'),
+  });
+  const healthy = await dispatch(s, 'module_health', { action: 'recover' });
+  expect(healthy.result).toMatchObject({ ok: true, reloaded: [], note: expect.stringContaining('nothing to recover') });
 });
 
 it('checks a silent instance against the same bundled instrument in a separate probe', async () => {

@@ -9,6 +9,22 @@ function phrase() {
   return s;
 }
 
+it('extends a waltz by a whole bar when merging a repeating row and undoes both edits together', async () => {
+  const s = phrase();
+  const before = s.selectedClip!;
+  const result = await dispatch(s, 'write_pattern', {
+    track: 1, slot: 1, mode: 'merge', grid: 3, bars: 2, pattern: { 67: '.x.' },
+  });
+  expect(result.result).toMatchObject({ ok: true, clip: before.name, bars: 2, notes: before.notes.length + 2 });
+  const after = s.selectedClip!;
+  expect(after.lengthTicks).toBe(6 * PPQ);
+  expect(after.meter).toEqual(before.meter);
+  expect(after.notes.filter(n => n.pitch === 60)).toEqual(before.notes);
+  expect(after.notes.filter(n => n.pitch === 67).map(n => n.tick)).toEqual([PPQ, 4 * PPQ]);
+  s.undo();
+  expect(s.selectedClip).toBe(before);
+});
+
 it('uses a reference groove for a variation and preserves its meter through an in-place transpose', async () => {
   const s = phrase();
   const slot = (i: number) => s.project.tracks[0]!.slots[i]!;

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { dispatch, editingSong, runTool } from './agent-dispatch.ts';
 import { library } from '../src/library.ts';
+import { Library, memoryKV } from '../src/projects.ts';
 
 vi.mock('../src/midi-map.ts', async original => {
   const api = await original<typeof import('../src/midi-map.ts')>();
@@ -20,6 +21,27 @@ it('lists versions by project id without loading that song', async () => {
   expect(reply.result).toMatchObject({
     id, open: false, versions: [{ version: 1, label: 'Before overdub', at: '2025-01-17T00:00:00.000Z' }],
   });
+  expect(s.project).toBe(before);
+});
+
+it('renames a stored project without switching songs and makes a live rename undoable', async () => {
+  const s = editingSong();
+  const before = s.project;
+  const saved = new Library(memoryKV());
+  const current = await saved.create(before);
+  const other = await saved.create(before, 'Other take');
+  vi.spyOn(library, 'get').mockImplementation(id => saved.get(id));
+  vi.spyOn(library, 'rename').mockImplementation((id, name) => saved.rename(id, name));
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'wubl.openProject' ? current.id : null });
+  const rename = async (id: string, name: string) => (await dispatch(s, 'projects', { action: 'rename', id, name })).result;
+  expect(await rename(other.id, 'Alt mix')).toMatchObject({ renamed: { id: other.id, open: false, name: 'Alt mix' } });
+  expect((await saved.load(other.id))?.name).toBe('Alt mix');
+  expect(s.project).toBe(before);
+  expect(s.undoCount).toBe(0);
+  expect(await rename(current.id, 'Final  mix')).toMatchObject({ renamed: { id: current.id, open: true, name: 'Final mix' } });
+  expect(s.project.name).toBe('Final mix');
+  expect((await saved.load(current.id))?.name).toBe(s.project.name);
+  s.undo();
   expect(s.project).toBe(before);
 });
 
