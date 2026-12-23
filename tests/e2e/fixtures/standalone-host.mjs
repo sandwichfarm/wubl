@@ -21,6 +21,7 @@ function guest() {
       handle.onClosed(reason => {
         observe();
         result.reasons.push(reason);
+        handle.onClosed(terminal => { result.retained = terminal; });
         result.late = handle.reply(id, pcm, { transfer: [pcm.buffer] });
         result.bytes = pcm.byteLength;
         result.signal = handle.signal(null);
@@ -30,7 +31,7 @@ function guest() {
   });
 }
 
-function installFrame(html) {
+function installFrame({ html, reason }) {
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   window.received = [];
@@ -44,7 +45,7 @@ function installFrame(html) {
         window.received.push([data.flowId, data.id, ...data.payload]);
       } else if (data.type === 'flow.signal') {
         window.received.push(data.payload);
-        port.postMessage({ type: 'flow.closed', flowId, reason: 'revoked' });
+        port.postMessage({ type: 'flow.closed', flowId, reason });
         port.close();
       } else throw Error('Unexpected guest message');
     };
@@ -59,6 +60,13 @@ function installFrame(html) {
 export async function standaloneHost(browser) {
   const script = fileURLToPath(new URL('../../../packages/shim/src/prelude.ts', import.meta.url));
   const result = await build({ entryPoints: [script], bundle: true, write: false, format: 'iife', minify: true });
+  const html = '<script>' + result.outputFiles[0].text + '\n(' + guest + ')()</script>';
+  // A browser reporting peer loss also gives revoked. Check a distinct
+  // explicit reason so that fallback alone cannot satisfy this test.
+  for (const reason of ['revoked', 'overloaded']) await checkTerminal(browser, html, reason);
+}
+
+async function checkTerminal(browser, html, reason) {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -68,13 +76,13 @@ export async function standaloneHost(browser) {
       ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
       : route.abort());
     await page.goto(url);
-    await page.evaluate(installFrame, '<script>' + result.outputFiles[0].text + '\n(' + guest + ')()</script>');
+    await page.evaluate(installFrame, { html, reason });
     await page.waitForFunction(() => window.received.length === 2, null, { timeout: 5000 });
     const [frame] = page.mainFrame().childFrames();
     await frame.waitForFunction(() => window.shutdown.reasons.length, null, { timeout: 5000 });
     assert.deepEqual(await page.evaluate(() => window.received), [['individual', 'first', 0.125, -0.75], 'pending']);
     assert.deepEqual(await frame.evaluate(() => window.shutdown), {
-      sent: true, detached: true, leakedPort: false, reasons: ['revoked'], late: false, bytes: 8, signal: false,
+      sent: true, detached: true, leakedPort: false, reasons: [reason], retained: reason, late: false, bytes: 8, signal: false,
     });
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
