@@ -27,6 +27,7 @@ class Symbols {
   projects = new Map();
   freezes = new Map();
   dates = new Map();
+  builds = new Map();
 
   project(id) {
     if (!/^p[0-9a-z]{12}$/.test(id)) return id;
@@ -75,7 +76,8 @@ class Symbols {
       assert.ok(Number.isSafeInteger(v) && v >= 0);
       return '<history age>';
     });
-    return json.replace(/[a-z0-9-]+-[a-z0-9]{9,}/gi, id => this.names.get(id) ?? id);
+    return json.replace(/sha256:[0-9a-f]{64}/g, id => this.builds.get(id) ?? id)
+      .replace(/[a-z0-9-]+-[a-z0-9]{9,}/gi, id => this.names.get(id) ?? id);
   }
 }
 
@@ -168,7 +170,7 @@ export class Replay {
     const [name, action] = selector.split('.');
     const result = await this.call(name, action ? { action, ...input } : input);
     assert.ok(!result.error, selector + ' failed: ' + result.error);
-    assert.notEqual(result.ok, false, selector + ' refused');
+    assert.notEqual(result.ok, false, selector + ' refused: ' + result.reason);
     const label = input.id ? { ...input, id: this.symbols.project(input.id) } : input;
     await this.mark('tool', describe(selector, label), registryRows(selector, actions), compare(result));
     return result;

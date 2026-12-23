@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { moduleBuilder } from '../instrument.mjs';
 
 const { torusBody, torusScene } = createRequire(new URL('../../../apps/studio/package.json', import.meta.url))('@wubl/device-torus/performance');
 const rows = 'Write a clip from a drum grid, chords, a progression or a melody';
@@ -95,7 +97,7 @@ async function windows(trace, target) {
   assert.ok(await page.evaluate(id => window.__wubl.cardSurface.includes(id), id));
 }
 
-async function versions(trace, target, code) {
+async function versions(trace, target, code, ids) {
   const original = await trace.run('get_module_source', target);
   assert.equal(original.code.trim(), code.trim());
   assert.equal(original.version, 1);
@@ -103,6 +105,7 @@ async function versions(trace, target, code) {
   await trace.refuse('patch_module', { ...target, edits: ambiguous }, /exactly once/, 'Ambiguous text replacement', revise);
   const edits = [{ old_text: "color: '#3D7BFF'", new_text: "color: '#3D7BEE'" }];
   const patch = await trace.run('patch_module', { ...target, edits, test: false }, revise);
+  assert.equal(patch.module, ids.patch);
   assert.equal(patch.swapped, 1);
   assert.equal(patch.version, 2);
   assert.equal((await trace.run('get_module_source', target)).code, original.code.replace('#3D7BFF', '#3D7BEE'));
@@ -112,22 +115,37 @@ async function versions(trace, target, code) {
   const fork = await trace.run('patch_module', { ...target, fork: true, name: 'REPORT COPY', test: false },
     'Fork a written module (a new module of its own)');
   assert.equal(fork.forked_from, patch.module);
+  assert.equal(fork.module, ids.fork);
   assert.equal(fork.swapped, 0);
   assert.equal(fork.version, 1);
   assert.notEqual(fork.module, patch.module);
   assert.equal((await trace.run('get_module_source', target)).module, patch.module);
 }
 
-export async function performance(trace) {
+// A freshly written module contains that build's SDK. Predict exactly three
+// hashes independently from the Studio, then compare their roles in the song.
+async function reporterBuilds(root, code, builds) {
+  const build = await moduleBuilder(root);
+  const id = (name, source) => 'sha256:' + createHash('sha256').update(build(name, source)).digest('hex');
+  const next = code.replace("color: '#3D7BFF'", "color: '#3D7BEE'");
+  const ids = { original: id('REPORTER', code), patch: id('REPORTER', next), fork: id('REPORT COPY', next) };
+  for (const [stage, hash] of Object.entries(ids)) builds.set(hash, '<reporter ' + stage + '>');
+  assert.equal(builds.size, 3);
+  return ids;
+}
+
+export async function performance(trace, root) {
   await gestures(trace);
   await program(trace);
   const target = { track: 6, chain: 0 };
   const code = await readFile(new URL('../../../apps/studio/test/fixtures/reporter-module.js', import.meta.url), 'utf8');
+  const ids = await reporterBuilds(root, code, trace.symbols.builds);
   const created = await trace.run('create_module', { name: 'REPORTER', code, track: target.track });
+  assert.equal(created.module, ids.original);
   assert.equal(created.role, 'instrument');
   assert.equal(created.track, target.track);
   await trace.page.waitForFunction(kind => window.__wubl.devices.some(d => d.kind === kind && d.status === 'streaming'), created.module);
   await notes(trace, target);
   await windows(trace, target);
-  await versions(trace, target, code);
+  await versions(trace, target, code, ids);
 }

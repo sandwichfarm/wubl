@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { matrix } from './actions/matrix.mjs';
+import { signedInstrument } from './actions/modules.mjs';
 import { replayActions } from './actions/replay.mjs';
 import { sourceTone } from './actions/samples.mjs';
 import { revision, verifyReference } from './reference.mjs';
@@ -19,6 +20,7 @@ const base = resolve(values.reference);
 verifyReference(base);
 const candidate = values.control ? base : resolve('.');
 const tone = await sourceTone(base);
+const instrument = await signedInstrument(base);
 const output = resolve('test-results/parity/actions');
 await mkdir(output, { recursive: true });
 
@@ -26,7 +28,7 @@ async function record(platform, root, ported) {
   const profile = await mkdtemp(join(tmpdir(), 'wubl actions '));
   try {
     return await visit({ platform, root, profile, ported, engine: 'chromium' }, page =>
-      replayActions(page, { platform, ported, tone }));
+      replayActions(page, { platform, ported, tone, instrument, root }));
   } finally {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -42,6 +44,7 @@ async function compare(platform) {
   const approvalStillVisible = { before: before.approvalStillVisible, after: after.approvalStillVisible };
   assert.ok(!approvalStillVisible.after || approvalStillVisible.before, 'Approval card newly stale after completion');
   const summary = { revision, platform, control: !!values.control, hits: after.hits, catalog: after.catalog,
+    builds: { before: before.builds, after: after.builds }, signedGuest: instrument.hash,
     extra: after.extra, before: before.steps, after: after.steps, approvalStillVisible };
   await writeFile(file('.json'), JSON.stringify(summary, null, 2) + '\n');
   assert.equal(after.steps.length, before.steps.length);

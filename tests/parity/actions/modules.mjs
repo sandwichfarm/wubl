@@ -1,23 +1,24 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
-import { DEVICE_RUNTIME } from '../../../apps/studio/src/generated/device-runtime.ts';
-import { wrapModule } from '../../../apps/studio/src/module-source.ts';
-import { FUZZSAW } from '../../e2e/fixtures/modules.mjs';
+import { sourceInstrument } from '../instrument.mjs';
 
 // Both runs see the same signed manifest. Only the ephemeral public address is
 // used in the song. The signing key never enters either application.
-const bytes = Buffer.from(wrapModule('FUZZSAW', FUZZSAW, DEVICE_RUNTIME));
-const hash = createHash('sha256').update(bytes).digest('hex');
 const server = 'https://modules.invalid';
 const identifier = 'saw-replay';
-const event = finalizeEvent({
-  kind: 35129, created_at: Math.floor(Date.now() / 1000), content: 'Synth for the replay',
-  tags: [['d', identifier], ['title', 'FUZZSAW'], ['x', hash], ['server', server]],
-}, generateSecretKey());
-const address = nip19.naddrEncode({ kind: event.kind, pubkey: event.pubkey, identifier, relays: ['wss://replay.invalid'] });
+export async function signedInstrument(reference) {
+  const bytes = Buffer.from(await sourceInstrument(reference));
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const event = finalizeEvent({
+    kind: 35129, created_at: Math.floor(Date.now() / 1000), content: 'Synth for the replay',
+    tags: [['d', identifier], ['title', 'FUZZSAW'], ['x', hash], ['server', server]],
+  }, generateSecretKey());
+  const address = nip19.naddrEncode({ kind: event.kind, pubkey: event.pubkey, identifier, relays: ['wss://replay.invalid'] });
+  return { bytes, hash, event, address };
+}
 
-export async function addressModule(trace) {
+export async function addressModule(trace, { bytes, hash, event, address }) {
   const { page } = trace;
   let manifests = 0, downloads = 0;
   let valid = true;

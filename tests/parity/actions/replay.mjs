@@ -19,7 +19,7 @@ import { workbench } from './workbench.mjs';
 
 // Run the same assertions in a production comparison and in a coverage browser.
 // The two-checkout command additionally compares every checkpoint and tool definition.
-export async function replayActions(page, { platform, ported, tone }) {
+export async function replayActions(page, { platform, ported, tone, instrument, root }) {
   const session = await connect(page, platform);
   const trace = new Replay(page, session.call, ported);
   await trace.connected(true, platform === 'web');
@@ -34,14 +34,15 @@ export async function replayActions(page, { platform, ported, tone }) {
   await workbench(trace);
   await render(trace);
   await samples(trace, tone);
-  await performance(trace);
+  await performance(trace, root);
   const approvalStillVisible = await sound(trace);
   await frozenAudio(trace);
   await recordTake(trace);
   await guestSurface(trace);
-  await addressModule(trace);
+  await addressModule(trace, instrument);
   const hits = await session.finish(ported);
   await trace.connected(false);
   assert.equal(trace.extra.length, ported ? 4 : 0);
-  return { steps: trace.steps, snapshots: trace.snapshots, extra: trace.extra, hits, catalog: session.catalog, approvalStillVisible };
+  const builds = Object.fromEntries(trace.symbols.builds);
+  return { steps: trace.steps, snapshots: trace.snapshots, extra: trace.extra, builds, hits, catalog: session.catalog, approvalStillVisible };
 }

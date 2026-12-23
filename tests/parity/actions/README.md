@@ -113,4 +113,6 @@ The [session harness](../upgrade/session.mjs) creates fresh profiles, mutes brow
 
 Each checkpoint covers the complete project, history and proposal summaries, permissions, selected objects, clipboards, layout and transport controls. Tool responses are also compared. Generated IDs receive stable aliases while retaining their prefixes and references. Creation and edit times are checked for consistency, history ages must be nonnegative and time-dependent fields are normalized. Live CPU, XRUN, frame and timing fields have separate validity checks. These runs make no timing or audio-device performance claims.
 
+The two builds load identical signed FUZZSAW bytes from the reference SDK. A fresh Workbench build embeds its own SDK, so its HTML and content address change. For the REPORTER original, patch and fork, the test independently rebuilds the expected HTML with each checkout's SDK and checks the full SHA-256 against the ID returned by the Studio. Only those three verified addresses receive corresponding names in the state comparison. The raw report keeps all six hashes. Every other content address compares directly.
+
 Both port runs require calls to the packaged Rust exports for editing authority, history commit, navigation and rollback, track sources, scene destinations and planning. The reference must run without those exports.

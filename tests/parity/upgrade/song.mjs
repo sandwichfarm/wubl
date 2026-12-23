@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { starter } from '../../../apps/desktop/test/session.mjs';
 import { FUZZSAW } from '../../e2e/fixtures/modules.mjs';
+import { sourceInstrument } from '../instrument.mjs';
 import { checkArchivePrivacy } from './account.mjs';
 
 const { unzipSync } = createRequire(new URL('../../../apps/studio/package.json', import.meta.url))('fflate');
@@ -12,11 +13,8 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Use the older SDK and encoder. An upgrade has to handle the module already on disk.
 export async function makeFixture(reference) {
-  const load = path => import(pathToFileURL(join(reference, path)).href);
-  const { DEVICE_RUNTIME } = await load('apps/studio/src/generated/device-runtime.ts');
-  const { wrapModule } = await load('apps/studio/src/module-source.ts');
-  const { encodeWav } = await load('packages/engine/src/wav.ts');
-  const html = wrapModule('FUZZSAW', FUZZSAW, DEVICE_RUNTIME);
+  const { encodeWav } = await import(pathToFileURL(join(reference, 'packages/engine/src/wav.ts')).href);
+  const html = await sourceInstrument(reference);
   const pcm = Float32Array.from({ length: 24_000 }, (_, i) =>
     Math.sin(Math.floor(i / 2) * 2 * Math.PI * (i % 2 ? 440 : 330) / 48_000) * 0.3);
   const wav = Buffer.from(encodeWav(pcm, 48_000, 'f32')).toString('base64');
