@@ -113,7 +113,9 @@ async function reviewPlayback(page) {
     HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
       if (kind === '2d' && !this.isConnected && this.height === scope.height) {
         HTMLCanvasElement.prototype.getContext = getContext;
-        window.__reviewSurfaceDenied = true;
+        // The first head may cover the orange trim handle or the background.
+        // Keep the actual pixels that the redraw has to restore.
+        window.__reviewBefore = scope.getContext('2d').getImageData(0, 0, scope.width, 1).data;
         return null;
       }
       return getContext.call(this, kind, ...args);
@@ -131,12 +133,13 @@ async function reviewPlayback(page) {
     const x = row.findIndex((v, i) => i % 4 === 1 && v > 180 && row[i - 1] < 60);
     return x > 0 && x;
   });
+  assert.equal(await page.evaluate(() => window.__reviewBefore instanceof Uint8ClampedArray), true);
   await page.waitForFunction(x => {
     const canvas = document.querySelector('[data-record-view] canvas');
     const row = canvas.getContext('2d').getImageData(0, 0, canvas.width, 1).data;
-    return row[x] < 100 && row.some((v, i) => i > x && i % 4 === 1 && v > 180 && row[i - 1] < 60);
+    const restored = row.subarray(x - 1, x + 3).every((v, i) => v === window.__reviewBefore[x - 1 + i]);
+    return restored && row.some((v, i) => i > x && i % 4 === 1 && v > 180 && row[i - 1] < 60);
   }, await first.jsonValue());
-  assert.equal(await page.evaluate(() => window.__reviewSurfaceDenied), true);
   await play.click();
   await page.waitForFunction(() => {
     const s = window.__wubl;
