@@ -467,8 +467,11 @@ it.each([Error('unavailable'), 'unavailable'])('settles a rejected worker pull w
   const stage = [{handle, events:[]}];
   const block = { track:0, t0:0, frames:1, bpm:120, playing:true, direct:false };
   expect(host.sendChain(stage, block, done)).toBe(true);
-  await vi.waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'unavailable', stage:0 }));
+  await vi.waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'unavailable', stage:0, deliveryFailed:true }));
   const peer = peers[0]!;
+  peer.onPull = pull => peer.post({type:'flow.pull.result',flowId:pull.flowId,id:pull.id,error:'unavailable'});
+  expect(host.sendChain(stage, { ...block, t0:256 }, done)).toBe(true);
+  await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith({ ms:[], error:'unavailable', stage:0 }));
   peer.onPull = pull => peer.reply(pull, Float32Array.of(9, 0.125, -0.5, 9).subarray(1, 3));
   expect(host.sendChain(stage, { ...block, t0:512 }, done)).toBe(true);
   await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith({ ms:[null], pcm:Float32Array.of(0.125, -0.5) }));

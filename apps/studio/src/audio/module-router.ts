@@ -302,11 +302,13 @@ export abstract class ModuleRouter {
     return { stages, events, slots };
   }
 
-  private failSink(track: number, token: number | undefined, failed?: Session) {
+  private failSink(track: number, token: number | undefined, stages: Session[], reply: ChainReply) {
     this.routedFailures++;
     if (token && this.directOwners.get(track)?.token === token) this.closeMixerRoute(track);
+    if (reply.stage === undefined || reply.deliveryFailed || !reply.error) return;
+    const failed = stages[reply.stage];
     if (failed && this.devices.get(failed.info.instanceId) === failed && failed.info.status !== 'stopped') {
-      this.stopDevice(failed, 'malformed block');
+      this.stopDevice(failed, reply.error === 'invalid block reply' ? 'malformed block' : `device fault: ${reply.error}`);
     }
   }
 
@@ -317,12 +319,12 @@ export abstract class ModuleRouter {
       s.sinkOutstanding = Math.max(0, (s.sinkOutstanding ?? 0) - 1);
     }
     if (this.exporting || this.audioRestarting) return;
-    if (reply.error === 'cancelled') {
+    // A processor can reject a pull with any text, including "cancelled".
+    if (reply.error === 'cancelled' && reply.stage === undefined) {
       if (!stages.some(s => s.info.status === 'stopped')) this.retireChain(job);
       return;
     }
-    const bad = reply.error === 'invalid block reply' && reply.stage !== undefined ? stages[reply.stage] : undefined;
-    this.failSink(job.track, token, bad);
+    this.failSink(job.track, token, stages, reply);
     this.lostBlocks++;
   }
 

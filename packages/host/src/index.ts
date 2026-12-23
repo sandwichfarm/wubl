@@ -71,6 +71,7 @@ export async function sha256Hex(text: string): Promise<string> {
 type ActiveChain = {
   done: (reply: ChainReply) => void; onSlow?: (stage: number) => void; keys: string[]; channels: string[];
   track: number; t0: number; frames: number; expires: number;
+  deliveryFailed?: true;
 };
 
 export class DeviceHost {
@@ -352,6 +353,7 @@ export class DeviceHost {
       if (count && count > 1) this.activeChannels.set(channel, count - 1);
       else this.activeChannels.delete(channel);
     }
+    if (reply.stage !== undefined && row.deliveryFailed) reply.deliveryFailed = true;
     try { row.done(reply); } catch (e) { console.error('[wubl] chain callback failed', e); }
     this.sinkMonitor.stopWhenIdle();
   }
@@ -412,7 +414,11 @@ export class DeviceHost {
       return;
     }
     try { this.local.send(channel, payload, true, id); }
-    catch (e) { this.local.chainFailure?.(id, channel, e instanceof Error ? e.message : String(e)); }
+    catch (e) {
+      // The worker still reports the stage and timings, but this pull never reached the guest.
+      active.deliveryFailed = true;
+      this.local.chainFailure?.(id, channel, e instanceof Error ? e.message : String(e));
+    }
   }
 
   private finishWork(reason: string) {
@@ -449,4 +455,11 @@ export class DeviceHost {
   }
 }
 
-export interface ChainReply { ms: (number | null)[]; pcm?: Float32Array; error?: string; stage?: number }
+export interface ChainReply {
+  ms: (number | null)[];
+  pcm?: Float32Array;
+  error?: string;
+  stage?: number;
+  /** The host could not deliver this stage's request. The processor did not reject it. */
+  deliveryFailed?: true;
+}
