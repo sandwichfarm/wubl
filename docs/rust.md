@@ -131,6 +131,7 @@ The static checks exercise both deployment roots, disconnected playback, editing
 
 | Further checks | Instructions |
 | --- | --- |
+| wubl live | [Offline boot, audio, drive removal and storage checks](performance/rust/live.md) |
 | Performance comparisons | [Power, thermal state and machine load](performance/rust/conditions.md) |
 | Regression and parity checks | [41 groups and 68 Studio journeys](performance/rust/checks.md), [compatibility findings and known limitations](performance/rust/regressions.md) |
 | Coverage measurements | [Coverage tables and comparison checks](performance/rust/coverage.md), [executable lines by file](performance/rust/runs/source-coverage.csv), [Rust counts](performance/rust/runs/rust-coverage.json.gz) and [browser and desktop counts](performance/rust/runs/web-coverage.json.gz) |

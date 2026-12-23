@@ -1,0 +1,37 @@
+# wubl live offline boot results
+
+The [x86-64 build](https://github.com/sandwichfarm/wubl/actions/runs/51426173628) packaged the Linux archive from the same workflow. Its test merge `a56769e7455d` has the same tree as [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885). The ISO grew by 5,515,264 bytes (0.91%). The [recorded measurements](runs/live.json) include artifact IDs, package and module digests, guest timestamps and captured sound lengths.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| v0.31.0 reference image | 604,403,712 | `17f3df25e264c289c0ba7ff21886ac852641d227933ed0eb70629e701b97d9a2` |
+| Branch image | 609,918,976 | `604111d6146a7c2ba09a0f1001316d4fcd7bcf9924b3581168eded5f3043331c` |
+| Linux package used by the build | 135,120,252 | `930c5e01e095f106b45583acbc592dbe9c11377416be470a7a955ec5c78f6c9b` |
+
+## Starting from RAM and from the drive
+
+The [boot test](../../../iso/test/boot.mjs) uses a virtual USB stick with no network adapter. Startup is guest uptime at the first report with Studio, Cage, the audio engine and PipeWire running. It excludes time before the kernel starts. RAM is whole-guest memory at that report. Peak memory is the highest active sample. The test removes the stick in RAM mode and waits for all four processes to report again with the stick gone. Ctrl+W must close the application and return to the session menu.
+
+| Execution | Image | Mode | Firmware | Startup, s | RAM, MiB | After eject, MiB | Peak, MiB | Sound, dBFS |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| KVM | Port | RAM | BIOS | 13.83 | 1,249 | 1,284 | 1,335 | -12.9 |
+| KVM | Port, boot 1 | drive | BIOS | 9.63 | 770 | — | 869 | -12.9 |
+| KVM | Port, boot 2 | drive | BIOS | 9.54 | 730 | — | 857 | -12.9 |
+| KVM | Port | RAM | UEFI | 13.52 | 1,236 | 1,281 | 1,320 | -12.9 |
+| TCG | v0.31.0 | RAM | BIOS | 52.74 | 1,100 | 1,318 | 1,318 | Silent |
+| TCG | v0.31.0 | RAM | UEFI | 51.88 | 1,092 | 1,310 | 1,332 | Silent |
+| TCG | Port | RAM | BIOS | 50.98 | 1,087 | 1,291 | 1,322 | Silent |
+| TCG | Port | RAM | UEFI | 52.20 | 1,115 | 1,298 | 1,331 | Silent |
+
+The KVM tests ran on Linux x86-64. The space bar started playback and the virtual sound card captured audio on all four boots. In drive mode, [two successive boots](../../../iso/test/persistence.sh) opened the same IndexedDB on the ext4 data volume. Both saw the same Studio port. On the second boot the previous log matched the first log byte for byte and the new log differed.
+
+For the local comparison, QEMU emulator version 11.1.2 emulated x86-64 on Apple silicon. The order was reference BIOS, port BIOS, port UEFI and reference UEFI. We used a short temporary directory alias for the QEMU control socket after the longer path exceeded the local socket name limit. The earlier attempts ended before any guest ran. Software emulation can miss real-time audio deadlines. Use KVM for the audio check and compare timings only within the same execution mode. Physical USB devices, Secure Boot and audio interfaces remain unverified.
+
+## Repeat the RAM test
+
+Follow the [Live build instructions](../../../iso/README.md) and select the ISO. Use an empty output directory with a short path. Select `kvm` on a Linux host with KVM support or `tcg` for software emulation.
+
+```sh
+node iso/test/boot.mjs --iso "$image" --offline --accel "$accel" --firmware bios --out "$dir/bios"
+node iso/test/boot.mjs --iso "$image" --offline --accel "$accel" --firmware uefi --out "$dir/uefi"
+```
