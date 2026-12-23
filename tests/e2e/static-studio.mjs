@@ -239,6 +239,9 @@ async function check(browser, engine, base) {
       const [page] = context.pages();
       if (page) report.failure = await page.evaluate(() => ({
         audio: window.__wubl?.audioError,
+        context: window.__wubl?.studio.ctx?.state,
+        time: window.__wubl?.studio.ctx?.currentTime,
+        frame: window.__wubl?.studio.audibleFrame,
         status: window.__wubl?.status,
         devices: window.__wubl?.devices.map(d => [d.kind, d.status]),
         proof: window.__staticProof,

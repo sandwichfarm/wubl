@@ -94,6 +94,13 @@ jobs:
         with:
           sha256: ${{ needs.test.outputs.digest }}
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Start a silent 48 kHz audio device for browser playback
+        run: &browser-audio |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_audio rate=48000 channels=2
+          pactl set-default-sink ci_audio
+          test "$(pactl get-default-sink)" = ci_audio
       - name: Compose the homepage and studio at /app/
         run: pnpm --filter @wubl/web build && node scripts/build-site.mjs
       - run: pnpm check:site
@@ -156,6 +163,8 @@ jobs:
         with:
           sha256: ${{ needs.test.outputs.digest }}
       - run: pnpm exec playwright install --with-deps chromium firefox
+      - name: Start the browser audio device for playback and timing checks
+        run: *browser-audio
       - name: Install the loopback bunker signer for the Nostr tests
         working-directory: ${{ runner.temp }}
         run: |
@@ -210,6 +219,9 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev
       - name: Check coverage reports and gates
         run: node --test tests/coverage/*.test.mjs
+      - name: Start the browser audio device for coverage
+        if: matrix.scope == 'application'
+        run: *browser-audio
       - name: Measure Studio, modules, workers and CLI tools
         if: matrix.scope == 'application'
         run: |
