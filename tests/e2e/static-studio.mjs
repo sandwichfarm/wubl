@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportScene, ready, starter } from '../../apps/desktop/test/session.mjs';
 import { distribution } from './fixtures/static-distribution.mjs';
+import { standaloneHost } from './fixtures/standalone-host.mjs';
 import { holdBindings, launchBrowser, observeStudio } from './fixtures/static-probe.mjs';
 
 const dist = resolve(process.env.DIST || fileURLToPath(new URL('../../apps/studio/dist', import.meta.url)));
@@ -207,6 +208,8 @@ const failures = [];
 for (const engine of (process.env.WUBL_ENGINES || 'chromium').split(',').map(s => s.trim())) {
   const browser = await launchBrowser(engine);
   try {
+    try { await standaloneHost(browser); }
+    catch (error) { failures.push(new Error(engine + ' standalone guest', { cause: error })); }
     for (const base of ['/app/', '/']) {
       try { await check(browser, engine, base); }
       catch (error) { failures.push(new Error(engine + ' ' + base, { cause: error })); }

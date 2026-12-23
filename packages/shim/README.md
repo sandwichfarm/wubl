@@ -4,6 +4,12 @@ A standalone NIP-5D Web host can install `window.napplet` with `installWublRunti
 
 The studio uses Kehto's prelude and grants only `flow`. The private local binding implements [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). It needs no signer, relay or network access. Module authors use the injected `window.napplet.flow` API or `runDevice` from `@wubl/device`.
 
+## Ending a session
+
+When a processor is still reachable, send `flow.closed` with its `flowId` and a close reason before you close the host port. Use `revoked` when withdrawing a grant. Retire outstanding work in the host immediately. A browser can [disentangle the ports](https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports) without notifying the guest. The shim also retires handles on a decoding error or a port close event where the runtime supports one.
+
+After `onClosed`, a late `reply` returns `false` and leaves the buffer with the guest. A successful send means the local transport accepted the message. Only a response from the host can confirm receipt.
+
 ## Install
 
 ```sh
