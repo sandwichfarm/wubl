@@ -4,7 +4,7 @@ import { c, field, info, section } from '@wubl/sdk/term';
 /** Agent skills for wubl modules: wubl's own, layered over a few upstream ones. */
 export const WUBL_SKILLS = [
   { name: 'wubl-module', does: 'entry point: idea → sound design → build → check → deploy' },
-  { name: 'build-wubl-device', does: 'the device contract, DSP rules, params, pages, surfaces' },
+  { name: 'build-wubl-device', does: 'use @wubl/device for DSP, parameters, pages and surfaces' },
   { name: 'wubl-check', does: 'run and read wubl conformance (both passes)' },
   { name: 'wubl-deploy', does: 'publish with the #wubl topic; never without a dry run' },
 ] as const;
