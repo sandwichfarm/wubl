@@ -1,5 +1,7 @@
 # Fixed 40 ms playback at 16 and 64 modules
 
+This pilot predates the FLOW migration. Both applications still used INC. The [guest buffer comparison](guest-buffers.md) measures FLOW on both hosts.
+
 All 24 runs completed without an audio interruption, missing reply or horizon increase. The two builds together received all 2,704,720 scheduled module replies. Each run plays for a fixed time, so one or two blocks can cross the measurement boundary.
 
 At 64 modules, Chromium CPU was nearly unchanged. The port’s desktop CPU moved by +8.2, −3.3 and −3.3 percentage points across the three pairs. The first pair also had the greatest increase in simultaneous CPU use outside the measured process tree. These observations do not establish an overall CPU improvement. At 64 modules the port used more resident memory in all three pairs on each target. Median RSS rose 39 MiB in Chromium and 21 MiB on the desktop.

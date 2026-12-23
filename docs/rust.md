@@ -138,6 +138,8 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Shorter coverage check | Use `--journeys` in place of `--extended-journeys` and omit `--require-changes` to collect a partial report under `test-results/coverage/journeys`. |
 | Algorithm timings and regression cases | [Rust engine](performance/rust-kernels.md) and [community queries](performance/rust-community.md) |
 | Audio pressure and deadlines | [Matched performance sweeps](../tests/bench/sweep/README.md) |
+| Editing during playback | [Matched 24-device runs and the earlier concurrent failure](performance/rust/editing.md) |
+| FLOW costs | [Payload checks and request preparation](performance/rust/flow-processing.md), [transferring and copying guest output](performance/rust/guest-buffers.md) |
 | Native packaging and device checks | [Desktop verification](native/README.md#verification) |
 | Boot, sound and writable data on removable media | [Live image](../iso/README.md) |
 
