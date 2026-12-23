@@ -1,24 +1,20 @@
 // pnpm build && node tests/e2e/torus.mjs
 // Test the shipped, sandboxed instrument with desktop playback muted.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { previewPort as port, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkSequence } from './torus-sequence.mjs';
 import { chromium } from 'playwright';
 
-const port = process.env.WUBL_PORT ?? '4317';
 const url = `http://127.0.0.1:${port}/`;
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', port, '--strictPort', '--bypass-lock'], { stdio: 'ignore' });
+const server = await startPreview();
 const gpu = process.platform === 'darwin' && !process.env.WUBL_SOFTWARE
   ? ['--enable-gpu', '--use-angle=metal'] : ['--enable-unsafe-swiftshader'];
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio', ...gpu] });
+let browser;
 
 try {
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break;
-    await sleep(100);
-  }
+  browser = await chromium.launch({ headless: true, args: ['--mute-audio', ...gpu] });
   const html = readFileSync(new URL('../../devices/torus/dist/device.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /\b(fetch|WebSocket|EventSource|RTCPeerConnection|XMLHttpRequest|sendBeacon)\s*\(|\/api\/(rtc|ws|popular)/);
 
@@ -237,6 +233,6 @@ try {
   await page.close();
   await checkSequence(browser, url);
 } finally {
-  await browser.close();
-  server.kill();
+  await browser?.close();
+  await server.close();
 }

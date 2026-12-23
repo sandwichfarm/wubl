@@ -11,7 +11,7 @@
 // where ctx = { url, root, browser, check(name, ok, detail?), open(query?) → { page, errors, context } }.
 // `open` gives a fresh studio page (empty storage, the starter song, every device streaming); pages and their
 // contexts are closed after the test. A test fails if any check fails or it throws.
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -23,19 +23,13 @@ const only = process.argv[2];
 const files = readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort().filter((f) => !only || basename(f, '.mjs') === only);
 if (!files.length) { console.error(only ? `no instrument test "${only}" in tests/e2e/instruments` : 'no instrument tests'); process.exit(1); }
 
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-let serverLog = '';
-server.stdout.on('data', (d) => { serverLog += d; });
-server.stderr.on('data', (d) => { serverLog += d; });
+const server = await startPreview();
 
 let failures = 0;
 let browser;
 try {
   const url = `http://127.0.0.1:${PORT}/`;
-  let up = false;
-  for (let i = 0; i < 300 && !up; i++) { try { up = (await fetch(url)).ok; } catch {} if (!up) await new Promise((r) => setTimeout(r, 100)); }
-  if (!up) throw new Error(`preview server did not start on ${PORT}\n${serverLog}`);
+  if (!(await fetch(url)).ok) throw new Error(`preview server did not start on ${PORT}`);
   browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
 
   for (const file of files) {
@@ -73,7 +67,7 @@ try {
   failures++;
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} instrument check(s) failed` : '\nall instrument checks passed');
 process.exit(failures ? 1 : 0);

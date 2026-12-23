@@ -17,6 +17,7 @@
 //
 //   node tests/e2e/nostr.mjs      (builds its own `--mode e2e` copy of the studio; WUBL_PORT overrides 4371)
 import { spawn, spawnSync } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -247,11 +248,8 @@ const hookIn = (dir) => { try { return readdirSync(join(root, 'apps/studio', dir
 const prodHook = hookIn('dist');
 check('the production build has none of the e2e hooks (the e2e build does)', prodHook === false && hookIn(E2E_DIST) === true, prodHook === null ? 'apps/studio/dist missing' : '');
 
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort', '--bypass-lock', '--outDir', E2E_DIST], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-process.on('exit', () => server.kill());
+const server = await startPreview({ port: PORT, outDir: E2E_DIST });
 const url = `http://127.0.0.1:${PORT}/`;
-for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) break; } catch { /* starting */ } await sleep(150); }
 
 // ---------------------------------------------------------------- the fence: nothing leaves this machine
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
@@ -1120,7 +1118,7 @@ try {
   });
 } finally {
   await browser.close();
-  server.kill();
+  await server.close();
   for (const x of [relayA, relayB, relayC, relayD, blossomA, blossomB, ...extra]) x.close();
 }
 

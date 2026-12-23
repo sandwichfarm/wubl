@@ -6,14 +6,14 @@
 // aborted and fail the run. Writes the PR screenshots. Never opens a visible window.
 //
 //   node tests/e2e/viewport.mjs      (expects apps/studio/dist to be built; builds its own e2e copy beside it)
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = process.env.WUBL_PORT ?? '4317';
 const E2E_PORT = process.env.WUBL_E2E_PORT ?? String(Number(PORT) + 10);
 const E2E_DIST = 'node_modules/.e2e-dist';
 let failures = 0;
@@ -25,12 +25,6 @@ const built = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'bu
 check('the e2e build builds', built.status === 0);
 const hookIn = (dir) => readdirSync(join(root, 'apps/studio', dir, 'assets')).some((f) => f.endsWith('.js') && readFileSync(join(root, 'apps/studio', dir, 'assets', f), 'utf8').includes('__wublE2E'));
 check('the production build has no e2e hook (the e2e build does)', !hookIn('dist') && hookIn(E2E_DIST));
-
-// vite itself, not through pnpm, so kill() stops the server; two previews of one project need --bypass-lock.
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const preview = (port, ...more) => spawn(vite, ['preview', '--host', '127.0.0.1', '--port', port, '--strictPort', '--bypass-lock', ...more], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-const server = preview(PORT);
-const e2eServer = preview(E2E_PORT, '--outDir', E2E_DIST);
 
 /** Abort every request that leaves this machine and remember it: the run fails if there is any. */
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
@@ -189,9 +183,11 @@ const sweep = async (p) => {
   return over;
 };
 
+const server = await startPreview();
+let e2eServer;
 try {
+  e2eServer = await startPreview({ port: E2E_PORT, outDir: E2E_DIST });
   const url = `http://127.0.0.1:${PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
   const watch = (p) => { p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); };
@@ -299,7 +295,6 @@ try {
 
   // ---------------------------------------------------------------- signed in (the e2e build): avatar, DISCOVER and N TO PUBLISH
   const e2eUrl = `http://127.0.0.1:${E2E_PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(e2eUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const signed = await browser.newPage({ viewport: { width: 1440, height: 800 } });
   watch(signed);
   await fence(signed);
@@ -337,8 +332,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
-  e2eServer.kill();
+  await Promise.all([server.close(), e2eServer?.close()]);
 }
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

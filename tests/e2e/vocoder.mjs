@@ -6,20 +6,19 @@
 // without asking for the microphone again. Writes the screenshots.
 //
 //   WUBL_PORT=4327 node tests/e2e/vocoder.mjs [outDir]   (expects apps/studio/dist to be built)
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = Number(process.env.WUBL_PORT ?? 4317);
 const BASE = `http://127.0.0.1:${PORT}`;
 const shots = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(root, 'docs/screenshots'));
 const op1Shots = join(root, 'docs/op1/screenshots');
 mkdirSync(shots, { recursive: true });
 
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -35,7 +34,6 @@ async function exportWav(page, mode) {
 const peakOf = (wav) => { const x = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.byteLength)); let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; };
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`${BASE}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({
     headless: true,
     args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
@@ -224,6 +222,6 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();
 } finally {
-  server.kill();
+  await server.close();
 }
 process.exitCode = failures ? 1 : 0;

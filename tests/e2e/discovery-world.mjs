@@ -13,7 +13,8 @@
 //   node tests/e2e/discovery-world.mjs             (builds its own `--mode e2e` copy of the studio)
 // WUBL_PORT: preview port (4373). WUBL_RELAY_BASE: first of 43 relay ports (24400). WUBL_SHOTS: another folder for the
 // screenshots. WUBL_BEFORE=1: for a studio without the `lookupRelays` setting, which refuses settings it does not know.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { preview } from './fixtures/fenced-studio.mjs';
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,14 +61,8 @@ const { owner, follows, second, flooded, quiet, lookup, boot, reachable, unreach
 info(`${world.relays.length} relays; ${follows.length} follows, ${second.length} more in the second hop; ${world.soleRelays.follows} relays are the only home of some follow`);
 info(`unreachable (every write relay refuses or never answers): ${unreachable.map((p) => `${p.name} [${p.hop === 1 ? 'follow' : '2nd hop'}: ${p.writes.map((r) => r.name).join(' + ')}]`).join(', ')}`);
 
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort', '--bypass-lock', '--outDir', E2E_DIST], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-let gone = false;
-server.on('exit', () => { gone = true; });
-process.on('exit', () => server.kill());
-const url = `http://127.0.0.1:${PORT}/`;
-for (let i = 0; i < 200 && !gone; i++) { try { if ((await fetch(url)).ok) break; } catch { /* starting */ } await sleep(100); }
-if (gone) { check(`the preview server runs on port ${PORT}`, false, 'is the port in use? set WUBL_PORT'); world.close(); process.exit(1); }
+const { server, url } = await preview(PORT, E2E_DIST);
+if (!url) { check(`the preview server runs on port ${PORT}`, false, 'is the port in use? set WUBL_PORT'); world.close(); process.exit(1); }
 
 // ---------------------------------------------------------------- the browser and its fence: nothing leaves this machine
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
@@ -269,7 +264,7 @@ try {
   check('the run finished', false, String(e?.message ?? e).split('\n')[0].slice(0, 200));
 } finally {
   await browser.close();
-  server.kill();
+  await server.close();
   world.close();
 }
 

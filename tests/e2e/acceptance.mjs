@@ -1,13 +1,11 @@
 // MVP acceptance, headless (never a visible window). Each check maps to a line
 // of docs/00-mvp-and-roadmap.md "Acceptance test". Run after `pnpm build`:
 //   node tests/e2e/acceptance.mjs [--skip-network]
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFileSync } from 'node:fs';
 import { nip19 } from 'nostr-tools';
 import { chromium } from 'playwright';
 
-const ROOT = new URL('../..', import.meta.url).pathname;
-const PORT = process.env.WUBL_PORT ?? '4317';
 const URL_ = `http://127.0.0.1:${PORT}/?starter`; // the starter groove (the demo song is checked in demo.mjs)
 const skipNetwork = process.argv.includes('--skip-network');
 let failures = 0;
@@ -18,8 +16,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: ROOT, stdio: 'ignore' });
-for (let i = 0; i < 200; i++) { try { if ((await fetch(URL_)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+const server = await startPreview();
 
 /** Pull an Int16 WAV (after the 44-byte header) out of the page as a plain array of samples. */
 async function exportScene(page, mode = 'scene') {
@@ -224,7 +221,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 process.exit(failures ? 1 : 0);
 

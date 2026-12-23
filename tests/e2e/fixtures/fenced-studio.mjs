@@ -1,7 +1,8 @@
 // The studio as the Nostr e2e checks drive it (profile.mjs, feed.mjs): its own `--mode e2e` build served on
 // 127.0.0.1, a headless page that cannot reach anything but this machine, PASS / FAIL lines, screenshots that stay
 // under 600 KB, and signing in with a key.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { startPreview } from '../../../apps/studio/test/preview.mjs';
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,13 +31,13 @@ export function build(dist, shots, check) {
 }
 
 export async function preview(port, dist) {
-  const server = spawn(join(root, 'apps/studio/node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', port, '--strictPort', '--bypass-lock', '--outDir', dist], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-  let gone = false;
-  server.on('exit', () => { gone = true; });
-  process.on('exit', () => server.kill());
-  const url = `http://127.0.0.1:${port}/`;
-  for (let i = 0; i < 200 && !gone; i++) { try { if ((await fetch(url)).ok) break; } catch { /* starting */ } await sleep(100); }
-  return gone ? null : url;
+  try {
+    const server = await startPreview({ port, outDir: dist });
+    return { server, url: `http://127.0.0.1:${port}/` };
+  } catch (error) {
+    console.error(error);
+    return { server: null, url: null };
+  }
 }
 
 /**

@@ -7,7 +7,8 @@
 // with the hash its URL says. Screenshots go to docs/screenshots/publish-audio/.
 //
 //   node tests/e2e/publish-audio.mjs      (builds its own `--mode e2e` copy of the studio; WUBL_PORT overrides 4391)
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
@@ -141,12 +142,7 @@ mkdirSync(SHOTS, { recursive: true });
 const built = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'build', '--mode', 'e2e', '--outDir', E2E_DIST, '--emptyOutDir', '--logLevel', 'error'], { cwd: root, stdio: 'inherit' });
 check('the e2e build builds', built.status === 0);
 const url = `http://127.0.0.1:${PORT}/`;
-const taken = await fetch(url).then(() => true, () => false);
-if (taken) { console.log(`FAIL  port ${PORT} is already in use: set WUBL_PORT to a free one`); process.exit(1); }
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort', '--bypass-lock', '--outDir', E2E_DIST], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-process.on('exit', () => server.kill());
-for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) break; } catch { /* the preview server is still starting */ } await sleep(150); }
+const server = await startPreview({ port: PORT, outDir: E2E_DIST });
 
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
 const offsite = [];
@@ -324,7 +320,7 @@ try {
 } finally {
   await browser.close();
   for (const s of [relayA, relayB, store]) s.close();
-  server.kill();
+  await server.close();
 }
 check('nothing left 127.0.0.1', !offsite.length, offsite.slice(0, 3).join(' '));
 console.log(failures ? `\n${failures} failed` : '\nall passed');

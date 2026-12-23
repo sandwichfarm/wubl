@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { runJourneys } from '../../scripts/studio-journeys.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -75,4 +79,32 @@ test('stops on an interrupted or missing browser process', t => {
   const failed = new Error('unable to launch');
   assert.throws(() => invokeOne({ error: failed }), failed);
   assert.equal(invokeOne({ status: 0 }), 0);
+});
+
+test('a journey owns its exact preview port and releases it for the next build', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'wubl-preview-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const busy = createServer().listen(0, '127.0.0.1');
+  await once(busy, 'listening');
+  const { port } = busy.address();
+  for (const dir of ['dist', 'test-build']) {
+    mkdirSync(join(root, dir));
+    writeFileSync(join(root, dir, 'index.html'), dir);
+  }
+  try {
+    await assert.rejects(startPreview({ root, port }), new RegExp(`Port ${port} is already in use`));
+  } finally { await busy[Symbol.asyncDispose](); }
+  for (const outDir of [undefined, 'test-build']) {
+    const server = await startPreview({ root, port: String(port), outDir });
+    try {
+      const page = await fetch(`http://127.0.0.1:${port}/`);
+      assert.equal(await page.text(), outDir ?? 'dist');
+    } finally { await server.close(); }
+  }
+});
+
+test('a bad port cannot silently select a different build', () => {
+  for (const port of ['invalid', 0, -1, 1.5, 65536]) {
+    assert.throws(() => startPreview({ port }), /fixed TCP port/);
+  }
 });

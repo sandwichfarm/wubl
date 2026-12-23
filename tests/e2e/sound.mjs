@@ -9,7 +9,7 @@
 // stub WebMCP, as tests/e2e/samples.mjs.
 //
 //   node tests/e2e/sound.mjs      (expects apps/studio/dist to be built; WUBL_PORT overrides 4391)
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +22,7 @@ const OUT = join(root, 'docs/sound');
 const SHOTS = process.env.WUBL_SHOTS === '1';
 const FAKE_KEY = 'sk-FAKE-e2e-key-not-real';
 const t0 = Date.now();
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT });
 let failures = 0, checks = 0;
 const check = (name, ok, detail = '') => { checks++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const transcript = [];
@@ -48,7 +48,6 @@ const DESCRIPTION = 'A softly struck porcelain-and-wood percussion instrument wi
 
 try {
   mkdirSync(OUT, { recursive: true });
-  for (let i = 0; i < 300; i++) { try { if ((await fetch(`${BASE}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
@@ -325,7 +324,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
   writeFileSync(join(OUT, 'demo.json'), `${JSON.stringify({ issue: 69, scenario: '§18', at: new Date().toISOString(), checks, failures, steps: transcript }, null, 1)}\n`);
 }
 console.log(`sound e2e: ${checks} checks, ${failures} failed, ${((Date.now() - t0) / 1000).toFixed(1)} s`);

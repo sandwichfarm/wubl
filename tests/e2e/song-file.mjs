@@ -10,7 +10,7 @@
 //
 //   node tests/e2e/song-file.mjs                (expects apps/studio/dist to be built; WUBL_PORT overrides 4317)
 //   WUBL_SHOTS=1 node tests/e2e/song-file.mjs   also writes docs/song-file/*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -27,8 +27,7 @@ const { strFromU8, unzipSync, zipSync } = createRequire(join(root, 'apps/studio/
 const shots = process.env.WUBL_SHOTS === '1';
 const SHOTS = join(root, 'docs/song-file');
 const OUT = join(root, 'test-results/song-file');
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shot = async (page, name) => { if (shots) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, `${name}.png`) }); } };
@@ -104,7 +103,6 @@ async function projectNames(page) {
 
 try {
   const url = `http://127.0.0.1:${PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   await mkdir(OUT, { recursive: true });
 
@@ -318,7 +316,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

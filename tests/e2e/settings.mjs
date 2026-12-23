@@ -4,7 +4,7 @@
 //
 //   node scripts/build-devices.mjs && pnpm --filter @wubl/studio build
 //   WUBL_PORT=4396 node tests/e2e/settings.mjs        (WUBL_SHOTS=1 writes docs/settings/*.png)
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ const here = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.WUBL_ROOT ? resolve(process.env.WUBL_ROOT) : here;
 const shots = process.env.WUBL_SHOTS === '1';
 const PORT = process.env.WUBL_PORT ?? '4396';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT, root: join(root, 'apps/studio') });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shotDir = join(here, 'docs/settings');
@@ -46,7 +46,6 @@ function reply(body) {
 }
 
 try {
-  for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   // The minimum viewport (viewport.ts): the window has to fit there.
   // A preference people already have, in today's key: it must still be read.
@@ -184,7 +183,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
 process.exit(failures ? 1 : 0);

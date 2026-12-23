@@ -8,7 +8,7 @@
 //
 //   node tests/e2e/conversations-file.mjs                (expects apps/studio/dist to be built; WUBL_PORT overrides 4317)
 //   WUBL_SHOTS=1 node tests/e2e/conversations-file.mjs   also writes docs/conversations-file/*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,6 @@ const { strFromU8, unzipSync } = createRequire(join(root, 'apps/studio/package.j
 const shots = process.env.WUBL_SHOTS === '1';
 const SHOTS = join(root, 'docs/conversations-file');
 const OUT = join(root, 'test-results/conversations-file');
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shot = async (page, name) => { if (shots) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, `${name}.png`) }); } };
@@ -111,12 +109,11 @@ async function main() {
   const notJson = join(OUT, 'not-a-conversation.json');
   await writeFile(notJson, JSON.stringify({ tracks: [] }));
 
-  const url = await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('preview did not start')), 30000);
-    server.stdout.on('data', (d) => { const m = String(d).match(/http:\/\/[\w.]+:\d+/); if (m) { clearTimeout(t); resolve(`${m[0].replace('127.0.0.1', 'localhost')}/`); } });
-  });
-  const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+  const server = await startPreview();
+  const url = `http://localhost:${PORT}/`;
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
     // ---- profile A: import, export
     const a = await profile(browser, url);
     await keepAsProject(a.page);
@@ -191,11 +188,11 @@ async function main() {
     await shot(b.page, 'opened-zip-chat');
     check('B: no page errors', b.errors.length === 0, b.errors.join(' | '));
   } finally {
-    await browser.close();
-    server.kill();
+    await browser?.close();
+    await server.close();
   }
   console.log(failures ? `\n${failures} failed` : '\nall passed');
   process.exit(failures ? 1 : 0);
 }
 
-main().catch((e) => { console.error(e); server.kill(); process.exit(1); });
+main().catch((e) => { console.error(e); process.exit(1); });
