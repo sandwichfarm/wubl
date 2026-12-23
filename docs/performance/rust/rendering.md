@@ -55,3 +55,15 @@ The browser table gives median milliseconds inside the guest for 188 blocks of 5
 | Vocoder, combined filter loop | All bands | 37.463 | 21.667 | −42.5% | 8/8 |
 
 Poly reuses unchanged oscillator increments and filter coefficients on the same control clock. Moving voices showed no consistent benefit. The first vocoder loop helped with a track input and cost more with a live input. The combined loop advances both filter banks and the envelope together, preserves the order of summation and avoids rounding intermediate values to Float32. It ran faster in every measured pair. These isolated times exclude sandbox delivery and mixing.
+
+## Session with 64 modules
+
+Four matched sets exercised editor changes and live capture for 12 seconds per build in muted Chromium on the same M4 Max. The [12 observations](runs/processor-session.jsonl.gz) rotate the order and retain the original timing and CPU fields. The only replacement is the local distribution path. All 12 were clean from the start and the adaptive horizon stayed at 40 ms. Each trial exported twice. All 24 WAV files were 3,356,944 bytes with SHA-256 `28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772`.
+
+| Build | Median CPU, % of one core | Median resident MiB | First WAV, ms | Second WAV, ms |
+| --- | ---: | ---: | ---: | ---: |
+| [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) · original | 105.72 | 1,613.7 | 4,193 | 4,134 |
+| [86806ff](https://github.com/sandwichfarm/wubl/commit/86806ffce5b605feb8f8a9b9b924713612f60a03) · grouped export, limiter and Poly | 115.29 | 1,636.9 | 3,767 | 3,713 |
+| [31a6855](https://github.com/sandwichfarm/wubl/commit/31a68551dbbb246b545921f52dd327032854b739) · also combined vocoder loop | 116.07 | 1,654.9 | 3,625 | 3,507 |
+
+The first export took 13.6% less time than the original. During steady playback this port used 10.36 more percentage points of one core and 41.2 MiB more resident memory. These short measurements compare processor changes. The longer load tests measure capacity and stability.
