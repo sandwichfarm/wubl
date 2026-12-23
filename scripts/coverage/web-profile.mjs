@@ -107,8 +107,10 @@ async function play(page, origin, query = '') {
     });
     let route;
     if (query) {
-      await page.waitForFunction(() => window.__wubl.studio.routingDiagnostics.sinkBlocks > 0);
+      const sink = new URLSearchParams(query).get('sink') === 'worker';
+      if (sink) await page.waitForFunction(() => window.__wubl.studio.routingDiagnostics.sinkBlocks > 0);
       route = await page.evaluate(() => window.__wubl.studio.routingDiagnostics);
+      assert.equal(route.sinkBlocks > 0, sink);
       assert.equal(route.sinkErrors, 0);
       assert.equal(route.sinkWorkerFailures, 0);
     }
@@ -120,6 +122,23 @@ async function play(page, origin, query = '') {
   } finally {
     await finish();
   }
+}
+
+const routes = [
+  ['sinkWorker', '?sink=worker', 'main'],
+  ['runtimeWorker', '?kehto=worker', 'worker'],
+  ['combinedWorker', '?sink=worker&kehto=worker', 'worker'],
+  ['runtimeFallback', '?sink=worker&kehto=worker', 'main'],
+];
+
+function denyCombinedWorker() {
+  const Worker = window.Worker;
+  window.Worker = class extends Worker {
+    constructor(url, options) {
+      if (options?.name === 'wubl-runtime-sink') throw new DOMException('Worker blocked by host policy', 'SecurityError');
+      super(url, options);
+    }
+  };
 }
 
 export async function collectProfiles(directory) {
@@ -136,21 +155,22 @@ export async function collectProfiles(directory) {
     const page = await browser.newPage(options);
     const result = await play(page, server.origin);
     await page.close();
-    // The pinned Kehto release does not expose the worker endpoint lookup
-    // from kehto/web#572. Its fallback must still stream through the sink.
-    for (const fallback of [false, true]) {
+    // FLOW supports both runtime placements. Exercise the failure fallback
+    // separately so silent fallback cannot make a requested worker look healthy.
+    for (const [name, query, expected] of routes) {
       const session = await browser.newPage(options);
+      const fallback = name === 'runtimeFallback';
+      if (fallback) await session.addInitScript(denyCombinedWorker);
       const warnings = [];
       session.on('console', message => {
         if (message.type() === 'warning' && message.text().includes('using main runtime')) warnings.push(message.text());
       });
-      const query = fallback ? '?sink=worker&kehto=worker' : '?sink=worker';
       const worker = await play(session, server.origin, query);
-      assert.equal(worker.recording.route.runtime, 'main');
+      assert.equal(worker.recording.route.runtime, expected, name);
       assert.equal(warnings.length > 0, fallback);
       assert.equal(worker.recording.sha, result.recording.sha, 'Sink placement changed exported audio');
       result.profiles.push(...worker.profiles);
-      result.recording[fallback ? 'runtimeFallback' : 'sinkWorker'] = worker.recording;
+      result.recording[name] = worker.recording;
       await session.close();
     }
     for (const realm of ['page', 'worker', 'worklet']) {

@@ -70,6 +70,21 @@ The [earlier routing trials](../tests/bench/router/README.md) measured the forme
 
 The host and studio both consult the deadline policy exposed by `@wubl/engine/lifecycle`. The host also uses `@wubl/engine/slot` for stateless insert math. Neither import exposes the project or the editor to a guest.
 
+### Worker placement
+
+The default keeps Kehto and the render chain on the Studio thread. The other placements remain opt-in. FLOW binds each processor when Kehto authenticates the frame, so these routes need no INC endpoint lookup.
+
+| Web query | Kehto runtime | Render chain |
+| --- | --- | --- |
+| None | Studio | Studio |
+| `?sink=worker` | Studio | Independent worker |
+| `?kehto=worker` | Runtime worker | Studio |
+| `?kehto=worker&sink=worker` | Runtime worker | Same worker as the runtime |
+
+Desktop uses `WUBL_RUNTIME_WORKER=1` and `WUBL_SINK_WORKER=1`. The two private host links carry device and render controls. Guests see only the original authenticated port. When the browser denies construction of the combined worker, the Studio can keep the independent sink and run Kehto on the Studio thread.
+
+The [browser coverage run](../scripts/coverage/web-profile.mjs) checks the reported placement, demand for sink blocks, virtual input and the complete exported WAV for every row. It also forces a worker construction failure and checks that playback recovers on the expected route. The [startup probe](../tests/e2e/worker-start.mjs) delays Wasm while the worker is receiving its first messages.
+
 ### Native services
 
 The [macOS shell trial](../tests/bench/shell/README.md) kept the original studio and audio helper fixed while comparing Electron with Tauri and WKWebView. The WebKit host used less memory. At 64 modules it missed startup audio in all three trials. The Electron host passed all three, so desktop keeps its Chromium interface.

@@ -94,7 +94,9 @@ xychart-beta
 
 Use [the matched sweep](../tests/bench/sweep/README.md) with `TRACK_LIMIT=32` when comparing to these older results. The 64-track sweep can duplicate additional instruments at the same module count. Report these as separate layouts.
 
-## Routing experiments on the current host
+## Routing experiments on the earlier INC host
+
+The switches below are still available. See [FLOW placement](rust.md#worker-placement) for the current host. The lookup and loopback port requirements in this experiment applied to the INC implementation.
 
 The [32-module editing trials](performance/109/routing.md) compare six routes on web and packaged desktop. At a fixed 40 ms, the default and released sink worker both completed all nine trials cleanly. The independent worker used more CPU in both browsers. It remains opt-in. The trial set includes all observed failures in the pinned placement experiment.
 
