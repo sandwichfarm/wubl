@@ -16,6 +16,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { nsecEncode } from 'nostr-tools/nip19';
+import { publishReserved } from '../../e2e/fixtures/publish-licence.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
@@ -52,6 +53,16 @@ const PROBE = () => {
   new PerformanceObserver((l) => { for (const e of l.getEntries()) p.long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
   window.WebSocket = class extends window.WebSocket { constructor(...a) { super(...a); p.sockets++; } };
 };
+async function sampleResult(page) {
+  const note = page.locator('[data-nostr-discover-note]', { hasText: /added|could not|failed/i });
+  await note.waitFor({ timeout: 90000 });
+  const title = await note.innerText();
+  if (title !== 'added take.wav to your samples' || await note.evaluate(n => n.classList.contains('bad'))) {
+    throw new Error(`Sample download failed: ${title}`);
+  }
+  return title;
+}
+
 async function run(b, rep) {
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -118,7 +129,7 @@ async function run(b, rep) {
     await step('publish the song', async () => {
       await page.evaluate(() => window.__wublE2E.replan());
       await page.keyboard.press('Meta+Shift+P');
-      await page.locator('[data-nostr-publish]').click({ timeout: 60000 });
+      await publishReserved(page);
       const sign = page.locator('[data-nostr-sign]'), toast = page.locator('[data-nostr-sign-toast-open]');
       await sign.or(toast).first().waitFor({ timeout: 60000 });
       if (await toast.isVisible()) await toast.click();
@@ -135,8 +146,7 @@ async function run(b, rep) {
       await page.locator('[data-nostr-discover-kind="samples"]').click();
       await page.locator('[data-nostr-discover-row][data-kind="samples"]').first().click({ timeout: 60000 });
       await page.locator('button[data-nostr-discover-open]', { hasText: 'SAMPLES' }).click({ timeout: 60000 });
-      await page.locator('[data-nostr-discover-note]', { hasText: /added|could not|failed/i }).waitFor({ timeout: 90000 });
-      return page.locator('[data-nostr-discover-note]').innerText();
+      return sampleResult(page);
     });
   } finally { await browser.close(); }
   return out;
