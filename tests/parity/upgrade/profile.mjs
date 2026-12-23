@@ -82,13 +82,17 @@ async function library(page, fixture, fresh) {
   }, { ...fixture, fresh });
 }
 
-async function playback(page, fixture) {
+export async function waitForPlayback(page, fixture) {
   await page.waitForFunction(({ sample, kind, track }) => {
     const s = window.__wubl;
     return s.isLocked('tempo') && s.devices.every(d => d.status === 'streaming') &&
-      s.devices.some(d => d.kind === kind && d.hello?.name === 'FUZZSAW') &&
+      s.devices.some(d => d.kind === kind && d.hello?.name === 'FUZZSAW' && d.hello.protocol === '0.6.0') &&
       [...s.studio.devices.values()].some(d => d.info.track === track && d.sent.has(sample));
   }, fixture);
+}
+
+async function playback(page, fixture) {
+  await waitForPlayback(page, fixture);
   const stems = await page.evaluate(async track => {
     const outs = [0, track].map(i => ({ only: new Set([i]), tap: 'post-fx' }));
     const { pcm } = await window.__wubl.studio.renderBuffers([{ row: 0, bars: 1 }], 0, outs);

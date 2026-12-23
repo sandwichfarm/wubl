@@ -6,6 +6,8 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { revision, verifyReference } from './reference.mjs';
+import { legacyGuest } from './upgrade/legacy.mjs';
 import { visit } from './upgrade/session.mjs';
 import { inspect } from './upgrade/profile.mjs';
 import { createAccount, reopenAccount } from './upgrade/account.mjs';
@@ -20,6 +22,7 @@ assert.ok(values.reference, 'Supply --reference=<built reference worktree>');
 assert.ok(['web', 'desktop', 'both'].includes(values.platform));
 assert.ok(['chromium', 'firefox'].includes(values.browser));
 const reference = resolve(values.reference);
+verifyReference(reference);
 const candidate = values.control ? reference : resolve('.');
 const inputs = await makeFixture(reference);
 const platforms = values.platform === 'both' ? ['web', 'desktop'] : [values.platform];
@@ -36,12 +39,13 @@ async function fromFile(build, snapshot, version) {
     await openArchive(page, snapshot);
     const ordinary = await inspect(page, snapshot.fixture, version, true);
     await receiveConversations(page, snapshot, ordinary.members);
-    return ordinary;
+    return { ...ordinary, guest: await legacyGuest(page, snapshot.fixture) };
   });
   assert.notEqual(reopened.profile.id, snapshot.profile.id);
   const repacked = { ...snapshot.members, 'modules.json': snapshot.imported };
   assert.deepEqual(reopened.members, repacked, 'Repacked archive differs on a clean profile');
   assert.deepEqual(reopened.stems, snapshot.stems, 'Imported song sounds different');
+  return reopened.guest;
 }
 
 async function roundTrip(platform, scratch) {
@@ -85,12 +89,14 @@ async function roundTrip(platform, scratch) {
   compare(rollback, next);
 
   // The receiving application must be able to recover from the file alone in both directions.
+  const guests = {};
   for (const to of platforms) {
-    await fromFile({ ...updated, platform: to, profile: join(scratch, 'import-old-' + to) }, first, 1);
-    await fromFile({ ...legacy, platform: to, profile: join(scratch, 'import-new-' + to) }, next, 2);
+    guests[to] = await fromFile({ ...updated, platform: to, profile: join(scratch, 'import-old-' + to) }, first, 1);
+    const old = await fromFile({ ...legacy, platform: to, profile: join(scratch, 'import-new-' + to) }, next, 2);
+    assert.deepEqual(guests[to], old, 'Protocol 0.1 playback changed on ' + to);
   }
   return {
-    platform, control: !!values.control, wasm: next.wasm, versions: next.profile.versions.length,
+    revision, platform, control: !!values.control, wasm: next.wasm, versions: next.profile.versions.length, guests,
     vault: 'passphrase', conversations: Object.keys(next.profile.chats).length,
     importedBy: platforms, browser: platforms.includes('web') ? values.browser : undefined,
     before: { members: first.members, conversations: first.shared.digest, stems: first.stems },

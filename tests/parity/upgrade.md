@@ -21,12 +21,13 @@ For a web-only run use `pnpm build` in both trees and pass `--platform=web`. Use
 
 ## What the comparison covers
 
-The control uses the old build throughout. The normal run opens a copy of the old profile in the port, edits the song and opens a copy of that profile in the old application. Each source platform also shares files with every receiving platform in both directions. Each receiver gets a fresh profile.
+The runner requires a clean reference checkout at the pinned revision above. The control uses the old build throughout. The normal run opens a copy of the old profile in the port, edits the song and opens a copy of that profile in the old application. Each source platform also shares files with every receiving platform in both directions. Each receiver gets a fresh profile.
 
 | Area | Required behavior |
 | --- | --- |
 | Library | The origin, project ID, untouched demo, autosaves, stored layout and octave setting survive both restarts. The old build restores both named versions after rollback. |
-| Playback | A local FUZZSAW built with the old SDK and a stereo sample retain their content addresses and metadata. After streaming and sample delivery begin, the two distinct, non-silent post-effect stems match byte for byte. |
+| Playback | A local FUZZSAW built with the old SDK announces protocol 0.6.0. It and a stereo sample retain their content addresses and metadata. After streaming and sample delivery begin, the two distinct, non-silent post-effect stems match byte for byte. |
+| Older device protocol | In each fresh receiver, a sandboxed SWAP16 effect announces protocol 0.1.0 over NAP-INC and offers only `i16b64`. It must pass the probe and process stereo base64 blocks in both directions. The old and new builds must agree on every sample and the output SHA-256. |
 | Permissions | An agent cannot edit in SUGGEST mode. A fresh profile keeps its own agent settings and still enforces the song's tempo lock. |
 | Identity | The old app saves a generated Nostr identity with empty relay lists. Both restarts require a passphrase, reject an incorrect one and recover the same identity. The browser uses NIP-49. The desktop uses the shared passphrase vault. |
 | Credentials | The encrypted account, vault, account settings and agent connection stay identical through both locked starts and unlocks. The connection's TEST button sends the recovered synthetic token to an in-memory Playwright response on the studio origin. |
@@ -34,6 +35,8 @@ The control uses the old build throughout. The normal run opens a copy of the ol
 | Ordinary save | The five decoded members match. Module metadata uses the exact field order from LOAD or the old importer as appropriate. The receiving profile remains signed out and imports no chat. |
 | Opt-in save | Exporting with conversations adds only `conversations.json`. The receiver imports those chats into its new project without inheriting an account, vault or connection. The next ordinary save omits them again. |
 
-The runner writes one JSON record per source platform and exits nonzero on any failure. Compare member digests within the same run. The project and module metadata include creation times and generated IDs, and ZIP timestamps vary between saves.
+After the archive checks, the receiver sets the disposable copy to 120 BPM so both takes last exactly 96,000 frames per bar. SWAP16 swaps the stereo channels and inverts the new left channel. The test checks the entire rendered bar against the dry sample stem quantized to signed 16-bit PCM. SWAP16 is a protocol fixture written for this test.
+
+The runner writes one JSON record per source platform and exits nonzero on any failure. Each `guests` entry records the matched protocol, offered and negotiated encodings, frame count and audio digest for that receiving platform. Compare member digests within the same run. The project and module metadata include creation times and generated IDs, and ZIP timestamps vary between saves.
 
 The default comparison uses 14 application launches and eight fresh receivers. A browser-only run uses five launches and two fresh receivers. Physical audio hardware, OS keychain access and live services remain outside this fixture.

@@ -79,7 +79,10 @@ async function boot({ page, origin }, platform) {
   });
   if (platform === 'web') {
     await page.goto(origin + '/');
-    await page.waitForFunction(() => window.__wubl?.studio.ctx);
+    // AudioContext exists before the worklet connects. Give the activation
+    // gesture to the live graph, including on a fresh Firefox profile.
+    await page.waitForFunction(() => window.__staticProof.muted ||
+      window.__wubl?.status?.startsWith('could not start audio:'));
     await page.keyboard.press('Shift');
   }
   await page.waitForFunction(() => {
@@ -89,7 +92,7 @@ async function boot({ page, origin }, platform) {
   }).catch(async error => {
     const state = await page.evaluate(() => {
       const s = window.__wubl;
-      return { running: s?.audioRunning, saved: s?.saveState, status: s?.status };
+      return { running: s?.audioRunning, context: s?.studio.ctx?.state, saved: s?.saveState, status: s?.status };
     });
     throw new Error('Studio startup failed ' + JSON.stringify({ state, failures }), { cause: error });
   });
