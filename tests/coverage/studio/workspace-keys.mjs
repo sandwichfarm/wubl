@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict';
-import { context, dismiss, find, layoutButton, shortcut } from './workspace-commands.mjs';
+import { context, dismiss, download, find, layoutButton, shortcut } from './workspace-commands.mjs';
+
+async function copySong(page) {
+  const project = await page.evaluate(() => JSON.stringify(window.__wubl.project));
+  const copy = () => find(page, 'Copy song to clipboard');
+  await copy();
+  await page.getByText(/^song copied: paste it/).waitFor();
+  assert.equal(await page.evaluate(() => window.scratch.text), project);
+  await page.evaluate(() => {
+    window.scratch.write = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+  });
+  const { name, bytes } = await download(page, copy);
+  assert.match(name, /\.wubl\.json$/);
+  assert.equal(JSON.parse(bytes).name, JSON.parse(project).name);
+  await page.getByText('the clipboard is blocked: downloaded the file instead', { exact: true }).waitFor();
+  await page.evaluate(() => { navigator.clipboard.writeText = window.scratch.write; });
+}
 
 async function selection(page) {
   await find(page, 'Agent: conversations');
@@ -134,6 +151,9 @@ async function encoders(page) {
 }
 
 export async function workspaceKeys(page) {
+  await shortcut(page, 'Shift+Slash');
+  await dismiss(page, page.getByRole('dialog', { name: 'Keyboard', exact: true }));
+  await copySong(page);
   await selection(page);
   await globalMenu(page);
   await header(page);

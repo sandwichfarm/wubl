@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { download, fileButton, fileMenu, find, ready } from './workspace-commands.mjs';
+import { dismiss, download, fileButton, fileMenu, find, ready } from './workspace-commands.mjs';
 
 const projectId = page => page.evaluate(() => localStorage.getItem('wubl.openProject'));
 const projects = page => page.getByRole('dialog', { name: 'Projects', exact: true });
@@ -57,6 +57,56 @@ async function openSaved(page) {
   assert.deepEqual(await page.evaluate(() => window.__wubl.project.tracks), shared.tracks);
 }
 
+// Persistence belongs to the browser profile. An interrupted or denied
+// request must leave the song under inspection selected without opening it.
+async function retryPersistence(page) {
+  const restore = await page.evaluateHandle(() => {
+    const storage = navigator.storage;
+    const estimate = storage.estimate;
+    let attempts = 0;
+    storage.estimate = async () => ({ usage: 1500000, quota: 3000000000 });
+    storage.persisted = async () => attempts >= 3;
+    storage.persist = async () => {
+      if (++attempts === 1) throw new DOMException('Storage request interrupted', 'AbortError');
+      return attempts >= 3;
+    };
+    return () => {
+      storage.estimate = estimate;
+      delete storage.persisted;
+      delete storage.persist;
+    };
+  });
+  const current = await projectId(page);
+  const dialog = projects(page);
+  try {
+    await find(page, 'Projects…');
+    const other = dialog.locator('[data-project="first wubl"]').first();
+    await other.click();
+    const foot = dialog.locator('.foot');
+    const ask = foot.getByRole('button', { name: 'PERSIST' });
+    await ask.click();
+    await page.waitForFunction(() => window.__wubl.status === 'Storage request interrupted');
+    await ask.click();
+    await page.waitForFunction(() => window.__wubl.status.startsWith('the browser said no'));
+    assert.match(await foot.innerText(), /1\.5 MB of 3\.0 GB.*may clear this storage/s);
+    assert.ok(await other.evaluate(row => row.classList.contains('sel')));
+    await ask.click();
+    await foot.getByText('the browser keeps this storage').waitFor();
+    assert.match(await page.evaluate(() => window.__wubl.status), /this browser will keep wubl's storage/);
+    assert.equal(await ask.count(), 0);
+    assert.ok(await other.evaluate(row => row.classList.contains('sel')));
+    assert.equal(await projectId(page), current);
+    await dismiss(page, dialog);
+    await find(page, 'Projects…');
+    await foot.getByText('the browser keeps this storage').waitFor();
+    assert.equal(await ask.count(), 0);
+    await dismiss(page, dialog);
+  } finally {
+    await restore.evaluate(release => release());
+    await restore.dispose();
+  }
+}
+
 async function fileCommands(page) {
   const song = await page.evaluate(() => window.__wubl.project);
   const plain = await download(page, () => fileMenu(page, 'Song file (.wubl)', 'Export'));
@@ -99,6 +149,7 @@ export async function workspaceProjects(page) {
   await ready(page, 'untitled');
   assert.deepEqual(await page.evaluate(() => window.__wubl.project.tracks), tracks);
   await openSaved(page);
+  await retryPersistence(page);
   await startFromProjects(page, 'Empty song', 'untitled');
   await fileMenu(page, 'Starter groove', 'New from');
   await ready(page, 'first wubl');

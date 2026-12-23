@@ -75,6 +75,22 @@ async function togglePane(page, { pane, target, reopen }) {
   assert.equal((await layout(page))[pane].open, true);
 }
 
+async function resizeEditor(page) {
+  const handle = page.getByRole('separator', { name: 'Resize editor' });
+  const height = () => handle.evaluate(el => el.parentElement.offsetHeight);
+  const initial = await height();
+  const { x, y, height: h } = await handle.boundingBox();
+  const top = y + h / 2;
+  await page.mouse.move(x + 40, top);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, top - 60, { steps: 3 });
+  await page.mouse.up();
+  // Moving past the released handle must leave both layout and preference alone.
+  await page.mouse.move(x + 40, top - 100);
+  assert.equal(await height(), initial + 60);
+  assert.equal(await page.evaluate(() => localStorage.getItem('wubl.bottomH')), String(initial + 60));
+}
+
 async function sidebar(page) {
   const resize = page.getByRole('separator', { name: 'Resize sidebar' });
   const width = () => resize.evaluate(el => el.parentElement.offsetWidth);
@@ -103,6 +119,7 @@ export async function workspaceLayout(page) {
   await finderKeys(page);
   await presets(page);
   await togglePane(page, { pane: 'bottom', target: page.locator('.bottom > .pane'), reopen: 'Toggle editor' });
+  await resizeEditor(page);
   await find(page, 'Maximise editor');
   assert.equal((await layout(page)).bottom.max, true);
   await page.getByRole('button', { name: 'Restore pane' }).waitFor();

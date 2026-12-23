@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 
 // A loopback service that accepts the order but never finishes it. Intercept
 // every request before it reaches the preview server, including cancellation.
-async function pendingProvider(page, base) {
+async function pendingProvider(page, base, quote = { cost: 0, unit: 'free' }) {
   const calls = [];
   const replies = {
     'GET /capabilities': {
-      execution: 'local', cost: 'free', types: ['pitched-one-shot'],
+      execution: 'local', cost: quote.cost === 0 ? 'free' : 'metered', types: ['pitched-one-shot'], max_candidates: 2,
       features: { text_to_audio: 'prompt', pitch: 'native', duration: 'native', cancellation: 'native' },
     },
-    'POST /estimate': { cost: 0, unit: 'free', seconds: 3 },
+    'POST /estimate': { ...quote, seconds: 3 },
     'POST /jobs': { id: 'queued' },
     'GET /jobs/queued': { state: 'generating', completed: 0, requested: 1 },
     'DELETE /jobs/queued': { state: 'cancelled' },
@@ -65,6 +65,44 @@ async function cancelJob(page) {
   await provider.waitFor({ state: 'detached' });
 }
 
+// An agent can propose a sound, but the musician must be able to inspect
+// and decline an unpriced request before the provider starts any work.
+async function declineProposal(page) {
+  const base = new URL('/unpriced-fixture', page.url()).href;
+  const calls = await pendingProvider(page, base, { cost: null, unit: 'credits' });
+  const id = await page.evaluate(async base => {
+    const sound = window.__wubl.sound;
+    const provider = 'http-unpriced';
+    await sound.saveProvider({ id: provider, name: 'Unpriced', kind: 'http', base, model: '' });
+    sound.setSettings({ enabled: { ...sound.settings.enabled, [provider]: true } });
+    const { commission } = await sound.commission({
+      type: 'pitched-one-shot', description: 'Soft felt mallet', negative_prompt: 'metallic ringing',
+      root_note: 'C4', duration_seconds: 0.6, candidates: 2,
+    }, { actor: 'agent', provider });
+    return commission.id;
+  }, base);
+  await page.locator('[data-sound-tab=commissions]').click();
+  const job = page.locator('[data-sound-job="' + id + '"]');
+  const approval = job.locator('[data-sound-approval]');
+  assert.match(await approval.innerText(), /2 × 0\.6 s.*cost unknown/);
+  await approval.locator('[data-sound-prompt] summary').click();
+  assert.match(await approval.locator('.prompt').innerText(), /Soft felt mallet.*single note, pitched at C4.*not: metallic ringing/s);
+  await approval.getByRole('button', { name: 'CANCEL', exact: true }).click();
+  await page.waitForFunction(id => window.__wubl.sound.jobs.get(id)?.status === 'cancelled', id);
+  // Check the musician's history on returning to the list, as for finished jobs below.
+  await page.locator('[data-sound-tab=library]').click();
+  await page.locator('[data-sound-tab=commissions]').click();
+  await job.locator('.jh').filter({ hasText: 'cancelled' }).waitFor();
+  assert.equal(await approval.count(), 0);
+  assert.equal(await job.locator('[data-sound-cand]').count(), 0);
+  assert.ok(calls.includes('POST /estimate'));
+  assert.ok(calls.every(request => !request.includes('/jobs')));
+  await page.locator('[data-sound-tab=generate]').click();
+  const provider = page.locator('[data-sound-provider=http-unpriced]');
+  await provider.getByTitle(/Remove this provider/).click();
+  await provider.waitFor({ state: 'detached' });
+}
+
 async function compareLayer(page, candidate) {
   const snapshot = await page.evaluateHandle(() => {
     const s = window.__wubl;
@@ -89,6 +127,7 @@ async function compareLayer(page, candidate) {
 export async function compareSounds(page) {
   await page.locator('[data-sound-tab=generate]').click();
   await cancelJob(page);
+  await declineProposal(page);
 
   await order(page, 'wubl-procedural');
   await page.locator('[data-sound-go]').click();

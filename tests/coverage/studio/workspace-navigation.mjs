@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { setupConnection } from '../../parity/upgrade/account.mjs';
-import { dismiss, fileMenu, find, shortcut } from './workspace-commands.mjs';
+import { checkArchivePrivacy, setupConnection } from '../../parity/upgrade/account.mjs';
+import { dismiss, download, fileMenu, find, shortcut } from './workspace-commands.mjs';
 
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 
@@ -78,6 +78,20 @@ async function virtualPush(page) {
   }
 }
 
+async function exportPreferences(page) {
+  await find(page, 'Settings…');
+  const settings = dialog(page, 'Settings');
+  const { name, bytes } = await download(page, () => settings.getByRole('button', { name: 'EXPORT…' }).click());
+  assert.equal(name, 'wubl-settings.json');
+  checkArchivePrivacy({ settings: bytes });
+  assert.ok(!bytes.includes('/upgrade-fixture'));
+  const file = JSON.parse(bytes);
+  assert.equal(file.wubl_settings, 1);
+  assert.equal(file.values['keys.octave'], await page.evaluate(() => window.__wubl.octave));
+  assert.equal(file.values['audio.metronome'], await page.evaluate(() => window.__wubl.metronome));
+  await dismiss(page, settings);
+}
+
 export async function workspaceNavigation(page) {
   await recordView(page);
   for (const [command, title] of [
@@ -95,6 +109,7 @@ export async function workspaceNavigation(page) {
   await virtualPush(page);
   // The shared profile fixture seals a synthetic key without contacting a provider.
   await setupConnection(page);
+  await exportPreferences(page);
   await find(page, 'Agent: lock keys');
   await page.locator('[data-agent] [data-locked]').waitFor();
   assert.equal(await page.locator('[data-lock-menu]').count(), 0);

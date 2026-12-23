@@ -31,7 +31,10 @@ async function reply(page, { model, messages }) {
     await page.locator('[data-sub="stopped"]').waitFor();
     return { content: 'Keys are quiet.' };
   }
+  if (followup && latest.includes('that edit reaches outside them')) return { content: 'The selected track stayed protected.' };
   if (followup) return { content: 'One part **finished**.' };
+  const rename = latest.match(/Rename track (\d+) to Afterbeat/);
+  if (rename) return call('set_track', { track: Number(rename[1]), name: 'Afterbeat' });
   if (latest.includes('Coordinate changes')) return overlap();
   if (latest.includes('Retry the task')) return { content: 'Retry received.' };
   const tasks = ['Check the keys', 'Check the bass', 'Check the drums'].map(task => ({ task, to: 'Keys' }));
@@ -73,6 +76,20 @@ export function failNextWrite(item) {
   return localStorage.getItem(item);
 }
 
+async function roleDraft(panel, copy) {
+  const sub = panel.locator('[data-role-sub]');
+  await copy.dblclick();
+  await sub.check();
+  await panel.locator('[data-save]').click();
+  await copy.press('Enter');
+  assert.ok(await sub.isChecked());
+  await sub.uncheck();
+  await panel.locator('[data-conn-form]').getByRole('button', { name: 'CANCEL' }).click();
+  await copy.press('Enter');
+  assert.ok(await sub.isChecked());
+  await panel.locator('[data-conn-form]').getByRole('button', { name: 'CANCEL' }).click();
+}
+
 export async function connections(page) {
   const panel = page.locator('[data-agent]');
   await panel.getByRole('button', { name: 'SET UP', exact: true }).click();
@@ -87,12 +104,14 @@ export async function connections(page) {
   assert.equal(await panel.locator('[data-conn-card]').nth(2).getAttribute('data-conn-card'), 'Conductor copy');
   await menu(page, copy, '▼ DOWN');
   assert.equal(await panel.locator('[data-conn-card]').last().getAttribute('data-conn-card'), 'Conductor copy');
+  await roleDraft(panel, copy);
   await menu(page, copy, 'Delete');
   await copy.waitFor({ state: 'detached' });
 
   await menu(page, conductor, 'Edit');
   const tools = panel.locator('[data-cap-set=tools]');
   const sub = panel.locator('[data-role-sub]');
+  assert.equal(await sub.isChecked(), false);
   await tools.getByText('NO', { exact: true }).click();
   assert.ok(await sub.isDisabled());
   await tools.getByText('AUTO', { exact: true }).click();
@@ -139,6 +158,56 @@ export async function delegation(page) {
   await page.getByText('Retry received.').waitFor();
 }
 
+async function scopeReview(page, panel) {
+  const before = await page.evaluate(() => {
+    const s = window.__wubl;
+    return { selected: s.track, mode: s.agentMode, tracks: s.project.tracks.map(t => t.id), song: JSON.stringify(s.project) };
+  });
+  const mode = panel.locator('[data-agent-mode]');
+  await mode.locator('[data-mode=assist]').click();
+  const scope = panel.locator('[data-agent-scope] button');
+  const picked = () => page.evaluate(() => window.__wubl.agentScope);
+  const allowed = (before.selected + 1) % before.tracks.length;
+  assert.deepEqual(await picked(), [before.tracks[before.selected]]);
+  await scope.nth(allowed).click();
+  await scope.nth(before.selected).click();
+  assert.deepEqual(await picked(), [before.tracks[allowed]]);
+
+  const prompt = 'Rename track ' + (before.selected + 1) + ' to Afterbeat';
+  const box = panel.getByRole('textbox', { name: 'Message the agent' });
+  await box.fill(prompt);
+  await box.press('Enter');
+  await panel.getByText('The selected track stayed protected.').waitFor();
+  await panel.locator('[data-busy]').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => JSON.stringify(window.__wubl.project)), before.song);
+  await mode.locator('[data-mode="' + before.mode + '"]').click();
+  assert.equal(await scope.count(), 0);
+  return prompt;
+}
+
+async function organizeChats(page, panel, prompt) {
+  const list = panel.locator('[data-conv-list]');
+  await list.click();
+  const trial = panel.locator('[data-conv="' + prompt + '"]');
+  await menu(page, trial, 'Pin');
+  await trial.locator('.ttl').filter({ hasText: '📌' }).waitFor();
+  await menu(page, trial, 'Rename');
+  const name = trial.locator('input.ren');
+  await name.fill('  Scope   check  ');
+  await name.press('Tab');
+  const renamed = panel.locator('[data-conv="Scope check"]');
+  await renamed.locator('.ttl').filter({ hasText: '📌 Scope check' }).waitFor();
+  await menu(page, panel.locator('[data-conv="Session review"]'), 'Open');
+  await panel.locator('[data-conv-title]').filter({ hasText: 'Session review' }).waitFor();
+  await list.click();
+  await menu(page, renamed, 'Unpin');
+  await panel.getByText('PINNED', { exact: true }).waitFor({ state: 'detached' });
+  await menu(page, renamed, 'Delete');
+  await renamed.waitFor({ state: 'detached' });
+  await list.click();
+  await panel.locator('[data-conv-title]').filter({ hasText: 'Session review' }).waitFor();
+}
+
 export async function savedChat(page) {
   const panel = page.locator('[data-agent]');
   const first = panel.locator('[data-prompt]').first();
@@ -159,8 +228,8 @@ export async function savedChat(page) {
   await name.press('Enter');
   await panel.locator('[data-conv-title]').filter({ hasText: 'Session review' }).waitFor();
   await panel.locator('[data-conv-new]').click();
-  await panel.locator('[data-conv-list]').click();
-  await menu(page, panel.locator('[data-conv="Session review"]'), 'Open');
+  const prompt = await scopeReview(page, panel);
+  await organizeChats(page, panel, prompt);
   await response.waitFor();
   assert.equal(await panel.locator('[data-prompt]').count(), 2);
 }

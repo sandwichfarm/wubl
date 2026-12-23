@@ -120,6 +120,41 @@ async function measure(page, box, id) {
   assert.ok(Number.isFinite(result.width.max));
 }
 
+// A saved song may protect nested objects as well as an entire track.
+// Removing the broad lock must leave each narrower protection in place.
+async function nestedLocks(page, box) {
+  const subject = await page.evaluate(() => {
+    const s = window.__wubl;
+    const track = s.project.tracks.find(t => t.instrument && t.slots.some(Boolean));
+    const clip = track.slots.find(Boolean);
+    const device = track.instrument;
+    const param = s.hello(device).params[0].id;
+    const control = device.id + ':' + param;
+    for (const id of [clip.id, device.id, control]) s.setLock(id, true);
+    return { name: track.name, track: track.id, clip: clip.id, title: clip.name, device: device.id, kind: device.kind, param, control };
+  });
+  const group = box.locator('.locks');
+  await group.getByTitle('Lock ' + subject.name + ' from agents', { exact: true }).click();
+  await group.getByText('+ TEMPO', { exact: true }).click();
+  const module = subject.name + ' · ' + subject.kind;
+  const remaining = new Map([
+    [subject.clip, 'CLIP ' + subject.title],
+    [subject.device, module],
+    [subject.control, module + ' · ' + subject.param],
+    [subject.track, 'TRACK ' + subject.name],
+    ['tempo', 'TEMPO'],
+  ]);
+  const saved = () => page.evaluate(() => window.__wubl.project.context.locks ?? []);
+  assert.deepEqual(await saved(), [...remaining.keys()]);
+  assert.deepEqual(await group.getByTitle('Unlock').allTextContents(), [...remaining.values()].map(text => '🔒 ' + text + ' ✕'));
+  for (const key of [subject.track, subject.device, subject.clip, subject.control, 'tempo']) {
+    await group.getByText('🔒 ' + remaining.get(key) + ' ✕', { exact: true }).click();
+    remaining.delete(key);
+    assert.deepEqual(await saved(), [...remaining.keys()]);
+  }
+  assert.equal(await group.getByTitle('Unlock').count(), 0);
+}
+
 async function objective(page, box) {
   await box.getByPlaceholder(/^goal:/).fill('Give the melody a human feel');
   await box.getByPlaceholder(/^evaluate:/).fill('melodic personality');
@@ -150,6 +185,7 @@ export async function brief(page) {
   for (const line of ['after hours', '112 bpm', 'low end', 'round and clear', 'keep the riff']) {
     assert.ok(description.includes(line), line);
   }
+  await nestedLocks(page, box);
   await measure(page, box, id);
   const note = box.getByPlaceholder(/^Add a note/);
   await note.fill('  Leave the outro alone  ');
