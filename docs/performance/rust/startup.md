@@ -115,3 +115,39 @@ The same comparison holds every Wasm response for 100 ms. [42 raw observations](
 | WebKit 27.2 | 0 · −4 · −6 · +4 · −5 · +6 · −1 | +5 · −6 · +1 · +6 · −12 · +9 · −9 |
 
 </details>
+
+## Opening sign-in after the site goes offline
+
+A signed-out visit prepares the sign-in menu when the browser is idle. Both the reference build and the earlier port still fetched an 80-byte JavaScript module on the first click. It re-exported the function that describes the sign-in choices. With no connection to the file host the dialog never populated. The studio now gets that function from the module it already loaded. The session factory supplies its own adapter list, namespace, storage and app identity, so loading the menu no longer pulls in the community binding.
+
+The change saves **39,183 gzip bytes** on the first visit compared with the earlier port. Loading no sign-in code at idle would have saved 124,491 bytes, but the menu would then depend on six file requests. Songs can be played, edited and saved with no Nostr account. These measurements stop at the choice of sign-in method. A remote signer still needs a connection.
+
+After the first load settled, we disconnected the file host and opened sign-in for the first time in fresh Chromium, Firefox and WebKit sessions. The [static check](../../../tests/e2e/static-studio.mjs) also exercises this on both deployment paths after rendering offline.
+
+| Build | Unique files at idle | Bytes | Gzip | New requests on click with the host online | Browsers showing the choices offline |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Reference build](https://github.com/sandwichfarm/wubl/commit/7023da4) | 68 | 10,467,174 | 3,644,424 | 1 | 0/3 |
+| [Port before this change](https://github.com/sandwichfarm/wubl/commit/b376c5d) | 74 | 11,296,017 | 3,912,732 | 1 | 0/3 |
+| [Port with the menu prepared at idle](https://github.com/sandwichfarm/wubl/commit/906ca79) | 71 | 11,198,953 | 3,873,549 | 0 | 3/3 |
+
+The following groups cover the signed-out visit in Chromium. Each size is a sum of gzip level 9 on the individual files that the page requested. An actual server can use a different compression level and cache policy.
+
+| Signed-out visit | Reference gzip bytes | Port gzip bytes | Change |
+| --- | ---: | ---: | ---: |
+| Linked Rust engine | 0 | 206,111 | +206,111 |
+| AudioWorklet mixer | 0 | 19,582 | +19,582 |
+| Community Wasm | 0 | 0 | 0 |
+| Publication Wasm | 0 | 0 | 0 |
+| Embedded instruments and effects | 2,483,585 | 2,496,203 | +12,618 |
+| All other requests | 1,160,839 | 1,151,653 | -9,186 |
+| **Total** | **3,644,424** | **3,873,549** | **+229,125** |
+
+For the timing comparison, keep the static host available. Wait for 16 devices, an idle turn where supported and two seconds of settling. Issue one click. Time from click capture to the first adapter in the DOM using a mutation observer. The delayed case adds 80 ms to each subsequent file response only. Rotate the build order over six runs per condition and reverse the condition order on alternate runs. These are elapsed times in headless Chromium on the same Mac, in milliseconds, shown as median (minimum–maximum).
+
+| Build | Loopback | Delayed file responses |
+| --- | ---: | ---: |
+| Reference build | 59.4 (55.9–63.0) | 140.1 (138.7–141.7) |
+| Port before this change | 59.8 (58.9–60.7) | 141.6 (139.8–144.9) |
+| Port with the menu prepared at idle | 58.3 (56.8–60.3) | 58.4 (55.9–59.9) |
+
+[All 63 observations](runs/sign-in.json.gz) include nine offline opens, 18 exploratory trials and 36 online opens from the three actual builds. Service workers were blocked. No external service supplied the menu.

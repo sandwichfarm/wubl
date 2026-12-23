@@ -129,6 +129,8 @@ The static checks exercise both deployment roots, disconnected playback, editing
 
 | Further checks | Instructions |
 | --- | --- |
+| Coverage measurements | [Executable lines by file](performance/rust/runs/source-coverage.csv), [Rust counts](performance/rust/runs/rust-coverage.json.gz) and [browser and desktop counts](performance/rust/runs/web-coverage.json.gz) |
+| Static startup and sign-in | [Cold visits, bytes at idle and the first offline sign-in menu](performance/rust/startup.md#opening-sign-in-after-the-site-goes-offline) |
 | Frozen traces and seeded comparisons | [Engine parity](../tests/parity/engine.md) |
 | Processor parity | Run `pnpm devices` in a separate checkout at `7023da4`. Then run `node tests/parity/devices/compare.mjs --reference=/path/to/that/checkout --rows` here for all bundled devices, live and offline. |
 | Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
