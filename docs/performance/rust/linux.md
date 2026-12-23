@@ -103,7 +103,7 @@ All five runs exported twice with the same 6,329,848-byte length and 32-bit test
 
 The [release check](../../../tests/e2e/acceptance.mjs) plays eight polyphonic instruments, each with a delay and a reverb. For 30 seconds it switches the view every second and selects a track and edits its cutoff five times per second. It allows up to three missing mixer quanta. Each count is a missing 128-frame interval on one ring. Eight rings can miss the same interval. A late submission means the start of the submitted block had already passed. This includes startup, when misses can be masked.
 
-The [Linux observations](runs/linux-editing.json.gz) include 55 runs with pilots, counterexamples and repeats. Offline arm64 Linux used four logical CPUs unless indicated, with a 48 kHz stereo sink. The diagnostic observes callbacks and submissions. Later rows also record view timing, hence the separate labels. The initial local results use the hosted Studio assets from b328b02 and a frozen v0.31.0 reference at 7023da4. These are individual runs.
+The [Linux observations](runs/linux-editing.json.gz) include 61 runs with pilots, counterexamples and repeats. Offline arm64 Linux used four logical CPUs unless indicated, with a 48 kHz stereo sink. The diagnostic observes callbacks and submissions. Later rows also record view timing, hence the separate labels. The initial local results use the hosted Studio assets from b328b02 and a frozen v0.31.0 reference at 7023da4. These are individual runs.
 
 | Build and activity | Chromium CPU slowdown | Missing quanta | Late submissions | First miss | Peak / last horizon |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -128,3 +128,13 @@ Four groups alternated the hosted build and two local variants. Both variants re
 The last three columns are medians across the four runs. CPU is a share of one core. The last column uses each run's median delay from the Tracker keydown handler to the second animation callback. All runs had complete CPU samples and zero cgroup throttling events. The small differences in UI timing did not reliably prevent missing quanta. Neither cell reuse nor predicted scrolling shipped.
 
 A separate trial reserved one planning block plus the observed 99th percentiles of clock jitter and of reply time. It acted only during playback, after at least 100 samples and at least one block of jitter. The two slowed runs missed 64 and 0 quanta. Adding smaller batches of rows during high load yielded 88 and 156. At normal speed the original, reserve-only and combined builds missed 0, 0 and 32 quanta respectively. The reserve-only build ended at 50 ms versus 40 ms on the original. We kept the existing policy.
+
+The next two groups used the same view sequence at 2.1×. One candidate measured the first visible cells after mounting Tracker. The other temporarily reused the rules that pace the first few audio requests when the browser reported a clock at least two blocks late and the planner still had time left.
+
+| Method | Missing quanta | Late submissions | Tracker to second animation callback, ms |
+| --- | ---: | ---: | ---: |
+| Hosted build | 0, 56 | 90, 86 | 29.1, 29.9 |
+| Measure Tracker after mounting | 64, 0 | 40, 14 | 33.3, 28 |
+| Pace catch-up after a delayed clock | 0, 64 | 25, 49 | 28.2, 28.5 |
+
+Both prototypes missed deadlines in at least one group. There was no repeatable improvement to justify changing either path.
