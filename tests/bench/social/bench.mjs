@@ -53,6 +53,30 @@ const PROBE = () => {
   new PerformanceObserver((l) => { for (const e of l.getEntries()) p.long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
   window.WebSocket = class extends window.WebSocket { constructor(...a) { super(...a); p.sockets++; } };
 };
+// Count starvation only in sessions that keep playing. The default mix
+// export intentionally stops transport while it renders the whole song.
+function watchPlayback() {
+  const { studio } = window.__wubl, probe = window.__probe;
+  probe.playing = () => studio.scheduler.playing && !studio.exporting && studio.audio.running;
+  const observe = () => {
+    if (!probe.playing()) {
+      probe.stopped = performance.now();
+      return;
+    }
+    requestAnimationFrame(observe);
+  };
+  observe();
+}
+async function playbackMark(page) {
+  return page.evaluate(() => {
+    const s = window.__wubl.studio, probe = window.__probe;
+    if (probe.stopped !== undefined || !probe.playing()) {
+      throw new Error('Social trial stopped playing');
+    }
+    return { t: performance.now(), starved: [...s.meters.starved], sockets: probe.sockets };
+  });
+}
+
 async function sampleResult(page) {
   const note = page.locator('[data-nostr-discover-note]', { hasText: /added|could not|failed/i });
   await note.waitFor({ timeout: 90000 });
@@ -64,7 +88,7 @@ async function sampleResult(page) {
 }
 
 async function run(b, rep) {
-  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.addInitScript(PROBE);
   await ctx.addInitScript((s) => { try { if (!localStorage.getItem(s.key)) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } },
@@ -72,13 +96,12 @@ async function run(b, rep) {
   const page = await ctx.newPage(), out = [];
   page.on('pageerror', (e) => console.log(`  page error: ${String(e).slice(0, 160)}`));
   const cdp = await ctx.newCDPSession(page);
-  const mark = () => page.evaluate(() => { const s = window.__wubl.studio; return { t: performance.now(), starved: [...s.meters.starved], sockets: window.__probe.sockets }; });
   const step = async (name, fn) => {
     if (ONLY.length && !ONLY.some((o) => name.includes(o))) { if (name === 'sign in') await fn(true); return; }
     if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
     // Nothing left over from the step before, or from the studio measuring a new sample, counts here.
     if (name !== 'discover: browse rows') await page.waitForFunction(() => { const l = window.__probe.long.at(-1); return performance.now() - (l ? l.at + l.ms : 0) > 1500; }, null, { timeout: 60000, polling: 100 });
-    const a = await mark(), note = await fn(false) ?? '', z = await mark();
+    const a = await playbackMark(page), note = await fn(false) ?? '', z = await playbackMark(page);
     if (PROFILE) writeFileSync(join(PROFILE, `${b.name}-${name.replace(/\W+/g, '-')}.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
     if (SHOTS && rep === 1) await page.screenshot({ path: join(SHOTS, `${b.name}-${name.replace(/\W+/g, '-')}.png`) });
     const long = (await page.evaluate(() => window.__probe.long)).filter((l) => l.at + l.ms >= a.t && l.at <= z.t);
@@ -94,6 +117,7 @@ async function run(b, rep) {
     await page.evaluate(() => { const w = window.__wubl; w.studio.horizonLock = 40; w.setLoop(() => ({ startTick: 56 * 3840, endTick: 64 * 3840, on: true })); w.seek(56 * 3840); if (!w.playing) w.togglePlay(); });
     await page.waitForFunction(() => window.__wubl.studio.meters.master[0] > 0.01, null, { timeout: 20000 });
     await sleep(3000);
+    await page.evaluate(watchPlayback);
     const tab = async (id, secs) => {
       const t = Date.now();
       await page.locator(`[data-nostr-discover-source="${id}"]`).click({ timeout: 60000 });
@@ -129,6 +153,8 @@ async function run(b, rep) {
     await step('publish the song', async () => {
       await page.evaluate(() => window.__wublE2E.replan());
       await page.keyboard.press('Meta+Shift+P');
+      await page.locator('[data-publish-mix-tick]').uncheck();
+      await page.locator('[data-nostr-publish-row="mix"][data-nostr-state="off"]').waitFor();
       await publishReserved(page);
       const sign = page.locator('[data-nostr-sign]'), toast = page.locator('[data-nostr-sign-toast-open]');
       await sign.or(toast).first().waitFor({ timeout: 60000 });
