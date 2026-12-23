@@ -154,11 +154,34 @@ function assertRust(host, report) {
   }
 }
 
+// Read the packed instrument for the first time after disconnecting. Its
+// identity must still cover every byte of the standalone guest, including Wasm.
+async function offlineTorus(page) {
+  const { actual, expected } = await page.evaluate(async () => {
+    const { html, hash } = await window.__wubl.moduleBytes('torus');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(html));
+    const actual = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    return { actual, expected: hash };
+  });
+  assert.equal(actual, expected, 'Torus bytes changed during browser startup');
+  return actual;
+}
+
+function olderBrowser() {
+  if (self !== top) return;
+  Reflect.deleteProperty(Uint8Array, 'fromBase64');
+  Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+  Reflect.deleteProperty(window, 'DecompressionStream');
+}
+
 async function journey(context, host, report) {
   await host.fence(context);
   const modules = startupModules(host);
   const downloads = [...modules, mixerModule(host)];
-  if (report.base === '/app/') await context.addInitScript(holdBindings, downloads.map(m => m.url));
+  if (report.base === '/app/') {
+    await context.addInitScript(holdBindings, downloads.map(m => m.url));
+    await context.addInitScript(olderBrowser);
+  }
   await context.addInitScript(observeStudio, report.base === '/app/' ? modules : []);
   const page = await context.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
@@ -185,6 +208,7 @@ async function journey(context, host, report) {
   await play(page);
   const after = await plans();
   report.offline = await render(page);
+  report.torusHash = await offlineTorus(page);
   if (report.base === '/app/') {
     report.liveBlocks = after - before;
     report.exportBlocks = await plans() - after;
