@@ -26,11 +26,24 @@ export async function shelves(frame) {
   }
 }
 
+async function holdForVolume(frame, id) {
+  const mouse = frame.page().mouse;
+  const slider = frame.getByTestId('volume-slider').getByRole('slider');
+  await frame.getByTestId(id).hover();
+  await mouse.down();
+  try {
+    // Releasing before the iframe handles its long-press timer turns the hold into a tap.
+    await slider.waitFor();
+  } finally {
+    await mouse.up();
+  }
+  return slider;
+}
+
 async function dock(frame) {
   const button = name => frame.getByTestId(name);
   await button('power-1').click();
-  await button('power-1').click({ delay: 400 });
-  const volume = button('volume-slider').getByRole('slider');
+  const volume = await holdForVolume(frame, 'power-1');
   assert.equal(await volume.inputValue(), '0.84');
   await volume.press('Escape');
   await volume.waitFor({ state: 'detached' });
@@ -66,8 +79,7 @@ async function nextVoice(frame) {
   assert.equal(sound.instrument, 'pulse');
   assert(Math.abs(sound.scale - 0.85) < 0.001);
   assert(Math.abs(sound.volume - 0.95) < 0.001);
-  await button('voice-glass').click({ delay: 420 });
-  const slider = button('volume-slider').getByRole('slider');
+  const slider = await holdForVolume(frame, 'voice-glass');
   await slider.press('Escape');
   assert.equal(await frame.evaluate(() => window.__torus.snapshotSetup().probes[0].instrument), 'pulse');
   await button('remove-selected').click();
