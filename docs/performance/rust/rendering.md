@@ -67,3 +67,46 @@ Four matched sets exercised editor changes and live capture for 12 seconds per b
 | [31a6855](https://github.com/sandwichfarm/wubl/commit/31a68551dbbb246b545921f52dd327032854b739) · also combined vocoder loop | 116.07 | 1,654.9 | 3,625 | 3,507 |
 
 The first export took 13.6% less time than the original. During steady playback this port used 10.36 more percentage points of one core and 41.2 MiB more resident memory. These short measurements compare processor changes. The longer load tests measure capacity and stability.
+
+## Reverb experiment
+
+The port keeps the existing Reverb processor. An experiment processed pairs of comb filters in 256-sample spans, keeping filter state local to the loop and the original summation order. The [260 paired comparisons](runs/reverb-samples.jsonl.gz) matched all 19,169,540 stereo frames and final state across five sample rates. On Chromium 159 the experiment took longer in all three median comparisons.
+
+Each [timing pair](runs/reverb-timing.jsonl.gz) used nine processor instances and 188 blocks of 512 frames at 48 kHz. Times cover guest rendering in milliseconds. Changes are medians of the eight paired percentages.
+
+| Input | Current | Experiment | Guest change | Faster pairs | Wall time change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pad | 32.32 | 33.64 | +4.65% | 0/8 | +2.27% |
+| Send | 32.28 | 34.15 | +5.60% | 0/8 | +3.69% |
+| Automation | 36.61 | 37.97 | +3.63% | 3/8 | +2.10% |
+
+## Chromium memory during playback
+
+The port used 22.09 MiB more resident memory at the end of the two unprofiled 64-module pairs on an M4 Max running macOS. Both differences were positive. At 16 modules the differences had opposite signs. These short visits cannot establish long-term growth.
+
+The [editing and capture workload](../../../tests/bench/sweep/workload.mjs) ran two pairs at each project size, then repeated the same comparison with a memory probe. Each pair used two fresh Chromium 159 processes, one loading the [original](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) and one loading [the port](https://github.com/sandwichfarm/wubl/commit/b328b029627b7c8b9eb4af5e5285759337196844). On the second visit to each size the order reversed. All 16 launches passed playback, capture and deterministic export checks. Each measured playback interval lasted 12 seconds after setup. Short unit and fixture checks shared the machine during some visits.
+
+All values are MiB. The two arm columns show medians. Signed changes subtract the original within each pair. The [run list](runs/memory-entries.json.gz), [settings](runs/memory-design.json.gz) and [measurements](runs/memory-pairs.json.gz) include both orders.
+
+| Modules | Probe | Metric | Original | Port | Change | Both differences |
+| ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 16 | Off | Tree RSS, end | 1308.63 | 1321.23 | +12.60 | −4.11 / +29.31 |
+| 64 | Off | Tree RSS, end | 1614.45 | 1636.54 | +22.09 | +24.53 / +19.66 |
+| 16 | On | Tree RSS, end | 1313.97 | 1305.64 | −8.33 | −3.39 / −13.27 |
+| 16 | On | Tree RSS, start | 1181.23 | 1162.14 | −19.09 | −20.27 / −17.92 |
+| 16 | On | Change during playback | 132.73 | 143.50 | +10.77 | +16.88 / +4.66 |
+| 16 | On | Renderer RSS, end | 858.99 | 851.45 | −7.54 | −3.72 / −11.36 |
+| 16 | On | JS heap used | 40.11 | 39.78 | −0.32 | −10.18 / +9.53 |
+| 16 | On | JS heap capacity | 64.42 | 84.56 | +20.14 | +21.02 / +19.27 |
+| 16 | On | Backing storage | 31.14 | 9.99 | −21.15 | −24.47 / −17.83 |
+| 16 | On | Renderer private footprint after drain | 394.90 | 408.24 | +13.35 | +7.63 / +19.06 |
+| 64 | On | Tree RSS, end | 1617.66 | 1649.48 | +31.82 | +25.27 / +38.38 |
+| 64 | On | Tree RSS, start | 1536.57 | 1509.86 | −26.71 | −32.06 / −21.36 |
+| 64 | On | Change during playback | 81.09 | 139.62 | +58.53 | +57.33 / +59.73 |
+| 64 | On | Renderer RSS, end | 1127.79 | 1159.44 | +31.65 | +23.48 / +39.81 |
+| 64 | On | JS heap used | 37.17 | 40.97 | +3.80 | +9.33 / −1.73 |
+| 64 | On | JS heap capacity | 69.92 | 98.69 | +28.77 | +27.77 / +29.77 |
+| 64 | On | Backing storage | 49.50 | 9.32 | −40.19 | −43.61 / −36.76 |
+| 64 | On | Renderer private footprint after drain | 671.76 | 619.43 | −52.33 | −53.94 / −50.72 |
+
+With 64 modules and profiling enabled, the browser process tree used 31.82 MiB more RSS at the end of playback. Its renderer processes accounted for 31.65 MiB of that difference. Chromium reported 52.33 MiB less private renderer memory later, after the audio queue drained. The operating system counts shared pages in resident memory and the private measurement uses a different time and scope. The heap and backing storage readings cover the main JavaScript isolate. Chromium’s allocator and heap counters overlap. Adding them would double count memory.
