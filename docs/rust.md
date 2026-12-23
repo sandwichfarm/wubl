@@ -134,8 +134,8 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
 | Upgrade, downgrade and file exchange on copies of old profiles | [Profile parity](../tests/parity/upgrade.md) |
 | Rust coverage by target | [Native and Wasm instrumentation](../scripts/coverage/rust.md) |
-| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --journeys --base=origin/main`. See `test-results/coverage/journeys`. |
-| Additional editing, instrument, account and publishing journeys | Use `--extended-journeys` in place of `--journeys`. See `test-results/coverage/extended`. The report keeps the test-only builds and their source maps separate. |
+| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --extended-journeys --require-changes --base=origin/main`. See `test-results/coverage/extended`. |
+| Shorter coverage check | Use `--journeys` in place of `--extended-journeys` and omit `--require-changes` to collect a partial report under `test-results/coverage/journeys`. |
 | Algorithm timings and regression cases | [Rust engine](performance/rust-kernels.md) and [community queries](performance/rust-community.md) |
 | Audio pressure and deadlines | [Matched performance sweeps](../tests/bench/sweep/README.md) |
 | Native packaging and device checks | [Desktop verification](native/README.md#verification) |
@@ -143,4 +143,6 @@ The static checks exercise both deployment roots, disconnected playback, editing
 
 Run the full browser suite and timing tests separately. Both coverage modes exercise the CLI, workers, virtual capture and 50 bundled modules. The extended mode also profiles the action replay, OP-1, Prism and a second pass over the modules without minification. That pass uses an in-memory registry so a collapsed source-map segment in the release build can be measured statement by statement. The two sets of guest artifacts have independent byte checks and separate coverage rows. The longer Nostr journey includes signer and upload timeouts that can expire under instrumentation. CI runs that journey with the original deadlines and no profiler.
 
-The source inventory covers handwritten application code. Keep the uncovered files, target-specific counts and raw reports alongside the summaries. A passing trace only establishes the behavior it exercises.
+The extended profile measures Torus lifecycle events, individual Svelte components and Prism input ranges in separate builds with their own source maps. For example, the Torus component check blocks Wasm compilation to exercise the device's recovery path.
+
+The source inventory covers handwritten application code. The report lists every missed executable line. With `--require-changes`, any uncovered executable line added since the base commit fails the check. In Linux CI, the unpacked desktop job owns `apps/desktop/` and the browser job owns the remaining application code. Running with `--desktop` locally checks both in one pass. Keep the target-specific counts and raw reports alongside the summaries.
