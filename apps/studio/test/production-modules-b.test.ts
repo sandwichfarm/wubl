@@ -37,10 +37,9 @@ describe('production modules B: workbench', () => {
       const r = await testModule(openDefinition(def));
       for (const c of r.checks) if (c.status === "warn") console.log(`WARN ${name} ${c.id}: ${c.detail} | ${c.hint ?? ""}`);
       console.log(`${name}: ${r.verdict} · ${r.cpu.ms_per_block?.toFixed(3)} ms/block · ${r.checks.map((c) => `${c.id}:${c.status}`).join(' ')}`);
-      // The CPU check grades the heaviest scenario against the budget; on a busy CI runner that can read over 1.5 ms,
-      // so here only the average has to stay under it (the CPU check is asserted by the e2e and the workbench).
+      // workbench-budget.test.ts measures the same runs without coverage probes.
       expect(r.checks.filter((c) => c.status === 'fail' && c.id !== 'cpu').map((c) => `${c.id}: ${c.detail}`)).toEqual([]);
-      expect(r.cpu.ms_per_block ?? 0).toBeLessThan(1.5);
+      expect(r.cpu.ms_per_block).toBeGreaterThan(0);
     }, 60_000);
   }
 });

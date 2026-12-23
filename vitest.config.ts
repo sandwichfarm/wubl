@@ -9,6 +9,7 @@ import { defineConfig } from 'vitest/config';
 const timed = [
   'apps/studio/test/analysis-budget.test.ts',
   'apps/studio/test/bench.test.ts',
+  'apps/studio/test/workbench-budget.test.ts',
   'devices/*/test/conformance.test.ts',
   'devices/prism/test/behaviour.test.ts',
   'packages/device/test/{budget,core}.test.ts',
