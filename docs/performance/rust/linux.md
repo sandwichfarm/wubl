@@ -235,3 +235,30 @@ The table shows reference / port. At each CPU rate the order reversed between pa
 At normal speed both builds completed all four runs without a missing quantum. The port ended at 50 ms twice and 40 ms twice, so its reported live latency was 10 ms higher in two pairs. The reference stayed at 40 ms at the end of each run.
 
 Every throttled run exceeded the audio limit. With 2.1× throttling the median missing count was 224 on the reference and 112 on the port. At 2.4× it was 506 and 366. The port missed fewer quanta in six of the eight pairs. Both fourth pairs went the other way. These results identify a limit under CPU pressure shared by both builds. They do not establish that the specific hosted failure would have occurred on the reference.
+
+## Linux run after the Discover wait changed
+
+[e6158458](https://github.com/sandwichfarm/wubl/actions/runs/51454696949) ran on test merge `6a215ee177cd`, with the same tree as the branch. All 68 release journeys passed. The application and packaged device sources match 378a8ed. The wait now follows the updated job. The 24-module case ran with identical Studio assets to the preceding run. Its successful result does not resolve the earlier timing variability.
+
+| Job | Passed | Observations |
+| --- | ---: | --- |
+| [Shard 1](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945428) | 17/17 | Discover observed the new publication status. Torus passed. |
+| [Shard 2](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945456) | 17/17 | The 24-module case finished 30 s of editing with zero missed quanta, a 50 ms horizon, 93 ms estimated live latency and 4,501 FLOW messages/s. |
+| [Shard 3](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945477) | 17/17 | FLOW controls, the Workbench, live listening and publication passed. |
+| [Shard 4](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945482) | 17/17 | Prism and all 24 OP-1 windows passed. No OP-1 window missed a quantum. |
+| [Browser parity](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159004667112) | 540/540 | The 150 device cases covered 1,286,400 stereo frames. The PCM digest matched the local run. |
+| [Rust](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945311) | 9,742/9,742 lines | The Linux measurement included all 8,470 added lines. Target fixtures exercised the remaining 37 Wasm lines. |
+| [Application](https://github.com/sandwichfarm/wubl/actions/runs/51454696949/job/159007945363) | 59,526/59,535 lines | All 57 profiled journeys ran. All 3,806 added lines were covered. No unmapped sources. |
+
+Eleven of the twelve jobs in the Linux workflow passed. The separate [distribution run](https://github.com/sandwichfarm/wubl/actions/runs/51454696959) passed its Linux and Windows packaging and [offline Live tests](live.md#second-kvm-run). The [records](runs/linux-release.json) list the workflow jobs, reports and measured counts.
+
+### Checking the Acid response display
+
+All 57 profiled journeys ran successfully, but the application coverage job left nine lines unmeasured. They all belong to the [Acid drawing callback](../../../devices/acid/src/main.ts#L36-L67). The earlier unit test exercised the pointer gestures and did not advance an animation frame. A [deterministic regression test](../../../devices/acid/test/filter-drag.test.ts) now advances two frames. It checks that switching from four poles to two reduces attenuation at the top of the spectrum and that the activity light fades after 250 ms.
+
+The focused local run measured all 50 lines mapped by the unit runner. The browser and unit maps together list 51 distinct lines. The focused run executed all nine lines missed on Linux. It does not replace the hosted result.
+
+| Source lines | Local executions per line |
+| --- | ---: |
+| 43–45, 60–61, 63–65 | 2 |
+| 53 | 322 |
