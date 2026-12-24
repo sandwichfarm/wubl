@@ -114,3 +114,39 @@ The [cursor and keyboard observations](runs/linux-extra24-tracker.json.gz) cover
 | Hidden tabs and clip selection | 4/4 | 4/4 | 4/4 |
 | Roll states | 14/14 | 14/14 | 14/14 |
 | Tab states | 24/24 | 24/24 | 24/24 |
+
+## Original release, port and four changes
+
+The [36 full runs](runs/linux-threshold24.json.gz) compare the [original](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21), the [port](https://github.com/sandwichfarm/wubl/commit/ee24d24deb3e9021d7f5cb81b87d3311b9f5314f) and the port with all four changes. The original build matched the reference distribution and Torus device byte for byte before the run. The same browser and guest ran all three builds at the native CPU rate and at a milder 1.5× slowdown. Each CPU setting used all six possible orders. The 30-second load, device count, checks and limits stayed unchanged.
+
+For each build, the table gives the number of passing runs, the median and maximum missing quanta, and comparisons with the original in the same round. The last two columns give the paired median difference from the original. Each 128-frame interval can be counted separately on eight audio rings.
+
+| CPU | Build | Passed | Median missing | Max missing | Fewer / tied / more | Missing change | Horizon change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1× | Original | 3/6 | 14 | 64 | — | — | — |
+| 1× | Port | 5/6 | 0 | 28 | 3 / 3 / 0 | -14 | -5 |
+| 1× | All four | 4/6 | 0 | 32 | 2 / 2 / 2 | 0 | -10 |
+| 1.5× | Original | 2/6 | 28 | 64 | — | — | — |
+| 1.5× | Port | 6/6 | 0 | 0 | 4 / 2 / 0 | -28 | 0 |
+| 1.5× | All four | 6/6 | 0 | 0 | 4 / 2 / 0 | -28 | 0 |
+
+All result cells below show original / port / all four, regardless of which ran first. Times are milliseconds. The original has no FLOW counter.
+
+| CPU | Round | Run order | Missing | Final horizon | Estimated live | Long tasks | FLOW/s |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1 | Original → Port → All four | 0 / 0 / 0 | 70 / 50 / 50 | 113 / 93 / 93 | 0 / 0 / 0 | — / 4440 / 4493 |
+| 1× | 2 | Port → All four → Original | 0 / 0 / 24 | 50 / 60 / 60 | 93 / 95 / 95 | 0 / 0 / 0 | — / 4445 / 4432 |
+| 1× | 3 | All four → Original → Port | 64 / 28 / 0 | 60 / 40 / 50 | 103 / 75 / 93 | 0 / 0 / 0 | — / 4447 / 4497 |
+| 1× | 4 | All four → Port → Original | 32 / 0 / 0 | 50 / 50 / 60 | 93 / 93 / 103 | 0 / 0 / 0 | — / 4460 / 4470 |
+| 1× | 5 | Original → All four → Port | 28 / 0 / 32 | 60 / 70 / 50 | 103 / 105 / 93 | 0 / 0 / 0 | — / 4494 / 4485 |
+| 1× | 6 | Port → Original → All four | 0 / 0 / 0 | 70 / 60 / 40 | 113 / 103 / 83 | 0 / 0 / 0 | — / 4489 / 4444 |
+| 1.5× | 1 | Port → All four → Original | 32 / 0 / 0 | 60 / 50 / 40 | 103 / 93 / 83 | 0 / 0 / 0 | — / 4493 / 4500 |
+| 1.5× | 2 | All four → Original → Port | 0 / 0 / 0 | 40 / 40 / 40 | 83 / 83 / 83 | 0 / 0 / 0 | — / 4453 / 4514 |
+| 1.5× | 3 | Original → Port → All four | 0 / 0 / 0 | 50 / 50 / 50 | 93 / 93 / 93 | 0 / 0 / 0 | — / 4500 / 4480 |
+| 1.5× | 4 | Original → All four → Port | 64 / 0 / 0 | 60 / 40 / 40 | 103 / 83 / 83 | 0 / 0 / 0 | — / 4497 / 4460 |
+| 1.5× | 5 | Port → Original → All four | 28 / 0 / 0 | 40 / 40 / 40 | 83 / 83 / 83 | 0 / 0 / 0 | — / 4497 / 4526 |
+| 1.5× | 6 | All four → Port → Original | 28 / 0 / 0 | 40 / 40 / 40 | 83 / 83 / 83 | 0 / 0 / 0 | — / 4498 / 4500 |
+
+The port passed 11 of 12 runs and missed fewer quanta than the original in seven matched rounds. The other five tied. The original passed five runs. At native speed the port’s one miss occurred in Mix between 2,175 and 2,388 ms. The original also lost audio during that interval and later in Tracker in the same round. The 1.5× result does not imply that slowing the CPU helps. The workload and browser scheduling vary between runs. No task above 50 ms appeared in any of these 36 tests.
+
+The four-change pilot passed ten runs. Its two failures occurred in Tracker at native speed. The faster isolated edits did not improve full-run reliability over the unmodified port, so the four changes remain outside the product. The browser test still enforces the same audio, editor, save and export checks. Intermittent missed deadlines remain a limitation on this Linux guest and the hosted Linux runner.
