@@ -143,3 +143,73 @@ The [earlier diagnostic](runs/memory-diagnostic.json.gz) recorded the same 64-mo
 The first profiled port run recorded counter increases at 23.962–26.961 s and 110.791–111.291 s. The second recorded an increase at 114.787 s. The final reference run sampled a starved module at 26.475 s without a missing mixer quantum. These counts can include simultaneous misses on several rings. The machine was running on a nearly depleted battery. The measurements cannot isolate the effect of power, other load or profiling. A subsequent reference attempt timed out during module setup before playback.
 
 The initial profiler also rejected all four process trees. A new process appeared when tracing began after the drain check. Starting tracing in an empty instance of the same Chromium build launched a separate `tracing.mojom.TracingService`. The updated observer records both the strict process comparison and a second check that allows only this identified service to appear after playback. All original process IDs must survive. The playback and capture checks are unchanged. The late tracing request cannot account for earlier audio failures.
+
+## Memory over two minutes
+
+On AC power, all eight launches finished without a playback or export failure. The later physical footprint of the process tree was 162.39 MiB higher on the port. The GPU process alone measured 156.64 MiB higher. The extra footprint appeared within the first 45 seconds. Both builds’ footprints then fell by a similar amount. The two unprofiled pairs disagreed on which build used more resident memory at the end.
+
+The [eight runs](runs/memory-120.json.gz) compare [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) with [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) on Apple silicon. Each fresh Chromium 159.0.8154.6 process ran the same 64-module editing and capture workload for 120 seconds. All runs used the 40 ms horizon throughout, played cleanly from the start and produced the same WAV. First came two pairs without profiling, then two profiled pairs in the same order. The reference ran first in the first pair and last in the second.
+
+The profiler sampled Darwin resident and physical memory and the Studio renderer’s JavaScript heap about every three seconds. Early means the median from 15 to 45 seconds. Late means the median over the final 30 seconds. Each change compares the port with the reference unless the row describes change during playback. In those rows the first two columns are each build’s late minus early memory. Chrome recorded a private memory dump only after playback and the drain checks. RSS can include shared pages in several processes. The physical and private footprint measures use different accounting methods and cannot be added.
+
+| Memory, MiB | Reference | Port | Paired change | Individual changes |
+| --- | ---: | ---: | ---: | ---: |
+| Process tree RSS at end without profiling | 1692.66 | 1696.56 | 3.91 | -3.17 / 10.98 |
+| Process tree RSS at end | 1691.74 | 1704.61 | 12.87 | 14.31 / 11.42 |
+| Tree RSS, early | 1662.17 | 1658.30 | -3.88 | -4.92 / -2.83 |
+| Tree RSS, late | 1689.59 | 1702.68 | 13.09 | 13.50 / 12.69 |
+| Tree RSS change | 27.42 | 44.39 | 16.97 | 18.42 / 15.52 |
+| Tree physical footprint, early | 1244.61 | 1404.31 | 159.70 | 162.37 / 157.04 |
+| Tree physical footprint, late | 1218.11 | 1380.51 | 162.39 | 185.54 / 139.25 |
+| Tree physical footprint change | -26.49 | -23.80 | 2.69 | 23.17 / -17.79 |
+| Studio RSS, late | 605.78 | 639.53 | 33.75 | 35.06 / 32.44 |
+| Studio physical footprint, late | 361.02 | 362.26 | 1.24 | 22.71 / -20.23 |
+| Other renderers, late RSS | 578.13 | 561.21 | -16.91 | -22.32 / -11.51 |
+| JS heap used, late | 37.72 | 47.52 | 9.80 | 9.77 / 9.84 |
+| JS heap capacity, late | 76.98 | 100.19 | 23.20 | 21.27 / 25.14 |
+| Backing storage, late | 52.95 | 9.79 | -43.16 | -36.43 / -49.88 |
+| Chrome private Studio footprint after drain | 370.87 | 353.43 | -17.44 | -41.28 / 6.41 |
+| Chrome private renderer footprint after drain | 669.22 | 678.47 | 9.25 | -19.12 / 37.63 |
+
+We divided each profiled run into 15-second windows after the first 15 seconds. Each slope uses the median of the rates between every pair of window medians. The two rows for window minima repeat that calculation on the lowest value in each window. A positive slope in a short session alone cannot establish unbounded growth.
+
+| Slope, MiB/minute | Reference | Port | Paired change | Individual changes |
+| --- | ---: | ---: | ---: | ---: |
+| Tree RSS | 25.98 | 38.63 | 12.65 | 16.45 / 8.85 |
+| Tree RSS, window minima | 23.54 | 41.83 | 18.30 | 21.75 / 14.84 |
+| Physical footprint | -11.10 | -24.27 | -13.17 | -8.04 / -18.30 |
+| Physical footprint, window minima | -22.92 | -13.75 | 9.18 | -6.26 / 24.62 |
+| Studio RSS | 17.04 | 8.35 | -8.69 | -13.66 / -3.73 |
+| Studio physical footprint | 14.08 | -7.58 | -21.67 | 1.42 / -44.75 |
+| Used JS heap | 1.85 | -3.18 | -5.04 | -6.42 / -3.66 |
+| JS heap capacity | 4.00 | 1.37 | -2.62 | -4.00 / -1.25 |
+| Backing storage | 3.39 | -0.12 | -3.52 | -0.21 / -6.83 |
+
+### Where the physical footprint differed
+
+Each sample includes ten processes. The table shows MiB per process group, summed before taking each time window’s median. The last column uses RSS. All other memory columns use the Darwin physical footprint. With two pairs, the paired median is the mean of the two differences. Medians of the groups need not sum to the median of the whole tree.
+
+| Process group | Count | Early footprint change | Late original | Late port | Late change | Late changes by pair | Late RSS change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPU | 1 | 156.92 | 453.01 | 609.64 | 156.64 | 160.44 / 152.84 | -1.79 |
+| Browser | 1 | -0.44 | 74.91 | 75.04 | 0.13 | 1.00 / -0.73 | -1.16 |
+| Studio renderer | 1 | -12.07 | 361.02 | 362.26 | 1.24 | 22.71 / -20.23 | 33.75 |
+| Other renderers | 3 | 14.32 | 288.48 | 290.21 | 1.73 | 8.90 / -5.44 | -16.91 |
+| Utilities | 4 | -0.11 | 41.43 | 41.60 | 0.18 | 0.95 / -0.59 | -1.38 |
+
+The GPU process accounts for most of the difference in both pairs, even though its RSS was slightly lower. The process measurement alone cannot identify which allocation caused the increase. The Studio renderer used 9.80 MiB more JavaScript heap late in playback. Its physical footprint changed in opposite directions between pairs.
+
+The archive includes 40 timestamped samples per profiled run, with counts and totals by process group. Studio identification used a unique match to the V8 main heap. In the second reference run only the first of the two heap readings matched. All four profiled runs kept the same workload processes. Starting the post-drain trace added the tracing service each time, so all four strict process comparisons are recorded as false. The power log recorded AC, low power mode off and nominal thermal state across 216 samples.
+
+### GPU process samples
+
+Both builds started with similar footprints. Between the samples near 12 and 15 seconds, the original’s GPU process released 162.15 and 165.00 MiB in the two runs. The port stayed near its starting level. The original briefly returned to that range around 102 seconds. The table shows Darwin physical footprint at each time in MiB. The last three columns use the Chrome memory dump after playback. Private covers the entire GPU process. Size and effective size cover only the allocator labeled `gpu`.
+
+| Pair · build | 12 s | 15 s | 99 s | 102 s | 105 s | Private | GPU size | GPU effective |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · original | 605.70 | 443.55 | 460.59 | 622.72 | 438.22 | 412.92 | 231.71 | 115.61 |
+| 1 · port | 601.31 | 605.16 | 605.30 | 610.61 | 606.55 | 581.14 | 233.69 | 115.69 |
+| 2 · original | 610.78 | 445.78 | 451.27 | 626.74 | 459.58 | 427.44 | 237.14 | 117.99 |
+| 2 · port | 606.72 | 606.11 | 607.19 | 608.66 | 610.30 | 584.72 | 236.28 | 117.51 |
+
+Chrome’s process measurements confirm the extra memory after playback. The reported effective size of the GPU allocator differed by less than 0.5 MiB in each pair. The extra footprint remains unexplained.
