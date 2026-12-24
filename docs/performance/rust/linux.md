@@ -262,3 +262,21 @@ The focused local run measured all 50 lines mapped by the unit runner. The brows
 | --- | ---: |
 | 43–45, 60–61, 63–65 | 2 |
 | 53 | 322 |
+
+## Linux run with the Acid drawing test
+
+[ee24d24d](https://github.com/sandwichfarm/wubl/actions/runs/51471805127) ran on test merge `3841068d8ce2`, with the same tree as the branch. The Acid drawing test ran on Linux and every measured source line was covered. Eleven of the twelve jobs passed, including all 57 profiled journeys. The release suite passed 67 of 68.
+
+| Job | Passed | Observations |
+| --- | ---: | --- |
+| [Shard 1](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315362) | 17/17 | Discover observed the new publication status. Torus passed. |
+| [Shard 2](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315357) | 16/17 | The 24-module test missed 168 mixer quanta. All 24 devices kept streaming. |
+| [Shard 3](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315537) | 17/17 | FLOW controls, the Workbench, live listening and publication passed. |
+| [Shard 4](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315460) | 17/17 | Prism and all 24 OP-1 windows passed. No OP-1 window missed a quantum. |
+| [Browser parity](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159062569482) | 540/540 | The 150 device cases covered 1,286,400 stereo frames. The PCM digest matched the local run. |
+| [Rust](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315250) | 9,742/9,742 lines | The Linux measurement included all 8,470 added lines. Target fixtures exercised the remaining 37 Wasm lines. |
+| [Application](https://github.com/sandwichfarm/wubl/actions/runs/51471805127/job/159066315308) | 59,535/59,535 lines | All 57 profiled journeys ran. All 3,806 added lines were covered. No unmapped sources. |
+
+During the [36 observations](runs/linux-hosted-tracker.json.gz) the total number of missing quanta increased once, between 3,270 and 3,491 ms. Tracker was active at both samples. The render horizon rose from 60 to 70 ms. No individual main-thread task exceeded 50 ms. The test ended at a 60 ms render horizon, 103 ms estimated live latency and 4,452 FLOW messages per second. Eight rings can contribute to one counter increase. The sampling interval does not measure the duration of a gap.
+
+The 158 files in the hosted Studio build matched the preceding run byte for byte. That build passed the same test. The [distribution run](https://github.com/sandwichfarm/wubl/actions/runs/51471805152) passed its Linux and Windows packaging and [four offline Live boots](live.md#third-kvm-run). The [records](runs/linux-acid.json) list jobs, measurements and report digests.

@@ -48,3 +48,16 @@ node iso/test/boot.mjs --iso "$image" --offline --accel "$accel" --firmware uefi
 | RAM | UEFI | 15.89 | 1,210 | 1,280 | 1,348 | -12.9 |
 
 All four audio captures contain signal. Both RAM boots stayed active after eject. The two drive boots again shared the Studio port and the second loaded the exact preceding IndexedDB log. Runner load was uncontrolled, so the timing difference alone cannot establish a change in startup performance.
+
+## Third KVM run
+
+[ee24d24](https://github.com/sandwichfarm/wubl/actions/runs/51471805152) passed all four boots again. The BIOS and UEFI reports carry identical [image and package data](runs/live-acid.json). Both name test merge `3841068d8ce2`. The digests for Studio, all four Wasm files, the audio helper, the relay and the verifier matched the first run. We checked the two boot archives locally. Both report the same image size as before and SHA-256 `7b49633ae49e20482139f3c8567f80ed37fc5b08530deaaed281b6fca6f7e896` for this image.
+
+| Boot | Firmware | Startup, s | RAM, MiB | After eject, MiB | Peak, MiB | Sound, dBFS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RAM | BIOS | 13.83 | 1,238 | 1,278 | 1,333 | -12.9 |
+| Drive 1 | BIOS | 9.70 | 741 | — | 823 | -12.9 |
+| Drive 2 | BIOS | 9.61 | 724 | — | 805 | -12.9 |
+| RAM | UEFI | 15.65 | 1,211 | 1,288 | 1,346 | -12.9 |
+
+Both RAM boots continued after disk removal. The second drive boot loaded the saved log from the first. Ctrl+W shut down each session.
