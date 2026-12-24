@@ -280,3 +280,5 @@ The focused local run measured all 50 lines mapped by the unit runner. The brows
 During the [36 observations](runs/linux-hosted-tracker.json.gz) the total number of missing quanta increased once, between 3,270 and 3,491 ms. Tracker was active at both samples. The render horizon rose from 60 to 70 ms. No individual main-thread task exceeded 50 ms. The test ended at a 60 ms render horizon, 103 ms estimated live latency and 4,452 FLOW messages per second. Eight rings can contribute to one counter increase. The sampling interval does not measure the duration of a gap.
 
 The 158 files in the hosted Studio build matched the preceding run byte for byte. That build passed the same test. The [distribution run](https://github.com/sandwichfarm/wubl/actions/runs/51471805152) passed its Linux and Windows packaging and [four offline Live boots](live.md#third-kvm-run). The [records](runs/linux-acid.json) list jobs, measurements and report digests.
+
+The [matched editor trials](track-switching.md) reproduce the missing intervals locally and separate the cost of updating the piano roll, fitting tabs and revealing the Tracker cursor.
