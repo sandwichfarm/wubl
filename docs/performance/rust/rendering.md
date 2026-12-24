@@ -128,3 +128,18 @@ Each Chromium pair played the same 64-module arrangement for 12 seconds with liv
 | Other CPU load, % of one core | 333.5 | 317.6 | -53.35 | 4/6 |
 
 The change reduced measured CPU and resident memory in four pairs. Background CPU was also lower in four pairs. Reply times at the 99th percentile increased in four pairs. These changes do not demonstrate a consistent gain, and reusing a buffer would require each effect to keep exclusive ownership at every call. The original allocation remains in place.
+
+## Interrupted memory comparisons
+
+The [earlier diagnostic](runs/memory-diagnostic.json.gz) recorded the same 64-module editing and capture workload for two minutes per run. It alternated the reference and the port, first without profiling and then with periodic memory sampling. The four unprofiled runs had no playback or capture failures and stayed at a 40 ms horizon. Three of the four profiled runs failed workload checks. All 16 exports had the same digest.
+
+| Profiled run | Missing mixer quanta | Late replies | Starved module observations | Capture underflows | Maximum lead, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 · reference | 0 | 0 | 0 | 0 | 40 |
+| 1 · port | 31,606 | 11,932 | 16 | 2 | 150 |
+| 2 · port | 2 | 1 | 0 | 0 | 50 |
+| 2 · reference | 0 | 0 | 1 | 0 | 40 |
+
+The first profiled port run recorded counter increases at 23.962–26.961 s and 110.791–111.291 s. The second recorded an increase at 114.787 s. The final reference run sampled a starved module at 26.475 s without a missing mixer quantum. These counts can include simultaneous misses on several rings. The machine was running on a nearly depleted battery. The measurements cannot isolate the effect of power, other load or profiling. A subsequent reference attempt timed out during module setup before playback.
+
+The initial profiler also rejected all four process trees. A new process appeared when tracing began after the drain check. Starting tracing in an empty instance of the same Chromium build launched a separate `tracing.mojom.TracingService`. The updated observer records both the strict process comparison and a second check that allows only this identified service to appear after playback. All original process IDs must survive. The playback and capture checks are unchanged. The late tracing request cannot account for earlier audio failures.
