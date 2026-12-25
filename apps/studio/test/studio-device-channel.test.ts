@@ -50,11 +50,11 @@ it('discards failed requests but still emits the next block and throttles a burs
   ]);
 });
 
-it('releases earlier requests in the same failed plan without charging their late replies twice', async () => {
+it('keeps earlier requests in a plan when a different instrument refuses its block', async () => {
   const song = playable(voice);
   const other = { ...voice, id: 'other' };
   const tracks = song.tracks.with(1, { ...song.tracks[1]!, instrument: other });
-  const { studio } = rig({ ...song, tracks });
+  const { studio, bridge } = rig({ ...song, tracks });
   await studio.start();
   const a = await attach(studio, voice), b = await attach(studio, other);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -63,9 +63,47 @@ it('releases earlier requests in the same failed plan without charging their lat
   studio['pump'](first, first + 2 * BLOCK);
   expect(studio.routingDiagnostics.lostBlocks).toBe(1);
   a.reply(block(first, 0.25));
+  expect(bridge.send.mock.calls.flatMap(([m]) => m.t === 'blk' ? [m.t0] : [])).toEqual([first]);
   expect([a.session.outstanding, b.session.outstanding]).toEqual([1, 1]);
   for (const pad of [a, b]) pad.reply(block(first + BLOCK, 0.25));
   expect([a.session.outstanding, b.session.outstanding]).toEqual([0, 0]);
+  expect(studio['governor'].inFlightSince(0)).toBe(0);
+});
+
+it('gives a later receiver silence immediately when its source refuses the current request', async () => {
+  const song = playable(voice);
+  const other = { ...voice, id: 'receiver', sidechain: song.tracks[0]!.id };
+  const tracks = song.tracks.with(1, { ...song.tracks[1]!, instrument: other });
+  const { studio } = rig({ ...song, tracks });
+  const source = await attach(studio, voice);
+  const receiver = await attach(studio, other, { ...instrument, sidechain: true });
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const refusal = new Error('device port full');
+  source.send.mockImplementationOnce(() => { throw refusal; });
+  const plan = studio.scheduler.next();
+  studio['dispatch'](plan, performance.now());
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('poly on track 1'), refusal);
+  expect(receiver.send.mock.lastCall![0]).toMatchObject({ type: 'render', t0: plan.t0 });
+  expect(receiver.send.mock.lastCall![0]).not.toHaveProperty('sidechain');
+  receiver.reply(block(plan.t0, 0.125));
+  expect(studio['sidechains'].pending).toBe(0);
+  expect(studio['governor'].inFlightSince(0)).toBe(0);
+});
+
+it('reports a mixer exception after a synchronous reply without blaming the instrument', async () => {
+  const { studio, bridge } = rig(playable(voice));
+  await studio.start();
+  const pad = await attach(studio, voice);
+  pad.respond(() => new Float32Array(BLOCK * 2));
+  const failure = new Error('mixer output unavailable');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  bridge.send.mockImplementation(m => { if (m.t === 'blk') throw failure; });
+  const first = studio.scheduler.frontier;
+  studio['pump'](first, first + BLOCK);
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('a block could not be dispatched'), failure);
+  expect(pad.session.info.status).toBe('streaming');
+  expect(pad.session.outstanding).toBe(0);
+  expect(studio.routingDiagnostics.lostBlocks).toBe(1);
 });
 
 it('verifies a late mount only after a fresh reply from the module', async () => {

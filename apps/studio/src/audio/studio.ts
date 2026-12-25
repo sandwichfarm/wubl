@@ -167,7 +167,6 @@ export class Studio extends ModuleRouter {
     this.exporting = progress !== null;
     this.onRender?.(progress);
   }
-  private lastDispatchError = 0;
   /** While exporting: the modules the render had to go without (by instance id). */
   private renderSkipped = new Map<string, SkippedModule>();
   /** While exporting: modules that stopped during the render; they get their automatic restart once it ends. */
@@ -696,11 +695,8 @@ export class Studio extends ModuleRouter {
       try {
         this.dispatch(plan, start);
       } catch (e) {
-        // One block that can't be dispatched is lost (a gap), never the engine: the next block tries afresh. Said
-        // once a second at most, so a fault that repeats is visible without flooding the console.
         this.lostBlocks++;
-        const now = performance.now();
-        if (now - this.lastDispatchError > 1000) { this.lastDispatchError = now; console.error(`[wubl] a block could not be dispatched (${this.lostBlocks} lost so far)`, e); }
+        this.dispatchError(e);
         this.jobs.forEach((j, k) => { if (j.t0 === plan.t0) this.dropRequest(k, j); });
         continue;
       }
@@ -788,6 +784,7 @@ export class Studio extends ModuleRouter {
       }
       const job: ChainJob = { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, effects: t.effects, stage: 0, lat, direct: !!graph.direct[track] };
       this.requestInstrument(inst, t, job, events, insts);
+      if (job.interrupted) insts[track] = undefined;
     }
   }
 
@@ -853,8 +850,9 @@ export class Studio extends ModuleRouter {
     else this.chainDone(job, out);
   }
 
-  protected retireChain(job: Pick<ChainJob, 'track' | 't0' | 'lat'>) {
-    this.cancelledChains++;
+  protected retireChain(job: Pick<ChainJob, 'track' | 't0' | 'lat'>, failed = false) {
+    if (failed) this.lostBlocks++;
+    else this.cancelledChains++;
     const {track, t0} = job;
     this.governor.retireChain(t0);
     const key = job.lat.delayKeys?.[track] ?? track;

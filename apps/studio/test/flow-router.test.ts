@@ -16,6 +16,78 @@ const acid = device('acid', 'iframe');
 const saturate = device('fx-saturate', 'wasm');
 const compiled = device('acid', 'wasm');
 
+it('contains a refused master pull at the destination when the last contributor replies', async () => {
+  const song = playable(acid);
+  const other = { ...compiled, id: 'other' };
+  const tracks = song.tracks.with(1, { ...song.tracks[1]!, instrument: other });
+  const master = device('fx-squash', 'iframe');
+  const { studio } = rig({ ...song, tracks, masterEffects: [master] });
+  const output = vi.spyOn(studio.audio, 'send');
+  const a = await attach(studio, acid);
+  const b = await attach(studio, other);
+  const fx = await attach(studio, master, { ...effect, name: 'Squash' });
+  fx.send.mockImplementationOnce(() => { throw Error('master rejected work'); });
+  const plan = studio.scheduler.next(false);
+  studio['dispatch'](plan, performance.now());
+  a.reply(block(plan.t0, 0.25));
+  expect(() => b.reply(block(plan.t0, 0.5))).not.toThrow();
+  expect(fx.session.info).toMatchObject({ status: 'stopped', error: expect.stringContaining('master rejected work') });
+  expect([a.session.info.status, b.session.info.status]).toEqual(['streaming', 'streaming']);
+  expect(output.mock.calls.flatMap(([m]) => m.t === 'blk' ? [m.track] : [])).toEqual([0, 1]);
+  expect([a.session.outstanding, b.session.outstanding, fx.session.outstanding]).toEqual([0, 0, 0]);
+  expect(studio['jobs'].size).toBe(0);
+  expect(studio['buses'].size).toBe(0);
+  expect(studio['governor'].inFlightSince(0)).toBe(0);
+  expect(studio.routingDiagnostics.lostBlocks).toBe(1);
+});
+
+it('delivers the same source block to the other sidechain receiver after a refusal', async () => {
+  const song = playable(acid);
+  const receivers = ['broken', 'healthy'].map(id =>
+    ({ ...device('op1-vocoder', 'iframe', id), sidechain: song.tracks[0]!.id }));
+  const tracks = song.tracks.map((t, i) => receivers[i - 1] ? { ...t, instrument: receivers[i - 1]! } : t);
+  const { studio } = rig({ ...song, tracks });
+  const source = await attach(studio, acid);
+  const broken = await attach(studio, receivers[0]!, { ...instrument, sidechain: true });
+  const healthy = await attach(studio, receivers[1]!, { ...instrument, sidechain: true });
+  broken.send.mockImplementationOnce(() => { throw Error('sidechain rejected work'); });
+  const plan = studio.scheduler.next(false);
+  studio['dispatch'](plan, performance.now());
+  source.reply(block(plan.t0, 0.25));
+  expect(broken.session.info).toMatchObject({ status: 'stopped', error: expect.stringContaining('sidechain rejected work') });
+  expect(broken.session.outstanding).toBe(0);
+  expect(healthy.send.mock.lastCall![0]).toMatchObject({ type: 'render', t0: plan.t0, sidechain: pcm(0.25) });
+  healthy.reply(block(plan.t0, 0.125));
+  expect(studio['sidechains'].pending).toBe(0);
+  expect(studio['jobs'].size).toBe(0);
+  expect(studio['governor'].inFlightSince(0)).toBe(0);
+});
+
+it('releases pending insert requests without replaying refused events or accepting late replies', async () => {
+  const { studio } = rig(playable(acid, [saturate]), true);
+  vi.spyOn(studio.host, 'sendChain').mockReturnValue(false);
+  const source = await attach(studio, acid);
+  const fx = await attach(studio, saturate, effect);
+  const discarded = vi.spyOn(fx.session.recovery!.events, 'discarded');
+  const first = studio.scheduler.next(false);
+  const second = studio.scheduler.next(false);
+  for (const plan of [first, second]) studio['dispatch'](plan, performance.now());
+  source.reply(block(first.t0, 0.25));
+  expect(fx.session.outstanding).toBe(1);
+  fx.send.mockImplementationOnce(() => { throw 'insert rejected work'; });
+  source.reply(block(second.t0, 0.5));
+  expect(fx.session.info).toMatchObject({ status: 'stopped', error: expect.stringContaining('insert rejected work') });
+  expect(discarded).toHaveBeenCalledWith(first.t0);
+  expect(discarded).toHaveBeenCalledWith(second.t0);
+  expect(studio.routingDiagnostics).toMatchObject({ lostBlocks: 2, cancelledChains: 0 });
+  expect(studio['jobs'].size).toBe(0);
+  expect(studio['governor'].inFlightSince(0)).toBe(0);
+  fx.reply(block(first.t0, 0.125));
+  expect(fx.session.outstanding).toBe(0);
+  expect(fx.session.blocks).toBe(0);
+  expect(source.session.blocks).toBe(2);
+});
+
 it('delivers one preset only from an active FLOW session and rejects stale or malformed edits', async () => {
   const { studio } = rig(playable(acid));
   const port = await attach(studio, acid);
