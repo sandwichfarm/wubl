@@ -100,7 +100,7 @@ Every pull request runs the same package checks as **verify** without the tests 
 
 ## Package staging
 
-Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` before the first local `pnpm release:check`. The check builds the pinned FLOW revision, stages both registries and installs the npm tarballs in an empty project. It checks every entry point with strict TypeScript and Node, runs the CLI and conformance binary on a local FLOW file, and verifies a deployment template in dry-run mode.
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` before the first local `pnpm release:check`. The check builds the pinned FLOW revision, stages both registries and installs the npm tarballs in an empty project. It checks every entry point with strict TypeScript and Node, builds and checks a historical module, then runs the CLI and conformance binary on standalone HTML and Wasm files. Deployment dry runs verify each file's hash, event kind and protocol selector.
 
 Both registries use `scripts/release/sources.mjs` to copy only the FLOW modules each package imports, including type-only and lazy imports. The conformance package includes generated browser workers and the interpreter. Packages carrying FLOW include its license and runtime notices in `FLOW-NOTICES.md`. The development link to the checkout stays out of the published files.
 

@@ -1,5 +1,5 @@
 // Install the packed npm tarballs into an empty project and use them the way a consumer would:
-//   node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
+//   pnpm build:flow && node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
 // Check JS, strict consumer types, and both CLI entry points outside the development workspace.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -48,6 +48,27 @@ assert.deepEqual(new Float32Array(block.output.buffer), pcm);
   console.log(`  ✓ ${specifiers.length} entry points with strict types`);
 }
 
+function exerciseFlow(app, run, { file, source, name, kind, selector }) {
+  copyFileSync(join(ROOT, source, file), join(app, file));
+  const digest = createHash('sha256').update(readFileSync(join(app, file))).digest('hex');
+  const args = ['--flow', file, '--json'];
+  for (const [bin, ...flags] of [['wubl', 'check'], ['wubl-conformance']]) {
+    const report = JSON.parse(run(bin, [...flags, ...args]));
+    assert.equal(report.ok, true);
+    assert.equal(report.protocol, 'flow');
+    assert.equal(report.artifact.sha256, digest);
+    assert.equal(report.module.name, name);
+  }
+  const plan = JSON.parse(run('wubl', [
+    'deploy', ...args, '--dry-run', '--relay', 'wss://relay.invalid', '--server', 'https://blob.invalid',
+  ]));
+  assert.equal(plan.dryRun, true);
+  const [{ artifactHash, template }] = plan.manifests;
+  assert.equal(artifactHash, digest);
+  assert.equal(template.kind, kind);
+  assert.deepEqual(template.tags.filter(([key]) => key === selector[0]), [selector]);
+}
+
 function exerciseCommands(app) {
   function run(bin, args, expect = 0) {
     const result = spawnSync(join(app, 'node_modules/.bin', bin), args, {
@@ -66,23 +87,12 @@ function exerciseCommands(app) {
   const legacy = JSON.parse(run('wubl', ['check', 'dist/device.html', '--no-upstream', '--json']));
   assert.equal(legacy.protocol, 'napplet');
   assert.equal(legacy.module.name, 'Through');
-  const file = 'gain.html';
-  copyFileSync(join(ROOT, 'tests/tooling/fixtures', file), join(app, file));
-  const digest = createHash('sha256').update(readFileSync(join(app, file))).digest('hex');
-  const args = ['--flow', file, '--json'];
-  for (const [bin, ...flags] of [['wubl', 'check'], ['wubl-conformance']]) {
-    const report = JSON.parse(run(bin, [...flags, ...args]));
-    assert.equal(report.ok, true);
-    assert.equal(report.protocol, 'flow');
-    assert.equal(report.artifact.sha256, digest);
-    assert.equal(report.module.name, 'Inline gain');
-  }
-  const plan = JSON.parse(run('wubl', [
-    'deploy', ...args, '--dry-run', '--relay', 'wss://relay.invalid', '--server', 'https://blob.invalid',
-  ]));
-  assert.equal(plan.dryRun, true);
-  assert.equal(plan.manifests[0].artifactHash, digest);
-  assert.deepEqual(plan.manifests[0].template.tags.filter(([key]) => key === 'T'), [['T', 'flow']]);
+  exerciseFlow(app, run, {
+    file: 'gain.html', source: 'tests/tooling/fixtures', name: 'Inline gain', kind: 35129, selector: ['T', 'flow'],
+  });
+  exerciseFlow(app, run, {
+    file: 'acid.wasm', source: 'flow-guests/dist', name: 'acid', kind: 1063, selector: ['flow', 'wasm/1'],
+  });
 }
 
 const app = mkdtempSync(join(tmpdir(), 'wubl-smoke-'));
