@@ -80,7 +80,9 @@ function assetSamples(profiles, directory) {
       const file = join(directory, path);
       if (Object.hasOwn(sample, 'hash')) {
         if (!hashes.has(file)) hashes.set(file, digest(readFileSync(file)));
-        if (sample.hash !== hashes.get(file)) throw Error('Profile source differs from ' + path + ' in ' + realm);
+        if (sample.hash !== hashes.get(file)) {
+          throw Error('Profile source differs from ' + path + ' in ' + realm + ': expected ' + hashes.get(file) + ', got ' + sample.hash);
+        }
       }
       if (!samples.has(file)) samples.set(file, new Map());
       addSample(samples.get(file), realm, sample);

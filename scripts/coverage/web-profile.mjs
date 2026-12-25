@@ -9,6 +9,40 @@ import { ready, starter, exportScene } from '../../apps/desktop/test/session.mjs
 
 const detailed = { callCount: true, detailed: true };
 
+// Chrome can return a worker's first coverage delta before scriptParsed.
+// Keep that delta private to the target and script until the digest arrives.
+// Script ids repeat across workers, and subsequent samples reset V8's counts.
+function childCapture(realm, profiles) {
+  const hashes = new Map(), pending = new Map();
+  function parsed({ scriptId, hash }) {
+    hashes.set(scriptId, hash);
+    if (!pending.has(scriptId) || !hash) return;
+    const result = pending.get(scriptId).map(script => ({ ...script, hash }));
+    pending.delete(scriptId);
+    profiles.push({ realm, result });
+  }
+  function measured(scripts) {
+    const result = [];
+    for (const script of scripts) {
+      const { scriptId, url } = script;
+      const hash = hashes.get(scriptId);
+      if (hash || !/^https?:/.test(url)) result.push({ ...script, hash });
+      else {
+        if (!pending.has(scriptId)) pending.set(scriptId, []);
+        pending.get(scriptId).push(script);
+      }
+    }
+    if (result.length) profiles.push({ realm, result });
+  }
+  function verify(errors) {
+    for (const [id, scripts] of pending) {
+      errors.push(new Error('Missing digest for ' + realm + ' script ' + id + ' at ' + scripts[0].url));
+    }
+    pending.clear();
+  }
+  return { realm, pending, parsed, measured, verify };
+}
+
 // Playwright exposes a CDP session for the page. A child worker or AudioWorklet
 // needs its own profiler and may disappear before the page finishes exporting.
 export async function watchChildren(cdp, profiles) {
@@ -36,20 +70,18 @@ export async function watchChildren(cdp, profiles) {
     const { id, result, error, method, params } = JSON.parse(message);
     const session = sessions.get(sessionId);
     if (error) errors.push(Error(error.message));
-    if (session && method === 'Debugger.scriptParsed') session.scripts.set(params.scriptId, params.hash);
-    if (session && result?.result?.length) {
-      const scripts = result.result.map(script => ({ ...script, hash: session.scripts.get(script.scriptId) }));
-      profiles.push({ realm: session.realm, result: scripts });
-    }
+    if (method === 'Debugger.scriptParsed') session?.parsed(params);
+    if (result?.result?.length) session?.measured(result.result);
     waiting.get(id)?.resolve();
   });
   cdp.on('Target.detachedFromTarget', ({ sessionId }) => {
+    sessions.get(sessionId)?.verify(errors);
     sessions.delete(sessionId);
     active.delete(sessionId);
     for (const request of waiting.values()) if (request.sessionId === sessionId) request.resolve();
   });
   cdp.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
-    sessions.set(sessionId, { realm: targetInfo.type, scripts: new Map() });
+    sessions.set(sessionId, childCapture(targetInfo.type, profiles));
     await send(sessionId, 'Debugger.enable');
     await send(sessionId, 'Profiler.enable');
     await send(sessionId, 'Profiler.startPreciseCoverage', detailed);
@@ -70,6 +102,13 @@ export async function watchChildren(cdp, profiles) {
   return async (stop = true) => {
     if (stop) clearInterval(timer);
     await Promise.all(Array.from(active, snapshot));
+    if (stop) {
+      // Give a final scriptParsed notification a protocol round trip. A
+      // missing identity after that or on detach invalidates the run.
+      const incomplete = [...active].filter(id => sessions.get(id).pending.size);
+      await Promise.all(incomplete.map(snapshot));
+      for (const capture of sessions.values()) capture.verify(errors);
+    }
     if (errors.length) throw new AggregateError(errors, 'Worker profiling failed');
   };
 }

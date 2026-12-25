@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import { sourceIdentity, verifyIdentity, verifyRevision } from '../../scripts/co
 import { builtins } from '../../scripts/device-registry.ts';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
 import { pageCallbackCoverage } from '../../scripts/coverage/web-flow.mjs';
+import { watchChildren } from '../../scripts/coverage/web-profile.mjs';
 import { instrumentTemplate, readCounters, verifyTemplate } from '../../scripts/coverage/web-instrument.mjs';
 import { changedFiles } from '../../scripts/coverage/changed-files.mjs';
 import { changedLines, inventory, markdown, summary, uncoveredLines } from '../../scripts/coverage/web-report.mjs';
@@ -87,6 +89,53 @@ function range(url, code, count) {
   const ranges = [{ startOffset: 0, endOffset: code.length, count }];
   return { scriptId: '42', url, functions: [{ functionName: '', isBlockCoverage: true, ranges }] };
 }
+
+async function workerEvents() {
+  const cdp = new EventEmitter(), profiles = [];
+  function send(sessionId, message) {
+    cdp.emit('Target.receivedMessageFromTarget', { sessionId, message: JSON.stringify(message) });
+  }
+  cdp.send = async (method, request) => {
+    if (method === 'Target.sendMessageToTarget') send(request.sessionId, { id: JSON.parse(request.message).id });
+  };
+  const finish = await watchChildren(cdp, profiles);
+  const [attach] = cdp.listeners('Target.attachedToTarget');
+  for (const sessionId of ['first', 'second']) await attach({ sessionId, targetInfo: { type: 'worker' } });
+  const url = 'http://127.0.0.1:8000/assets/worker.js';
+  return {
+    profiles, finish,
+    parse: (id, hash) => send(id, { method: 'Debugger.scriptParsed', params: { scriptId: '42', url, hash } }),
+    sample: (id, count) => send(id, { result: { result: [range(url, 'render()', count)] } }),
+    detach: sessionId => cdp.emit('Target.detachedFromTarget', { sessionId }),
+  };
+}
+
+test('a late script digest authenticates every queued delta only in its original worker', async () => {
+  const { profiles, finish, parse, sample } = await workerEvents();
+  sample('first', 1);
+  sample('first', 2);
+  parse('second', digest('other()'));
+  sample('second', 3);
+  await finish(false);
+  assert.equal(profiles.length, 1);
+  parse('first', digest('render()'));
+  await finish();
+  const hits = profiles.flatMap(profile => profile.result.map(item => [item.hash, item.functions[0].ranges[0].count]));
+  assert.deepEqual(hits, [[digest('other()'), 3], [digest('render()'), 1], [digest('render()'), 2]]);
+});
+
+test('an unresolved worker identity fails on detach or at the last snapshot', async () => {
+  for (const removed of [true, false]) {
+    const { profiles, finish, detach, sample } = await workerEvents();
+    sample('first', 1);
+    if (removed) detach('first');
+    await assert.rejects(finish(), error => {
+      assert.match(error.errors[0].message, /Missing digest for worker script 42/);
+      return true;
+    });
+    assert.deepEqual(profiles, []);
+  }
+});
 
 test('Node uses the original TypeScript lines for called and uncalled CLI paths', async t => {
   const { root, directory } = fixture(t);
