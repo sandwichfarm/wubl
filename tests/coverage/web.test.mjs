@@ -14,6 +14,7 @@ import { sourceIdentity, verifyIdentity } from '../../scripts/coverage/source-id
 import { builtins } from '../../scripts/device-registry.ts';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
 import { pageCallbackCoverage } from '../../scripts/coverage/web-flow.mjs';
+import { instrumentTemplate, readCounters, verifyTemplate } from '../../scripts/coverage/web-instrument.mjs';
 import { changedFiles } from '../../scripts/coverage/changed-files.mjs';
 import { changedLines, inventory, markdown, summary, uncoveredLines } from '../../scripts/coverage/web-report.mjs';
 
@@ -28,6 +29,28 @@ function fixture(t) {
 test('line accounting includes additions but never deletion-only hunks', () => {
   const diff = ['@@ -1,2 +1,0 @@', '@@ -4 +2 @@ a function', '@@ -7,0 +6,3 @@'].join('\n');
   assert.deepEqual([...changedLines(diff)], [2, 6, 7, 8]);
+});
+
+test('QuickJS keeps exact template locations and rejects stale or incomplete records', () => {
+  const file = 'apps/studio/src/agent/flow-instrument.ts';
+  const text = readFileSync(file, 'utf8');
+  const template = instrumentTemplate(text);
+  const { identity, record, hash } = template;
+  assert.equal(record.path, file);
+  const first = record.statementMap[0].start;
+  assert.equal(text.split('\n')[first.line - 1].slice(first.column), 'key = -1');
+  assert.throws(() => instrumentTemplate(text.replace('key = -1', 'key = 1')), /exact template/);
+  assert.throws(() => verifyTemplate(process.cwd(), { ...identity, source: digest('old') }), /instrument bytes/);
+  const observed = { ...structuredClone(record), hash };
+  assert.deepEqual(readCounters(template, observed), record);
+  assert.throws(() => readCounters(template, { ...observed, hash: 'old' }), /coverage record/);
+  assert.throws(() => readCounters(template, { ...observed, statementMap: {} }), /Changed QuickJS/);
+  assert.throws(() => readCounters(template, { ...observed, f: {} }), /Missing or unexpected/);
+  observed.s[0] = -1;
+  assert.throws(() => readCounters(template, observed), /Invalid counter/);
+  observed.s[0] = 0;
+  observed.b[0].pop();
+  assert.throws(() => readCounters(template, observed), /Missing or unexpected/);
 });
 
 test('the inventory handles modified and untracked code, generated bindings and removed files', t => {

@@ -63,6 +63,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-svelte": "^3.24.1",
+    "istanbul-lib-instrument": "6.0.3",
     "jscpd": "^5.4.4",
     "jsqr": "^1.4.0",
     "knip": "^6.57.0",

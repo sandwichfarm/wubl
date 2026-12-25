@@ -12,6 +12,7 @@ import { inventoryFiles } from './rust-report.mjs';
 import { inventory as crates, root } from './rust-tools.mjs';
 import { verifyIdentity } from './source-identity.mjs';
 import { verifyRegistries } from './web-guests.mjs';
+import { verifyTemplate } from './web-instrument.mjs';
 import { flowJourneys } from './web-journeys.mjs';
 import { inventory, scopedLines, uncoveredLines } from './web-report.mjs';
 
@@ -29,9 +30,11 @@ async function checkWeb(report) {
   assert.deepEqual(report.unmapped, [], 'Missing Web maps');
   assert.deepEqual(uncoveredLines(report, 'web'), [], 'Uncovered production lines');
   const required = ['unit', 'node', 'page', 'worker', 'worklet', 'guest', 'unminifiedGuest',
-    'homepage', 'flowHost', 'flowWorker', 'flowConformance', 'fixtures', 'views', 'torusLifecycle'];
+    'homepage', 'flowHost', 'flowWorker', 'flowConformance', 'quickjs', 'fixtures', 'views', 'torusLifecycle'];
   for (const runner of required) assert(report.runners[runner]?.all.lines.covered > 0, 'Missing ' + runner);
-  const { runs, measured, unmeasured, unminified, artifacts } = report.journeys;
+  const { runs, measured, unmeasured, unminified, artifacts, instrument } = report.journeys;
+  verifyTemplate(root, instrument.identity);
+  assert.match(instrument.pcm, /^[0-9a-f]{64}$/);
   for (const name of flowJourneys) assert(runs.some(run => run.name === name && run.status === 0), 'Missing ' + name);
   const { BUNDLED_DEVICES: devices } = await import('../../apps/studio/src/generated/devices.ts');
   const { BUNDLED_DEVICE_PINS: pins } = await import('../../apps/studio/src/generated/device-pins.ts');
@@ -73,6 +76,8 @@ function render(web, rust, guests) {
     'The tables list physical additions without a counter as inclusive ranges. These include types, comments and multiline expressions attributed to another line.',
     'A count of 0/0 means no line counter mapped to that scope.', '',
     '## Web, Studio, packages and devices', '', changedFiles(web),
+    'The Web totals include the SINE script embedded in the Workbench template. Strict QuickJS measured '
+      + fraction(web.runners.quickjs.all.lines) + ' script lines. Original and instrumented guests returned identical state and stereo samples.', '',
     '## Engine and desktop Rust', '', changedFiles(rust),
     '## FLOW processors', '', changedFiles(guests),
   ].join('\n');

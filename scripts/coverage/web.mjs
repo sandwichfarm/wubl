@@ -15,6 +15,7 @@ import { desktopCoverage } from './web-desktop.mjs';
 import { componentCoverage, guestCoverage, unminifiedGuests, verifyRegistries } from './web-guests.mjs';
 import { collectJourneys, flowJourneys } from './web-journeys.mjs';
 import { flowConformance, flowHostCoverage } from './web-flow.mjs';
+import { instrumentCoverage } from './web-instrument.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
 import { inventory, markdown, summary, uncoveredLines } from './web-report.mjs';
@@ -145,6 +146,9 @@ async function journeyTests(directory) {
   if (traces.fixtures) maps.fixtures = traces.fixtures;
   if (extended) maps.views = await viewTests();
   if (extended || flow) {
+    const example = await instrumentCoverage(root);
+    maps.quickjs = example.map;
+    evidence.instrument = example.instrument;
     const { checkTorusLifecycle } = await import('../../tests/coverage/torus-lifecycle/check.mjs');
     const trace = await checkTorusLifecycle(root);
     maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);

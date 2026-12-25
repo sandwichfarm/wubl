@@ -199,6 +199,7 @@ export function markdown(report) {
       ? 'Node covers desktop host tests and offline CLI commands, including their TypeScript sources.'
       : 'Node covers desktop host tests and both CLI help commands.',
     report.runners.fixtures ? 'The fixtures row uses the dedicated e2e-mode bundle with its own source maps.' : '',
+    report.runners.quickjs ? 'The quickjs row measures the embedded SINE example in a strict worker. The original and diagnostic runs returned identical state and stereo samples.' : '',
     report.runners.torusLifecycle ? 'The torusLifecycle row measures React mount, teardown and remount in Chromium. A second page blocks WebAssembly compilation. The fixture uses Vite’s TSX transform to align source positions with Vitest.' : '',
     report.runners.views ? 'The views row tests isolated settings controls, a pane toolbar, pending signer prompts and both ranges of the Prism bar.' : '',
     report.electron ? 'Electron uses a hidden package and the simulated audio clock. File bytes match the source checkout.' : '',
