@@ -58,6 +58,8 @@ jobs:
         run: pnpm type-check
       - name: Unit tests, device conformance and timed tests
         run: pnpm test
+      - name: Install Chromium for the muted Acid browser fixtures
+        run: pnpm exec playwright install --with-deps chromium
       - name: FLOW source integrity, compiled guest parity and benchmark operators
         run: pnpm test:flow
       - name: Check Studio components
