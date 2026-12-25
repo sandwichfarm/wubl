@@ -17,7 +17,7 @@ pnpm coverage:web --extended-journeys --require-full --base=origin/feat/rust-por
 pnpm coverage:evidence --write
 ```
 
-Each runner writes `changed-files.md` beside its full report. The evidence command checks that all three complete reports share a comparison base, verifies their source inventories against the checkout and rechecks the release pins. It prints a combined Markdown report by default. With `--write` it updates `docs/performance/flow/coverage.md` after those checks succeed.
+Each runner writes `changed-files.md` beside its full report. The evidence command checks that all three complete reports share a comparison base, verifies every measured source against both the checkout and the Web run’s Git commit, and rechecks the release pins. It prints a combined Markdown report by default. With `--write` it updates `docs/performance/flow/coverage.md` after those checks succeed.
 
 The FLOW Web command writes `test-results/coverage/flow/summary.json`, `summary.md`, the individual coverage maps and the journey logs. The extended command uses `test-results/coverage/extended`. The two Rust commands report in `guests` and `rust` beside those directories. Each command replaces its own output on startup.
 

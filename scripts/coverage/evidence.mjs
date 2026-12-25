@@ -10,7 +10,7 @@ import { coverageInventory, requireCoverage } from './rust-gate.mjs';
 import { guestInventory, requireGuests } from './rust-guests.mjs';
 import { inventoryFiles } from './rust-report.mjs';
 import { inventory as crates, root } from './rust-tools.mjs';
-import { verifyIdentity } from './source-identity.mjs';
+import { verifyIdentity, verifyRevision } from './source-identity.mjs';
 import { verifyRegistries } from './web-guests.mjs';
 import { verifyTemplate } from './web-instrument.mjs';
 import { flowJourneys } from './web-journeys.mjs';
@@ -66,7 +66,8 @@ function render(web, rust, guests) {
   ];
   return [
     '# FLOW coverage in wubl', '',
-    'The comparison uses `' + web.base + '`. Each source inventory identifies the measured bytes by SHA-256.',
+    'All three source inventories match [wubl commit ' + web.head + '](https://github.com/sandwichfarm/wubl/commit/' + web.head + ').',
+    'The comparison uses `' + web.base + '`. Each inventory identifies the measured bytes by SHA-256.',
     'See the [collection commands](../../../scripts/coverage/flow.md) for reproduction and the scope of each gate.', '',
     '| Target | All mapped lines | Added lines |', '| --- | ---: | ---: |',
     ...targets.map(([label, row]) =>
@@ -89,6 +90,7 @@ if (import.meta.main) {
   assert(web.base === rust.base && web.base === guests.base, 'Coverage reports have different comparison bases');
   await checkWeb(web);
   checkRust(rust, guests);
+  verifyRevision(root, web.head, [web.identity, rust.identity, guests.identity]);
   const text = render(web, rust, guests);
   if (values.write) {
     const directory = join(root, 'docs/performance/flow');
