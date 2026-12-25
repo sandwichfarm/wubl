@@ -59,8 +59,9 @@ export async function workbench(trace) {
   assert.equal(probe.module, effect.module);
   assert.ok(probe.level.peak_dbfs > -90 && probe.level.rms_dbfs <= probe.level.peak_dbfs);
   const same = { ...effect, module_b: effect.module };
-  await trace.refuse('compare_modules', same, /same module/, 'Reject a comparison with identical settings');
-  const ab = await trace.run('compare_modules', { ...effect, module_b: 'fx-delay', input: 'noise', seconds: 1 });
+  const compare = 'A/B two versions or modules at matched loudness';
+  await trace.refuse('compare_modules', same, /same module/, 'Reject a comparison with identical settings', compare);
+  const ab = await trace.run('compare_modules', { ...effect, module_b: 'fx-delay', input: 'noise', seconds: 1 }, compare);
   assert.notEqual(ab.a.module, ab.b.module);
   assert.ok(Number.isFinite(ab.matched_gain_db) && Number.isFinite(ab.null_db));
   assert.ok(ab.tone_db.length);

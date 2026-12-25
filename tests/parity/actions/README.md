@@ -14,7 +14,15 @@ Each control replays the reference twice. The last command compares the referenc
 
 The [browser coverage run](../../coverage/web-actions.mjs) uses the same [action sequence](replay.mjs) in one disposable Chromium process. It checks the candidate’s behavior, observed Rust calls and exercised registry rows. The commands above compare the full checkpoint traces and tool definitions across builds without coverage instrumentation.
 
-## Results
+## Standalone FLOW
+
+The new comparison retains the frozen checkpoint sequence. The candidate must identify each bundled pin against the generated digest, each local pin against its content address and the signed instrument against the original event and artifact. The common snapshot omits those verified pins. Project saves first have to match the actual serialized byte count, then the common count after removing pins. Source format and upgrade hints are checked against the exact historical JavaScript path.
+
+The [catalog check](bindings.mjs) requires unchanged tool ordering, annotations, required inputs and original field types. It separately pins the changed descriptions and additional fields of eight module tools. Keep the approved changes visible in the report. A change to this digest warrants inspection of the fields and their meaning.
+
+After the shared trace, Web also exercises five [Workbench actions](flow-draft.mjs). It auditions a single HTML document, compares it with an editable historical module, verifies a downloaded copy byte for byte, confirms a separate fork and confirms switching a single slot. The original slot must stay unchanged until that second confirmation. These steps count toward candidate registry coverage and have no counterpart in the old build.
+
+## Historical Rust port results
 
 These runs used Chromium and the packaged desktop app on Apple silicon. The reference was `7023da4` and the candidate application build was `378a8ed`. The [full matrix](../../../docs/performance/rust/actions.md) lists the checkpoint numbers for every action. One accepted example counts once per registry row, even when a row lists several gestures. The scope is the behavior exercised in these examples.
 

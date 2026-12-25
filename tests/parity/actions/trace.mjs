@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { PARITY } from '../../../apps/studio/src/agent/parity.ts';
+import { checkPin, commonResult } from './bindings.mjs';
 
 function state() {
   const s = window.__wubl;
@@ -50,11 +51,15 @@ class Symbols {
     for (const field of Object.values(value)) this.remember(field);
   }
 
-  encode(current, result) {
+  encode(current, result, instrument) {
     this.fixed(current.openId, current.project.meta.created);
     const iterations = new Map();
     const symbols = this;
     const json = JSON.stringify({ current, result }, function (k, v) {
+      if (instrument && k === 'pin') {
+        checkPin(this, instrument);
+        return;
+      }
       if (k === 'iterations' && Array.isArray(v) && /^obj-/.test(this.id)) {
         for (const attempt of v) iterations.set(attempt, this.id + '#' + attempt.n);
       }
@@ -109,10 +114,11 @@ export class Replay {
   symbols = new Symbols();
   extra = [];
 
-  constructor(page, call, ported) {
+  constructor(page, call, ported, instrument) {
     this.page = page;
     this.call = call;
     this.ported = ported;
+    this.instrument = ported ? instrument : undefined;
   }
 
   async capture() {
@@ -128,7 +134,7 @@ export class Replay {
   async mark(kind, label, rows, result) {
     const current = await this.capture();
     this.symbols.remember(current);
-    const snapshot = this.symbols.encode(current, result);
+    const snapshot = this.symbols.encode(current, this.ported ? commonResult(label, result) : result, this.instrument);
     this.snapshots.push(snapshot);
     const sha = createHash('sha256').update(snapshot).digest('hex');
     this.steps.push({ kind, label, rows, sha });
