@@ -82,6 +82,27 @@ it('introduces one f32 device and commits ordered edits only at their target sam
   expect(dispose).toHaveBeenCalledOnce();
 });
 
+it('sends a complete patch as one checked signal while active and propagates refusal', () => {
+  const params = Array.from({ length: 256 }, (_, i) => ({ id: 'p' + i, name: 'P' + i, min: 0, max: 1, default: 0 }));
+  const changes = params.map(({ id }, i) => ({ id, value: (i + 1) / 256 }));
+  const { callbacks, signal, api } = fixture({}, { params, pages: [] });
+  api.setParams!(changes);
+  expect(signal).not.toHaveBeenCalled();
+  callbacks.open!(offer);
+  callbacks.signal!(configure);
+  signal.mockClear();
+  api.setParams!(changes);
+  expect(signal.mock.calls).toEqual([[{ type: 'param.batch', changes }, undefined]]);
+  expect(api.view().params.p255).toBe(0);
+  expect(() => api.setParams!([changes[0]!, changes[0]!])).toThrow();
+  expect(signal).toHaveBeenCalledOnce();
+  signal.mockReturnValueOnce(false);
+  expect(() => api.setParams!(changes)).toThrow(/refused/);
+  callbacks.close!();
+  api.setParams!(changes);
+  expect(signal).toHaveBeenCalledTimes(2);
+});
+
 it('round trips motion, personal state and capture without granting sensor access', () => {
   const motion = vi.fn();
   const fullscreen = vi.fn();

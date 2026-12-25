@@ -224,6 +224,59 @@ it('enforces declared input and sample capabilities before transmission', async 
   host.dispose();
 });
 
+const patchParams = Array.from({ length: 256 }, (_, i) => ({
+  id: 'p' + i, name: 'Parameter ' + i, min: i - 0.5, max: i + 0.5, default: i,
+}));
+
+it.each(['main', 'sink', 'combined'] as const)('delivers all 256 declared parameters once in authored order on %s', async mode => {
+  const host = start(mode), peer = new FlowPeer({ ready: { ...hello, params: patchParams } });
+  const handle = await peer.mount(host), inbox = vi.fn();
+  handle.onMessage(inbox);
+  const changes = patchParams.map(({ id, min, max }, i) => ({ id, value: i % 2 ? min : max })).reverse();
+  const batch = { type: 'param.batch', changes };
+  const next = { type: 'param', id: 'p0', value: 0.25 };
+  peer.signal(batch);
+  peer.signal(next);
+  await until(() => expect(inbox).toHaveBeenLastCalledWith(next));
+  expect(inbox.mock.calls).toEqual([[expect.objectContaining({ type: 'hello' })], [batch], [next]]);
+  host.dispose();
+});
+
+const invalidBatch = 'Invalid wubl audio parameter batch';
+const invalidValue = 'invalid processor parameter';
+const valid = { id: 'p0', value: 0.1 };
+
+it('closes on an otherwise valid preset carrying extra bytes on the private port', async () => {
+  const host = start('main'), peer = new FlowPeer();
+  const handle = await peer.mount(host), inbox = vi.fn(), closed = vi.fn();
+  handle.onMessage(inbox);
+  handle.onClosed(closed);
+  peer.signal({ type: 'param.batch', changes: [{ id: 'volume', value: 1 }] }, Uint8Array.of(1));
+  await until(() => expect(closed).toHaveBeenCalledExactlyOnceWith('Invalid wubl audio device signal'));
+  expect(inbox).toHaveBeenCalledExactlyOnceWith(hello);
+  host.dispose();
+});
+
+it.each([
+  ['empty', [], invalidBatch],
+  ['duplicate', [valid, { ...valid, value: 0.3 }], invalidBatch],
+  ['malformed', [valid, { id: 'p1', value: null }], invalidBatch],
+  ['oversized', Array.from({ length: 257 }, (_, i) => ({ id: 'p' + i, value: i })), invalidBatch],
+  ['undeclared', [valid, { id: 'p256', value: 256 }], invalidValue],
+  ['below minimum', [valid, { id: 'p1', value: 0.49 }], invalidValue],
+  ['above maximum', [valid, { id: 'p1', value: 1.51 }], invalidValue],
+] as const)('refuses a %s batch before delivering any valid prefix', async (_, changes, reason) => {
+  const host = start('combined'), peer = new FlowPeer({ ready: { ...hello, params: patchParams } });
+  const handle = await peer.mount(host), inbox = vi.fn(), closed = vi.fn();
+  handle.onMessage(inbox);
+  handle.onClosed(closed);
+  peer.signal({ type: 'param.batch', changes });
+  await until(() => expect(closed).toHaveBeenCalledExactlyOnceWith(reason));
+  expect(inbox).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'hello' }));
+  expect(peer.dispose).toHaveBeenCalledOnce();
+  host.dispose();
+});
+
 it('rejects malformed PCM exactly once without interrupting an unrelated instance', async () => {
   const host = start('combined'), bad = new FlowPeer(), good = new FlowPeer();
   const first = await bad.mount(host), second = await good.mount(host);

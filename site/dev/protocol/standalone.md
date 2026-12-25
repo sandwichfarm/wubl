@@ -109,7 +109,9 @@ Control messages travel in Signal metadata. The deterministic CBOR subset allows
 | Direction | Signals |
 | --- | --- |
 | Shell to device | `configure`, `state.get`, `state.set`, `capture`, `sample.chunk`, `sample.drop`, `surface`, `motion`, `fullscreen` |
-| Device to shell | `hello`, `ready`, `param`, `state`, `report`, `fault`, `sample.ack`, `surface`, `motion`, `fullscreen` |
+| Device to shell | `hello`, `ready`, `param`, `param.batch`, `state`, `report`, `fault`, `sample.ack`, `surface`, `motion`, `fullscreen` |
+
+Send a single control change with `{ type: 'param', id, value }`. A preset MAY send one `{ type: 'param.batch', changes: [{ id, value }, …] }` after `ready`. Each batch MUST contain 1–256 changes in application order, with distinct declared IDs and finite values within the declared ranges. Omit unchanged values and send no signal for an empty edit. A batch MUST have no data bytes. The host MUST validate the entire batch before applying any entry. An invalid batch terminates the binding without applying a partial preset. Studio saves the edit as one undo step and schedules the changes in the supplied order. This signal consumes one ordinary signal credit and observes the same metadata limits. Canvas gesture proposals in `surface` keep their separate four-control bound.
 
 Reply to `state.get` with `{ type: 'state', id, state: { params, device } }` using the request's string ID. Keep the module-specific schema, clock position and deterministic seed in `device` when needed. The project owns the implementation pin. Validate a compatible snapshot before replacing state at an ordered boundary. A `capture` request uses its own ID and a `state` reply. A surface can report private patch data or a live gesture with IDs `surface` or `gesture`.
 

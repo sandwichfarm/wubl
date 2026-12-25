@@ -1,7 +1,7 @@
 import type { FlowAPI } from '@sandwichfarm/flow/types';
 import {
   AUDIO_PROFILE, decodeAudioWork, encodeDeviceSignal, ShellSignalReceiver, writeAudioResult,
-  type Block, type DeviceToShell, type FlowMotionInput, type FlowMotionRequest, type FlowFullscreenInput, type FlowFullscreenRequest,
+  type Block, type DeviceToShell, type FlowParamBatch, type FlowMotionInput, type FlowMotionRequest, type FlowFullscreenInput, type FlowFullscreenRequest,
 } from '@wubl/protocol';
 import { createDeviceCore, type DeviceDefinition } from './core.ts';
 import { mountSurface, type RunOptions as SurfaceOptions, type SurfaceApi } from './surface.ts';
@@ -31,7 +31,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
   const incoming = new ShellSignalReceiver((meta, data) => flow.signal(meta, data));
   const prepared = opts.prepare?.then(() => true, () => false);
 
-  function send(message: DeviceToShell | FlowMotionRequest | FlowFullscreenRequest) {
+  function send(message: DeviceToShell | FlowParamBatch | FlowMotionRequest | FlowFullscreenRequest) {
     if (!active) return;
     if (message.type === 'block') {
       result = message;
@@ -86,6 +86,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
   return {
     view: core.view,
     setParam: core.setParam,
+    setParams: (changes) => send({ type: 'param.batch', changes }),
     gesture: (value) => state('gesture', value),
     saveState: (value) => state('surface', value),
     motion: (enabled) => send({ type: 'motion', enabled }),

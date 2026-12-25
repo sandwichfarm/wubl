@@ -67,6 +67,10 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
     copyFileSync(source(file), target(file));
   }
   const { packageManager } = JSON.parse(readFileSync(source('package.json'), 'utf8'));
+  if (names.includes('prism')) {
+    mkdirSync(target('devices/prism/src'), { recursive: true });
+    for (const file of ['devices/prism/src/params.ts', 'devices/prism/src/presets.ts']) copyFileSync(source(file), target(file));
+  }
   if (names.includes('torus')) {
     const file = 'devices/torus/dist/device.html';
     const device = devices.find(device => device.id === 'torus');

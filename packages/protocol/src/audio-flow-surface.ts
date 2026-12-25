@@ -1,4 +1,4 @@
-import { finite, integer, parameter, record, requireAudio } from './audio-flow-fields.ts';
+import { finite, integer, parameterChanges, record, requireAudio } from './audio-flow-fields.ts';
 
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
@@ -95,18 +95,8 @@ function displayList(draw: unknown): boolean {
   return true;
 }
 
-function edits(params: unknown): boolean {
-  if (!Array.isArray(params) || params.length < 1 || params.length > 4) return false;
-  const ids = new Set<string>();
-  for (const change of params) {
-    if (!parameter(change) || ids.has(change.id)) return false;
-    ids.add(change.id);
-  }
-  return true;
-}
-
 export function isFlowSurfaceOutput(value: unknown): value is FlowSurfaceOutput {
   if (!record(value) || value.type !== 'surface') return false;
-  if (value.draw === undefined) return edits(value.params);
+  if (value.draw === undefined) return parameterChanges(value.params, 4);
   return value.params === undefined && displayList(value.draw);
 }

@@ -86,7 +86,7 @@ export class FlowPeer {
     const bytes = encodeRecord({ ...fields, generation: this.generation });
     this.pair.port2.postMessage(bytes, [bytes]);
   }
-  signal(meta: unknown) { this.post({ op: Op.Signal, id: ++this.ordinal, meta }); }
+  signal(meta: unknown, data?: Uint8Array) { this.post({ op: Op.Signal, id: ++this.ordinal, meta, data }); }
 
   reply(index: number, peak = 0.25) {
     const { id, start, count } = this.work[index]!;

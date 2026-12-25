@@ -75,7 +75,8 @@ class Processor implements RemoteSession {
       return this.fail('Device identity changed after registration');
     }
     if (message.type === 'fault') return this.fail(message.message);
-    if (message.type === 'motion' || message.type === 'fullscreen' || message.type === 'surface') return this.fail('Unexpected presentation message');
+    if (message.type === 'param.batch' || message.type === 'motion' || message.type === 'fullscreen' || message.type === 'surface')
+      return this.fail('Unexpected presentation message');
     this.receive(message);
   };
 

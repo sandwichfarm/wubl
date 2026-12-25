@@ -2,7 +2,7 @@ import { checkHello, major, PROTOCOL_VERSION } from './index.ts';
 import type { Block, Configure, DeviceToShell, Hello, Render, SampleLoad, ShellToDevice } from './index.ts';
 import { flowPayload } from './flow.ts';
 import { AUDIO_PROFILE } from './audio-flow.ts';
-import { identifier, integer, parameter, record, requireAudio } from './audio-flow-fields.ts';
+import { identifier, integer, parameter, parameterChanges, record, requireAudio } from './audio-flow-fields.ts';
 import { MAX_RENDER_FRAMES } from './audio-flow-pcm.ts';
 import { deviceReport, reportSignal } from './audio-flow-reports.ts';
 import { isFlowSurfaceOutput, motionInput, isSurfaceEvent } from './audio-flow-surface.ts';
@@ -10,8 +10,14 @@ import type { FlowSurfaceInput, FlowSurfaceOutput, FlowMotionInput, FlowMotionRe
 
 export interface FlowFullscreenInput { type: 'fullscreen'; available: boolean; active: boolean }
 export interface FlowFullscreenRequest { type: 'fullscreen'; enabled: boolean }
-type DeviceSignal = Exclude<DeviceToShell, Block> | FlowSurfaceOutput | FlowMotionRequest | FlowFullscreenRequest;
+/** One device edit, such as selecting a preset, can update the entire patch. */
+export interface FlowParamBatch { type: 'param.batch'; changes: { id: string; value: number }[] }
+type DeviceSignal = Exclude<DeviceToShell, Block> | FlowSurfaceOutput | FlowMotionRequest | FlowFullscreenRequest | FlowParamBatch;
 type Control = Exclude<ShellToDevice, Render | SampleLoad> | FlowSurfaceInput | FlowMotionInput | FlowFullscreenInput;
+
+export function isFlowParamBatch(value: unknown): value is FlowParamBatch {
+  return record(value) && value.type === 'param.batch' && parameterChanges(value.changes, 256);
+}
 
 function configuration(m: Record<string, unknown>): Configure {
   const { sampleRate, blockFrames, protocol } = m;
@@ -73,6 +79,9 @@ export function decodeDeviceSignal(meta: unknown, data?: Uint8Array): DeviceSign
     case 'param':
       requireAudio(parameter(meta), 'parameter');
       return { type: 'param', id: meta.id, value: meta.value };
+    case 'param.batch':
+      requireAudio(isFlowParamBatch(meta), 'parameter batch');
+      return { type: 'param.batch', changes: meta.changes.map(({ id, value }) => ({ id, value })) };
     case 'state':
       requireAudio(identifier(meta.id) && meta.state !== undefined, 'state');
       return { type: 'state', id: meta.id, state: meta.state };

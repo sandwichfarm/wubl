@@ -24,6 +24,7 @@ import { builtinPin, switchProjection } from './builtin-projection.ts';
 import { processorSource, type ModuleSource } from './audio/module-source.ts';
 import { keepSignedCopies, normalizeAddress } from './audio/signed-devices.ts';
 import { isNappletAddress } from '@wubl/host';
+import { bindSurfaceEdits } from './audio/surface-edits.ts';
 import type { DevicePin } from '@wubl/engine';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
@@ -300,7 +301,6 @@ export class Store {
   decisionCount = $state(0);
   /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
   proposalFocus = $state<number | null>(null);
-  private readonly burst = { inst: '', at: 0, start: 0 };
   private taps: number[] = [];
   private recHeld = new Map<string, { slot: number; clip: string; startTick: number; local: number; vel: number }>();
 
@@ -312,13 +312,7 @@ export class Store {
     this.push = new PushConnection(this, BUNDLED_DEVICES, view => { this.pushView = view; });
     this.audioWork = new AudioWork(this);
     this.sound = new SoundWork(this);
-    // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
-    const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
-      const now = performance.now();
-      if (inst !== this.burst.inst || now - this.burst.at > 300) this.burst.start = now;
-      this.burst.inst = inst; this.burst.at = now;
-      this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
-    };
+    bindSurfaceEdits(this.studio, (inst, update, group) => this.editRef(inst, update, group));
     // A groove-only run keeps going while an audio take records, even with no clip left playing.
     this.studio.scheduler.hold = () => this.take !== null;
     this.studio.onTorusGesture = (instance, before, changes, recordedAt) => {
@@ -339,11 +333,6 @@ export class Store {
       for (const change of changes) events.push({ ...change, id: newId('gesture'), tick: at });
       events.sort((a, b) => a.tick - b.tick);
       this.setClip(track, slot, { ...clip, torus: { ...pattern, events } }, 'torus:take:' + clip.id + ':' + startTick);
-    };
-    this.studio.onSurfaceState = (inst, state) => surfaceEdit(inst, (d) => ({ ...d, state }));
-    this.studio.onSurfaceParam = (inst, id, v) => {
-      surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
-      this.studio.scheduler.param(inst, id, v);
     };
     this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     const nativeNotes = new HeldNotes<number>(this);
@@ -1543,9 +1532,10 @@ export class Store {
     this.deviceSlot = 0;
   }
 
-  private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
-    if (this.frozenModule(instanceId)) return;
+  private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): boolean {
+    if (this.frozenModule(instanceId)) return false;
     this.edit((p) => editModule(p, instanceId, fn), { coalesce });
+    return true;
   }
 
   setParam(instanceId: string, id: string, value: number): void {

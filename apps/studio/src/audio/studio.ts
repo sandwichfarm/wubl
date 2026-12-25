@@ -31,7 +31,7 @@ import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type Modul
 import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
 
 export { normalizeAddress, type AddressDevice, type ModuleSource };
-import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { exportWavs } from './wav-export.ts';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
@@ -1500,6 +1500,9 @@ export class Studio extends ModuleRouter {
         }
         return;
       }
+      case 'param.batch':
+        if (s.ready && s.handle.protocol === 'flow' && isFlowParamBatch(m)) this.onParamBatch?.(ref.id, m.changes);
+        return;
       case 'param': {
         if (typeof m.id === 'string' && typeof m.value === 'number') this.onSurfaceParam?.(ref.id, m.id, m.value);
         return;
@@ -1631,7 +1634,10 @@ export class Studio extends ModuleRouter {
     }
   }
 
-  /** Set by the store: a device surface changed a parameter. */
+  /** The FLOW host has validated every entry against the active parameter description. */
+  onParamBatch: ((instanceId: string, changes: FlowParamBatch['changes']) => void) | null = null;
+
+  /** The surface changed a single parameter. */
   onSurfaceParam: ((instanceId: string, id: string, value: number) => void) | null = null;
 
   deviceInfos(): DeviceInfo[] {

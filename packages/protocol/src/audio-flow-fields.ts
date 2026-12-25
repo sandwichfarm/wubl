@@ -21,6 +21,16 @@ export function parameter(value: unknown): value is { id: string; value: number 
   return record(value) && identifier(value.id) && finite(value.value);
 }
 
+export function parameterChanges(changes: unknown, limit: number): boolean {
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > limit) return false;
+  const ids = new Set<string>();
+  for (const change of changes) {
+    if (!parameter(change) || ids.has(change.id)) return false;
+    ids.add(change.id);
+  }
+  return true;
+}
+
 export function requireAudio(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new TypeError('Invalid wubl audio ' + reason);
 }

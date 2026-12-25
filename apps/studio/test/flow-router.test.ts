@@ -16,6 +16,32 @@ const acid = device('acid', 'iframe');
 const saturate = device('fx-saturate', 'wasm');
 const compiled = device('acid', 'wasm');
 
+it('delivers one preset only from an active FLOW session and rejects stale or malformed edits', async () => {
+  const { studio } = rig(playable(acid));
+  const port = await attach(studio, acid);
+  const preset = vi.fn();
+  const scalar = vi.fn();
+  studio.onParamBatch = preset;
+  studio.onSurfaceParam = scalar;
+  const changes = [{ id: 'volume', value: 0.3 }, { id: 'tone', value: 0.2 }];
+  const batch = { type: 'param.batch', changes };
+  port.reply(batch);
+  Object.assign(port.handle, { protocol: 'flow' });
+  port.session.ready = false;
+  port.reply(batch);
+  port.session.ready = true;
+  port.reply({ ...batch, changes: [...changes, changes[0]] });
+  expect(preset).not.toHaveBeenCalled();
+  port.reply(batch);
+  expect(preset).toHaveBeenCalledExactlyOnceWith(acid.id, changes);
+  expect(scalar).not.toHaveBeenCalled();
+  port.reply({ type: 'param', id: 'tone', value: 0.1 });
+  expect(scalar).toHaveBeenCalledExactlyOnceWith(acid.id, 'tone', 0.1);
+  studio.devices.delete(acid.id);
+  port.reply(batch);
+  expect(preset).toHaveBeenCalledOnce();
+});
+
 it.each([0, 1])('delivers the exact pre-fader block from frozen track %i to every receiver at the same frame', async source => {
   const song = playable(compiled, [saturate]);
   const sample = 'sha256:' + '8'.repeat(64);

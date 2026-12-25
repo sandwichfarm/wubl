@@ -64,6 +64,51 @@ it('retains fifty library choices and selects only authenticated implementations
   expect(builtinPin('acid', JSON.parse('"unknown"'))).toBeUndefined();
 });
 
+it('applies an ordered 256-control preset to the project in one undo step', () => {
+  const { store, ref, id } = session();
+  const param = vi.fn();
+  Object.assign(store.studio.scheduler, { param });
+  const changes = Array.from({ length: 256 }, (_, i) => ({ id: 'knob' + i, value: (i + 1) / 256 }));
+  const snapshot = vi.spyOn(store, 'edit');
+  store.studio.onParamBatch!(id, changes);
+  expect(snapshot).toHaveBeenCalledOnce();
+  const updated = store.selectedTrack.instrument!;
+  expect(updated.params).toEqual({ tone: 0.2, ...Object.fromEntries(changes.map(m => [m.id, m.value])) });
+  expect(updated.state).toBe('saved');
+  expect(param.mock.calls).toEqual(changes.map(m => [id, m.id, m.value]));
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(ref);
+  store.redo();
+  expect(store.selectedTrack.instrument).toEqual(updated);
+});
+
+it('keeps knob drags separate from a preset and ignores changes to a frozen track', () => {
+  const { store, id } = session();
+  const param = vi.fn();
+  const restoreState = vi.fn();
+  Object.assign(store.studio, { restoreState });
+  Object.assign(store.studio.scheduler, { param });
+  store.studio.onSurfaceParam!(id, 'tone', 0.1);
+  store.studio.onSurfaceParam!(id, 'tone', 0.4);
+  store.studio.onSurfaceState!(id, 'drag');
+  const before = store.selectedTrack.instrument!;
+  expect(before).toMatchObject({ params: { tone: 0.4 }, state: 'drag' });
+  const changes = [{ id: 'tone', value: 0.6 }];
+  store.studio.onParamBatch!(id, changes);
+  expect(store.selectedTrack.instrument!.params.tone).toBe(0.6);
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(before);
+  store.undo();
+  expect(store.selectedTrack.instrument).toMatchObject({ params: { tone: 0.2 }, state: 'saved' });
+  expect(restoreState).toHaveBeenCalledExactlyOnceWith(store.selectedTrack.instrument);
+  vi.spyOn(store, 'frozenGuard').mockReturnValue(true);
+  param.mockClear();
+  store.studio.onParamBatch!(id, changes);
+  store.studio.onSurfaceParam!(id, 'tone', 0.8);
+  expect(store.selectedTrack.instrument!.params.tone).toBe(0.2);
+  expect(param).not.toHaveBeenCalled();
+});
+
 it('records a Torus tilt at the host frame for that sample even when the reply is delayed', () => {
   const store = song();
   store.addDevice('torus');

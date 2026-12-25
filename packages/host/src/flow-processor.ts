@@ -3,7 +3,7 @@ import { connect } from '@sandwichfarm/flow/session';
 import type { Description, FlowSession, Ready, Result, Work } from '@sandwichfarm/flow/types';
 import {
   AUDIO_PROFILE, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellSignal,
-  WUBL_FLOW, type Block, type Hello,
+  WUBL_FLOW, type Block, type Hello, type ParamSpec,
 } from '@wubl/protocol';
 import { record } from './device-payload.ts';
 import { message } from './device-registration.ts';
@@ -43,6 +43,7 @@ export class FlowProcessor {
   private maxBytes = 0;
   private identity?: Record<string, unknown>;
   private hello?: Hello;
+  private parameters?: Map<string, ParamSpec>;
   private configuring = 0;
 
   constructor(binding: FlowBinding, private readonly listener: Listener) {
@@ -90,12 +91,18 @@ export class FlowProcessor {
       }
       if (!this.hello) throw new Error('missing processor introduction');
       if (value.type === 'ready' && --this.configuring < 0) throw new Error('unexpected processor ready');
-      if (value.type === 'param') {
-        const spec = this.hello.params.find(p => p.id === value.id);
-        if (!spec || value.value < spec.min || value.value > spec.max) throw new Error('invalid processor parameter');
+      if (value.type === 'param') this.checkParameter(this.hello, value);
+      if (value.type === 'param.batch') {
+        for (const change of value.changes) this.checkParameter(this.hello, change);
       }
       this.listener.signal(value);
     } catch (error) { this.session.close(message(error)); }
+  }
+
+  private checkParameter(hello: Hello, change: { id: string; value: number }) {
+    this.parameters ??= new Map(hello.params.map(spec => [spec.id, spec]));
+    const spec = this.parameters.get(change.id);
+    if (!spec || change.value < spec.min || change.value > spec.max) throw new Error('invalid processor parameter');
   }
 
   private result(result: Result) {

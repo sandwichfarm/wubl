@@ -5,6 +5,8 @@ export interface SurfaceApi {
   view(): DeviceView;
   /** Change a parameter from the surface (the shell schedules it, then the device hears it). */
   setParam(id: string, value: number): void;
+  /** Submit a group of parameter changes as one edit when the shell supports it. */
+  setParams?(changes: { id: string; value: number }[]): void;
   /** Persist non-parameter edits (such as personal presets) with this module. */
   saveState(state: string): void;
   /** Report a live edit separately from persistent patch state. */

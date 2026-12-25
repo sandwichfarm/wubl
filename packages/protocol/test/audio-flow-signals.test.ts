@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { decodeValue, encodeValue } from '@sandwichfarm/flow/cbor';
 import {
   AUDIO_PROFILE, decodeDeviceSignal, encodeDeviceSignal, encodeShellSignal, encodeAudioWork, ShellSignalReceiver,
-  type Hello, type DeviceToShell, type Block,
+  isFlowParamBatch, isFlowSurfaceOutput, type FlowParamBatch, type Hello, type DeviceToShell, type Block,
 } from '../src/index.ts';
 
 const hello: Hello = {
@@ -96,6 +96,41 @@ it('keeps gesture values, faults and performance reports independent of work rep
   } as const;
   expect(reply(report)).toEqual(report);
   expect(decodeDeviceSignal({ ...report, entries: [null, ...report.entries] })).toHaveProperty('dropped', 1);
+});
+
+function patch(size: number): FlowParamBatch {
+  const changes = Array.from({ length: size }, (_, i) => ({ id: 'p' + i, value: (i - 128) / 8 }));
+  return { type: 'param.batch', changes };
+}
+
+it.each([1, 4, 5, 140, 256])('round trips a %i-parameter edit as one ordered metadata-only signal', size => {
+  const batch = patch(size);
+  expect(isFlowParamBatch(batch)).toBe(true);
+  const encoded = encodeDeviceSignal(batch);
+  expect(encoded).toStrictEqual({ meta: batch });
+  expect(decodeDeviceSignal(decodeValue(encodeValue(encoded.meta)))).toStrictEqual(batch);
+  expect(() => decodeDeviceSignal(batch, Uint8Array.of(1))).toThrow('Invalid wubl audio device signal');
+  expect(() => encodeShellSignal(batch)).toThrow('Unexpected wubl audio shell signal');
+  expect(isFlowSurfaceOutput({ type: 'surface', params: batch.changes })).toBe(size <= 4);
+});
+
+it('rejects the whole batch for malformed edits, duplicate IDs and invalid counts', () => {
+  const first = { id: 'gain', value: 0.75 };
+  expect(isFlowParamBatch(null)).toBe(false);
+  expect(isFlowParamBatch({ type: 'param', changes: [first] })).toBe(false);
+  for (const changes of [
+    undefined, null, {}, [], Array(2), [null], patch(257).changes,
+    [first, { ...first, value: 0.1 }], [first, { value: 0.5 }], [first, { id: 'mix' }],
+    [{ id: '', value: 1 }], [{ id: 'a'.repeat(257), value: 1 }], [{ id: 1, value: 1 }],
+    ...[NaN, Infinity, -Infinity, '1', null].map(value => [first, { id: 'mix', value }]),
+  ]) {
+    const batch = { type: 'param.batch', changes };
+    expect(isFlowParamBatch(batch)).toBe(false);
+    expect(() => decodeDeviceSignal(batch)).toThrow('Invalid wubl audio parameter batch');
+  }
+  for (const batch of [patch(0), patch(257), { ...patch(1), changes: [first, first] }]) {
+    expect(() => encodeDeviceSignal(batch)).toThrow('Invalid wubl audio parameter batch');
+  }
 });
 
 it('keeps signals directional and disallows disguised renders, blocks and stray data', () => {
