@@ -5,7 +5,7 @@ import { launchBenchmark, starter } from '../../apps/desktop/test/session.mjs';
 import { layoutProof } from '../bench/standalone/chains.mjs';
 import { awaitOpenCounters } from '../bench/sweep/clock-proof.mjs';
 import { launch, ready, layoutHash } from '../bench/sweep/lib.mjs';
-import { observeHeadroom, assertHealthy, assertProgress, checkStartup } from './fixtures/headroom.mjs';
+import { observeHeadroom, assertHealthy, assertProgress, awaitPlayback, checkStartup } from './fixtures/headroom.mjs';
 import { matchingExports } from '../bench/sweep/workload-checks.mjs';
 import {
   installWorkloadInput, setupWorkload, selectWorkloadScene, renderWorkloadScene,
@@ -29,12 +29,7 @@ async function playAndEdit(page, setup) {
   await page.evaluate(observeHeadroom, setup);
   await awaitOpenCounters(page);
   await page.evaluate(() => window.__wubl.togglePlay());
-  await page.waitForFunction(() => {
-    const s = window.__wubl, h = window.__headroom;
-    if (h.stops.length) throw Error(JSON.stringify(h.stops));
-    return s.playing && s.live === 'on' && s.studio.liveStats()?.frames > 0
-      && h.liveInput && h.trackInput && h.complete;
-  });
+  await awaitPlayback(page);
   const proof = await layoutProof(page, spec);
   assert.equal(proof.semanticLayoutHash, layouts[target]);
   for (const [mode, view] of [['MIX', 'mix'], ['ARRANGE', 'timeline']]) {

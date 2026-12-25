@@ -116,6 +116,28 @@ export function observeHeadroom({ masterRing, trackVocoder, liveVocoder, loaded 
   };
 }
 
+export async function awaitPlayback(page) {
+  try {
+    await page.waitForFunction(() => {
+      const s = window.__wubl, h = window.__headroom;
+      if (h.stops.length) throw Error(JSON.stringify(h.stops));
+      return s.playing && s.live === 'on' && s.studio.liveStats()?.frames > 0
+        && h.liveInput && h.trackInput && h.complete;
+    });
+  } catch (cause) {
+    // Capture only after the original guard fails. A later snapshot cannot turn a timeout into a pass.
+    const snapshot = await page.evaluate(() => {
+      const s = window.__wubl, h = window.__headroom;
+      const signal = {
+        playing:s.playing, live:s.live, liveFrames:s.studio.liveStats()?.frames ?? 0,
+        liveInput:h.liveInput, trackInput:h.trackInput, complete:h.complete,
+      };
+      return { signal, health:window.__headroomStatus(0) };
+    });
+    throw new Error('Playback incomplete ' + JSON.stringify(snapshot), { cause });
+  }
+}
+
 export async function assertHealthy(page, phase, count) {
   // A reply can restore streaming between UI publications. Keep the synchronous
   // engine observation and the first subsequent publication separate.

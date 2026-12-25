@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertHealthy, assertProgress, checkStartup, observeHeadroom } from './fixtures/headroom.mjs';
+import { assertHealthy, assertProgress, awaitPlayback, checkStartup, observeHeadroom } from './fixtures/headroom.mjs';
 
 // Model one Playwright evaluation at a time and publish only when the test asks.
 function fixture(t) {
@@ -60,6 +60,50 @@ test('a failed 64-module launch keeps both readiness views and the original time
     return true;
   });
   assert.equal(await checkStartup(page, ({ modules }) => modules, { modules:64 }), 64);
+});
+
+test('a failure after Play records the partial signal and preserves the failed condition', async t => {
+  const { page, store, studio, sessions } = fixture(t);
+  const h = window.__headroom;
+  store.live = 'on';
+  studio.liveStats = () => ({ frames:512 });
+  h.trackInput = true;
+  sessions[0].info.status = 'starved';
+  studio.onBlock(sessions[1], { t0:0, owned:true, pcm:Float32Array.of(0.5) });
+  await assert.rejects(awaitPlayback(page), error => {
+    assert.equal(error.cause.message, 'Condition unmet');
+    const event = JSON.parse(error.message.slice('Playback incomplete '.length));
+    assert.deepEqual(event.signal, {
+      playing:true, live:'on', liveFrames:512, liveInput:false, trackInput:true, complete:false,
+    });
+    assert.equal(event.health.streaming, 63);
+    assert.equal(event.health.displayed, 64);
+    assert.equal(event.health.missing.length, 63);
+    assert.ok(!event.health.missing.includes('voice-1'));
+    return true;
+  });
+});
+
+test('each playback condition is required and a later recovery cannot override a stop', async t => {
+  const { page, store, studio, sessions } = fixture(t);
+  const h = window.__headroom;
+  const live = { frames:512 };
+  store.live = 'on';
+  studio.liveStats = () => live;
+  Object.assign(h, { complete:true, liveInput:true, trackInput:true });
+  await awaitPlayback(page);
+  for (const [object, key, bad] of [
+    [store, 'playing', false], [store, 'live', 'off'], [live, 'frames', 0],
+    [h, 'complete', false], [h, 'liveInput', false], [h, 'trackInput', false],
+  ]) {
+    const saved = object[key];
+    object[key] = bad;
+    await assert.rejects(awaitPlayback(page), /Playback incomplete/);
+    object[key] = saved;
+  }
+  studio.stopDevice(sessions[0], 'admission failed');
+  sessions[0].info.status = 'streaming';
+  await assert.rejects(awaitPlayback(page), /Playback incomplete .*admission failed/);
 });
 
 test('a stale display must catch up on the very next publication', async t => {
