@@ -124,6 +124,8 @@ jobs:
           pnpm test:static
           node tests/e2e/worker-start.mjs
           node tests/e2e/song-file-address.mjs
+      - name: Check the Studio status and profile assertions
+        run: node --test tests/e2e/headroom.test.mjs tests/e2e/profile-report.test.mjs
       - name: Validate FLOW admission, mixed graphs, sidechains and authoring
         env:
           WUBL_ENGINES: chromium,firefox,webkit
