@@ -1,4 +1,4 @@
-//! DeviceHost interop fixture. One resident sample and one note per Work.
+//! DeviceHost and Studio interop fixture. One resident sample, one zone per Work.
 use flow_guest::{Block, Error, Offer, Processor, Result, Signal, Value, export, map};
 
 const STEREO: usize = 8;
@@ -26,15 +26,22 @@ fn valid_pcm(bytes: &[u8]) -> bool {
         .all(|v| (-4.0..=4.0).contains(&f32::from_le_bytes(*v)))
 }
 
-// A single forward zone starts on the corresponding note's absolute tick.
-fn attack(zone: &Value, on: &Value, start: u64) -> Result<usize> {
-    let tick = zone
+fn offset(event: &Value, start: u64) -> Result<usize> {
+    let tick = event
         .get("t")
         .and_then(Value::as_i64)
         .ok_or(Error::Invalid)?;
-    if text(zone, "kind")? != "zone"
-        || text(on, "kind")? != "on"
+    let frame = usize::try_from(tick - start as i64).map_err(|_| Error::Invalid)?;
+    if frame >= 512 {
+        return Err(Error::Invalid);
+    }
+    Ok(frame)
+}
+
+fn attack(zone: &Value, on: &Value) -> Result<()> {
+    if text(on, "kind")? != "on"
         || on.get("t") != zone.get("t")
+        || index(zone, "note")? >= 128
         || index(zone, "note")? != index(on, "note")?
         || index(zone, "semis")? != 0
         || index(zone, "gain")? != 1
@@ -45,7 +52,14 @@ fn attack(zone: &Value, on: &Value, start: u64) -> Result<usize> {
     {
         return Err(Error::Invalid);
     }
-    usize::try_from(tick - start as i64).map_err(|_| Error::Invalid)
+    Ok(())
+}
+
+fn unit_value(value: Option<&Value>) -> Result<f64> {
+    value
+        .and_then(Value::as_f64)
+        .filter(|v| (0.0..=1.0).contains(v))
+        .ok_or(Error::Invalid)
 }
 
 #[derive(Default)]
@@ -118,6 +132,46 @@ struct Proof {
 }
 
 impl Proof {
+    // Studio auditions an unzoned note before installation. It is silent until
+    // the track has a keymap. One-shot playback ends at the zone boundary.
+    fn schedule<'a>(
+        &mut self,
+        events: &'a [Value],
+        start: u64,
+        levels: &mut [f64; 512],
+    ) -> Result<Option<(&'a Value, usize)>> {
+        let mut hit = None;
+        let mut silenced = false;
+        let mut events = events.iter();
+        while let Some(event) = events.next() {
+            let frame = offset(event, start)?;
+            match text(event, "kind")? {
+                "panic" => {
+                    if hit.is_some() {
+                        silenced = true;
+                        levels[frame..].fill(0.0);
+                    }
+                }
+                "off" if index(event, "note")? < 128 => {}
+                "on" if index(event, "note")? < 128 => {
+                    unit_value(event.get("vel"))?;
+                }
+                "param" if text(event, "id")? == "gain" => {
+                    self.gain = unit_value(event.get("value"))?;
+                    if !silenced {
+                        levels[frame..].fill(self.gain);
+                    }
+                }
+                "zone" if hit.is_none() => {
+                    attack(event, events.next().ok_or(Error::Invalid)?)?;
+                    hit = Some((event, frame));
+                }
+                _ => return Err(Error::Invalid),
+            }
+        }
+        Ok(hit)
+    }
+
     fn snapshot(&self) -> Value {
         let device = map! {
             "serial" => self.sample.serial, "chunks" => self.sample.chunks,
@@ -176,13 +230,8 @@ impl Processor for Proof {
                 "type" => "state", "id" => text(meta, "id")?, "state" => self.snapshot(),
             })),
             "state.set" => {
-                self.gain = meta
-                    .get("state")
-                    .and_then(|s| s.get("params"))
-                    .and_then(|p| p.get("gain"))
-                    .and_then(Value::as_f64)
-                    .filter(|v| (0.0..=1.0).contains(v))
-                    .ok_or(Error::Invalid)?;
+                let params = meta.get("state").and_then(|s| s.get("params"));
+                self.gain = unit_value(params.and_then(|p| p.get("gain")))?;
                 Ok(None)
             }
             _ => Err(Error::Invalid),
@@ -208,16 +257,13 @@ impl Processor for Proof {
             .get("events")
             .and_then(Value::as_array)
             .ok_or(Error::Invalid)?;
-        if events.is_empty() {
+        let mut levels = [self.gain; 512];
+        let Some((zone, offset)) = self.schedule(events, block.start, &mut levels)? else {
             return Ok(());
-        }
-        let [zone, on] = events else {
-            return Err(Error::Invalid);
         };
-        let offset = attack(zone, on, block.start)?;
         let start = index(zone, "start")?;
         let length = index(zone, "frames")?;
-        if offset >= 512 || !(1..=512 - offset).contains(&length) {
+        if !(1..=512 - offset).contains(&length) {
             return Err(Error::Invalid);
         }
         if text(zone, "sample")? != self.sample.id {
@@ -237,7 +283,7 @@ impl Processor for Proof {
             let at = offset * 2 + i;
             let sample = f32::from_le_bytes(pcm[start * 2 + i]);
             let extra = modulation.get(at).copied().map_or(0.0, f32::from_le_bytes);
-            let mixed = (f64::from(sample) + f64::from(extra)) * self.gain;
+            let mixed = (f64::from(sample) + f64::from(extra)) * levels[at / 2];
             out[at] = (mixed.clamp(-4.0, 4.0) as f32).to_le_bytes();
         }
         Ok(())
