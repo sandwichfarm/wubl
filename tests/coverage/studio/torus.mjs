@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import { openEditor } from './notes-controls.mjs';
 
 export async function configure(page) {
+  // Match the Torus e2e session. Replacing a demo instrument retains its
+  // inserts, so the short audition would also measure the lead's delay and reverb.
+  await page.addInitScript(() => {
+    if (self === top) history.replaceState(history.state, '', '?starter');
+  });
   const emulation = await page.context().newCDPSession(page);
   await emulation.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 }
@@ -14,6 +19,8 @@ async function mount(page, track, environment) {
     const id = await page.evaluate(track => {
       const studio = window.__wubl;
       studio.track = track;
+      const { instrument, effects } = studio.selectedTrack;
+      if (instrument || effects.length) throw Error('Expected an empty Torus track');
       studio.addDevice('torus', track);
       return studio.selectedTrack.instrument.id;
     }, track);
