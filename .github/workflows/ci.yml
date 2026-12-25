@@ -58,6 +58,8 @@ jobs:
         run: pnpm type-check
       - name: Unit tests, device conformance and timed tests
         run: pnpm test
+      - name: FLOW source integrity, compiled guest parity and benchmark operators
+        run: pnpm test:flow
       - name: Check Studio components
         run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error
       - name: Compare event and PCM traces with the frozen reference
@@ -69,7 +71,8 @@ jobs:
         run: |
           pnpm --filter @wubl/studio build
           tar -czf "$RUNNER_TEMP/studio.tar.gz" apps/studio/dist apps/studio/src/generated \
-            packages/{engine,host,nostr,worklet}/src/generated devices/*/dist
+            packages/{engine,host,nostr,worklet}/src/generated devices/*/dist \
+            apps/studio/public/flow-notices.txt flow-guests/dist vendor/flow/web/generated
           echo "digest=$(sha256sum "$RUNNER_TEMP/studio.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -118,6 +121,15 @@ jobs:
           pnpm test:static
           node tests/e2e/worker-start.mjs
           node tests/e2e/song-file-address.mjs
+      - name: Validate FLOW admission, mixed graphs, sidechains and authoring
+        env:
+          WUBL_ENGINES: chromium,firefox,webkit
+        run: |
+          node tests/e2e/flow-host.mjs
+          node tests/e2e/flow-studio.mjs
+          node tests/e2e/flow-studio-freeze-sender.mjs
+          node tests/e2e/flow-acid.mjs
+          node tests/e2e/flow-authoring.mjs
       - name: Fetch the frozen studio for differential tests
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -248,6 +260,7 @@ jobs:
         run: |
           cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
           pnpm coverage:rust --require-full --base=HEAD^1
+          pnpm coverage:guests --base=HEAD^1
           test -s test-results/coverage/rust/wasm-mixer.json
           test -s test-results/coverage/rust/wasm-planner.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -274,7 +287,8 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/rust-web
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Test (wubl conformance, deploy dry run)
         run: pnpm test:tooling
 
@@ -294,10 +308,16 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/rust-web
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:flow
       - name: Versions agree
         run: node scripts/release/check.mjs
       - name: JSR dry run
-        run: deno publish --dry-run
+        run: |
+          node scripts/release/jsr.mjs
+          cd .release/jsr
+          deno publish --dry-run --allow-dirty
       - name: Build, pack and use the npm packages
         run: node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
 
