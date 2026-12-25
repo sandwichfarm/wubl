@@ -58,6 +58,16 @@ function saturationEvents(t0, frames, random) {
   return events.sort((a, b) => a.t - b.t);
 }
 
+test('Saturate matches the TypeScript effect on a summed bus above the output ceiling', () => {
+  const pair = new Comparison(effect, saturate, 48000);
+  const input = new Float32Array(1024);
+  input.set([4.01, -4.25, -6.5, 8], 126);
+  const wet = pair.block({ t0: 0, frames: 512, events: [], input });
+  assert.ok(wet.some(x => x !== 0));
+  assert.ok(wet.every(x => Math.abs(x) <= 4));
+  assert.equal(pair.close().different, 0);
+});
+
 test('Saturate preserves stereo ramps, bias, filtering and nonlinear safety ceiling', (t) => {
   const random = stream();
   let total = 0;

@@ -108,14 +108,41 @@ it('rejects invalid intervals, non-numeric fields and unsorted or out-of-range e
   expect(() => request({ ...render, events: [data] })).toThrow();
 });
 
-it('rejects shared, malformed, non-finite and out-of-range effect inputs without precision fallback', () => {
+it('preserves finite summed bus inputs including the master compressor regression', () => {
+  const input = Float32Array.of(4.227916240692139, -4.756643772125244, 4, -4, -0, 3.4028234663852886e38);
+  const source = { ...render, frames: 3, input };
+  const work = request(source);
+  expect(decodeAudioWork(work)).toStrictEqual(source);
+  expect(new DataView(work.input.buffer, work.input.byteOffset).getUint32(0, true)).toBe(0x40874b17);
+});
+
+it('permits a hot frame only when an effect returns its exact input at that channel and offset', () => {
+  const input = Float32Array.of(5, -6, -7, 0);
+  const source = { ...render, frames: 2, input, sidechain: Float32Array.of(1, 0, 1, 0) };
+  const { bypass } = encodeAudioWork(source);
+  const work = request(source);
+  const pcm = Float32Array.of(5, 0.3, -7, 4);
+  const output = { ...block, frames: 2, pcm };
+  writeAudioResult(work, output);
+  const reply = { id: 1, start: work.start, count: 2, data: work.output };
+  expect(decodeAudioResult(reply, bypass)).toStrictEqual(output);
+  expect(() => decodeAudioResult(reply)).toThrow('sample value');
+  for (const bad of [5.01, -5, -6, -7, -Infinity, Infinity, NaN]) {
+    expect(() => writeAudioResult(work, { ...output, pcm: Float32Array.of(bad, 0, 0, 0) })).toThrow('sample value');
+    new DataView(work.output.buffer).setFloat32(0, bad, true);
+    expect(() => decodeAudioResult(reply, bypass)).toThrow('sample value');
+  }
+  expect(encodeAudioWork({ ...source, input: Float32Array.of(-4, 4, 0, 0) }).bypass).toBeUndefined();
+});
+
+it('rejects shared, malformed and non-finite effect inputs without precision fallback', () => {
   const source = { ...render, frames: 1 };
-  for (const input of ['AA==', new Float32Array(1), new Float32Array(new SharedArrayBuffer(8)), Float32Array.of(0, -4.25)]) {
+  for (const input of ['AA==', new Float32Array(1), new Float32Array(new SharedArrayBuffer(8)), Float32Array.of(0, NaN), Float32Array.of(Infinity, 0), Float32Array.of(0, -Infinity)]) {
     expect(() => encodeAudioWork({ ...source, input })).toThrow(TypeError);
   }
   const work = request({ ...source, input: new Float32Array(2) });
   const writer = new DataView(work.input.buffer, work.input.byteOffset);
-  for (const value of [Infinity, NaN, -4.0001]) {
+  for (const value of [Infinity, NaN, -Infinity]) {
     writer.setFloat32(4, value, true);
     expect(() => decodeAudioWork(work)).toThrow('sample value');
   }

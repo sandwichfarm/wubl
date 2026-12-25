@@ -3,7 +3,7 @@ import type { Render, DeviceEvent, Block, Hello } from './index.ts';
 import { flowPayload } from './flow.ts';
 import { MAX_OFFLINE_BLOCKS, OFFLINE_BLOCK_FRAMES } from './render-capabilities.ts';
 import { finite, identifier, integer, parameter, record, requireAudio } from './audio-flow-fields.ts';
-import { bytes, interval, plane, readPcm, stereo, STEREO_BYTES, validPcm, writePcm } from './audio-flow-pcm.ts';
+import { bytes, interval, plane, readPcm, stereo, STEREO_BYTES, validPcm, writeBus, writePcm } from './audio-flow-pcm.ts';
 
 export const AUDIO_PROFILE = 'wubl.audio/1';
 
@@ -75,7 +75,7 @@ function capabilities(meta: Metadata, hello: Hello): void {
 }
 
 /** The shell owns both source buffers. Snapshot the planes in input, sidechain order. */
-export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input: Uint8Array; meta: Metadata } {
+export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input: Uint8Array; meta: Metadata; bypass?: DataView } {
   requireAudio(record(render) && render.type === 'render', 'render');
   const { t0: start, frames: count, input: main, sidechain: side } = render;
   requireAudio(typeof start === 'number' && typeof count === 'number', 'interval');
@@ -92,9 +92,10 @@ export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input:
   const outputBytes = count * STEREO_BYTES;
   const input = new Uint8Array((Number(!!main) + Number(!!sidechain)) * outputBytes);
   const view = new DataView(input.buffer);
-  if (main) writePcm(view, 0, main);
+  const bypass = main && writeBus(view, main);
   if (sidechain) writePcm(view, main ? outputBytes : 0, sidechain);
-  return { start, count, input, outputBytes, meta };
+  // The session sends only the input bytes and metadata. Bypass stays on the host.
+  return { start, count, input, outputBytes, meta, bypass };
 }
 
 /** One bad sidechain is silence. A declared plane with missing bytes breaks the record. */
@@ -108,7 +109,7 @@ export function decodeAudioWork(block: WorkBlock): AudioRender {
   bytes(block.output, size);
   const view = bytes(block.input, (Number(!!hasInput) + Number(!!hasSidechain)) * size);
   const result: AudioRender = { type: 'render', t0: start, frames: count, ...timing(meta, start, count) };
-  if (hasInput) result.input = plane(view, count);
+  if (hasInput) result.input = plane(view, count, 'bus');
   if (hasSidechain) {
     const sidechain = new Float32Array(count * 2);
     if (readPcm(view, hasInput ? size : 0, sidechain)) result.sidechain = sidechain;
@@ -128,15 +129,18 @@ export function writeAudioResult(block: WorkBlock, rendered: Block): { ms: numbe
   requireAudio(rendered.type === 'block' && rendered.t0 === block.start && rendered.frames === block.count, 'result interval');
   requireAudio(stereo(rendered.pcm, block.count), 'result length or encoding');
   const timing = duration(rendered.ms);
-  writePcm(bytes(block.output, block.count * STEREO_BYTES), 0, rendered.pcm);
+  const size = block.count * STEREO_BYTES;
+  const source = record(block.meta) && block.meta.hasInput === true
+    ? new DataView(block.input.buffer, block.input.byteOffset, size) : undefined;
+  writePcm(bytes(block.output, size), 0, rendered.pcm, source);
   return timing;
 }
 
 /** The session already matched the work ordinal. Return an exclusively owned stereo buffer. */
-export function decodeAudioResult(result: Result): Block & { pcm: Float32Array } {
+export function decodeAudioResult(result: Result, bypass?: DataView): Block & { pcm: Float32Array } {
   const { start, count, meta, data } = result;
   interval(start, count);
   requireAudio(meta === undefined || record(meta), 'result metadata');
-  const pcm = plane(bytes(data, count * STEREO_BYTES), count);
+  const pcm = plane(bytes(data, count * STEREO_BYTES), count, bypass);
   return { type: 'block', t0: start, frames: count, pcm, ...duration(meta?.ms) };
 }

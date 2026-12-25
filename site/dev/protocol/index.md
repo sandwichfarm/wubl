@@ -56,7 +56,7 @@ A device:
 - MUST answer each `render` with exactly one `block` with the same `t0` and `frames`, holding `frames × 2` finite interleaved stereo samples (`Studio.onBlock`; conformance "one block per render, right shape").
 - MUST apply each event at its exact frame within the block (conformance "note-on lands on its exact sample").
 - MUST be deterministic: the same messages give the same bytes (conformance "deterministic: same input, same bytes"). Export relies on it.
-- MUST keep output finite with |x| ≤ 4 (conformance, and the quarantine's played pass); SHOULD keep |x| ≤ 1 in normal use.
+- MUST keep generated output finite with |x| ≤ 4 (conformance and the quarantine's played pass). A [standalone effect in bypass](/protocol/standalone) MAY return an unchanged finite bus sample at its original frame and channel. Devices SHOULD keep |x| ≤ 1 in normal use.
 - As an instrument, MUST output exact zeros before its first note and within one block after `panic` (conformance).
 - MUST reply in time: a device with renders outstanding for more than 1500 ms is stopped (`WATCHDOG_MS`). The conformance budget is 1.5 ms per 512-frame block with 8 voices, measured in Node by `checkDevice` and in headless Chromium by `wubl check`.
 - MUST ignore `fx` events whose `id` it did not declare, and MUST treat a malformed or wrong-length `render.sidechain` as silence, never as a fault (conformance).

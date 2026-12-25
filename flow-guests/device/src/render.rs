@@ -42,12 +42,13 @@ fn audio<'a, D: Module>(meta: &Value, raw: &'a [u8], frames: u32) -> Result<&'a 
     if count > 0 && !D::EFFECT || raw.len() != count + sidechain {
         return Err(Error::Invalid);
     }
+    // Summing several bounded device outputs can exceed ±4 on an effect bus.
     let input = &raw[..count];
     if input
         .as_chunks::<4>()
         .0
         .iter()
-        .any(|b| !(-4.0..=4.0).contains(&f32::from_le_bytes(*b)))
+        .any(|b| !f32::from_le_bytes(*b).is_finite())
     {
         return Err(Error::Invalid);
     }

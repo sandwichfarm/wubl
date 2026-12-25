@@ -31,12 +31,13 @@ test('a declared but truncated sidechain fails before DSP, invalid sidechain sam
   guest.close();
 });
 
-test('wrong dimensions, unknown input layouts and non-finite or excessive input are rejected', () => {
+test('wrong dimensions, unknown input layouts and non-finite input are rejected', () => {
   rejected({ input: input.subarray(1) });
+  rejected({ input: new Float32Array(input.length + 2) });
   rejected({ hasInput: true });
   rejected({ hasInput: false });
   rejected({ input }, synth);
-  for (const sample of [NaN, Infinity, -4.01, 4.01]) {
+  for (const sample of [NaN, Infinity, -Infinity]) {
     const pcm = input.slice();
     pcm[pcm.length - 1] = sample;
     rejected({ input: pcm });

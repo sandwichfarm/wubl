@@ -1,6 +1,6 @@
 /** A single Wubl processor over the standalone binary transport. No shell services cross this port. */
 import { connect } from '@sandwichfarm/flow/session';
-import type { Description, FlowSession, Ready, Result, Work } from '@sandwichfarm/flow/types';
+import type { Description, FlowSession, Ready, Result } from '@sandwichfarm/flow/types';
 import {
   AUDIO_PROFILE, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellSignal,
   WUBL_FLOW, type Block, type Hello, type ParamSpec,
@@ -26,7 +26,9 @@ interface Listener {
   closed(reason: string): void;
 }
 
+type Work = ReturnType<typeof encodeAudioWork>;
 type Command = { id: string; work: Work } | { signal: unknown };
+type Pending = string | { id: string; bypass: DataView };
 const MAX_CHUNK = 4 * 1024 * 1024;
 
 /** One ordered queue covers a sample upload and temporary transport backpressure.
@@ -35,7 +37,7 @@ const MAX_CHUNK = 4 * 1024 * 1024;
  */
 export class FlowProcessor {
   private readonly session: FlowSession;
-  private readonly pending = new Map<number, string>();
+  private readonly pending = new Map<number, Pending>();
   private readonly queue: Command[] = [];
   private sequence = 0;
   private sampleTicket?: number;
@@ -106,10 +108,13 @@ export class FlowProcessor {
   }
 
   private result(result: Result) {
-    const id = this.pending.get(result.id);
+    const pending = this.pending.get(result.id);
     this.pending.delete(result.id);
     try {
-      if (id) this.listener.result(id, decodeAudioResult(result));
+      if (pending) {
+        if (typeof pending === 'string') this.listener.result(pending, decodeAudioResult(result));
+        else this.listener.result(pending.id, decodeAudioResult(result, pending.bypass));
+      }
       this.flush();
     } catch (error) { this.session.close(message(error)); }
   }
@@ -172,7 +177,7 @@ export class FlowProcessor {
 
   private submit(id: string, work: Work): boolean {
     const ordinal = this.session.work(work);
-    if (ordinal !== undefined) this.pending.set(ordinal, id);
+    if (ordinal !== undefined) this.pending.set(ordinal, work.bypass ? { id, bypass: work.bypass } : id);
     else if (!this.pending.size) throw new Error('device pull refused');
     return ordinal !== undefined;
   }
@@ -193,7 +198,7 @@ export class FlowProcessor {
       return;
     }
     for (const [ordinal, key] of this.pending) {
-      if (key !== id) continue;
+      if ((typeof key === 'string' ? key : key.id) !== id) continue;
       // A reordered result may already be buffered inside FLOW. Suppress it either way.
       this.pending.set(ordinal, '');
       this.session.cancel(ordinal);

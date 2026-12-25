@@ -48,6 +48,31 @@ it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retir
   host.dispose();
 });
 
+it.each(['main', 'sink', 'combined'] as const)('checks a hot bypass against the matching host snapshot on %s', async mode => {
+  const host = start(mode), peer = new FlowPeer({ ready: effect, capacity: 1 });
+  const handle = await peer.mount(host);
+  const inbox = vi.fn(), stopped = vi.fn();
+  handle.onMessage(inbox);
+  handle.onClosed(stopped);
+  handle.send({ ...offline, input: Float32Array.of(6, 6) });
+  await peer.expectWork(1);
+  host.cancelOffline();
+  const input = Float32Array.of(5, 5);
+  handle.send({ ...render, input });
+  input.fill(0);
+  peer.reply(0, 6);
+  await peer.expectWork(2);
+  peer.reply(1, 5);
+  await until(() => expect(inbox).toHaveBeenLastCalledWith(expect.objectContaining({ pcm: Float32Array.of(5, 5) })));
+  expect(stopped).not.toHaveBeenCalled();
+  handle.send({ ...render, t0: 13, input: Float32Array.of(5, 6) });
+  await peer.expectWork(3);
+  peer.reply(2, 5);
+  await until(() => expect(stopped).toHaveBeenCalledWith(expect.stringContaining('sample value')));
+  expect(host['normal'].size).toBe(0);
+  host.dispose();
+});
+
 it('cancels a reordered answer that reached FLOW before its predecessor', async () => {
   const host = start('main'), peer = new FlowPeer();
   const handle = await peer.mount(host);

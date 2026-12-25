@@ -3,6 +3,7 @@ mod processor;
 
 use flow_guest::{Error, Value, map};
 use processor::{Fixture, bits};
+use wubl_flow_device::Module;
 use wubl_flow_saturate::Saturate;
 
 fn impulse() -> Vec<u8> {
@@ -30,6 +31,27 @@ fn independent_channels_match_the_reference_stereo_impulse() {
     }
     let panic = map! { "kind" => "panic", "t" => 0 };
     assert_eq!(guest.block(vec![panic], &[]).unwrap(), vec![0; 4096]);
+}
+
+#[test]
+fn finite_bus_headroom_reaches_saturate_unchanged() {
+    let mut guest = Fixture::<Saturate>::new();
+    guest.configure();
+    // Feed the same bus directly into the DSP, bypassing Work validation.
+    let mut direct = Saturate::new(48000.0);
+    for (key, mut param) in Saturate::params() {
+        let fields = param.take_description();
+        direct.param(key, fields.get("default").unwrap().as_f64().unwrap());
+    }
+    let mut bus = [[0.0_f32; 2]; 512];
+    bus[0] = [4.25, -6.5];
+    bus[127] = [-4.25, 8.0];
+    let input: Vec<_> = bus.iter().flatten().flat_map(|x| x.to_le_bytes()).collect();
+    let actual = guest.block(vec![], &input).unwrap();
+    for (frame, sample) in bus.into_iter().enumerate() {
+        let wet = direct.sample(sample.map(f64::from));
+        assert_eq!(bits(&actual, frame), wet.map(|x| (x as f32).to_bits()));
+    }
 }
 
 #[test]
@@ -88,8 +110,10 @@ fn malformed_samples_and_configs_fail_before_a_channel_advances() {
         Ok(None)
     );
     let mut input = impulse();
-    input[4088..4092].copy_from_slice(&f32::NAN.to_le_bytes());
-    assert_eq!(guest.block(vec![], &input), Err(Error::Invalid));
     assert_eq!(guest.block(vec![], &input[1..]), Err(Error::Invalid));
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        input[4092..].copy_from_slice(&bad.to_le_bytes());
+        assert_eq!(guest.block(vec![], &input), Err(Error::Invalid));
+    }
     assert_eq!(guest.block(vec![], &[]).unwrap(), vec![0; 4096]);
 }
