@@ -20,6 +20,8 @@ The new comparison retains the frozen checkpoint sequence. The candidate must id
 
 The [catalog check](bindings.mjs) requires unchanged tool ordering, annotations, required inputs and original field types. It separately pins the changed descriptions and additional fields of eight module tools. Keep the approved changes visible in the report. A change to this digest warrants inspection of the fields and their meaning.
 
+Run `node --test tests/parity/actions/bindings.test.mjs` after building the devices to check the comparison itself. WebMCP tools share some schema objects. Desktop serializes each tool independently. The regression test requires both forms to report the same complete list of changes.
+
 After the shared trace, Web also exercises five [Workbench actions](flow-draft.mjs). It auditions a single HTML document, compares it with an editable historical module, verifies a downloaded copy byte for byte, confirms a separate fork and confirms switching a single slot. The original slot must stay unchanged until that second confirmation. These steps count toward candidate registry coverage and have no counterpart in the old build.
 
 ## Historical Rust port results

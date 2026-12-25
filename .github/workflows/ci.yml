@@ -150,6 +150,7 @@ jobs:
             > test-results/parity/devices.json
       - name: Compare actions, tool responses and profile upgrades
         run: |
+          node --test tests/parity/actions/bindings.test.mjs
           node tests/parity/actions.mjs --reference=test-results/reference --platform=web
           for browser in chromium firefox; do
             node tests/parity/upgrade.mjs --reference=test-results/reference --platform=web --browser="$browser" \

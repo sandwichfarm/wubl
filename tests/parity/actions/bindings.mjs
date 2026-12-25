@@ -54,14 +54,17 @@ const allowed = {
 
 // Require all differences to be confined to eight named tools and pin the changed fields
 // separately. Ordering, annotations and every existing invocation shape still compare exactly.
-export function compareCatalog(before, after) {
+export function catalogChanges(before, after) {
   const delta = [];
-  const common = structuredClone(after.definitions);
-  assert.equal(common.length, before.definitions.length);
+  // WebMCP reuses TARGET.module and DRAFT.code. Electron serializes each tool independently.
+  // A single structuredClone of the array preserves shared objects and lets restoring an earlier
+  // tool's description overwrite the value that a later tool needs to compare.
+  const common = after.map(tool => structuredClone(tool));
+  assert.equal(common.length, before.length);
   for (const [i, tool] of common.entries()) {
     const name = tool.name.replace(/^wubl_/, '');
     if (!Object.hasOwn(allowed, name)) continue;
-    const previous = before.definitions[i];
+    const previous = before[i];
     for (const field of allowed[name]) {
       const current = tool.inputSchema.properties;
       const prior = previous.inputSchema.properties;
@@ -78,8 +81,13 @@ export function compareCatalog(before, after) {
       }
     }
   }
-  assert.deepEqual(common, before.definitions, 'Unexpected change to the original tool definitions');
+  assert.deepEqual(common, before, 'Unexpected change to the original tool definitions');
+  return delta;
+}
+
+export function compareCatalog(before, after) {
+  const delta = catalogChanges(before.definitions, after.definitions);
   const digest = createHash('sha256').update(JSON.stringify(delta)).digest('hex');
-  assert.equal(digest, '53aa4dacb0af3ff06df919354d01a0d790c90b1ef26b95de7756ed40f0b92f4d', 'FLOW module tool definitions changed');
+  assert.equal(digest, '2e2d38267fcddee35dc04ac5648cf111d367b98f5a0a924bde2738e3a5229c52', 'FLOW module tool definitions changed');
   return { tools: Object.keys(allowed), digest };
 }
