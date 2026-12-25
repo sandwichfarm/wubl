@@ -85,8 +85,8 @@ try {
 
   // Exercise the real capture path without opening a microphone. The packaged helper has
   // a paced 440 Hz test input. Stub the dialog only inside a verified simulated process.
-  const source = '440 Hz stereo sine at 0.5 amplitude';
-  const input = { supported:true, source, path:target === 'desktop' ? 'simulated-rust-input' : 'synthetic-stream-capture-worklet' };
+  const inputSignal = '440 Hz stereo sine at 0.5 amplitude';
+  const input = { supported:true, source:inputSignal, path:target === 'desktop' ? 'simulated-rust-input' : 'synthetic-stream-capture-worklet' };
   if (target === 'desktop') {
     if (identity.driver !== 'simulated') throw Error('This live fixture requires the simulated native clock');
     await session.app.evaluate(({ dialog, systemPreferences }) => {

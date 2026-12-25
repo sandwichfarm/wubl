@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { repo } from './manifest.mjs';
 import assert from 'node:assert/strict';
 import { command, schedule, budgets, totalMinutes, counts, artifactArm, settings } from './plan.mjs';
 import { machine, powerSnapshot, busyPct } from './machine.mjs';
@@ -28,6 +30,15 @@ test('the fixed matrix balances every target, arm and order', async () => {
       const trials = jobs.filter(x => x.target === target && x.kind === kind);
       assert.equal(arms(trials),target === 'browser' ? 'ACDDCACAD' : 'DCAACDDAC');
     }
+  }
+});
+
+test('all scheduled entry points parse before a measurement session starts', () => {
+  const ctx = { builds, config:'/pilot.json', dir:'/out/session', deadline:1234, ambient:{} };
+  const entries = new Set(schedule().map(job => command(job, ctx).args[0]));
+  for (const entry of entries) {
+    const result = spawnSync(process.execPath, ['--check', entry], { cwd:repo, encoding:'utf8' });
+    assert.equal(result.status, 0, entry + '\n' + result.stderr);
   }
 });
 
