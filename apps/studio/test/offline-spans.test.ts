@@ -2,10 +2,11 @@ import { expect, it, vi } from 'vitest';
 import type { Hello, Render } from '@wubl/protocol';
 import { OfflineSpans } from '../src/audio/offline-spans.ts';
 import { BLOCK } from '../src/audio/backend.ts';
+import { builtinPin } from '../src/builtin-projection.ts';
 import { attach, instrument, playable, rig } from './simulated-studio.ts';
 
-const synth = { id: 'synth', kind: 'poly', params: {} };
-const echo = { id: 'echo', kind: 'fx-delay', params: {} };
+const synth = { id: 'synth', kind: 'poly', pin: builtinPin('poly'), params: {} };
+const echo = { id: 'echo', kind: 'fx-delay', pin: builtinPin('fx-delay'), params: {} };
 const whole = [{ only: null }];
 const direct: Hello = { ...instrument, transport: 'flow', offlineSpans: true };
 const t = 2 ** 33;

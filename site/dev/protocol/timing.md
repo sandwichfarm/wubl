@@ -29,7 +29,7 @@ Every time in the protocol is an absolute sample frame on the shell's clock (`Re
 
 ### Grouped offline pulls
 
-The studio can group two to eight consecutive, event-free offline blocks in a single FLOW pull. It checks the bundled artifact hash, the direct FLOW binding and `hello.offlineSpans: true`. Live requests, older modules, sidechains, sample players and devices that produce reports keep their usual block size.
+The studio can group two to eight consecutive, event-free offline blocks in one [FLOW work item](/protocol/standalone#offline-spans). It checks the bundled artifact hash, the direct FLOW binding and `hello.offlineSpans: true`. Live requests, older modules, sidechains, sample players and devices that produce reports keep their usual block size.
 
 The grouped request specifies `offlineBlockFrames: 512`. Its `frames` covers the entire interval, with the same tempo and playback state throughout. An effect gets one contiguous stereo Float32 input. The processor MUST run once per 512 frames in order, at offset zero, with the corresponding input and output views and the absolute frame of that block. It MUST return one Float32 result for the full interval. This keeps envelope, filter and noise state identical to separate requests.
 

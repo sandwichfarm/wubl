@@ -11,7 +11,7 @@ const detailed = { callCount: true, detailed: true };
 
 // Playwright exposes a CDP session for the page. A child worker or AudioWorklet
 // needs its own profiler and may disappear before the page finishes exporting.
-async function watchChildren(cdp, profiles) {
+export async function watchChildren(cdp, profiles) {
   const sessions = new Map();
   const active = new Set();
   const waiting = new Map();
@@ -33,10 +33,14 @@ async function watchChildren(cdp, profiles) {
   }
 
   cdp.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => {
-    const { id, result, error } = JSON.parse(message);
-    const realm = sessions.get(sessionId);
+    const { id, result, error, method, params } = JSON.parse(message);
+    const session = sessions.get(sessionId);
     if (error) errors.push(Error(error.message));
-    if (realm && result?.result?.length) profiles.push({ realm, result: result.result });
+    if (session && method === 'Debugger.scriptParsed') session.scripts.set(params.scriptId, params.hash);
+    if (session && result?.result?.length) {
+      const scripts = result.result.map(script => ({ ...script, hash: session.scripts.get(script.scriptId) }));
+      profiles.push({ realm: session.realm, result: scripts });
+    }
     waiting.get(id)?.resolve();
   });
   cdp.on('Target.detachedFromTarget', ({ sessionId }) => {
@@ -45,7 +49,8 @@ async function watchChildren(cdp, profiles) {
     for (const request of waiting.values()) if (request.sessionId === sessionId) request.resolve();
   });
   cdp.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
-    sessions.set(sessionId, targetInfo.type);
+    sessions.set(sessionId, { realm: targetInfo.type, scripts: new Map() });
+    await send(sessionId, 'Debugger.enable');
     await send(sessionId, 'Profiler.enable');
     await send(sessionId, 'Profiler.startPreciseCoverage', detailed);
     if (sessions.has(sessionId)) active.add(sessionId);
@@ -60,12 +65,23 @@ async function watchChildren(cdp, profiles) {
   // before they are terminated. The final snapshot also collects the persistent worklet.
   const snapshot = id => send(id, 'Profiler.takePreciseCoverage');
   const timer = setInterval(() => {
-    for (const id of active) if (sessions.get(id) === 'worker') void snapshot(id);
+    for (const id of active) if (sessions.get(id).realm === 'worker') void snapshot(id);
   }, 100).unref();
-  return async () => {
-    clearInterval(timer);
+  return async (stop = true) => {
+    if (stop) clearInterval(timer);
     await Promise.all(Array.from(active, snapshot));
     if (errors.length) throw new AggregateError(errors, 'Worker profiling failed');
+  };
+}
+
+export async function observePage(cdp) {
+  const hashes = new Map();
+  cdp.on('Debugger.scriptParsed', ({ scriptId, hash }) => hashes.set(scriptId, hash));
+  await cdp.send('Debugger.enable');
+  await cdp.send('Profiler.enable');
+  return async () => {
+    const { result } = await cdp.send('Profiler.takePreciseCoverage');
+    return result.map(script => ({ ...script, hash: hashes.get(script.scriptId) }));
   };
 }
 
@@ -91,7 +107,7 @@ async function play(page, origin, query = '') {
   const errors = [];
   page.on('pageerror', error => errors.push(error));
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Profiler.enable');
+  const sample = await observePage(cdp);
   await cdp.send('Profiler.startPreciseCoverage', detailed);
   const finish = await watchChildren(cdp, profiles);
   try {
@@ -116,7 +132,7 @@ async function play(page, origin, query = '') {
     }
     const { sha, bytes } = await exportScene(page);
     const inputSamples = await virtualInput(page);
-    profiles.push({ realm: 'page', ...await cdp.send('Profiler.takePreciseCoverage') });
+    profiles.push({ realm: 'page', result: await sample() });
     if (errors.length) throw new AggregateError(errors, 'Studio failed under coverage');
     return { profiles, recording: { sha, bytes, inputSamples, route } };
   } finally {

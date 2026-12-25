@@ -1,10 +1,13 @@
-/** A single authenticated processor per window. Only this object touches Kehto's live flow handles. */
-import { createFlowService, type HostFlowHandle, type FlowResult } from '@kehto/shell';
+/* The scheduler owns all admitted channels. Only historical Web guests use Kehto handles. */
+import { createFlowService, type HostFlowHandle } from '@kehto/shell';
+import { FlowProcessor, type FlowBinding } from './flow-processor.ts';
+import { message } from './device-registration.ts';
+import type { SampleChunk, SampleRequest } from './device-samples.ts';
 import { WUBL_FLOW, flowPayload } from '@wubl/protocol';
 import { handOff, record, renderInterval, type Interval } from './device-payload.ts';
 
 type Binding = { capabilities: { domains: readonly string[] } };
-type Stream = { windowId: string; channel: string; handle: HostFlowHandle; pending: Map<string, Pull>; callerTimed?: boolean };
+type Stream = { windowId: string; channel: string; handle: HostFlowHandle | FlowProcessor; pending: Map<string, Pull>; callerTimed?: boolean };
 type Pull = Interval & { stream: Stream; id: string; job?: number; expires: number };
 
 /** Ordered host controls. Neither is sent to the processor. */
@@ -14,10 +17,13 @@ export type DeviceNotice =
   | { t: 'opened'; windowId: string; channel: string; previous?: string }
   | { t: 'refused'; windowId: string; reason: string; previous?: string }
   | { t: 'closed'; channel: string; reason: string }
+  | { t: 'upload'; channel: string; request: SampleRequest }
   | { t: 'expired' | 'cancelled'; channel: string; t0: number }
   | { t: 'message'; channel: string; payload: unknown; t0?: number; offlineEpoch?: number };
 
 export interface DeviceTransport {
+  bindFlow(binding: FlowBinding): void;
+  upload(channel: string, chunk?: SampleChunk): void;
   control(message: RenderControl): void;
   send(channel: string, payload: unknown, handOffInput?: boolean, job?: number): void;
   cancel(id: number, reason?: 'expired' | 'cancelled'): void;
@@ -25,7 +31,7 @@ export interface DeviceTransport {
   reopen(channel: string): void;
 }
 
-const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+type Reply = { id: string; payload?: unknown; error?: string };
 
 export class DeviceFlows implements DeviceTransport {
   readonly service = createFlowService();
@@ -70,6 +76,47 @@ export class DeviceFlows implements DeviceTransport {
     this.notify({ t: 'opened', windowId, channel, previous });
   }
 
+  /** Receive only a private endpoint supplied by the admitting host, never by a processor. */
+  bindFlow(binding: FlowBinding) {
+    const { channel, windowId } = binding;
+    let opened = false;
+    let stream: Stream, startupFailure: string | undefined;
+    try {
+      const handle = new FlowProcessor(binding, {
+        open: hello => {
+          opened = true;
+          this.announce(stream, hello);
+        },
+        result: (id, payload) => this.result(stream.channel, { id, payload }),
+        signal: payload => this.notify({ t: 'message', channel: stream.channel, payload }),
+        upload: request => this.notify({ t: 'upload', channel: stream.channel, request }),
+        closed: reason => {
+          // Sending Open can fail synchronously, before there is a registered stream.
+          if (!stream) { startupFailure = reason; return; }
+          const removed = this.closed(stream.channel, opened ? reason : undefined);
+          if (removed && !opened) this.notify({ t: 'refused', windowId, reason });
+        },
+      });
+      if (startupFailure) throw new Error(startupFailure);
+      stream = { channel, windowId, handle, pending: new Map() };
+      this.streams.set(channel, stream);
+    } catch (error) {
+      binding.port.close();
+      this.notify({ t: 'refused', windowId, reason: message(error) });
+    }
+  }
+
+  private announce(stream: Stream, hello: unknown, previous?: string) {
+    const { windowId, channel } = stream;
+    this.notify({ t: 'opened', windowId, channel, previous });
+    if (this.streams.has(channel)) this.notify({ t: 'message', channel, payload: hello });
+  }
+
+  upload(channel: string, chunk?: SampleChunk) {
+    const stream = this.streams.get(channel);
+    if (stream?.handle instanceof FlowProcessor) stream.handle.upload(chunk);
+  }
+
   control(command: RenderControl) {
     if (command.t === 'cancelOffline') {
       // Recovery can repeat a cancellation over the remaining device port.
@@ -86,20 +133,30 @@ export class DeviceFlows implements DeviceTransport {
     const stream = this.streams.get(channel);
     if (!stream) throw new Error('device flow closed');
     const interval = renderInterval(value);
-    const payload = flowPayload(value);
     if (!interval) {
-      if (job === undefined && record(payload)?.type === 'configure') this.reset(stream);
-      if (job !== undefined || !stream.handle.signal(payload)) throw new Error('device signal refused');
+      if (job === undefined && record(value)?.type === 'configure') this.reset(stream);
+      if (job !== undefined || !this.signal(stream, value)) throw new Error('device signal refused');
       return;
     }
     if (job !== undefined && this.jobs.has(job)) throw new Error('chain already awaiting a block');
-    const buffer = handOffInput ? handOff(payload) : undefined;
-    const id = stream.handle.pull(interval.t0, interval.frames, payload, buffer ? { transfer: [buffer] } : undefined);
+    if (stream.pending.size >= WUBL_FLOW.capacity) throw new Error('device pull refused');
+    const id = this.pull(stream, interval, value, handOffInput);
     if (!id) throw new Error('device pull refused');
     const pull = { t0: interval.t0, frames: interval.frames, stream, id, job, expires: 0 };
     stream.pending.set(id, pull);
     if (job !== undefined) this.jobs.set(job, pull);
-    else this.schedule(pull, payload);
+    else this.schedule(pull, value);
+  }
+
+  private signal({ handle }: Stream, value: unknown): boolean {
+    return handle instanceof FlowProcessor ? handle.signal(value) : handle.signal(flowPayload(value));
+  }
+
+  private pull({ handle }: Stream, interval: Interval, value: unknown, move: boolean) {
+    if (handle instanceof FlowProcessor) return handle.pull(value);
+    const payload = flowPayload(value);
+    const buffer = move ? handOff(payload) : undefined;
+    return handle.pull(interval.t0, interval.frames, payload, buffer ? { transfer: [buffer] } : undefined);
   }
 
   // The export can be held indefinitely. Quarantine owns its own timeout
@@ -126,7 +183,7 @@ export class DeviceFlows implements DeviceTransport {
     catch (e) { this.closed(channel, message(e))?.handle.close('failed'); }
   }
 
-  private result(channel: string, result: FlowResult) {
+  private result(channel: string, result: Reply) {
     const pull = this.streams.get(channel)?.pending.get(result.id);
     if (!pull) return;
     const offlineEpoch = this.take(pull);
@@ -199,8 +256,22 @@ export class DeviceFlows implements DeviceTransport {
   }
 
   reopen(channel: string) {
-    const stream = this.closed(channel);
+    const stream = this.streams.get(channel);
     if (!stream) throw new Error('device flow no longer live');
+    if (stream.handle instanceof FlowProcessor) {
+      for (const pull of stream.pending.values()) {
+        this.take(pull);
+        stream.handle.cancel(pull.id);
+      }
+      const hello = stream.handle.resume();
+      this.streams.delete(channel);
+      this.chainRetire?.(channel);
+      stream.channel = 'device-' + ++this.sequence;
+      this.streams.set(stream.channel, stream);
+      this.announce(stream, hello, channel);
+      return;
+    }
+    this.closed(channel);
     if (!stream.handle.close()) throw new Error('device flow could not be retired');
     this.open(stream.windowId, channel);
   }

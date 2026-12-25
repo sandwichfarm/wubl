@@ -1,18 +1,48 @@
 ---
 title: "Your first module"
-description: "Scaffold a wubl module from the template, change its sound, pass conformance, play it in the studio and dry-run its publication."
+description: "Audition an offline FLOW effect, check its exact file in Chromium and prepare a signed publication. Keep the historical SDK workflow for existing projects."
 ---
 
 # Your first module
 
-At the end of this page you have `devices/wobble`: an instrument that passes both conformance passes, plays in a local studio, and would publish with the `#wubl` topic. You work inside a checkout of the wubl repository, with Node 24+ and pnpm.
+## Audition one HTML file
+
+1. Open a track in Studio. Choose **BENCH › + FLOW**. The prefilled SINE instrument is ready to play.
+2. Replace the whole document with the [Trim example](/protocol/standalone#write-a-gain-effect). Press **AUDITION**. Studio feeds this effect a sine wave for one second without changing the song.
+3. Choose **ADD TO TRACK**. The effect joins the chain. Play a clip and turn **GAIN** to 0.5 to halve both channels.
+4. Choose **SOURCE** to edit again. **A/B** compares the current module and draft. **SAVE HTML** downloads the document. Save it as `trim.html`.
+
+This workflow works offline without a compiler. Keep the title, optional control template and one inert script with `type="application/flow"`. Use the restricted `window.flow.define` API. A normal browser tab leaves the script inactive. See [runtime modules](/agents/runtime-modules) for undo, local versions and migrations.
+
+## Check the downloaded file
+
+Use a repository checkout for these commands until a package release includes `--flow`. Follow the [build requirements](https://github.com/sandwichfarm/wubl/blob/main/docs/rust.md#build-requirements) for Node, pnpm and the Rust WebAssembly target. Run these commands from the repository root with `trim.html` in that directory.
 
 ```sh
-pnpm install
-pnpm wubl doctor     # node, napplet CLI, napplet-conformance, headless Chromium
+pnpm install --frozen-lockfile
+pnpm build:flow
+pnpm exec playwright install chromium
+pnpm wubl check --flow trim.html --json
 ```
 
-[`wubl doctor`](/reference/cli) fails on a missing Node 24, napplet-conformance or Chromium (`npx playwright install chromium`), and warns when the napplet CLI is missing; only `wubl deploy` needs that.
+The report should show `ok: true`, `protocol: "flow"` and `module.role: "effect"`. Compare `artifact.sha256` with the file you plan to share. For a known checkout example, substitute `tests/tooling/fixtures/gain.html`. The same checker accepts a compiled `.wasm` file implementing [`wubl.audio/1`](/protocol/standalone).
+
+## Prepare a dry run
+
+```sh
+pnpm wubl deploy --flow trim.html --dry-run --json \
+  --relay wss://relay.example --server https://blossom.example
+```
+
+The returned `manifests[0].template` identifies the bytes, a fresh Web coordinate and the proposed `T=flow` binding. A dry run contacts no relay or blob server. Use the [publishing guide](/tooling/publishing) for external signing and staged-file verification.
+
+## Maintain a historical SDK project
+
+The following TypeScript tutorial builds a Napplet Web document. It also applies to a project created with the published device template. Its renderer uses the same musical timing rules. To migrate a published module, fork under a new identity and keep the original bytes available.
+
+```sh
+pnpm wubl doctor
+```
 
 ## 1. Scaffold
 
@@ -102,20 +132,14 @@ pnpm wubl check wobble
 
 [`wubl check`](/reference/cli#wubl-check) bundles `src/main.ts` into `dist/device.html`, then runs two passes in headless Chromium. The first applies the `checkDevice` suite to the built file through a NAP-FLOW harness. The second runs upstream napplet-conformance (sandbox, boot, forbidden globals). Both must pass. Use `--json` to check for `module.transport` set to `"flow"`, or `--no-upstream` to run only the wubl checks.
 
-## 5. Play it in the studio
+## 5. Load a historical module
 
-```sh
-pnpm dev     # builds every devices/* module, then serves http://localhost:4317
-```
-
-`pnpm dev` runs `scripts/build-devices.mjs`, which bundles every `devices/<id>` that has `src/main.ts` and adds it to the studio's bundled modules. Put wobble on a track, then play notes from the keyboard (see [the user guide's keys](https://docs.wubl.one/guide/reference/keys.html)). Its status dot shows **streaming** once the handshake is done; **stopped** shows the reason (see [Lifecycle](/protocol/lifecycle#what-the-shell-does-with-bad-input)).
-
-To try the built file as a stranger would load it, publish it (step 6) and paste its address into LOAD: the studio then runs the [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) first ([Load a module](https://docs.wubl.one/guide/guides/load-a-module.html)).
+The local build is in `devices/wobble/dist/device.html`. Studio’s reviewed direct-execution registry excludes new local scaffolds. To play an already published version, paste its address into **LOAD**. Studio runs [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) before adding the module.
 
 ## 6. Dry-run the publish
 
 ```sh
-pnpm wubl deploy wobble --dry-run --relay wss://relay.example --server https://blossom.example -- --sec nsec1…
+pnpm wubl deploy wobble --dry-run --relay wss://relay.example --server https://blossom.example
 ```
 
 [`wubl deploy`](/reference/cli#wubl-deploy) builds the module, stages it as `.napplet/publish/index.html`, writes `.napplet/config.yaml` on the first run (which is why the first run needs `--relay` and `--server`), adds the `wubl` and `wubl-instrument` topics, and runs the upstream `napplet deploy --dry-run`. A dry run uploads and sends nothing, but it does write those two files. It fails if any manifest lacks `["t","wubl"]`. Flags for `napplet deploy` itself go after `--`; the repository's own dry-run test passes a throwaway `--sec` signer the same way (`tests/tooling/deploy.test.ts`). See [Publishing](/tooling/publishing).

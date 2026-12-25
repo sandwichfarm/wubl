@@ -5,20 +5,22 @@
  * profile holds (IndexedDB modules and samples, localStorage presets) comes in through `ProjectSources`, so this
  * file has no storage of its own and unit tests run it on plain objects. Loaded lazily by the publishing session.
  */
-import { allChains, clipBars, meterMap, projectFileJson, sceneMeter, songEnd, type Meter, type Project } from '@wubl/engine';
-import type { ClipInput, Preset, Role, UnsignedEvent } from '@wubl/nostr';
+import { allChains, clipBars, meterMap, projectFileJson, sceneMeter, songEnd, type DevicePin, type Meter, type Project } from '@wubl/engine';
+import type { ClipInput, Preset, Role } from '@wubl/nostr';
 import { tempoAtTick } from '../arrange.ts';
 import { DEFAULT_LICENSE, licenseId, sampleLicense } from '../licenses/catalogue.ts';
 import { licensedWav } from '../licenses/wav.ts';
 import { noteName, parseKey } from '../music/theory.ts';
 import { songFacts } from '../project-info.ts';
-import { addressKinds, localKinds, songSamples, type AddressCopy } from '../song-file.ts';
-import { contentHash, hashChunked, slug, type BundleFile, type ProjectAssetsInput } from './assets.ts';
+import { songSamples, type AddressCopy } from '../song-file.ts';
+import { isLocalKind, type LocalModule } from '../module-kind.ts';
+import { bundleAddresses, libraryModules, projectModules } from './module-assets.ts';
+import { contentHash, hashChunked, type BundleFile, type ProjectAssetsInput } from './assets.ts';
 import { activityTag, wavePreview, type WavePreview } from './preview-hints.ts';
 import type { KV } from './store.ts';
 import type { Targets } from './queue.ts';
 
-export interface LocalModuleLike { readonly html: string; readonly title: string; readonly source?: string; readonly parent?: string; readonly note?: string; readonly at?: number }
+export type LocalModuleLike = LocalModule;
 export interface SampleInfoLike { readonly name: string; readonly about?: unknown; readonly generated?: unknown; readonly editOf?: { readonly from: string; readonly how: string } }
 interface WavMeasurement { sha256: string; size: number; preview?: WavePreview }
 
@@ -35,7 +37,7 @@ export interface ProjectSources {
   /** The user's own presets for a module kind (name → params). */
   userPresets(kind: string): Record<string, Record<string, number>>;
   /** A module loaded by address, as kept for song files. Absent: the bundle leaves addresses out. */
-  addressCopy?(address: string): Promise<AddressCopy | null>;
+  addressCopy?(address: string, pin?: DevicePin): Promise<AddressCopy | null>;
   /** sha256 hex of the module's parameter interface; default: a hash of the preset's parameter ids. */
   paramsHash?(kind: string): string | undefined;
   /** Display title of a built-in module. */
@@ -44,7 +46,6 @@ export interface ProjectSources {
   role?(kind: string): Role | undefined;
 }
 
-const LOCAL = /^sha256:([0-9a-f]{64})$/;
 const ADDRESS = /^(nostr:)?(naddr1|nevent1)[0-9a-z]+$/;
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const PROJECT_MIME = 'application/vnd.wubl.project+json';
@@ -99,17 +100,6 @@ function moduleKinds(p: Project): string[] {
   return [...out].sort();
 }
 
-/**
- * A local module's NIP-5D manifest (kind 35129, current artifact-hash form, as kehto's resolveNapplet reads it): one `d`,
- * one `x` (sha256 of index.html, the only file), `title`, and a non-empty plain-text description as content (kehto
- * rejects an empty one; a module keeps no description of its own, only a patch note, so it is generated). Blossom `server` tags are added when the job's targets are known (queue.ts), and the `t` topics
- * by `tagManifest`.
- */
-export function moduleManifest(owner: string, d: string, sha: string, m: Pick<LocalModuleLike, 'title'>, role: Role): UnsignedEvent {
-  return { pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: `${m.title}: a wubl ${role} module.`,
-    tags: [['d', d], ['x', sha], ['title', m.title]] };
-}
-
 const json = (v: unknown) => utf8(JSON.stringify(v, null, 1));
 
 function musicalFacets(bpm: number, meter: Meter | undefined, bars: number | null): string[] {
@@ -143,38 +133,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
   const license = songLicense(p, src.defaultLicense);
   const role = roles(p);
   const song: BundleFile[] = [{ path: 'project.json', mime: PROJECT_MIME, role: 'project', bytes: utf8(projectFileJson(p)) }];
-  const modules: NonNullable<ProjectAssetsInput['modules']> = [];
-
-  // Modules written here: the HTML is both the module's own file and the bundle's modules/<hex>.html (same sha, one upload).
-  const localMeta: Record<string, Omit<LocalModuleLike, 'html'>> = {};
-  const found: { kind: string; sha: string; m: LocalModuleLike; bytes: Uint8Array; line: { hex: string; title: string }[] }[] = [];
-  for (const kind of localKinds(p)) {
-    const m = await src.loadModule(kind);
-    if (!m) { missing.push(kind); continue; }
-    const sha = LOCAL.exec(kind)![1]!;
-    const { html, ...rest } = m;
-    localMeta[kind] = rest;
-    const bytes = utf8(html);
-    song.push({ path: `modules/${sha}.html`, mime: 'text/html', bytes });
-    found.push({ kind, sha, m, bytes, line: await lineageOf(kind, m, src) });
-  }
-  // A patched module keeps its lineage's root (oldest version): one ledger key and one d-tag for every version, so a
-  // new version replaces the same addressable coordinate and shows MODIFIED, not DRAFT. Unpatched: root = itself.
-  // Two versions of one lineage in the same song would share a coordinate, so then each is filed under its own hash.
-  const rootsUsed = new Map<string, number>();
-  for (const f of found) { const r = f.line.at(-1)!.hex; rootsUsed.set(r, (rootsUsed.get(r) ?? 0) + 1); }
-  const rootKind = new Map<string, string>();
-  for (const { kind, sha, m, bytes, line } of found) {
-    const root = rootsUsed.get(line.at(-1)!.hex)! > 1 ? line[0]! : line.at(-1)!;
-    rootKind.set(kind, 'sha256:' + root.hex);
-    const d = slug(root.title + '-' + root.hex.slice(0, 8));
-    modules.push({
-      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: role.get(kind) ?? 'effect', d,
-      manifest: (owner): UnsignedEvent => moduleManifest(owner, d, sha, m, role.get(kind) ?? 'effect'),
-      files: [{ path: 'index.html', mime: 'text/html', bytes }],
-    });
-  }
-  if (Object.keys(localMeta).length) song.push({ path: 'modules.json', mime: 'application/json', bytes: json(localMeta) });
+  const { modules, rootKind } = await projectModules(p, src, role, song, missing);
 
   // Samples: the same WAV is the sample item's file and the bundle's samples/<hex>.wav.
   const samples: NonNullable<ProjectAssetsInput['samples']> = [];
@@ -193,19 +152,10 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
   }
   if (Object.keys(sampleMeta).length) song.push({ path: 'samples.json', mime: 'application/json', bytes: json(sampleMeta) });
 
-  // Modules loaded by address: carried in the bundle like a song file does, never published as ours.
-  const addrMeta: Record<string, { title: string; event: Record<string, unknown>; blobs: string[] }> = {};
-  for (const a of addressKinds(p)) {
-    const c = await src.addressCopy?.(a).catch(() => null);
-    modules.push({ source: 'address', address: a, title: c?.title });
-    if (!c) { if (src.addressCopy) missing.push(a); continue; }
-    for (const [hex, b] of c.blobs) song.push({ path: `blobs/${hex}`, mime: 'application/octet-stream', bytes: b });
-    addrMeta[a] = { title: c.title, event: c.event, blobs: [...c.blobs.keys()] };
-  }
-  if (Object.keys(addrMeta).length) song.push({ path: 'addresses.json', mime: 'application/json', bytes: json(addrMeta) });
+  await bundleAddresses(p, src, modules, song, missing);
 
   const kinds = moduleKinds(p);
-  for (const kind of kinds) if (!LOCAL.test(kind) && !ADDRESS.test(kind)) modules.push({ source: 'built-in', id: kind, title: src.title?.(kind) });
+  for (const kind of kinds) if (!isLocalKind(kind) && !ADDRESS.test(kind)) modules.push({ source: 'built-in', id: kind, title: src.title?.(kind) });
 
   // Clips in the project's tracks (not saved variants). An audio clip carries its sample's WAV.
   const clips: NonNullable<ProjectAssetsInput['clips']> = [];
@@ -233,7 +183,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
   const presets: NonNullable<ProjectAssetsInput['presets']> = [];
   for (const kind of kinds) {
     if (ADDRESS.test(kind)) continue;
-    const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
+    const module = isLocalKind(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
     for (const [name, params] of Object.entries(src.userPresets(kind))) {
       const preset: Preset = { format: 'wubl.preset/1', module, params };
       presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: role.get(kind) ?? src.role?.(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
@@ -245,7 +195,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
 
 /** What this browser keeps, for EVERYTHING OF MINE (the app passes modules.ts, samples.ts and presets.ts). */
 export interface LibraryLists {
-  /** Every local module kind (`sha256:` kinds), every version. */
+  /** All locally stored module versions in each binding. */
   modules: readonly string[];
   /** Every stored sample id. */
   samples: readonly string[];
@@ -260,35 +210,7 @@ export interface LibraryLists {
  */
 export async function libraryInput(src: ProjectSources, lists: LibraryLists): Promise<ProjectAssetsInput & { missing: string[] }> {
   const missing: string[] = [];
-  const found: { kind: string; sha: string; m: LocalModuleLike; line: { hex: string; title: string }[] }[] = [];
-  for (const kind of new Set(lists.modules)) {
-    const sha = LOCAL.exec(kind)?.[1];
-    if (!sha) continue;
-    const m = await src.loadModule(kind);
-    if (!m) { missing.push(kind); continue; }
-    found.push({ kind, sha, m, line: await lineageOf(kind, m, src) });
-  }
-  const parents = new Set(found.map(f => f.m.parent).filter(Boolean));
-  const rootKind = new Map<string, string>();
-  const heads = new Map<string, (typeof found)[number]>();
-  for (const f of found) {
-    const root = f.line.at(-1)!.hex;
-    rootKind.set(f.kind, 'sha256:' + root);
-    if (parents.has(f.kind)) continue; // an older version: its newer one goes
-    const cur = heads.get(root);
-    if (!cur || (f.m.at ?? 0) > (cur.m.at ?? 0)) heads.set(root, f);
-  }
-  const modules: NonNullable<ProjectAssetsInput['modules']> = [];
-  for (const { kind, sha, m, line } of heads.values()) {
-    const root = line.at(-1)!;
-    const d = slug(root.title + '-' + root.hex.slice(0, 8));
-    const bytes = utf8(m.html);
-    modules.push({
-      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: src.role?.(kind) ?? 'effect', d,
-      manifest: (owner): UnsignedEvent => moduleManifest(owner, d, sha, m, src.role?.(kind) ?? 'effect'),
-      files: [{ path: 'index.html', mime: 'text/html', bytes }],
-    });
-  }
+  const { modules, rootKind } = await libraryModules(lists.modules, src, missing);
   const license = src.defaultLicense ?? DEFAULT_LICENSE;
   const samples: NonNullable<ProjectAssetsInput['samples']> = [];
   for (const id of new Set(lists.samples)) {
@@ -301,28 +223,13 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
   const presets: NonNullable<ProjectAssetsInput['presets']> = [];
   for (const kind of new Set(lists.presetKinds)) {
     if (ADDRESS.test(kind)) continue;
-    const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
+    const module = isLocalKind(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
     for (const [name, params] of Object.entries(src.userPresets(kind))) {
       const preset: Preset = { format: 'wubl.preset/1', module, params };
       presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: src.role?.(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
     }
   }
   return { projectId: 'library', title: 'library', license, song: [], modules, samples, presets, missing };
-}
-
-/** A local module's versions, itself first then each parent, oldest (the root) last; stops at a missing or repeated parent (max 50). */
-export async function lineageOf(kind: string, m: LocalModuleLike, src: Pick<ProjectSources, 'loadModule'>): Promise<{ hex: string; title: string }[]> {
-  const out = [{ hex: LOCAL.exec(kind)![1]!, title: m.title }];
-  let parent = m.parent;
-  while (parent && out.length < 50) {
-    const hex = LOCAL.exec(parent)?.[1];
-    if (!hex || out.some(v => v.hex === hex)) break;
-    const pm = await src.loadModule(parent);
-    if (!pm) break;
-    out.push({ hex, title: pm.title });
-    parent = pm.parent;
-  }
-  return out;
 }
 
 /** Same shape as projects.ts `KV` (the studio's IndexedDB stores), without importing it. */

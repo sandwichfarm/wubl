@@ -60,7 +60,7 @@ function needsMapping({ file, testScopes }, mode) {
   return !(mode.startsWith('native-') ? wasmOnly : nativeOnly).has(file);
 }
 
-function checkTarget(result, crates) {
+export function checkTarget(result, crates) {
   const { mode, files } = result;
   assert(crates.length && hit(result.raw?.lines.count) && hit(result.production?.lines.count), 'Empty ' + mode);
   sameMembers(Object.keys(result.crates), crates.map(c => c.name), mode + ' crate list');
@@ -126,7 +126,7 @@ function totals({ count, covered, crates, files }) {
     ({ file, crate, count, covered, missing })) };
 }
 
-function checkLines(label, summary, runs, requireAll = true) {
+export function checkLines(label, summary, runs, requireAll = true) {
   assert(hit(summary?.count) && hit(summary.covered), 'No production lines measured for ' + label);
   const measured = lineUnion(runs);
   assert.deepEqual(totals(summary), totals(measured), 'Inconsistent source inventory or counts for ' + label);

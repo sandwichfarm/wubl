@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { layoutProof } from '../standalone/chains.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, OUT_DIR } from './lib.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
@@ -44,25 +45,28 @@ async function setup(page, row) {
   await ready(page, 16);
   const replace = process.env.REPLACE_PENDING === '1';
   if (replace) await page.evaluate(armReplacement);
-  await page.evaluate(async (variant) => {
+  const standalone = process.env.FLOW_MATRIX === '1';
+  await page.evaluate(async ({ variant, pin }) => {
     const s = window.__wubl, p = s.project;
+    const select = kind => pin ? { pin:s.builtinPin(kind, 'iframe') } : {};
     if (window.__awaitReplacementBlock) await window.__awaitReplacementBlock();
     s.replaceProject({
       ...p, bpm: 120, masterVolume: -36, masterEffects: [], returns: [], arrangement: undefined,
       tracks: [{ ...p.tracks[0], id: 'ref', name: 'REFERENCE', slots: p.tracks[0].slots.map(() => null),
         volume: 0, pan: 0, mute: false, solo: false, sends: [],
-        instrument: { id: 'ref-poly', kind: 'poly', params: { atk: 1, rel: 10, noise: 0 } },
+        instrument: { id: 'ref-poly', kind: 'poly', params: { atk: 1, rel: 10, noise: 0 }, ...select('poly') },
         effects: [variant
           ? { id:'ref-fx', kind:'fx-filter', params:{ drive:24, cutoff:960, mix:100 }, mix:variant==='dry' ? 0 : .6,
               ms:['mid','side'].includes(variant) ? variant : undefined }
-          : { id:'ref-fx', kind:'fx-saturate', params:{ drive:8, mix:75 } }],
+          : { id:'ref-fx', kind:'fx-saturate', params:{ drive:8, mix:75 }, ...select('fx-saturate') }],
       }],
     });
     s.track = 0;
     s.createClip(0, 1, 1);
     s.setClipNotes(0, 1, () => [48,55,60,63].map((pitch,i) => ({ tick: i * 120, dur: 1440, pitch, vel: 0.8 })));
-  },row.variant);
+  }, { variant:row.variant, pin:standalone && row.arm === 'D' });
   await ready(page, 2);
+  if (standalone) Object.assign(row, await layoutProof(page, { arm:row.arm, fixture:'input', count:2 }));
   await awaitOpenCounters(page);
   await page.evaluate(installNoteProbe);
   await page.evaluate(installClockProof,lock);

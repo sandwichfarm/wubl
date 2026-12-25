@@ -3,16 +3,17 @@
   // musician's), its versions, and its source (written modules: edit and APPLY makes a new version).
   import type { Store } from '../state.svelte.ts';
   import { WORKBENCH_TOOLS } from '../agent/tools-workbench.ts';
-  import { isLocalKind, loadLocalModule, moduleSource } from '../modules.ts';
+  import { isLocalKind } from '../modules.ts';
+  import { isNappletAddress } from '@wubl/host';
+  import { chainLabel } from '../agent/routing.ts';
+  import BenchEditor from './BenchEditor.svelte';
   import { BUDGET_MS } from '../bench/profile.ts';
   import type { Check, Status } from '../bench/suite.ts';
 
   let { store }: { store: Store } = $props();
-  let tab = $state<'report' | 'source'>('report');
+  let tab = $state<'report' | 'source' | 'new'>('report');
   let busy = $state('');
   let error = $state('');
-  let code = $state('');
-  let loadedFor = $state('');
   let dirty = $state(false);
 
   const b = $derived(store.bench);
@@ -21,38 +22,30 @@
   const kind = $derived(sel?.kind ?? b?.kind ?? null);
   const title = $derived(b && b.kind === kind ? b.title : sel ? (store.hello(sel)?.name ?? sel.kind) : (b?.title ?? ''));
   const shown = $derived(b && (b.kind === kind || !sel) ? b : null);
-  const local = $derived(!!kind && isLocalKind(kind));
+  const source = $derived(!!kind && (isLocalKind(kind) || isNappletAddress(kind)));
+  const target = $derived(sel ? { track: chainLabel(store.chain), chain: store.deviceSlot } : { module: kind });
+
+  function select(next: typeof tab) {
+    if (busy || next === tab || (dirty && !confirm('Discard unsaved Workbench edits?'))) return;
+    dirty = false;
+    error = '';
+    tab = next;
+  }
 
   const tool = (name: string) => WORKBENCH_TOOLS.find((t) => t.name === name)!;
   async function act(name: 'test_module' | 'profile_module' | 'analyse_module', label: string) {
     if (!kind) return;
     busy = label; error = '';
-    try { await tool(name).run(store, { module: kind }); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    try { await tool(name).run(store, target); } catch (e) { error = e instanceof Error ? e.message : String(e); }
     busy = '';
   }
   /** A/B the version before this one against this one, at matched loudness. */
   async function compare() {
     if (!kind || !shown?.version || shown.version < 2) return;
     busy = 'comparing'; error = '';
-    try { await tool('compare_modules').run(store, { module: kind, version: shown.version - 1, version_b: shown.version }); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    try { await tool('compare_modules').run(store, { ...target, version: shown.version - 1, version_b: shown.version }); } catch (e) { error = e instanceof Error ? e.message : String(e); }
     busy = '';
   }
-  async function apply(fork = false) {
-    if (!kind || (!dirty && !fork)) return;
-    busy = fork ? 'forking' : 'applying'; error = '';
-    try {
-      const r = await store.transact(writer => tool('patch_module').run(writer, { module: kind, ...(dirty || !fork ? { code } : {}), ...(fork ? {} : { note: 'edited by hand in BENCH' }), ...(fork ? { fork: true, name: `${title.slice(0, 19)} FORK` } : {}) }), { actor: 'you', atomic: true }) as { ok: boolean; reason?: string };
-      if (!r.ok) error = r.reason ?? 'refused';
-      else { dirty = false; tab = 'report'; }
-    } catch (e) { error = e instanceof Error ? e.message : String(e); }
-    busy = '';
-  }
-  $effect(() => {
-    const k = kind;
-    if (tab !== 'source' || !k || !isLocalKind(k) || (loadedFor === k && !dirty) || dirty) return;
-    void loadLocalModule(k).then((m) => { code = (m && moduleSource(m)) ?? ''; loadedFor = k; });
-  });
-
   const COLOR: Record<Status, string> = { pass: 'var(--green)', warn: 'var(--yellow)', fail: 'var(--orange)', info: 'var(--blue)' };
   const before = (c: Check): Status | null => shown?.before?.checks.find((x) => x.id === c.id)?.status ?? null;
 
@@ -69,14 +62,18 @@
 
 <div class="bench" data-bench>
   <div class="bar">
-    <span class="t">{title ? title.toUpperCase() : 'NO MODULE SELECTED'}</span>
-    {#if shown?.version}<span class="v" data-bench-version>v{shown.version}{shown.versions.length > 1 ? ` of ${shown.versions.length}` : ''}</span>{/if}
-    {#if shown}<span class="m">{shown.role}</span>{/if}
+    <span class="t">{tab === 'new' ? 'FLOW DRAFT' : title ? title.toUpperCase() : 'NO MODULE SELECTED'}</span>
+    {#if tab !== 'new' && shown}
+      {#if shown.version}<span class="v" data-bench-version>v{shown.version}{shown.versions.length > 1 ? ` of ${shown.versions.length}` : ''}</span>{/if}
+      <span class="m">{shown.role}</span>
+    {/if}
     <span class="tabs">
-      <button class:on={tab === 'report'} onclick={() => (tab = 'report')}>REPORT</button>
-      <button class:on={tab === 'source'} disabled={!local} onclick={() => (tab = 'source')} data-bench-source title={local ? '' : 'only modules written here keep their source'}>SOURCE</button>
+      <button class:on={tab === 'report'} disabled={!!busy} onclick={() => select('report')}>REPORT</button>
+      <button class:on={tab === 'source'} disabled={!source || !!busy} onclick={() => select('source')} data-bench-source>SOURCE</button>
+      <button class:on={tab === 'new'} disabled={!!busy} onclick={() => select('new')} data-bench-new title="Write or paste a complete FLOW HTML module">+ FLOW</button>
     </span>
   </div>
+  {#if tab === 'report'}
   <div class="acts">
     <button disabled={!kind || !!busy} onclick={() => act('test_module', 'testing')} data-bench-test>{busy === 'testing' ? 'TESTING…' : 'TEST'}</button>
     <button disabled={!kind || !!busy} onclick={() => act('profile_module', 'profiling')}>{busy === 'profiling' ? 'PROFILING…' : 'PROFILE'}</button>
@@ -84,16 +81,11 @@
     <button disabled={!kind || !!busy || !shown?.version || shown.version < 2} onclick={compare} data-bench-compare-btn title="A/B the version before against this one at matched loudness">{busy === 'comparing' ? 'COMPARING…' : 'A/B PREV'}</button>
     {#if shown?.running && !busy}<span class="m run">{shown.running}…</span>{/if}
   </div>
-  {#if error || shown?.error}<p class="err">{error || shown?.error}</p>{/if}
+  {/if}
+  {#if error || (tab === 'report' && shown?.error)}<p class="err">{error || shown?.error}</p>{/if}
 
-  {#if tab === 'source'}
-    <textarea class="src" spellcheck="false" bind:value={code} oninput={() => (dirty = true)} data-bench-code></textarea>
-    <div class="acts">
-      <button disabled={!dirty || !!busy} onclick={() => apply()} data-bench-apply>{busy === 'applying' ? 'CHECKING…' : 'APPLY'}</button>
-      <button disabled={!code || !!busy} onclick={() => apply(true)} data-bench-fork title="keep this code as a new module of its own, leaving this one as it is">{busy === 'forking' ? 'FORKING…' : 'FORK'}</button>
-      {#if dirty}<button onclick={() => { dirty = false; loadedFor = ''; }}>REVERT</button>{/if}
-      <span class="m">a new version replaces this one on every track; ⌘Z undoes it</span>
-    </div>
+  {#if tab !== 'report'}
+    <BenchEditor {store} {kind} {target} fresh={tab === 'new'} bind:dirty bind:busy ondone={() => (tab = 'report')} />
   {:else if !shown}
     <p class="hint">Select a module and press TEST, or ask the agent to test, profile or patch one. Tests run in quarantine, never on a track.</p>
   {:else}
@@ -206,7 +198,7 @@
 <style>
   .bench { padding: 10px 12px; overflow: auto; height: 100%; box-sizing: border-box; font: 11px var(--mono); color: var(--text); display: flex; flex-direction: column; }
   .bench > :global(*) { flex-shrink: 0; }
-  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; white-space: nowrap; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; white-space: nowrap; }
   .t { font: 700 12px var(--sans); letter-spacing: 0.06em; }
   .v { color: var(--blue); font-weight: 600; }
   .m { color: var(--muted); font-size: 10px; }
@@ -214,7 +206,7 @@
   button { font: 600 10px var(--mono); background: var(--card); color: var(--soft); border: 1px solid var(--line2); border-radius: 3px; padding: 4px 9px; cursor: pointer; letter-spacing: 0.06em; }
   button:disabled { opacity: 0.4; cursor: default; }
   .tabs button.on { background: var(--line2); color: var(--text); }
-  .acts { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
   .acts button:first-child { background: var(--blue); color: #0A0A0C; border-color: var(--blue); }
   .run { color: var(--blue); }
   .err { color: var(--orange); margin: 0 0 8px; }
@@ -257,7 +249,6 @@
   .vers li { display: grid; grid-template-columns: 34px 1fr auto; gap: 6px; padding: 2px 0; color: var(--muted); }
   .vers li.cur { color: var(--text); }
   .vers b { color: var(--blue); }
-  .src { flex: 1; min-height: 240px; width: 100%; box-sizing: border-box; background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 4px; font: 11px/1.5 var(--mono); padding: 8px; resize: none; tab-size: 2; margin-bottom: 8px; }
   .ab { color: var(--soft); margin: 0 0 6px; } .ab b { color: var(--blue); }
   .tone { list-style: none; padding: 0; margin: 0 0 6px; }
   .tone li { display: grid; grid-template-columns: 70px 1fr 48px; gap: 6px; align-items: center; padding: 2px 0; }

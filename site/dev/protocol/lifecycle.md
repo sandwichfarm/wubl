@@ -5,6 +5,10 @@ description: "The order of device protocol messages from flow open to the render
 
 # Lifecycle
 
+For [standalone FLOW](/protocol/standalone#open-and-configure), the host mounts an HTML frame or a Wasm worker, opens a private session and checks `wubl.audio/1`. The first description can carry `hello` or identify the device for a following `hello` signal. Work and Result carry each interval. Configuration, state, sample credit and reports use signals.
+
+The diagram and handle operations below describe the historical Napplet route. Both bindings share the device checks, clock and sample-accurate event model.
+
 ```text
 shell                                   device
   │  mount frame, open wubl.device flow    │
@@ -37,7 +41,7 @@ The shell mounts the HTML in an opaque `srcdoc` frame with `sandbox="allow-scrip
 ## Handshake: hello, configure, ready
 
 1. The device sends the [`hello`](/reference/messages#hello) message as soon as the flow opens. `runDevice` sends it at once, or after `RunOptions.prepare` resolves if one is given.
-2. The shell validates it with `checkHello` (`packages/protocol/src/index.ts`), checks that the role fits the chain slot (an instrument in slot 0 of a track, an effect in slots 1–2 of a track, a return or the master chain), and picks an encoding with `negotiateEncoding`.
+2. The shell validates it with `checkHello` (`packages/protocol/src/index.ts`), checks that the role fits the chain slot (an instrument in slot 0 of a track, an effect in an effect slot on a track, return or master chain), and picks an encoding with `negotiateEncoding`.
 3. The shell sends the [`configure`](/reference/messages#configure) message: `protocol` (the shell's version), `sampleRate`, `blockFrames`, `channels: 2` and the chosen `encoding`. The studio uses 48000 Hz and 512-frame blocks (`SAMPLE_RATE` and `BLOCK` in `apps/studio/src/audio/backend.ts`).
 4. The device answers with the [`ready`](/reference/messages#ready) message.
 5. On `ready`, the shell sends the [`state.set`](/reference/messages#state-set) message with the project's values for the instance, then starts sending renders and marks the device **streaming**.

@@ -1,0 +1,13 @@
+[package]
+name = "wubl-flow-acid"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+flow-guest.workspace = true
+wubl-flow-device.workspace = true

@@ -43,7 +43,7 @@ The package, Linux, Windows and live image releases run automatically. The owner
 3. `release.yml` on the tag:
    1. **verify**: the versions agree with the tag, type-check, unit tests, `deno publish --dry-run`, the npm build (`scripts/release/npm.mjs --pack`), and a smoke test that installs the tarballs into an empty project, imports every entry point and runs `wubl` and `wubl-conformance` (`scripts/release/smoke.mjs`). It also warns about any JSR package not linked to this repository (`scripts/release/jsr-links.mjs`) and writes the release notes into the run summary.
    2. Once verify passes, three things start at once and none waits for another:
-      - **jsr** publishes the root `deno.json` workspace (imports between members become `jsr:@wubl/<id>`), after checking that every JSR package is linked to this repository;
+      - **jsr** publishes the verified `.release/jsr` workspace (imports between members become `jsr:@wubl/<id>`), after checking that every JSR package is linked to this repository;
       - **npm** publishes the directories verify built, in order (`scripts/release/publish-npm.mjs`);
       - **github-release** creates the release with its notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
    3. **linux** and **windows** each use `desktop.yml` to build and smoke-test the app, attach the archive, checksum and manifest, attest the archive and rebuild `SHA256SUMS`.
@@ -98,9 +98,23 @@ Every pull request runs the same package checks as **verify** without the tests 
 - **Settings → Actions → General → Workflow permissions**: *Allow GitHub Actions to create and approve pull requests* must stay on for the Version packages pull request.
 - A pull request opened with the workflow token does not start CI. To have the Version packages pull request checked like any other, add a `CHANGESETS_TOKEN` secret (a fine-grained token with *Contents* and *Pull requests* read/write on this repository); `version.yml` uses it when present.
 
+## Package staging
+
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` before the first local `pnpm release:check`. The check builds the pinned FLOW revision, stages both registries and installs the npm tarballs in an empty project. It checks every entry point with strict TypeScript and Node, runs the CLI and conformance binary on a local FLOW file, and verifies a deployment template in dry-run mode.
+
+Both registries use `scripts/release/sources.mjs` to copy only the FLOW modules each package imports, including type-only and lazy imports. The conformance package includes generated browser workers and the interpreter. Packages carrying FLOW include its license and runtime notices in `FLOW-NOTICES.md`. The development link to the checkout stays out of the published files.
+
+For JSR alone, run the dry run in the staged TypeScript workspace.
+
+```sh
+pnpm build:flow
+node scripts/release/jsr.mjs
+(cd .release/jsr && deno publish --dry-run --allow-dirty)
+```
+
 ## How the npm build differs
 
-The workspace packages export TypeScript (`./src/*.ts`). JSR publishes that as is. `scripts/release/npm.mjs` compiles each package into `.release/npm/<id>`:
+`scripts/release/npm.mjs` compiles each package into `.release/npm/<id>` with these changes.
 
 - `dist/*.js` and `dist/*.d.ts` from `tsc` (relative `.ts` imports become `.js`), tests left out;
 - the name becomes `@wubl.one/<id>`, imports of other wubl packages in `dist/` become `@wubl.one/<id>`, and `workspace:*` becomes the exact release version;
@@ -125,6 +139,7 @@ npm attaches a trusted publisher only to a package that already exists, and a ne
 1. **Bootstrap (by hand, logged in to npm with publish rights on `@wubl.one`).** Publish a placeholder `0.0.0` of each package from the current code. The workspace stays at `0.1.0`, so the first tag still has something to publish:
 
    ```sh
+   pnpm build:flow
    node scripts/release/npm.mjs --version 0.0.0
    for p in protocol sdk shim device conformance cvm cli; do (cd .release/npm/$p && npm publish --access public); done
    ```

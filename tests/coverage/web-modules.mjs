@@ -160,10 +160,15 @@ async function mount(page, device) {
     if (slot?.kind !== id) throw Error('Could not place ' + id);
     return slot.id;
   }, device);
-  await page.waitForFunction(id => window.__wubl.devices.some(item =>
-    item.instanceId === id && item.status === 'streaming'), instance);
+  await page.waitForFunction(id => {
+    const item = window.__wubl.devices.find(entry => entry.instanceId === id);
+    if (item?.status === 'stopped' || item?.status === 'failed') {
+      throw Error('Failed to stream ' + item.kind + ' ' + JSON.stringify(item));
+    }
+    return item?.status === 'streaming';
+  }, instance);
   const start = await page.evaluate(() => {
-    window.__wubl.noteOn(60, 90);
+    window.__wubl.noteOn(60, 90 / 127);
     return window.__wubl.studio.audibleFrame;
   });
   await exerciseControls(page, device.id, instance);

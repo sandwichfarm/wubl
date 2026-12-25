@@ -114,7 +114,11 @@ export function endingCpu(first, later, end) {
 
 // Ignore generated instance and region IDs, keeping the actual sequence, patch and strip layout.
 export async function layoutHash(page) {
-  const shape = await page.evaluate(() => {
+  return digestLayout(await layoutShape(page));
+}
+
+export async function layoutShape(page) {
+  return page.evaluate(() => {
     const s = window.__wubl, p = s.project;
     // Normalize linked identifiers by position, including sidechain sources, strip sends,
     // groups and automation. Keep all note, patch, timing, FX and bus settings in the hash.
@@ -142,5 +146,8 @@ export async function layoutHash(page) {
       },
     };
   });
+}
+
+export function digestLayout(shape) {
   return createHash('sha256').update(JSON.stringify(shape)).digest('hex');
 }

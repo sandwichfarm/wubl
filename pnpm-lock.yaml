@@ -25,6 +25,9 @@ importers:
       '@changesets/cli':
         specifier: ^3.2.0
         version: 3.2.0
+      '@sandwichfarm/flow':
+        specifier: link:vendor/flow
+        version: link:vendor/flow
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -103,6 +106,9 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
       '@sigport/core':
         specifier: 0.1.1
         version: 0.1.1(@capacitor/core@9.2.0)(nostr-wasm@0.1.0)(typescript@6.0.3)
@@ -595,6 +601,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
       '@wubl/conformance':
         specifier: workspace:*
         version: link:../conformance
@@ -607,6 +616,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      nostr-tools:
+        specifier: ^2.26.1
+        version: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)
       playwright:
         specifier: ^1.65.1
         version: 1.65.1
@@ -619,6 +631,9 @@ importers:
       '@napplet/conformance-cli':
         specifier: 0.7.9
         version: 0.7.9(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
       '@wubl/device':
         specifier: workspace:*
         version: link:../device
@@ -655,6 +670,9 @@ importers:
 
   packages/device:
     dependencies:
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
       '@wubl/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -688,6 +706,9 @@ importers:
       '@napplet/nap':
         specifier: ^0.45.0
         version: 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
       '@wubl/engine':
         specifier: workspace:*
         version: link:../engine
@@ -753,7 +774,11 @@ importers:
         specifier: workspace:*
         version: link:../device
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      '@sandwichfarm/flow':
+        specifier: link:../../vendor/flow
+        version: link:../../vendor/flow
 
   packages/sdk:
     dependencies:

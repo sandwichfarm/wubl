@@ -2,6 +2,7 @@ import { compileFilter, decodeAddressPointer, decodeEventPointer, isAddressableK
 import { facetsOf, type Marker } from './metadata.ts';
 import { address, check, distinct, isHash, isUInt, itemKinds, kinds, limit, tags, type Filter } from './wire.ts';
 import type { ParsedEvent } from './parse.ts';
+import { moduleId, modulePublicationKinds, webKinds, webProtocol, type WebProtocol } from './module-publication.ts';
 import type { Role } from './items.ts';
 import { in_window, private_kind } from './generated/community.js';
 
@@ -44,7 +45,7 @@ export function browse(input: Browse = {}): Query {
     groups.push(Array.from({ length: max - min + 1 }, (_, i) => 'bpm:' + (min + i)));
   }
   check(groups.every(g => g.length && g.length <= limit.batch), 'Invalid facet group');
-  const filter: Filter = { kinds: input.kinds ?? itemKinds, limit: input.limit ?? 100 };
+  const filter: Filter = { kinds: input.kinds ?? distinct([...itemKinds, ...modulePublicationKinds]), limit: input.limit ?? 100 };
   if (input.topics) filter['#t'] = input.topics;
   if (groups.length) filter['#l'] = groups.reduce((a, b) => a.length <= b.length ? a : b);
   if (input.since !== undefined) filter.since = input.since;
@@ -52,9 +53,10 @@ export function browse(input: Browse = {}): Query {
   if (input.text?.trim()) filter.search = input.text.trim();
   // Other apps publish far more manifests than anyone publishes wubl items, and a relay applies `limit` before we can
   // tell them apart. Ask for ours by topic, in a filter of their own, so they cannot use up everyone else's page.
-  const listed = filter.kinds!.filter(k => k !== kinds.manifest);
+  const files = filter.kinds!.filter(k => modulePublicationKinds.includes(k));
+  const listed = filter.kinds!.filter(k => !files.includes(k));
   const filters = listed.length === filter.kinds!.length || input.topics ? [filter]
-    : [...listed.length ? [{ ...filter, kinds: listed }] : [], { ...filter, kinds: [kinds.manifest], '#t': ['wubl'] }];
+    : [...listed.length ? [{ ...filter, kinds: listed }] : [], { ...filter, kinds: files, '#t': ['wubl'] }];
   return {
     filters: input.authors ? batches(distinct(input.authors)).flatMap(authors => filters.map(f => ({ ...f, authors }))) : filters,
     accept: ({ event }) => {
@@ -65,10 +67,10 @@ export function browse(input: Browse = {}): Query {
 }
 
 export function modules(role?: Role): Query {
-  if (!role) return { filters: [{ kinds: [kinds.module, kinds.manifest], '#t': ['wubl'], limit: 100 }] };
+  if (!role) return { filters: [{ kinds: [kinds.module, ...modulePublicationKinds], '#t': ['wubl'], limit: 100 }] };
   return {
     filters: [{ kinds: [kinds.module], '#l': ['role:' + role], limit: 100 },
-      { kinds: [kinds.manifest], '#t': ['wubl-' + role], limit: 100 }],
+      { kinds: [...modulePublicationKinds], '#t': ['wubl-' + role], limit: 100 }],
     accept: ({ data }) => (data.family === 'item' || data.family === 'manifest') && data.role === role,
   };
 }
@@ -113,12 +115,12 @@ export function forkFamily(commit: string): Query {
   };
 }
 
-export function handlersFor(kind: number): Query {
+export function handlersFor(kind: number, protocol: WebProtocol = 'napplet'): Query {
   check(isUInt(kind) && kind <= 65535, 'Invalid kind');
   return { filters: [
     { kinds: [kinds.handler], '#k': [String(kind)], limit: 100 },
     { kinds: [kinds.recommendation], '#d': [String(kind)], limit: 100 },
-  ] };
+  ], accept: ({ event }) => event.kind === kinds.recommendation || !webKinds.includes(kind) || webProtocol(event) === protocol };
 }
 
 export function byReleaseId(rid: string, expected?: string): Query {
@@ -190,7 +192,6 @@ export function authorInfo(authors: string[]): Query {
   })) };
 }
 
-const moduleId = /^wubl:(device:[\w-]+|sha256:[0-9a-f]{64})$/;
 export function externalContext(id: string): Query {
   check(moduleId.test(id), 'Invalid module id');
   return { filters: [{ kinds: [kinds.comment], '#I': [id] }, { kinds: [kinds.externalReaction], '#i': [id] }] };

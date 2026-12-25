@@ -55,11 +55,21 @@ export interface Clip {
   readonly audio?: AudioClip;
 }
 
+/** The exact processor a slot uses. Signed modules also pin their manifest event. */
+export interface DevicePin {
+  readonly protocol: 'napplet' | 'flow';
+  readonly projection: 'iframe' | 'wasm';
+  readonly hash: string;
+  readonly eventId?: string;
+}
+
 export interface DeviceRef {
   /** Instance id, unique in the project. */
   readonly id: string;
-  /** Bundled device id (`drums`, `poly`, …) or a napplet address. */
+  /** Bundled device id, local content address or signed module address. */
   readonly kind: string;
+  /** Older projects without a pin use the historical HTML binding. */
+  readonly pin?: DevicePin;
   readonly params: Readonly<Record<string, number>>;
   readonly state?: unknown;
   /** Bypassed: an effect is skipped in the chain (stays mounted); an instrument silences its track. */

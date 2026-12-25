@@ -51,11 +51,21 @@ export function validFrozen(value: unknown): value is Frozen {
   return !!frozen && typeof frozen.sample === 'string' && valid_frozen(frozen.sample.length, numeric(frozen.frames));
 }
 
+const isDigest = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+
+function validPin(value: unknown): boolean {
+  const pin = fields(value);
+  if (!pin || !isDigest(pin.hash) || (pin.eventId !== undefined && !isDigest(pin.eventId))) return false;
+  if (pin.protocol === 'napplet') return pin.projection === 'iframe';
+  return pin.protocol === 'flow' && (pin.projection === 'iframe' || pin.projection === 'wasm');
+}
+
 function checkDevice(value: unknown, bus: boolean): string | null {
   if (!bus && value == null) return null;
   const device = fields(value);
   const reason = device_error(bus, field(device?.id), field(device?.kind), field(device?.bypass), field(device?.sidechain));
   if (reason) return reason;
+  if (device?.pin !== undefined && !validPin(device.pin)) return 'bad module pin';
   return !bus && device?.keymap !== undefined ? checkKeymap(device.keymap) : null;
 }
 

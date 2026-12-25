@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { coverageInventory, requireCoverage, requireFullSelection } from '../../scripts/coverage/rust-gate.mjs';
 import { sourceCoverage, supplementalCoverage } from '../../scripts/coverage/rust-lines.mjs';
+import { requireGuests } from '../../scripts/coverage/rust-guests.mjs';
+import { changedFiles } from '../../scripts/coverage/changed-files.mjs';
 
 const selection = { full: true, target: 'both', crates: null, testFilters: [] };
 const mixer = { mode: 'native-rust', name: 'wubl-mixer', files: ['rust/mixer/src/lib.rs'] };
@@ -55,6 +57,37 @@ function report(options = {}) {
   };
 }
 
+test('Rust tables preserve changed-line denominators, missing probes and physical additions', () => {
+  const file = 'rust/time/src/lib.rs';
+  const sourceLines = sourceCoverage([profile('native-rust', [time], { gaps: ['native-rust'] })],
+    new Map([[file, new Set([2, 3, 4, 5])]]));
+  const table = changedFiles({ sourceLines, identity: { sha256: 'fixture' }, unmappedChanges: { [file]: [3, 4, 5] } });
+  assert.ok(table.includes('| modified | 1/2 | 0/1 | 2 | 3–5 |'));
+});
+
+test('guest gates require complete native and Wasm counts independently', () => {
+  const files = ['flow-guests/acid/src/lib.rs'];
+  const packages = [{ name: 'wubl-flow-acid', files }];
+  const modules = ['acid.wasm'];
+  const native = profile('native-flow-guests', packages, {});
+  const wasm = { ...profile('wasm', packages, {}), snapshots: 1, tests: ['abi.test.mjs'], modules };
+  const verify = (results, status = {}) => requireGuests({
+    complete: true, failures: [], sourceLines: sourceCoverage(results), results, ...status,
+  }, packages, modules);
+  verify([native, wasm]);
+  assert.throws(() => verify([native]), /guest target/);
+  assert.throws(() => verify([native, wasm], { complete: false }), /Incomplete/);
+  assert.throws(() => verify([native, { ...wasm, snapshots: 0 }]), /profiles/);
+  assert.throws(() => verify([native, { ...wasm, modules: [] }]), /binary/);
+  assert.throws(() => verify([native, { ...wasm, files: [] }]), /inventory/);
+  native.files[0].sourceLines.covered = [[1, 1]];
+  wasm.files[0].sourceLines.covered = [[2, 2]];
+  assert.throws(() => verify([native, wasm]), /guest native covered 1\/2/);
+  wasm.files[0].sourceLines.covered = [[1, 1]];
+  assert.throws(() => verify([native, wasm]), /guest union covered 1\/2/);
+  native.files[0].sourceLines.covered = [[1, 2]];
+  assert.throws(() => verify([native, wasm]), /guest Wasm covered 1\/2/);
+});
 test('accepts per-platform audio mappings and keeps primary Wasm misses visible', () => {
   for (const audioLines of [2, 300]) {
     const data = report({ audioLines });

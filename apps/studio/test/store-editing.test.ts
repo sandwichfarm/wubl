@@ -177,7 +177,7 @@ it('swaps just one module, retaining its identity and clamping saved values to t
   const before = s.project;
   const specs = ['gain', 'pan', 'shape'].map(id => ({ id, name: id, min: -1, max: 1, default: 0 }));
   expect(s.swapModule(module.kind, 'keys', specs, module.id)).toEqual({ swapped: 1, dropped: ['retired'] });
-  expect(s.selectedTrack.instrument).toEqual({ id: 'one', kind: 'keys', params: { gain: 1, pan: -1, shape: 0.4 } });
+  expect(s.selectedTrack.instrument).toEqual({ id: 'one', kind: 'keys', pin: s.builtinPin('keys'), params: { gain: 1, pan: -1, shape: 0.4 } });
   expect(s.project.tracks[1]!.instrument).toBe(other);
   s.undo();
   expect(s.project).toBe(before);

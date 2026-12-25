@@ -1,9 +1,10 @@
 // Install the packed npm tarballs into an empty project and use them the way a consumer would:
 //   node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
-// Imports every export of every package in plain Node, then runs the `wubl` and
-// `wubl-conformance` binaries. Fails on the first error.
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+// Check JS, strict consumer types, and both CLI entry points outside the development workspace.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDS, ROOT, npmName, readJson } from './packages.mjs';
@@ -12,28 +13,87 @@ const tarballs = join(ROOT, '.release/tarballs');
 const files = readdirSync(tarballs).filter((f) => f.endsWith('.tgz')).map((f) => join(tarballs, f));
 if (files.length !== IDS.length) throw new Error(`expected ${IDS.length} tarballs in .release/tarballs, found ${files.length}`);
 
+function exerciseExports(app) {
+  const specifiers = IDS.flatMap((id) => Object.keys(readJson(join(app, 'node_modules', npmName(id), 'package.json')).exports)
+    .map((key) => npmName(id) + key.slice(1)));
+  const imports = specifiers.map(s => `await import(${JSON.stringify(s)});`).join('\n');
+  const guest = `
+import { runDevice } from '@wubl.one/device/flow';
+runDevice({
+  role: 'effect', name: 'Through', params: [], pages: [],
+  create: () => ({ render(out, offset, frames, context) {
+    if (context.input) out.set(context.input.subarray(2 * offset, 2 * (offset + frames)), 2 * offset);
+  } }),
+});
+`;
+  const consumer = `
+import assert from 'node:assert/strict';
+import { decodeAudioWork, encodeAudioWork, writeAudioResult } from '@wubl.one/protocol';
+const pcm = new Float32Array([0.25, -0.75]);
+const request = encodeAudioWork({ type: 'render', t0: 0, frames: 1, input: pcm, events: [], bpm: 120, playing: true });
+const block = { ...request, output: new Uint8Array(request.outputBytes) };
+const render = decodeAudioWork(block);
+assert.deepEqual(render.input, pcm);
+writeAudioResult(block, { ...render, type: 'block', pcm });
+assert.deepEqual(new Float32Array(block.output.buffer), pcm);
+`;
+  mkdirSync(join(app, 'src'));
+  writeFileSync(join(app, 'src/main.ts'), guest);
+  writeFileSync(join(app, 'probe.ts'), imports + '\n' + consumer);
+  execFileSync(process.execPath, [
+    join(ROOT, 'node_modules/typescript/bin/tsc'), '--ignoreConfig', '--strict', '--module', 'NodeNext', '--target', 'ES2023',
+    '--typeRoots', join(ROOT, 'node_modules/@types'), '--types', 'node', '--noEmit', 'probe.ts', 'src/main.ts',
+  ], { cwd: app, stdio: 'inherit' });
+  execFileSync(process.execPath, ['probe.ts'], { cwd: app, stdio: 'inherit' });
+  console.log(`  ✓ ${specifiers.length} entry points with strict types`);
+}
+
+function exerciseCommands(app) {
+  function run(bin, args, expect = 0) {
+    const result = spawnSync(join(app, 'node_modules/.bin', bin), args, {
+      cwd: app, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' },
+    });
+    const command = [bin, ...args].join(' ');
+    assert.equal(result.status, expect, `${command}\n${result.stderr}\n${result.stdout}`);
+    console.log(`  ✓ ${command} (exit ${expect})`);
+    return result.stdout;
+  }
+  run('wubl', ['--version']);
+  run('wubl', ['help']);
+  run('wubl-conformance', [], 2);
+  // A historical build must recognize the installed device/flow subpath under the npm scope.
+  run('wubl', ['build', '.']);
+  const legacy = JSON.parse(run('wubl', ['check', 'dist/device.html', '--no-upstream', '--json']));
+  assert.equal(legacy.protocol, 'napplet');
+  assert.equal(legacy.module.name, 'Through');
+  const file = 'gain.html';
+  copyFileSync(join(ROOT, 'tests/tooling/fixtures', file), join(app, file));
+  const digest = createHash('sha256').update(readFileSync(join(app, file))).digest('hex');
+  const args = ['--flow', file, '--json'];
+  for (const [bin, ...flags] of [['wubl', 'check'], ['wubl-conformance']]) {
+    const report = JSON.parse(run(bin, [...flags, ...args]));
+    assert.equal(report.ok, true);
+    assert.equal(report.protocol, 'flow');
+    assert.equal(report.artifact.sha256, digest);
+    assert.equal(report.module.name, 'Inline gain');
+  }
+  const plan = JSON.parse(run('wubl', [
+    'deploy', ...args, '--dry-run', '--relay', 'wss://relay.invalid', '--server', 'https://blob.invalid',
+  ]));
+  assert.equal(plan.dryRun, true);
+  assert.equal(plan.manifests[0].artifactHash, digest);
+  assert.deepEqual(plan.manifests[0].template.tags.filter(([key]) => key === 'T'), [['T', 'flow']]);
+}
+
 const app = mkdtempSync(join(tmpdir(), 'wubl-smoke-'));
 try {
-  writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'wubl-smoke', private: true, type: 'module' }));
-  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', ...files], { cwd: app, stdio: 'inherit' });
-
-  const specifiers = IDS.flatMap((id) => Object.keys(readJson(join(ROOT, '.release/npm', id, 'package.json')).exports)
-    .map((key) => npmName(id) + key.slice(1)));
-  const probe = specifiers.map((s) => `await import(${JSON.stringify(s)}).then((m) => console.log('  ✓ ${s}', Object.keys(m).length, 'exports'));`).join('\n');
-  writeFileSync(join(app, 'probe.mjs'), probe);
-  execFileSync(process.execPath, ['probe.mjs'], { cwd: app, stdio: 'inherit' });
-
-  const run = (bin, args, expect) => {
-    let code = 0;
-    try { execFileSync(join(app, 'node_modules/.bin', bin), args, { cwd: app, stdio: 'pipe', env: { ...process.env, NO_COLOR: '1' } }); }
-    catch (e) { code = e.status ?? 1; }
-    if (code !== expect) throw new Error(`${bin} ${args.join(' ')} exited ${code}, expected ${expect}`);
-    console.log(`  ✓ ${bin} ${args.join(' ')} (exit ${code})`);
-  };
-  run('wubl', ['--version'], 0);
-  run('wubl', ['help'], 0);
-  run('wubl-conformance', [], 2);
-  console.log(`smoke ok: ${specifiers.length} entry points, 2 binaries`);
+  // Match the Chromium revision installed by the workspace's Playwright.
+  const playwright = readJson(join(ROOT, 'node_modules/playwright/package.json')).version;
+  const pkg = { name: 'wubl-smoke', private: true, type: 'module', overrides: { playwright } };
+  writeFileSync(join(app, 'package.json'), JSON.stringify(pkg));
+  execFileSync('npm', ['install', '--prefer-offline', '--no-audit', '--no-fund', '--ignore-scripts', ...files], { cwd: app, stdio: 'inherit' });
+  exerciseExports(app);
+  exerciseCommands(app);
 } finally {
   rmSync(app, { recursive: true, force: true });
 }

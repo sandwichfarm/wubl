@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { Hello } from '@wubl/protocol';
+import type { runFlow, FlowFixture } from './flow-page.ts';
 import type { run, PageCheck, PageOptions, PageResult } from './page.ts';
 
 export interface UpstreamCheck { readonly id: string; readonly title: string; readonly status: 'pass' | 'fail' | 'skip' | 'warn'; readonly severity: string; readonly detail?: string }
@@ -23,13 +24,20 @@ export interface ConformanceReport {
   readonly module: Hello | null;
   /** napplet-conformance (NIP-5D boot, sandbox, forbidden globals); `null` when skipped. */
   readonly upstream: UpstreamResult | { readonly skipped: string } | { readonly error: string };
-  /** wubl's device protocol over NAP-FLOW. */
+  /** The binding is selected by the caller before any guest executes. */
+  readonly protocol: 'napplet' | 'flow';
   readonly wubl: { readonly ok: boolean; readonly checks: readonly PageCheck[]; readonly msPerBlock: number };
   readonly ms: number;
 }
 
 export interface RunOptions extends PageOptions {
-  /** Run upstream napplet-conformance too (default true). */
+  /** Historical modules use the original NAP-FLOW or inbound adapter. */
+  readonly protocol?: 'napplet' | 'flow';
+  /** Direct execution for immutable assets in the application's reviewed registry only. */
+  readonly applicationPin?: string;
+  /** Select the isolated Wasm execution mode even for an application pin. */
+  readonly execution?: FlowFixture['execution'];
+  /** Run upstream napplet-conformance too (historical modules only). */
   readonly upstream?: boolean;
   /** Reuse a browser (tests). */
   readonly browser?: Browser;
@@ -40,7 +48,7 @@ const here = (): string => dirname(fileURLToPath(import.meta.url));
 const resolveDep = (id: string): string => createRequire(import.meta.url).resolve(id);
 
 /** Each realm gets its own script, from workspace TypeScript or the npm package's compiled JS. */
-function bundle(entry: 'page' | 'guest'): () => Promise<string> {
+function bundle(entry: 'page' | 'guest' | 'flow-page'): () => Promise<string> {
   let source: Promise<string> | undefined;
   return () => {
     const ts = join(here(), `${entry}.ts`);
@@ -52,6 +60,7 @@ function bundle(entry: 'page' | 'guest'): () => Promise<string> {
 }
 
 const pageSource = bundle('page');
+const flowPageSource = bundle('flow-page');
 export const guestSource: () => Promise<string> = bundle('guest');
 
 /** Path to upstream's `napplet-conformance` CLI (@napplet/conformance-cli). */
@@ -79,12 +88,41 @@ export async function runUpstream(html: string, extraArgs: readonly string[] = [
   }
 }
 
-/** Run wubl's protocol checks on one HTML artifact in headless Chromium. */
-export async function runWubl(html: string, opts: RunOptions = {}): Promise<PageResult> {
-  const browser = opts.browser ?? await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
+async function checkFlow(page: Page, source: string | Uint8Array, opts: RunOptions) {
+  const digest = createHash('sha256').update(source).digest('hex');
+  if (opts.applicationPin !== undefined && opts.applicationPin !== digest) throw new Error('Application pin mismatch');
+  const fixture: FlowFixture = {
+    digest, applicationPin: opts.applicationPin, execution: opts.execution, timeoutMs: opts.helloTimeoutMs ?? 8000, budgetMs: opts.budgetMs,
+    source: typeof source === 'string' ? { html: source } : { wasm: Buffer.from(source).toString('base64') },
+  };
+  const host = 'https://wubl.invalid/';
+  const body = `<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src 'none'; connect-src 'none'"><body hidden></body>`;
+  await page.route(/^https?:\/\//, route => route.request().url() === host
+    ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
+  await page.goto(host);
+  await page.addScriptTag({ content: await flowPageSource() });
+  return page.evaluate(request => {
+    const { __wublFlowConformance } = globalThis as typeof globalThis & { __wublFlowConformance: typeof runFlow };
+    return __wublFlowConformance(request);
+  }, fixture);
+}
+
+function selectedProtocol({ protocol = 'napplet', applicationPin }: RunOptions) {
+  if (protocol !== 'napplet' && protocol !== 'flow') throw new Error('Unsupported module binding');
+  if (protocol !== 'flow' && applicationPin !== undefined) throw new Error('Application pins require FLOW');
+  return protocol;
+}
+
+/** Run wubl's protocol checks over the selected binding in headless Chromium. */
+export async function runWubl(html: string | Uint8Array, opts: RunOptions = {}): Promise<PageResult> {
+  const protocol = selectedProtocol(opts);
+  const browser = opts.browser ?? await chromium.launch({ headless: true, args: ['--mute-audio'] });
   let page: Page | undefined;
   try {
     page = await browser.newPage();
+    if (protocol === 'flow') return await checkFlow(page, html, opts);
+    if (typeof html !== 'string') throw new Error('WebAssembly requires FLOW');
+    await page.route(/^https?:\/\//, route => route.abort());
     await page.setContent('<!doctype html><html><body></body></html>');
     const [content, guest] = await Promise.all([pageSource(), guestSource()]);
     await page.addScriptTag({ content });
@@ -99,21 +137,26 @@ export async function runWubl(html: string, opts: RunOptions = {}): Promise<Page
   }
 }
 
-/** Both passes on a built module. */
+/** Inspect the exact file bytes with the checks for their selected binding. */
 export async function runConformance(path: string, opts: RunOptions = {}): Promise<ConformanceReport> {
   const t0 = performance.now();
-  const html = readFileSync(path, 'utf8');
+  const bytes = readFileSync(path);
+  const wasm = path.toLowerCase().endsWith('.wasm');
+  const protocol = selectedProtocol(opts);
+  if (wasm && protocol !== 'flow') throw new Error('WebAssembly requires FLOW');
+  const html = wasm ? '' : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   const [upstream, wubl] = await Promise.all([
-    opts.upstream === false
-      ? Promise.resolve({ skipped: 'disabled (--no-upstream)' } as const)
+    protocol === 'flow' || opts.upstream === false
+      ? Promise.resolve({ skipped: protocol === 'flow' ? 'historical modules only' : 'disabled (--no-upstream)' } as const)
       : runUpstream(html).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
-    runWubl(html, opts),
+    runWubl(wasm ? bytes : html, opts),
   ]);
   const wublOk = wubl.checks.every((c) => c.ok || c.severity === 'warning');
   const upOk = 'ok' in upstream ? upstream.ok : 'skipped' in upstream;
   return {
     ok: wublOk && upOk,
-    artifact: { path, bytes: Buffer.byteLength(html), sha256: createHash('sha256').update(html).digest('hex') },
+    protocol,
+    artifact: { path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') },
     module: wubl.hello,
     upstream,
     wubl: { ok: wublOk, checks: wubl.checks, msPerBlock: wubl.msPerBlock },

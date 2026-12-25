@@ -1,4 +1,4 @@
-// Building a module's HTML from its JavaScript and reading the JavaScript back. No generated code: unit tests import it.
+// Editable source is separate from the bytes and provenance used to launch a module.
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -10,11 +10,22 @@ export function wrapModule(name: string, code: string, runtime: string): string 
 
 const HEAD = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>';
 
-/**
- * A module's own JavaScript: kept with it, or read back out of HTML that `moduleHtml` built (the runtime script,
- * then the module's). Null for anything else (bundled modules, HTML built elsewhere).
- */
-export function moduleSource(m: { readonly html: string; readonly source?: string }): string | null {
+interface SourceRecord {
+  readonly html?: string;
+  readonly source?: string;
+  readonly sourceFormat?: 'javascript' | 'html';
+  readonly protocol?: 'napplet' | 'flow';
+  readonly projection?: 'iframe' | 'wasm';
+}
+
+/** Recover source only within the binding the host selected. A compiled guest has no editable Web source. */
+export function moduleSource(m: SourceRecord): string | null {
+  if (m.projection === 'wasm' || typeof m.html !== 'string') return null;
+  if (m.protocol === 'flow') {
+    if (m.sourceFormat === 'javascript' || (m.source !== undefined && m.source !== m.html)) return null;
+    return m.html;
+  }
+  if (m.sourceFormat === 'html') return null;
   if (typeof m.source === 'string') return m.source;
   if (!m.html.startsWith(HEAD)) return null;
   // Both scripts have every `</script` escaped, so this boundary and the closing tag occur once each.

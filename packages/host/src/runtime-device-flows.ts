@@ -1,10 +1,14 @@
-/** A private host port to the runtime's FLOW service. Never transferred to a guest. */
+/** This host control port is never transferred to a guest. */
+import type { FlowBinding } from './flow-processor.ts';
+import type { SampleChunk } from './device-samples.ts';
 import { DeviceFlows, type DeviceNotice, type DeviceTransport, type RenderControl } from './device-flow.ts';
 import { handOff, record } from './device-payload.ts';
 import { ownedBuffer } from './pcm.ts';
 
 type Command =
   | RenderControl
+  | { t: 'bindFlow'; binding: FlowBinding }
+  | { t: 'upload'; channel: string; chunk?: SampleChunk }
   | { t: 'device'; channel: string; payload: unknown }
   | { t: 'reopen'; channel: string }
   | { t: 'close'; channel: string };
@@ -15,8 +19,7 @@ export class RuntimeDeviceClient implements DeviceTransport {
   constructor(private readonly port: MessagePort, receive: (notice: DeviceNotice) => void, failed: (reason: string) => void) {
     const stop = () => {
       if (this.disconnected) return;
-      this.disconnected = true;
-      port.close();
+      this.dispose();
       failed('runtime device control closed');
     };
     port.onmessage = ({ data }: MessageEvent<RuntimeNotice>) => {
@@ -27,6 +30,22 @@ export class RuntimeDeviceClient implements DeviceTransport {
     port.onmessageerror = stop;
     port.addEventListener('close', stop, { once: true });
     port.start();
+  }
+
+  dispose() {
+    if (this.disconnected) return;
+    this.disconnected = true;
+    this.port.close();
+  }
+
+  bindFlow(binding: FlowBinding) {
+    if (this.disconnected) throw new Error('device runtime unavailable');
+    this.port.postMessage({ t: 'bindFlow', binding } satisfies Command, [binding.port]);
+  }
+
+  upload(channel: string, chunk?: SampleChunk) {
+    const buffer = chunk?.data.buffer;
+    this.port.postMessage({ t: 'upload', channel, chunk } satisfies Command, buffer instanceof ArrayBuffer ? [buffer] : []);
   }
 
   send(channel: string, payload: unknown, handOffInput = false) {
@@ -77,6 +96,8 @@ export function createRuntimeDeviceFlows() {
     control.onmessageerror = () => disconnect(control);
     control.onmessage = ({ data }: MessageEvent<Command>) => {
       if (control !== port) return;
+      if (data.t === 'bindFlow') flows.bindFlow(data.binding);
+      if (data.t === 'upload') flows.upload(data.channel, data.chunk);
       if (data.t === 'device') flows.sendFromHost(data.channel, data.payload);
       if (data.t === 'callerTimed' || data.t === 'cancelOffline') flows.control(data);
       if (data.t === 'close') flows.close(data.channel);

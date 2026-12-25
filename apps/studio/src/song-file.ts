@@ -4,8 +4,9 @@
  * `<name>.wubl.zip`, which carries what the project only refers to:
  *
  *   project.json          the project, same schema as a .wubl.json
- *   modules.json          { "sha256:<hex>": { title, source?, parent?, note?, at? } } for each module below
- *   modules/<hex>.html    a module written here; <hex> is the sha256 of these bytes (its kind without `sha256:`)
+ *   modules.json          module metadata keyed by the full local identifier, including the binding
+ *   modules/<hex>.html    local document, named by SHA-256 of its exact UTF-8 bytes
+ *   modules/<hex>.wasm    local binary, named by SHA-256 of its exact bytes
  *   samples.json          { "sha256:<hex>": { name, about?, generated?, editOf? } } for each sample below
  *   samples/<hex>.wav     a sample as a 32-bit float stereo 48 kHz WAV; <hex> is the sha256 of its PCM (the data chunk)
  *   addresses.json        { "<address>": { title, event, blobs: [<hex>…] } } for each module loaded by address:
@@ -19,23 +20,16 @@
  * `verifyDevice` in @wubl/host): the zip only carries it.
  * Pure (no IndexedDB, no generated code): unit tests import it.
  */
-import { allChains, checkProject, contextOf, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { allChains, checkProject, contextOf, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type DevicePin, type Project } from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { modulePath, parseLocalKind, samePin, type LocalModule } from './module-kind.ts';
+import { hexOf, matchesLocalKind, moduleBytes, readModule } from './module-bytes.ts';
 import { readConversations, toBundle, type ConvFile, type Imported } from './agent/conversation-file.ts';
 import { licenseId, sampleLicense } from './licenses/catalogue.ts';
 import { licensedWav } from './licenses/wav.ts';
 
 /** A module's bytes and what is kept with them (the stored `LocalModule`). */
-export interface ModuleBytes {
-  readonly html: string;
-  readonly title: string;
-  readonly source?: string;
-  readonly parent?: string;
-  readonly note?: string;
-  readonly at?: number;
-}
+export type ModuleBytes = LocalModule;
 
 /** A sample's PCM (interleaved stereo f32, 48 kHz) and what is kept with it. Licence and provenance travel with it. */
 export interface SampleBytes {
@@ -62,7 +56,7 @@ export interface SongParts {
   readonly conversations?: readonly ConvFile[];
 }
 
-const LOCAL = /^sha256:([0-9a-f]{64})$/;
+const SAMPLE = /^sha256:[0-9a-f]{64}$/;
 const ADDRESS = /^(nostr:)?(naddr1|nevent1)[0-9a-z]+$/;
 const HEX = /^[0-9a-f]{64}$/;
 /** Same cap as LOAD, for one module's HTML and for all the blobs of one module loaded by address. */
@@ -74,20 +68,47 @@ export const MAX_SONG_BYTES = 512 * 1024 * 1024;
 
 /** The project and the saved variants inside it: everything a song file must be able to play. */
 function projects(p: Project): Project[] {
-  return [p, ...(contextOf(p).variants ?? []).map((v) => v.project as Project).filter((v) => v && Array.isArray(v.tracks))];
+  const context = contextOf(p);
+  const saved = [...(context.variants ?? []), ...(context.objectives ?? []).flatMap(o => [o.baseline, ...o.iterations])];
+  return [p, ...saved.map(v => v.project as Project).filter(v => v && Array.isArray(v.tracks))];
 }
 
-function kinds(p: Project, test: RegExp): string[] {
+function* processors(p: Project) {
+  for (const q of projects(p)) for (const c of allChains(q, { frozen: true })) {
+    if (c.instrument) yield c.instrument;
+    yield* c.effects;
+  }
+}
+
+/** Every local implementation used, including frozen tracks, buses and saved versions. */
+export function localKinds(p: Project): string[] {
   const out = new Set<string>();
-  for (const q of projects(p)) for (const c of allChains(q, { frozen: true })) for (const d of [c.instrument, ...c.effects]) if (d && test.test(d.kind)) out.add(d.kind);
+  for (const d of processors(p)) {
+    const pin = parseLocalKind(d.kind);
+    if (!pin) continue;
+    if (!d.pin && pin.protocol === 'flow') throw new Error('local FLOW module needs a pin');
+    if (d.pin && !samePin(pin, d.pin)) throw new Error('module pin does not match its local identifier');
+    out.add(d.kind);
+  }
   return [...out].sort();
 }
 
-/** The `sha256:` module kinds the song uses, on any chain (tracks, frozen ones too, returns, master, saved variants). */
-export const localKinds = (p: Project): string[] => kinds(p, LOCAL);
+interface AddressRef { readonly address: string; readonly key: string; readonly pin?: DevicePin }
 
-/** The modules the song loads by address (`naddr1…` / `nevent1…`). */
-export const addressKinds = (p: Project): string[] => kinds(p, ADDRESS);
+/** Two saved variants may use different immutable events at the same mutable address. */
+export function addressRefs(p: Project): AddressRef[] {
+  const refs = new Map<string, AddressRef>();
+  for (const { kind: address, pin } of processors(p)) {
+    if (!ADDRESS.test(address)) continue;
+    if (pin && !pin.eventId) throw new Error('signed module pin needs an event ID');
+    const key = pin?.eventId ? `${address}#${pin.eventId}` : address;
+    if (refs.has(key) && !samePin(refs.get(key)?.pin, pin)) throw new Error('conflicting module pins for one event');
+    refs.set(key, { address, key, pin });
+  }
+  return [...refs.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+export const addressKinds = (p: Project): string[] => [...new Set(addressRefs(p).map(r => r.address))];
 
 /**
  * The samples the song plays: audio clips, keymaps, frozen tracks, in the project and its saved variants.
@@ -102,7 +123,7 @@ export function songSamples(p: Project): string[] {
       if (t.frozen) out.add(t.frozen.sample);
     }
   }
-  return [...out].filter((id) => LOCAL.test(id)).sort();
+  return [...out].filter((id) => SAMPLE.test(id)).sort();
 }
 
 /** Whether the song refers to anything a .wubl.json can't carry (modules written here or loaded by address, samples). */
@@ -154,16 +175,18 @@ export interface PackedSong {
 export function packSong(p: Project, parts: SongParts, base: string): PackedSong {
   const json = projectFileJson(p);
   const local = localKinds(p).filter((k) => parts.modules?.has(k));
-  const addrs = addressKinds(p).filter((a) => parts.addresses?.has(a));
+  const addrs = addressRefs(p).map(r => r.key).filter(key => parts.addresses?.has(key));
   const samples = songSamples(p).filter((id) => parts.samples?.has(id));
   const convs = parts.conversations ?? [];
   if (!local.length && !addrs.length && !samples.length && !convs.length) return { name: `${base}.wubl.json`, bytes: strToU8(json), type: 'application/json', modules: 0, samples: 0, conversations: 0 };
   const files: Zippable = { 'project.json': strToU8(json) };
   if (local.length) {
-    const meta: Record<string, Omit<ModuleBytes, 'html'>> = {};
+    const meta: Record<string, Omit<ModuleBytes, 'html' | 'wasm'>> = {};
     for (const k of local) {
-      const { html, ...rest } = parts.modules!.get(k)!;
-      files[`modules/${k.slice(7)}.html`] = strToU8(html);
+      const m = parts.modules!.get(k)!;
+      if (!matchesLocalKind(k, m)) throw new Error('module hash, source or binding differs from the saved version');
+      const { html: _html, wasm: _wasm, ...rest } = m;
+      files[modulePath(k)] = moduleBytes(m);
       meta[k] = rest;
     }
     files['modules.json'] = strToU8(JSON.stringify(meta, null, 1));
@@ -211,7 +234,10 @@ function parseProject(text: string): Project {
   try { raw = JSON.parse(text); } catch { throw new Error('not a wubl project: not JSON'); }
   const p = checkProject(raw);
   if (typeof p === 'string') throw new Error(`not a wubl project: ${p}`);
-  return normalizeProject(p);
+  const project = normalizeProject(p);
+  localKinds(project);
+  addressRefs(project);
+  return project;
 }
 
 const record = (b: Uint8Array | undefined): Record<string, unknown> => {
@@ -220,15 +246,19 @@ const record = (b: Uint8Array | undefined): Record<string, unknown> => {
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
-const hexOf = (b: Uint8Array) => bytesToHex(sha256(b));
 
 /** Which zip entries are read at all: known names only, each under its cap, and no more than MAX_SONG_BYTES in all. */
 function entryFilter(): (f: { name: string; originalSize: number }) => boolean {
   let total = 0;
+  const seen = new Set<string>();
   return (f) => {
     const cap = f.name === 'project.json' || (f.name.endsWith('.json') && !f.name.includes('/')) ? 64 * 1024 * 1024
-      : /^modules\/[0-9a-f]{64}\.html$/.test(f.name) || /^blobs\/[0-9a-f]{64}$/.test(f.name) ? MAX_MODULE_BYTES
+      : /^modules\/[0-9a-f]{64}\.(?:html|wasm)$/.test(f.name) || /^blobs\/[0-9a-f]{64}$/.test(f.name) ? MAX_MODULE_BYTES
       : /^samples\/[0-9a-f]{64}\.wav$/.test(f.name) ? MAX_SAMPLE_BYTES : -1;
+    if (cap < 0) return false;
+    const key = f.name.replace(/\.(?:html|wasm)$/, '');
+    if (seen.has(key)) throw new Error('duplicate song entry');
+    seen.add(key);
     if (f.originalSize > cap || total + f.originalSize > MAX_SONG_BYTES) return false;
     total += f.originalSize;
     return true;
@@ -248,20 +278,9 @@ export function unpackSong(bytes: Uint8Array): OpenedSong {
   const modules = new Map<string, ModuleBytes>();
   const skippedModules: string[] = [];
   for (const kind of localKinds(project)) {
-    const hex = kind.slice(7);
-    const raw = files[`modules/${hex}.html`];
+    const raw = files[modulePath(kind)];
     if (!raw) { skippedModules.push(kind); continue; }
-    // The kind is the hash of the HTML as text (UTF-8), as LOAD computes it.
-    if (hexOf(raw) !== hex) throw new Error(`module ${hex.slice(0, 8)} does not match its hash: the file was changed`);
-    const m = obj(modMeta[kind]) ?? {};
-    modules.set(kind, {
-      html: strFromU8(raw),
-      title: str(m.title) || 'module',
-      ...(str(m.source) !== undefined ? { source: str(m.source) } : {}),
-      ...(str(m.parent) && LOCAL.test(m.parent as string) ? { parent: m.parent as string } : {}),
-      ...(str(m.note) ? { note: m.note as string } : {}),
-      ...(typeof m.at === 'number' ? { at: m.at } : {}),
-    });
+    modules.set(kind, readModule(kind, raw, obj(modMeta[kind]) ?? {}));
   }
 
   const sampleMeta = record(files['samples.json']);
@@ -289,9 +308,10 @@ export function unpackSong(bytes: Uint8Array): OpenedSong {
   const addrMeta = record(files['addresses.json']);
   const addresses = new Map<string, AddressCopy>();
   const skippedAddresses: string[] = [];
-  for (const a of addressKinds(project)) {
+  for (const { key: a, pin } of addressRefs(project)) {
     const m = obj(addrMeta[a]);
     const event = obj(m?.event);
+    if (event && pin && event.id !== pin.eventId) throw new Error('signed module event does not match its pin');
     const names = Array.isArray(m?.blobs) ? (m!.blobs as unknown[]).filter((h): h is string => typeof h === 'string' && HEX.test(h)) : [];
     const blobs = new Map<string, Uint8Array>();
     let size = 0;

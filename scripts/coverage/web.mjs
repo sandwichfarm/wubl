@@ -12,28 +12,35 @@ import { parseArgs } from 'node:util';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'vite';
 import { desktopCoverage } from './web-desktop.mjs';
-import { componentCoverage, guestCoverage, unminifiedGuests } from './web-guests.mjs';
-import { collectJourneys } from './web-journeys.mjs';
+import { componentCoverage, guestCoverage, unminifiedGuests, verifyRegistries } from './web-guests.mjs';
+import { collectJourneys, flowJourneys } from './web-journeys.mjs';
+import { flowConformance, flowHostCoverage } from './web-flow.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
 import { inventory, markdown, summary, uncoveredLines } from './web-report.mjs';
+import { sourceIdentity, verifyIdentity } from './source-identity.mjs';
+import { changedFiles } from './changed-files.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const { values } = parseArgs({ options: {
-  base: { type: 'string', default: 'origin/main' },
+  base: { type: 'string' }, flow: { type: 'boolean' },
   desktop: { type: 'boolean' }, 'desktop-only': { type: 'boolean' }, unpacked: { type: 'boolean' },
   journeys: { type: 'boolean' }, 'extended-journeys': { type: 'boolean' },
   'require-changes': { type: 'boolean' }, 'require-full': { type: 'boolean' },
 } });
 const desktopOnly = values['desktop-only'];
 const extended = values['extended-journeys'] ?? false;
-const journeys = extended || values.journeys;
+const flow = values.flow ?? false;
+const journeys = extended || flow || values.journeys;
+assert(!flow || !(extended || values.journeys || values['require-full']), 'Use --extended-journeys for full coverage');
 assert(!(desktopOnly && journeys), 'Use --desktop to combine Chromium and Electron coverage');
-const suite = extended ? 'extended' : journeys ? 'journeys' : desktopOnly ? 'desktop' : 'web';
+const suite = flow ? 'flow' : extended ? 'extended' : journeys ? 'journeys' : desktopOnly ? 'desktop' : 'web';
 const out = resolve(root, 'test-results/coverage', suite);
-const sources = inventory(root, values.base);
+const base = values.base ?? process.env.SLOP_BASE ?? (flow ? 'origin/feat/rust-port' : 'origin/main');
+const sources = inventory(root, base);
 const host = new Set([...sources.sources].filter(file => /\.[cm]js$/.test(file)));
 if (desktopOnly) sources.sources = host;
+sources.identity = sourceIdentity(root, sources.sources);
 const failures = [];
 
 // Complete independent measurements even if a test failed. The report records the
@@ -72,9 +79,11 @@ async function nodeTests() {
       if (/^packages\/(cli|conformance|cvm|sdk)\/src\/.*\.ts$/.test(path)) files.add(file);
     }
   }
-  const coverage = await nodeCoverage(directory, files);
+  const measured = {};
+  if (extended || flow) measured.flowConformance = await flowConformance({ ...sources, out }, directory);
+  measured.node = await nodeCoverage(directory, files);
   rmSync(directory, { recursive: true, force: true });
-  return coverage;
+  return measured;
 }
 
 async function buildBrowser(app, directory, plugins = []) {
@@ -116,10 +125,14 @@ async function viewTests() {
 
 async function journeyTests(directory) {
   const { BUNDLED_DEVICES: devices } = await import('../../apps/studio/src/generated/devices.ts');
+  const { BUNDLED_DEVICE_PINS: pins } = await import('../../apps/studio/src/generated/device-pins.ts');
+  const { BUNDLED_WASM: wasm, BUNDLED_WASM_PINS: wasmPins } = await import('../../apps/studio/src/generated/wasm-devices.ts');
+  const artifacts = verifyRegistries({ devices, pins, wasm, wasmPins, root });
   const home = join(out, 'home-bundle');
   await buildBrowser('web', home);
   const traces = await collectJourneys({
     root, directory, home, out: join(out, 'logs'), devices, extended, sources: sources.sources,
+    names: flow ? flowJourneys : undefined,
   });
   for (const { name, status } of traces.results) {
     if (status !== 0) failures.push({ name, status, log: 'logs/' + name + '.log' });
@@ -127,14 +140,15 @@ async function journeyTests(directory) {
   const guests = await guestCoverage({ root, devices, sources: sources.sources, profiles: traces.guests });
   const site = await browserCoverage({ directory: home, app: 'web', profiles: [traces.site], root, sources: sources.sources });
   rmSync(home, { recursive: true, force: true });
-  const evidence = { runs: traces.results, measured: guests.measured, unmeasured: guests.unmeasured };
+  const evidence = { artifacts, runs: traces.results, measured: guests.measured, unmeasured: guests.unmeasured };
   const maps = { guest: guests.map, homepage: site.browser };
   if (traces.fixtures) maps.fixtures = traces.fixtures;
-  if (extended) {
-    maps.views = await viewTests();
+  if (extended) maps.views = await viewTests();
+  if (extended || flow) {
     const { checkTorusLifecycle } = await import('../../tests/coverage/torus-lifecycle/check.mjs');
     const trace = await checkTorusLifecycle(root);
     maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);
+    Object.assign(maps, await flowHostCoverage({ ...sources, out }));
     const { map, measured, unmeasured, runs } = await measureUnminified(devices);
     maps.unminifiedGuest = map;
     evidence.runs.push(...runs);
@@ -165,7 +179,7 @@ function typescript(unit) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 run('report accounting', ['--test', 'tests/coverage/web.test.mjs']);
-const measured = { node: await nodeTests() };
+const measured = await nodeTests();
 const versions = { node: process.version };
 if (desktopOnly || values.desktop) {
   const { map, version } = await desktopCoverage(out, host);
@@ -178,6 +192,9 @@ if (!desktopOnly) {
   Object.assign(measured, maps);
   Object.assign(versions, { chromium, recording, journeys, typescript: typescript(measured.unit) });
 }
+const current = inventory(root, sources.base);
+const files = desktopOnly ? [...current.sources].filter(file => /\.[cm]js$/.test(file)) : current.sources;
+verifyIdentity(sources.identity, root, files);
 const report = summary(sources, measured);
 const evidence = { ...versions, failures, ...report };
 for (const [name, map] of Object.entries(measured)) {
@@ -186,6 +203,7 @@ for (const [name, map] of Object.entries(measured)) {
 }
 writeFileSync(join(out, 'summary.json'), JSON.stringify(evidence, null, 2) + '\n');
 writeFileSync(join(out, 'summary.md'), markdown(evidence));
+writeFileSync(join(out, 'changed-files.md'), changedFiles(evidence));
 console.table(report.lines);
 console.table(Object.fromEntries(Object.entries(report.runners).map(([name, lane]) => [name, lane.all.lines])));
 assert.deepEqual(failures, [], 'Tests failed during coverage collection');

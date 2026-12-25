@@ -2,12 +2,12 @@
  * The studio side of projects: which project is open, and the actions the Projects panel,
  * the keys and the agent share. The storage logic is in projects.ts.
  */
-import { emptyProject, type Project, type SongOrigin } from '@wubl/engine';
+import { emptyProject, type DevicePin, type Project, type SongOrigin } from '@wubl/engine';
 import { ALL_RIGHTS_RESERVED } from './licenses/catalogue.ts';
 import { settings } from './settings/instance.ts';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
-import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { addressRefs, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
 import type { ConvFile, Imported } from './agent/conversation-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
@@ -140,7 +140,7 @@ export interface SavedSong {
  * Where a save finds copies of the modules the song loads by address: the signed manifest and its blobs, as
  * resolved this session or kept from a song file. Null when there is none (the address is then left to the network).
  */
-export type AddressCopies = (address: string) => Promise<AddressCopy | null>;
+export type AddressCopies = (address: string, pin?: DevicePin) => Promise<AddressCopy | null>;
 let addressCopies: AddressCopies = async () => null;
 /** The studio says where address copies come from (see modules.ts). */
 export function setAddressCopies(f: AddressCopies): void { addressCopies = f; }
@@ -180,9 +180,9 @@ export async function songFile(p: Project, opts: SongFileOptions = {}): Promise<
     if (!pcm) { missing.push(id); continue; }
     samples.set(id, { pcm, name: info?.name ?? 'sample', ...(info?.about ? { about: info.about } : {}), ...(info?.generated ? { generated: info.generated } : {}), ...(info?.editOf ? { editOf: info.editOf } : {}) });
   }
-  for (const a of addressKinds(p)) {
-    const c = await addressCopies(a).catch(() => null);
-    if (c) addresses.set(a, c); else missing.push(a);
+  for (const { key, address, pin } of addressRefs(p)) {
+    const c = await addressCopies(address, pin).catch(() => null);
+    if (c) addresses.set(key, c); else missing.push(address);
   }
   const conversations = opts.conversationsOf !== undefined && songConversations ? await songConversations.collect(opts.conversationsOf) : [];
   return { ...packSong(p, { modules, samples, addresses, conversations }, fileName(p.name)), missing };

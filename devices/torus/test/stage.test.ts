@@ -6,7 +6,6 @@ import {
   cameraFitDistance,
   dockSide,
   enterLandscapeStage,
-  heldAngle,
   homePoseForViewport,
   isMobileLandscapePlay,
   isPhoneLayout,
@@ -36,14 +35,6 @@ describe("phone layout", () => {
   it("names the orientation the user is holding", () => {
     assert.equal(orientationMode(390, 844), "portrait");
     assert.equal(orientationMode(844, 390), "landscape");
-  });
-
-  it("follows the window when the reported angle is the other way", () => {
-    assert.equal(heldAngle(0, 844, 390), 90);
-    assert.equal(heldAngle(90, 390, 844), 0);
-    assert.equal(heldAngle(270, 844, 390), 270);
-    assert.equal(heldAngle(0, 390, 844), 0);
-    assert.equal(heldAngle(undefined, 844, 390), 90);
   });
 
   it("parks the controls where the screen has room", () => {

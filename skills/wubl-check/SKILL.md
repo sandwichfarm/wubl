@@ -1,6 +1,6 @@
 ---
 name: wubl-check
-description: Use to verify a wubl module (instrument or effect) before it is loaded or published - runs `wubl check`, which builds the module and runs wubl's device-protocol conformance over NAP-FLOW plus upstream napplet-conformance, both in headless Chromium. Explains how to read and fix each failure.
+description: Verify a standalone FLOW file or historical Napplet module in headless Chromium and interpret conformance failures.
 ---
 
 # Check a wubl module
@@ -13,7 +13,16 @@ wubl check acid --no-upstream        # wubl protocol only
 
 Runs headless only. Never open a visible browser.
 
-## Pass 1 checks the device protocol over NAP-FLOW
+## Standalone FLOW
+
+Run `wubl check --flow trim.html --json` or `wubl check --flow processor.wasm --json`.
+Check the original file, its `artifact.sha256`, the top-level `protocol: "flow"`
+and every required check. The checker uses the actual isolated runtime. A
+mismatched binding is an error. Preserve the file and fix the source instead
+of trying a different binding. The outside-wubl notice and upstream Napplet
+checks apply only to historical projects.
+
+## Historical pass 1 checks the device protocol over NAP-FLOW
 
 The `checkDevice` suite in `@wubl/device/conformance` runs against the **built
 file** using a fresh frame per check. It checks for a valid hello within
@@ -41,7 +50,7 @@ preserve the original artifact.
 Warning only: **"outside wubl it shows the wubl module notice"**. A module that
 doesn't use `@wubl/device`/`@wubl/sdk` should still say what it is outside wubl.
 
-## Pass 2: napplet conformance (upstream, unchanged)
+## Historical pass 2 runs upstream napplet conformance
 
 `@napplet/conformance-cli`: sandbox without same-origin, boots after the
 injected `window.napplet`, no forbidden globals, well-formed envelopes, only

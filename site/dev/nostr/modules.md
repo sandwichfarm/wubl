@@ -6,12 +6,12 @@ description: "Sharing modules in a format-agnostic way: NIP-5D manifests today, 
 # Modules and presets
 
 ::: warning Status: proposed design
-Kind `35129` with `["t","wubl"]` ships today ([Publishing](/tooling/publishing)). Kinds `33570` and `33571` are proposed and not implemented.
+The general listing and preset design below is proposed. See [Publishing](/tooling/publishing) for the implemented Web and Wasm publication paths.
 :::
 
-A module is code, an instrument or an effect, and today every module is a NIP-5D napplet. A preset is a set of values for a module's parameters. The design has to keep two promises:
+A module is an instrument or an effect. Standalone FLOW Web modules use kind 35129 with one `T=flow` selector. Wasm uses an immutable kind 1063 event with `flow=wasm/1`. Neither requires a kind 33570 listing. A preset is a set of values for a module's parameters. The design has to keep two promises:
 
-- **Today's modules keep working.** A NIP-5D manifest tagged `["t","wubl"]` is a module, with or without anything on this page.
+- **Today's modules keep working.** Historical Web modules retain their original bytes and binding.
 - **A module outlives its format.** The same instrument might later ship as a Web Audio Module, a CLAP plugin for the desktop app, or Faust source. Presets, compositions, comments and zaps should point at *the module*, not at one build of it in one format.
 
 ## Module identity
@@ -22,14 +22,14 @@ A wubl project names a module in one of three ways (`DeviceRef.kind` in `package
 |---|---|---|---|
 | `drums`, `poly`, … | a bundled module | `["i","wubl:device:<id>"]` with `["k","wubl:device"]` | `#i` |
 | `sha256:<hex>` | a module written in this studio, named by its bytes | `["i","wubl:sha256:<hex>"]` with `["k","wubl:sha256"]` | `#i` |
-| `naddr1…` / `nevent1…` | a published napplet | `["a","35129:<pubkey>:<d>",<relay>,"module"]` | `#a` |
+| `naddr1…` / `nevent1…` | a published Web module | `["a","35129:<pubkey>:<d>",<relay>,"module"]` | `#a` |
 | (new) | a module listing | `["a","33570:<pubkey>:<d>",<relay>,"module"]` | `#a` |
 
 The `i`/`k` pairs follow NIP-73's pattern for external ids, so NIP-22 comments and NIP-25 reactions can be scoped to a bundled module that has no event of its own.
 
 ## Napplet manifest (kind 35129) — ships today
 
-Unchanged, and owned by NIP-5D. wubl adds only topics: `["t","wubl"]` (MUST) and `["t","wubl-instrument"]` or `["t","wubl-effect"]` (SHOULD), as written by `wubl deploy`. NIP-5D allows exactly one `x` (the `/index.html` artifact) and Blossom `server` hints, so wubl's other transports do **not** go on the manifest. They go on the listing, or in availability events that name the artifact's `x`.
+For the historical Web binding, wubl adds the discovery topics `["t","wubl"]` (MUST) and `["t","wubl-instrument"]` or `["t","wubl-effect"]` (SHOULD), as written by `wubl deploy`. NIP-5D allows exactly one `x` (the `/index.html` artifact) and Blossom `server` hints, so wubl's other transports do **not** go on the manifest. They go on the listing, or in availability events that name the artifact's `x`.
 
 ## Module listing (kind 33570)
 

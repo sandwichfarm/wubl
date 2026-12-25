@@ -1,6 +1,7 @@
 import { isReplaceable, naddrEncode, neventEncode } from 'applesauce-core/helpers';
 import { parse as parseComment } from 'nostr-tools/nip22';
 import { makeZapRequest } from 'nostr-tools/nip57';
+import { moduleId, webKinds, webProtocol, type WebProtocol } from './module-publication.ts';
 import { facetsOf, linkTag, type Split } from './metadata.ts';
 import {
   address, check, coordinate, distinct, hash, InvalidEvent, isHash, isRecord, isUInt, itemTypes,
@@ -50,7 +51,7 @@ function readTarget(e: UnsignedEvent) {
 }
 
 function externalKind(value: string) {
-  check(/^wubl:(device:[\w-]+|sha256:[a-f0-9]{64})$/.test(value), 'Invalid external scope');
+  check(moduleId.test(value), 'Invalid external scope');
   return value.split(':').slice(0, 2).join(':');
 }
 
@@ -160,9 +161,10 @@ function readReport(e: UnsignedEvent) {
   return { family, type: 'report' as const, author, ids, hashes, reasons: distinct(reasons) };
 }
 
-function readHandler(e: UnsignedEvent) {
+function readHandler(e: UnsignedEvent, writing: boolean) {
   const supported = values(e, 'k').map(kindNumber);
   check(supported.length, 'Missing handler kinds');
+  if (writing && supported.some(k => webKinds.includes(k))) check(webProtocol(e), 'Invalid Web handler protocol');
   const web = tags(e, 'web').flatMap(([, template, pointer]) => {
     if (!template || template.split('<bech32>').length !== 2) return [];
     try {
@@ -225,7 +227,7 @@ export function readSocial(e: UnsignedEvent, writing = false) {
     case kinds.bookmarks: return { family, type: 'bookmarks' as const, items: itemsOf(e) };
     case kinds.crate: return { family, type: 'crate' as const, d: one(e, 'd'), title: one(e, 'title'), items: itemsOf(e) };
     case kinds.interests: return { family, type: 'interests' as const, topics: distinct(values(e, 't')) };
-    case kinds.handler: return readHandler(e);
+    case kinds.handler: return readHandler(e, writing);
     case kinds.recommendation: {
       const handlers = tags(e, 'a').map(([, target, hint, platform]) => {
         check(target && address(target).kind === kinds.handler, 'Invalid handler reference');
@@ -386,11 +388,12 @@ export function interests(pubkey: string, topics: string[], createdAt?: number) 
 }
 
 /** NIP-89 metadata only. The caller supplies the handler route when the application supports it. */
-export function handler(pubkey: string, template: string, createdAt?: number) {
-  const supported = [...itemTypes.map(t => kinds[t]), kinds.manifest];
-  const event = build(pubkey, kinds.handler, [['d', 'wubl'], ...supported.map(k => ['k', String(k)]),
+export function handler(pubkey: string, template: string, createdAt?: number, protocol?: WebProtocol) {
+  const supported = protocol ? webKinds : [...itemTypes.map(t => kinds[t]), kinds.manifest];
+  const d = protocol ? 'wubl-' + protocol : 'wubl';
+  const event = build(pubkey, kinds.handler, [['d', d], ...(protocol ? [['T', protocol]] : []), ...supported.map(k => ['k', String(k)]),
     ['web', template, 'naddr'], ['web', template, 'nevent']], JSON.stringify({ name: 'wubl' }), createdAt);
-  check(readHandler(event).web.length === 2, 'Invalid web handler template');
+  check(readHandler(event, true).web.length === 2, 'Invalid web handler template');
   return event;
 }
 export function recommendation(pubkey: string, kind: number, target: string, relay?: string, createdAt?: number) {

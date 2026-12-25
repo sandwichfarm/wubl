@@ -1,6 +1,6 @@
 # @wubl/cli
 
-wubl: create, build, check, deploy and generate wubl modules. Wraps the napplet CLI (napplet/napplet, MIT) for wubl's needs.
+Check standalone FLOW processors and prepare signed publications. Create, build and verify historical Napplet projects with the same CLI.
 
 ## Install
 
@@ -9,17 +9,25 @@ npm install -g @wubl.one/cli      # the `wubl` command (Node 24+)
 npx @wubl.one/cli doctor          # or without installing
 ```
 
-`build`, `check`, `deploy` and `doctor` take any module directory (one with `package.json` and `src/main.ts`); `new` and `make` write into a wubl checkout's `devices/`. The command runs on Node from npm. JSR (`jsr:@wubl/cli`) carries the same code for importing `buildModule` and friends.
+Use a release with `--flow` support or the source checkout. In the checkout run `pnpm build:flow` once after installing dependencies and invoke the CLI as `pnpm wubl`.
 
-Docs: https://docs.wubl.one/dev/reference/cli · every package: https://docs.wubl.one/dev/tooling/packages
+## Standalone FLOW
 
-## Device transport
+```sh
+npx playwright install chromium
+wubl check --flow trim.html --json
+wubl check --flow processor.wasm --json
+wubl deploy --flow trim.html --dry-run --json --relay wss://relay.example --server https://blossom.example
+```
 
-`wubl new` uses `runDevice` from the workspace's `@wubl/device`. It connects to
-the shell over NAP-FLOW. Use `wubl check <id> --json` to inspect the module's
-hello, including its optional `transport` marker. The conformance harness
-also accepts older modules through a guest-side adapter.
+Use the [single-file example](https://docs.wubl.one/dev/protocol/standalone) or a self-contained Wasm processor. The report identifies the exact SHA-256 and selected binding. A dry run performs local conformance and prepares `manifests[0].template`. Sign externally. Verify the signed event offline by adding `--signed event.json`. See [publishing](https://docs.wubl.one/dev/tooling/publishing) for the staging and release steps.
+
+## Historical Napplet projects
+
+`wubl new` and `wubl make` create projects in the repository. `wubl build`, `wubl check` and `wubl deploy` without `--flow` use the compatibility path. The historical build selects `@wubl/device` even for a reviewed source that also supports the direct `/flow` entry. A local scaffold never adds an application pin.
+
+The CLI runs on Node from npm. JSR (`jsr:@wubl/cli`) carries the same code for importing `buildModule` and related functions. See the [CLI reference](https://docs.wubl.one/dev/reference/cli) and [package names](https://docs.wubl.one/dev/tooling/packages).
 
 ## Credits
 
-Built on [napplet/napplet](https://github.com/napplet/napplet) (MIT): NIP-5D, the NAPs and the napplet tooling this package wraps. wubl adds its device protocol and defaults on top; upstream does the rest.
+The standalone runtime comes from [FLOW](https://flow.wubl.one/). Historical publishing uses [napplet/napplet](https://github.com/napplet/napplet) (MIT).

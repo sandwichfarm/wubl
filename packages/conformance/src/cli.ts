@@ -7,8 +7,9 @@ import { runConformance } from './run.ts';
 const HELP = `${banner('conformance')}
  ${c.text('Is this file a wubl module? Checks a built module in headless Chromium.')}
 
- ${c.muted('USAGE')}   wubl-conformance ${c.blue('<module.html | dir>')} ${c.muted('[options]')}
+ ${c.muted('USAGE')}   wubl-conformance ${c.blue('<module.html | module.wasm | dir>')} ${c.muted('[options]')}
 
+   ${c.blue('--flow')}            check standalone FLOW HTML or Wasm
    ${c.blue('--json')}            machine-readable report
    ${c.blue('--no-upstream')}     skip the upstream napplet-conformance pass
    ${c.blue('--budget')} ${c.muted('<ms>')}     render budget per 512-frame block (default 1.5)
@@ -34,7 +35,7 @@ export async function main(argv: string[]): Promise<number> {
   if (!path) { console.error(`${c.pink('✗')} no built module at ${target} ${c.muted('(looked for dist/device.html, dist/index.html, index.html)')}`); return 2; }
   if (!json) console.log(banner('conformance'));
   try {
-    const report = await runConformance(path, { upstream: !argv.includes('--no-upstream'), budgetMs });
+    const report = await runConformance(path, { protocol: argv.includes('--flow') ? 'flow' : 'napplet', upstream: !argv.includes('--no-upstream'), budgetMs });
     console.log(json ? JSON.stringify(report, null, 2) : renderReport(report));
     return report.ok ? 0 : 1;
   } catch (e) {

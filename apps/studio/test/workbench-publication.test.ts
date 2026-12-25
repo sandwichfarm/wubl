@@ -31,10 +31,10 @@ it('keeps bundled and local source independent of the address resolver', async (
   const resolve = vi.fn();
   store.studio.resolveAddress = resolve;
   const { id, title, html, hash } = BUNDLED_DEVICES[0]!;
-  expect(await store.moduleBytes(id)).toStrictEqual({ address: id, title, html, hash });
+  expect(await store.moduleBytes(id)).toStrictEqual({ address: id, title, html, hash, protocol: 'flow', projection: 'iframe' });
   const local = 'sha256:' + hash;
   vi.mocked(loadLocalModule).mockResolvedValueOnce({ html, title, at: 1 }).mockResolvedValueOnce(null);
-  expect(await store.moduleBytes(local)).toStrictEqual({ address: local, title, html, hash });
+  expect(await store.moduleBytes(local)).toStrictEqual({ address: local, title, html, hash, protocol: 'napplet', projection: 'iframe' });
   expect(await store.moduleBytes(local)).toBeNull();
   expect(await store.moduleBytes('unknown')).toBeNull();
   expect(resolve).not.toHaveBeenCalled();

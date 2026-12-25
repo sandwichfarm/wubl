@@ -44,6 +44,14 @@
 import { helloFields } from './render-capabilities.ts';
 export { OFFLINE_BLOCK_FRAMES, MAX_OFFLINE_BLOCKS } from './render-capabilities.ts';
 export { WUBL_FLOW, flowPayload, type FlowValue } from './flow.ts';
+export { AUDIO_PROFILE, encodeAudioWork, decodeAudioWork, writeAudioResult, decodeAudioResult } from './audio-flow.ts';
+export { encodeShellSignal, decodeDeviceSignal, encodeDeviceSignal } from './audio-flow-signals.ts';
+export type { FlowFullscreenInput, FlowFullscreenRequest } from './audio-flow-signals.ts';
+export { SampleSender, ShellSignalReceiver } from './audio-flow-samples.ts';
+export {
+  isFlowSurfaceOutput, type FlowMotionInput, type FlowMotionRequest, type FlowSurfaceDraw,
+  type FlowSurfaceEvent, type FlowSurfaceInput, type FlowSurfaceOutput,
+} from './audio-flow-surface.ts';
 
 export const PROTOCOL_VERSION = '0.6.0';
 

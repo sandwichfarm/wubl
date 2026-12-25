@@ -1,0 +1,187 @@
+import { createHash } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { editModule, type DevicePin } from '@wubl/engine';
+import { PROTOCOL_VERSION, type Hello } from '@wubl/protocol';
+import { torusScene } from '@wubl/device-torus/performance';
+import { pinOf } from '../src/audio/module-source.ts';
+import { builtinPin } from '../src/builtin-projection.ts';
+import { BUNDLED_DEVICES } from '../src/generated/devices.ts';
+import { parseLocalKind } from '../src/module-kind.ts';
+import { loadLocalModule } from '../src/modules.ts';
+import { starterProject } from '../src/starter.ts';
+import { moduleMenu } from '../src/ui/menus.ts';
+import { song } from './agent-session.ts';
+
+const tone = { id: 'tone', name: 'Tone', min: 0, max: 1, default: 0.3 };
+const hello: Hello = {
+  type: 'hello', protocol: PROTOCOL_VERSION, name: 'Voice', role: 'instrument',
+  params: [tone], pages: [], encodings: ['f32'],
+};
+const effect: Hello = { ...hello, role: 'effect' };
+const result = (pin: DevicePin, description = hello) => ({
+  ok: true as const, hello: description, title: description.name, hash: pin.hash, pin,
+});
+
+function session() {
+  const store = song();
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+  vi.stubGlobal('indexedDB', undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const probe = vi.fn<typeof store.studio.probeSource>().mockImplementation(async src => result(pinOf(src)));
+  store.studio.probeSource = probe;
+  const surface = vi.spyOn(store, 'hello').mockReturnValue(hello);
+  const flash = vi.spyOn(store, 'flash').mockImplementation(() => undefined);
+  store.addDevice('acid');
+  const { id } = store.selectedTrack.instrument!;
+  store.edit(p => editModule(p, id, d => ({ ...d, params: { tone: 0.2 }, state: 'saved' })));
+  return { store, probe, flash, surface, id, ref: store.selectedTrack.instrument! };
+}
+
+it('retains fifty library choices and selects only authenticated implementations by exact digest', async () => {
+  const store = song();
+  for (const track of starterProject().tracks) {
+    for (const ref of [track.instrument, ...track.effects]) if (ref) expect(ref.pin).toEqual(store.builtinPin(ref.kind));
+  }
+  expect(new Set(BUNDLED_DEVICES.map(d => d.id)).size).toBe(50);
+  const dual = BUNDLED_DEVICES.filter(d => builtinPin(d.id, 'wasm'));
+  expect(dual.map(d => d.id).sort()).toEqual(['acid', 'fx-saturate']);
+  for (const { id } of BUNDLED_DEVICES) {
+    const pin = store.builtinPin(id)!;
+    const source = await store.moduleBytes(id, pin);
+    expect(pin).toEqual({ hash: createHash('sha256').update(source!.html!).digest('hex'), protocol: 'flow', projection: 'iframe' });
+  }
+  for (const { id } of dual) {
+    const pin = store.builtinPin(id, 'wasm')!;
+    const source = await store.moduleBytes(id, pin);
+    expect(pin).toEqual({ hash: createHash('sha256').update(source!.wasm!).digest('hex'), protocol: 'flow', projection: 'wasm' });
+    const old = await store.moduleBytes(id, null);
+    expect(old?.protocol).toBe('napplet');
+    expect(await store.moduleBytes(id, pinOf(old!))).toStrictEqual(old);
+    expect(await store.moduleBytes(id, { ...pin, hash: old!.hash })).toBeNull();
+  }
+  expect(await store.moduleBytes('drums', builtinPin('acid', 'wasm'))).toBeNull();
+  expect(builtinPin('__proto__')).toBeUndefined();
+  expect(builtinPin('acid', JSON.parse('"unknown"'))).toBeUndefined();
+});
+
+it('records a Torus tilt at the host frame for that sample even when the reply is delayed', () => {
+  const store = song();
+  store.addDevice('torus');
+  store.createClip(0, 0);
+  store.rec = true;
+  const tickAtFrame = vi.fn((frame: number) => frame + 100);
+  const trackAt = vi.fn().mockReturnValue({ slot: 0, startTick: 100 });
+  Object.assign(store.studio.scheduler, { tickAtFrame, trackAt });
+  const before = { action: 'snapshot' as const, bodies: [], scene: torusScene() };
+  const tilt = { action: 'scene' as const, scene: { ...before.scene, gy: 2 } };
+  store.studio.onTorusGesture!(store.selectedTrack.instrument!.id, before, [tilt], 48);
+  expect(tickAtFrame).toHaveBeenCalledExactlyOnceWith(48);
+  expect(trackAt).toHaveBeenCalledExactlyOnceWith(0, 48);
+  expect(store.selectedTrack.slots[0]!.torus?.events[0]).toMatchObject({ ...tilt, tick: 48 });
+});
+
+it('auditions the saved patch, remounts on the same ID and restores the exact implementation on undo and redo', async () => {
+  const { store, ref, id, probe } = session();
+  const pin = store.builtinPin('acid', 'wasm');
+  const compiled = { ...ref, pin };
+  vi.mocked(store.studio.syncDevices).mockClear();
+  expect(await store.setProjection(id, 'wasm')).toBe(true);
+  expect(probe).toHaveBeenCalledWith(await store.moduleBytes('acid', pin), { exercise: true, restore: ref });
+  expect(store.selectedTrack.instrument).toStrictEqual(compiled);
+  expect(await store.setProjection(id, 'wasm')).toBe(true);
+  expect(probe).toHaveBeenCalledTimes(1);
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(ref);
+  store.redo();
+  expect(store.selectedTrack.instrument).toEqual(compiled);
+  expect(store.studio.syncDevices).toHaveBeenCalledTimes(3);
+});
+
+it('offers the Engine row only for the two dual builds with the selected choice checked', async () => {
+  const { store, ref, surface, probe } = session();
+  const engine = (slot: number, device = ref) => moduleMenu(store, 0, slot, device).flatMap(e =>
+    'row' in e && e.label === 'Engine' ? e.row : []);
+  expect(engine(0).map(e => [e.label, e.on])).toEqual([['HTML', true], ['WASM', false]]);
+  expect(engine(0, { ...ref, kind: 'drums' })).toEqual([]);
+  store.addDevice('fx-saturate', 0, 'wasm');
+  const fx = store.selectedTrack.effects[0]!;
+  expect(engine(1, fx).map(e => e.on)).toEqual([false, true]);
+  surface.mockReturnValue(effect);
+  probe.mockResolvedValueOnce(result(store.builtinPin(fx.kind)!, effect));
+  const switcher = vi.spyOn(store, 'setProjection');
+  engine(1, fx)[0]!.run();
+  expect(await switcher.mock.results[0]!.value).toBe(true);
+  expect(store.selectedTrack.effects[0]?.pin).toEqual(store.builtinPin(fx.kind));
+});
+
+it('preserves the live module if validation, binding, role, control or note-effect parity fails', async () => {
+  const { store, ref, id, probe, flash } = session();
+  const wasm = store.builtinPin('acid', 'wasm')!;
+  probe.mockResolvedValueOnce({ ok: false, reason: 'failed trial' })
+    .mockResolvedValueOnce(result(ref.pin!))
+    .mockResolvedValueOnce(result(wasm, effect))
+    .mockResolvedValueOnce(result(wasm, { ...hello, params: [{ ...tone, step: 0.1 }] }))
+    .mockResolvedValueOnce(result(wasm, { ...hello, noteFx: [tone] }));
+  vi.spyOn(store, 'moduleBytes').mockResolvedValueOnce(null);
+  for (let i = 0; i < 6; i++) expect(await store.setProjection(id, 'wasm')).toBe(false);
+  expect(flash).toHaveBeenCalledTimes(6);
+  expect(store.selectedTrack.instrument).toBe(ref);
+  expect(await store.setProjection('missing', 'wasm')).toBe(false);
+  store.addDevice('drums');
+  expect(await store.setProjection(store.selectedTrack.instrument!.id, 'wasm')).toBe(false);
+});
+
+it('rejects late replies after a newer choice, render lock or slot replacement', async () => {
+  const { store, ref, id, probe, surface } = session();
+  const pending = store.setProjection(id, 'wasm');
+  expect(await store.setProjection(id, 'iframe')).toBe(true);
+  expect(await pending).toBe(false);
+  const during = store.setProjection(id, 'wasm');
+  store.liveRender = true;
+  expect(await during).toBe(false);
+  store.liveRender = false;
+  expect(store.selectedTrack.instrument).toBe(ref);
+  surface.mockReturnValue(null);
+  probe.mockResolvedValueOnce(result(store.builtinPin('acid', 'wasm')!, { ...hello, params: [] }));
+  expect(await store.setProjection(id, 'wasm')).toBe(false);
+  const replaced = store.setProjection(id, 'wasm');
+  store.addDevice('drums');
+  expect(await replaced).toBe(false);
+});
+
+it('keeps content, binding and source together for local placement, version swaps and the third inserted effect', async () => {
+  const { store, id, probe } = session();
+  const html = '<title>Hall</title>';
+  const loaded = await store.loadBytes(html, { protocol: 'flow', source: html, sourceFormat: 'html', place: false });
+  if (!loaded.ok) throw new Error(loaded.reason);
+  const pin = parseLocalKind(loaded.kind);
+  expect(await loadLocalModule(loaded.kind)).toMatchObject({ html, source: html, sourceFormat: 'html' });
+  expect(await store.moduleBytes(loaded.kind, pin)).toMatchObject({ html, protocol: 'flow', projection: 'iframe' });
+  expect(await store.moduleBytes(loaded.kind, null)).toBeNull();
+  store.swapModule('acid', loaded.kind, [tone], id);
+  expect(store.selectedTrack.instrument).toMatchObject({ id, pin, kind: loaded.kind, params: { tone: 0.2 } });
+  store.addLoaded(store.loaded[0]!);
+  expect(store.selectedTrack.instrument?.pin).toEqual(pin);
+  store.addModuleAt('fx-saturate', { track: 0, slot: 1 });
+  store.addDevice('fx-saturate');
+  probe.mockImplementationOnce(async src => result(pinOf(src), effect));
+  const wasm = Uint8Array.of(0, 97, 115, 109);
+  const binary = await store.loadBytes(wasm, { protocol: 'flow' });
+  if (!binary.ok) throw new Error(binary.reason);
+  expect(store.deviceSlot).toBe(3);
+  expect(store.selectedTrack.effects.map(d => d.pin)).toEqual([
+    builtinPin('fx-saturate'), builtinPin('fx-saturate'), parseLocalKind(binary.kind),
+  ]);
+  expect(await store.moduleBytes(binary.kind)).toMatchObject({ wasm, protocol: 'flow', projection: 'wasm' });
+});
+
+it('remembers the signed event chosen in LOAD when reused from the library', async () => {
+  const { store } = session();
+  const address = 'nevent1example';
+  const pin = { ...builtinPin('acid')!, eventId: '4'.repeat(64) };
+  store.studio.probe = vi.fn().mockResolvedValue(result(pin));
+  expect(await store.loadAddress('nostr:' + address)).toBe(true);
+  expect(store.selectedTrack.instrument?.pin).toEqual(pin);
+  store.addLoaded(store.loaded[0]!);
+  expect(store.selectedTrack.instrument).toMatchObject({ kind: address, pin });
+});

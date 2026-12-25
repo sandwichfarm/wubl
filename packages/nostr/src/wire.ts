@@ -11,7 +11,7 @@ export type { NostrEvent, UnsignedEvent, Filter } from 'applesauce-core/helpers'
 export const kinds = {
   module: 33570, preset: 33571, song: 33572, stems: 33573, clip: 33574,
   sample: 33575, pack: 33576, asset: 33577, availability: 33578,
-  storage: 11570, manifest: 35129, track: 36787, album: 34139,
+  storage: 11570, manifest: 35129, wasm: 1063, track: 36787, album: 34139,
   profile: 0, quote: 1, follows: 3, deletion: 5, reaction: 7, repost: 16, externalReaction: 17,
   comment: 1111, zapRequest: 9734, receipt: 9735, label: 1985, report: 1984,
   bookmarks: 10003, interests: 10015, crate: 30004, relaySet: 30002, relays: 10002,

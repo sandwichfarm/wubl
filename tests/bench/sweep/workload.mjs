@@ -6,6 +6,7 @@ import { legacyPrototype } from './production-config.mjs';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { layoutProof } from '../standalone/chains.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, endingCpu, layoutHash, OUT_DIR } from './lib.mjs';
 import { inspectEditors } from './editor-probe.mjs';
@@ -237,7 +238,10 @@ try {
     await awaitOpenCounters(page);
     setup = await page.evaluate(() => window.__beginWorkload());
   }
-  identity.layoutHash = await layoutHash(page);
+  const standalone = process.env.FLOW_MATRIX === '1';
+  const spec = { arm:identity.arm, fixture:'workload', count:modules };
+  if (standalone) Object.assign(identity, await layoutProof(page, spec));
+  else identity.layoutHash = await layoutHash(page);
   check('both real OP-1 vocoders loaded and declare sidechain', setup.vocoders.length === 2 && setup.vocoders.every((v) => v.hello?.name === 'vocoder' && v.hello?.sidechain === true), setup.vocoders.map((v) => [v.hello?.name, v.hello?.sidechain]));
   check('first vocoder is connected to a track source', setup.vocoders[0]?.sidechain?.kind === 'track' && setup.vocoders[0]?.sidechain?.track === 0, setup.vocoders[0]?.sidechain);
   check('second vocoder is connected to LIVE', setup.vocoders[1]?.sidechain?.kind === 'live', setup.vocoders[1]?.sidechain);
@@ -438,7 +442,9 @@ try {
     s.studio.disableLive();
     s.setMaster(-18); // Headroom makes byte parity useful for detecting differences in the rendered waveform.
   });
-  const exportLayoutHash = await layoutHash(page);
+  const source = standalone ? await layoutProof(page, spec) : { layoutHash:await layoutHash(page) };
+  const exportLayoutHash = source.layoutHash;
+  identity.exportSemanticLayoutHash = source.semanticLayoutHash;
   const renderExport = () => page.evaluate(async () => {
     const s = window.__wubl;
       if (s.scene !== 1) throw Error('Offline source scene changed');

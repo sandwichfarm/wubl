@@ -1,0 +1,357 @@
+{
+  "commit": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "sha256": "2d2f9196f69aa4e6976ec276b0ac8a830373564fb02e11eca99398cf8e2a7c27",
+  "bytes": 7171619,
+  "devices": [
+    {
+      "id": "acid",
+      "title": "acid",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "2f3423a2cd098e2946717da5546950908b3e8aede22e69b5fe8003d7b20efe1c"
+    },
+    {
+      "id": "bow",
+      "title": "bow",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "83fd893229e6d396b2582b24ac65101db4439f0b6e508641e5830c6b05b09153"
+    },
+    {
+      "id": "brass",
+      "title": "brass",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "06a8585db2d5a9a3d47aa79d83d79760792c700b6b2640ec5fd6c37db3b2d02f"
+    },
+    {
+      "id": "breath",
+      "title": "breath",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "305e8c02dceada844060d5146c14e6335d68744bdc3e224db5a74851e1a7049d"
+    },
+    {
+      "id": "drums",
+      "title": "drums",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "1c033a4afbec3431efa2c31c10fc5d4854edf8bb939d7afc866fcbe3e9051947"
+    },
+    {
+      "id": "dust",
+      "title": "dust",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "6aa6e9436bddf9b53a87fb98568bdea5e9b8260b9ebb16824ffd1a111b209aa8"
+    },
+    {
+      "id": "fx-comp",
+      "title": "fx-comp",
+      "interactive": false,
+      "role": "effect",
+      "hash": "81f053d92dee8413e24c4531d204c1bf46677201b9ad3f98000173927e59d7c9"
+    },
+    {
+      "id": "fx-convolve",
+      "title": "fx-convolve",
+      "interactive": false,
+      "role": "effect",
+      "hash": "f4c3c6ba6dbf22d3cdfa16baf7fb804b7f4d37ad4f7063dadcfa96d1f6c9ef5a"
+    },
+    {
+      "id": "fx-delay",
+      "title": "fx-delay",
+      "interactive": false,
+      "role": "effect",
+      "hash": "3b9baf093ee4825f98478144bbb860ee25a76f020415512a3d183b2ae9695daa"
+    },
+    {
+      "id": "fx-eq",
+      "title": "fx-eq",
+      "interactive": false,
+      "role": "effect",
+      "hash": "2f6b45c71bbeeadfbc9d4fe29166c6b8cfcabe15240ebaf6f19a5ddafa41bc8f"
+    },
+    {
+      "id": "fx-filter",
+      "title": "fx-filter",
+      "interactive": false,
+      "role": "effect",
+      "hash": "2607c96727beb1e6a467a2d4a1bab4882e074916e55dcbdb0f8157db59b500ce"
+    },
+    {
+      "id": "fx-imager",
+      "title": "fx-imager",
+      "interactive": false,
+      "role": "effect",
+      "hash": "e221cc15bb29d0c68553c78ef5099e874122827301998111e88d9a8009728324"
+    },
+    {
+      "id": "fx-limit",
+      "title": "fx-limit",
+      "interactive": false,
+      "role": "effect",
+      "hash": "39d50db239fe665c807a1152a5e29a33e14cb69f23b0caa707fec2a56c2e1fc5"
+    },
+    {
+      "id": "fx-reverb",
+      "title": "fx-reverb",
+      "interactive": false,
+      "role": "effect",
+      "hash": "fadb2961d6784a9cfeeedc1fcc5523d99173aa9c040ff26aba8db4aa2246f758"
+    },
+    {
+      "id": "fx-saturate",
+      "title": "fx-saturate",
+      "interactive": false,
+      "role": "effect",
+      "hash": "44290c268289fa2311da0e569a2b7447135ef43cfc5122c4473d2914dcc46c84"
+    },
+    {
+      "id": "fx-squash",
+      "title": "fx-squash",
+      "interactive": false,
+      "role": "effect",
+      "hash": "2e09a5342b96c163196f924463cc01b3a5b0ae6fc4dc3e58f948c903c7fac513"
+    },
+    {
+      "id": "fx-tape",
+      "title": "fx-tape",
+      "interactive": false,
+      "role": "effect",
+      "hash": "bcd0dd2a5ab991867a6dbb3b1dff4b80b904a733b614293f6f6600c558a992fa"
+    },
+    {
+      "id": "fx-transient",
+      "title": "fx-transient",
+      "interactive": false,
+      "role": "effect",
+      "hash": "fbda02865d0f8d5476d9e68b23a8c70389e99e5205eeb112affec5e1a50f4522"
+    },
+    {
+      "id": "gut",
+      "title": "gut",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "bb9dca54969056ea642f9ac49ad8358500cc11d1dcc28628525a847bd79e9768"
+    },
+    {
+      "id": "keys",
+      "title": "keys",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "7c6478820e58ab0892c9ee5c01c77715636f1f8b871ff5a7110b42c7f6b6a6b4"
+    },
+    {
+      "id": "op1-amp",
+      "title": "amp",
+      "interactive": false,
+      "role": "effect",
+      "hash": "90f8366e9302b708adab654afd55e78a0bbeffd1eb941b041e912b0df04efbf0"
+    },
+    {
+      "id": "op1-cluster",
+      "title": "cluster",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "9dc01f315c10e7fcfe4bb123bafce1975866fb6cc11252a3f46fd79901046b65"
+    },
+    {
+      "id": "op1-cwo",
+      "title": "cwo",
+      "interactive": false,
+      "role": "effect",
+      "hash": "12f968caa354041bcd1d4af5bc76e3ff1ed5c1b8db42a3468ac8f89a531d0640"
+    },
+    {
+      "id": "op1-dbox",
+      "title": "dbox",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "fe3bc42dac5a7b4aa492e986b0d5fe7d1513627d9319a30110de6de4d007d2cb"
+    },
+    {
+      "id": "op1-delay",
+      "title": "op-1 delay",
+      "interactive": false,
+      "role": "effect",
+      "hash": "e0008fd48ce0eb58d8b6344856ef32619aa85898a17787c9d4d30bd4f3e60d83"
+    },
+    {
+      "id": "op1-digital",
+      "title": "digital",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "c651a16686286e8a92950ab1029fc70cd0c27852f820aac91f9fded8a9c25bb8"
+    },
+    {
+      "id": "op1-dimension",
+      "title": "dimension",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "51058b742422cfceaea4c617963d6eb46b8d39d051d8d5d79f2fe63695ec1531"
+    },
+    {
+      "id": "op1-dna",
+      "title": "dna",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "68471cca91f13c21ef0160f674a604e15d0d214f0367f6dff5332e2034cf01d1"
+    },
+    {
+      "id": "op1-drwave",
+      "title": "dr wave",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "c78c37b53d5f690adb0be662f967a925a1ed80c82cafc29592cc7f19f84ca2a3"
+    },
+    {
+      "id": "op1-dsynth",
+      "title": "dsynth",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "44789a747db817601b8d51c012dcc55a405bf8065abbac8ba2c1ce5eb30de997"
+    },
+    {
+      "id": "op1-fazer",
+      "title": "fazer",
+      "interactive": false,
+      "role": "effect",
+      "hash": "b443700d375d56344993a2dace1f4bff380c4fc9ebc64e37a14b18d7ef39ef9f"
+    },
+    {
+      "id": "op1-fm",
+      "title": "fm",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "f708c87464fdbde1b98ef9a3dd33cf84e289621ee66aa05388019a433f616796"
+    },
+    {
+      "id": "op1-grid",
+      "title": "grid",
+      "interactive": false,
+      "role": "effect",
+      "hash": "ad10f7a51e6d63536dff5dca9c1424ccd328640ae702d5f876978d6eaaf29c7f"
+    },
+    {
+      "id": "op1-mother",
+      "title": "mother",
+      "interactive": false,
+      "role": "effect",
+      "hash": "f3ef0940b94c936d8450b97be8039d07360c4bf90ed8e881a4479b19215ededf"
+    },
+    {
+      "id": "op1-nitro",
+      "title": "nitro",
+      "interactive": false,
+      "role": "effect",
+      "hash": "80a2a5e52ec8133df4de48406cebd7bc4962eed2e4358706f82f3ec16cccf6b8"
+    },
+    {
+      "id": "op1-phase",
+      "title": "phase",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "03ca1207de9ef995730b60b114abf9b700235a63f7c399e9321fbcf48967fcbd"
+    },
+    {
+      "id": "op1-phone",
+      "title": "phone",
+      "interactive": false,
+      "role": "effect",
+      "hash": "3aa797ba8512925815d6d3f7e8901f5a914415610f3b93c489a853c95036560f"
+    },
+    {
+      "id": "op1-pulse",
+      "title": "pulse",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "78783e073f545d44f1bb86483bf1103e44ec4ddaff9803bd17c57dec8e195bcf"
+    },
+    {
+      "id": "op1-punch",
+      "title": "punch",
+      "interactive": false,
+      "role": "effect",
+      "hash": "edc111a61cedbaf20eaed78fe4e4b1e8ecc137da043b44181182f4e532c2a45e"
+    },
+    {
+      "id": "op1-spring",
+      "title": "spring",
+      "interactive": false,
+      "role": "effect",
+      "hash": "3bf93bd3b29f103758b8de0d27dc8776dd1aa2fd462ca730e10a7d3126561f3b"
+    },
+    {
+      "id": "op1-string",
+      "title": "string",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "48e493e3e15cdcab011b44f6395e3c3a05649896878f5b90237903263c75ee16"
+    },
+    {
+      "id": "op1-terminal",
+      "title": "terminal",
+      "interactive": false,
+      "role": "effect",
+      "hash": "f2dddec4b734d564ae422723dde57f87a1921429610a97fdb89513d3dff3b159"
+    },
+    {
+      "id": "op1-vocoder",
+      "title": "vocoder",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "ca44e34aca4d92482c96a565cd2972cf9d00631908f27d8371936292865b0a33"
+    },
+    {
+      "id": "op1-voltage",
+      "title": "voltage",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "8c7256e316a814ac754ccbf7b4d638899654f81b4d28f7fdd9904cdd2a878ba8"
+    },
+    {
+      "id": "piano",
+      "title": "piano",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "2538ad92a0baafe6f76f9fe2bae7b9ae7169f0583f021607bc746d88a1dd1afd"
+    },
+    {
+      "id": "poly",
+      "title": "poly",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "cd68fff4d4ae0fdaa28984a3519ff098c72f52b74771ef9d891a7250e8acafc8"
+    },
+    {
+      "id": "prism",
+      "title": "prism",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "45d0385385a92ab65f3471fcf68b90cb64dbbce78e69e7b89ec14465f86d7189"
+    },
+    {
+      "id": "sampler",
+      "title": "sampler",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "13fb56ff8a4c1ba7e43bf6d8013a15c515b30026f0284607117ae714cb888760"
+    },
+    {
+      "id": "skin",
+      "title": "skin",
+      "interactive": false,
+      "role": "instrument",
+      "hash": "7bef10de82039fe6d18fb549ba06b0e8e426e1b5f5616fea5e1a953ff289f209"
+    },
+    {
+      "id": "torus",
+      "title": "torus",
+      "interactive": true,
+      "role": "instrument",
+      "hash": "00f9a8d22c074bae5cdecd5f4988458730a1c7eead9588c0b52a462ee9cdad16"
+    }
+  ]
+}

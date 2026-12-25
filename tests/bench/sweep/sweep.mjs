@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { RING_TRACKS as MAX_TRACKS, RINGS } from '../../../packages/engine/src/mix.ts';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { layoutProof, prepareChains } from '../standalone/chains.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { launchBenchmark as launchDesktop } from '../../../apps/desktop/test/session.mjs';
@@ -34,7 +35,7 @@ if (!Ns.every(n => Number.isInteger(n) && n >= 16 && n <= 128) || !Number.isFini
 const trackLimit = Number(process.env.TRACK_LIMIT ?? MAX_TRACKS);
 if (!Number.isInteger(trackLimit) || trackLimit < 8 || trackLimit > MAX_TRACKS) throw new Error(`TRACK_LIMIT must be 8..${MAX_TRACKS}`);
 const layout = process.env.LAYOUT ?? 'dense';
-if (!['dense', 'reference', 'groove', 'blend'].includes(layout)) throw new Error('Unsupported LAYOUT');
+if (!['dense', 'reference', 'groove', 'blend', 'acid'].includes(layout)) throw new Error('Unsupported LAYOUT');
 if (legacyPrototype(process.env)) throw Error('Prototype DSP settings are unsupported in production benchmarks');
 const experiment = Object.fromEntries(['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE','WEB_TIMING']
   .map(k => [k,process.env[k] ?? '']));
@@ -83,33 +84,7 @@ async function build(page, N) {
   }, { N, EXTRA, MAX_TRACKS: trackLimit });
 }
 
-// A controlled workload with the same instrument and effect on every track. All tracks play the same
-// four-voice pattern through one real insert so a missed route cannot look like a faster synth.
-const paired = layout === 'reference' || layout === 'blend';
-async function reference(page, count) {
-  if (count % 2 || count / 2 > trackLimit) throw new Error('Reference layout requires pairs and one track per pair');
-  return page.evaluate(async ({count,blend}) => {
-    const s = window.__wubl, p = s.project;
-    const tracks = Array.from({length: count / 2}, (_, i) => ({
-      ...p.tracks[0], id:'ref-'+i, name:'Reference '+(i+1), slots:p.tracks[0].slots.map(() => null),
-      mute:false, solo:false, sends:[], pan:0, volume:-12,
-      instrument: { id:'ref-poly-'+i, kind:'poly', params:{ atk:1, rel:80, noise:0 } },
-      effects: [blend
-        ? { id:'ref-fx-'+i, kind:'fx-filter', params:{ drive:24, cutoff:960, mix:100 }, mix:.60, ms:[undefined,'mid','side'][i%3] }
-        : { id:'ref-fx-'+i, kind:'fx-saturate', params:{ drive:8, mix:75 } }],
-    }));
-    s.replaceProject({ ...p, bpm:120, masterVolume:-40, masterEffects:[], returns:[], arrangement:undefined, tracks });
-    for (let i=0; i<tracks.length; i++) {
-      s.createClip(i, 1, 1);
-      s.setClipNotes(i, 1, () => [48,55,60,63].map((pitch,j) => ({
-        tick: j*120, dur: 3000, pitch:pitch+i%5, vel:.75,
-      })));
-    }
-    if (!s.placeScene(1,0,256)) throw new Error('Missing reference scene');
-    await s.studio.syncDevices();
-    return {modules:count,tracks:tracks.length,notes:[]};
-  }, {count,blend:layout==='blend'});
-}
+const paired = ['reference', 'blend', 'acid'].includes(layout);
 
 async function play(page,pid,lock,secs) {
   if (process.env.WEB_TIMING !== '1') return measure(page,pid,lock,secs);
@@ -296,9 +271,15 @@ for (const N of Ns) for (const mode of modes) {
     await ready(page, 16);
     identity.ready16Ms = performance.now() - launchAt;
     identity.wasmResources = await page.evaluate(openedStudio);
-    const built = await deadline(paired ? reference(page, N) : build(page, N), timeout, 'Build');
-    identity.layoutHash = await layoutHash(page);
+    const mountAt = performance.now();
+    const job = { arm: identity.arm, count: N, layout, trackLimit };
+    const built = await deadline(paired ? prepareChains(page, job) : build(page, N), timeout, 'Build');
+    if (layout !== 'acid') identity.layoutHash = await layoutHash(page);
     const readyErr = await buildReady(page, built, N);
+    if (layout === 'acid' && !readyErr) {
+      identity.mountMs = performance.now() - mountAt;
+      Object.assign(identity, await layoutProof(page, { ...job, fixture:'chains' }));
+    }
     const st = await page.evaluate(() => ({ devices: window.__wubl.devices.length, statuses: window.__wubl.devices.reduce((o, d) => ((o[d.status] = (o[d.status] ?? 0) + 1), o), {}), errors: window.__wubl.devices.filter((d) => d.error).map((d) => d.kind + ': ' + d.error).slice(0, 5), iframes: document.querySelectorAll('iframe').length, sinks: (window.__wubl.studio.host.sinks ?? []).map((k) => k.channels), kinds: window.__wubl.devices.reduce((o, d) => ((o[d.kind] = (o[d.kind] ?? 0) + 1), o), {}) }));
     if (readyErr) {
       appendFileSync(out, JSON.stringify({ ...identity, version, built, readyErr, mount: st, failed: true }) + '\n');

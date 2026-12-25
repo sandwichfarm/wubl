@@ -2,7 +2,7 @@ import { checkedBlock } from '@wubl/host';
 import { MAX_OFFLINE_BLOCKS, OFFLINE_BLOCK_FRAMES, type Render } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { BLOCK } from './backend.ts';
-import type { Session } from './sessions.ts';
+import { verifiedBuiltin, type Session } from './sessions.ts';
 
 interface Hooks {
   aborted(): boolean;
@@ -23,7 +23,7 @@ function eligible(session: Session): boolean {
   const { hello, kind } = session.info;
   if (hello?.transport !== 'flow' || hello.offlineSpans !== true || session.encoding !== 'f32') return false;
   if (hello.sidechain || hello.samples || hello.reports) return false;
-  return BUNDLED_DEVICES.some(d => d.id === kind && d.role === hello.role && d.hash === session.handle.hash);
+  return verifiedBuiltin(session) && BUNDLED_DEVICES.some(d => d.id === kind && d.role === hello.role);
 }
 
 function contiguous(pending: Pending, request: Render): boolean {

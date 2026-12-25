@@ -3,6 +3,8 @@ import type { DeviceHandle } from '@wubl/host';
 import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
 import type { LiveQuality } from './load.ts';
 import type { SinkEvents } from './sink-events.ts';
+import { samePin } from '../module-kind.ts';
+import { builtinPin } from '../builtin-projection.ts';
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
@@ -44,6 +46,8 @@ export interface XrunReport {
 export interface DeviceInfo {
   readonly instanceId: string;
   readonly kind: string;
+  /** Verified binding and digest of this instance, independent of its greeting. */
+  readonly pin?: DeviceRef['pin'];
   /** Chain index for a track, a return or the master. */
   readonly track: number;
   readonly slot: number; // 0 = instrument, 1.. = effects
@@ -57,6 +61,8 @@ export interface DeviceInfo {
 
 export interface Session {
   info: DeviceInfo;
+  /** The project may predate pins even though the running source has a verified digest. */
+  readonly requestedPin?: DeviceRef['pin'];
   handle: DeviceHandle;
   encoding: Encoding;
   ready: boolean;
@@ -82,6 +88,16 @@ export interface Session {
   recovery?: { readonly events: SinkEvents; readonly resumed: number; consume(hello: Hello): boolean; cancel(): void };
 }
 
+export function matchesSession(s: Session, ref?: DeviceRef): boolean {
+  return s.info.kind === ref?.kind && samePin(s.requestedPin, ref.pin);
+}
+
+/** Recheck the admitted bytes against the independent application pin before allowing built-in capabilities. */
+export function verifiedBuiltin(s: Session): boolean {
+  const { kind, pin } = s.info;
+  return pin?.protocol === 'flow' && s.handle.hash === pin.hash && samePin(pin, builtinPin(kind, pin.projection));
+}
+
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
 export interface ChainJob {
   /** Mixer ring and graph coordinates at dispatch. */
@@ -95,6 +111,8 @@ export interface ChainJob {
   readonly fxEvents: readonly (readonly DeviceEvent[])[];
   readonly effects: readonly DeviceRef[];
   stage: number;
+  /** An active insert was removed, stopped or replaced while this interval was in flight. */
+  interrupted?: boolean;
   /** A track number can be reassigned before this particular processor replies. */
   owner?: Session;
   waitingForSource?: boolean;

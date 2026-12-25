@@ -141,7 +141,11 @@ export async function phone(frame) {
   await resize(390, 740);
   await frame.locator('.stage-root[data-orientation="portrait"]').waitFor();
   await frame.getByTestId('gyro-toggle').click();
+  await frame.page().getByRole('button', { name: 'Allow tilt' }).click();
   await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
+  await frame.page().evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {
+    beta: 0, gamma: 0,
+  })));
   await frame.getByTestId('voice-strip-right').click();
   await frame.getByTestId('voice-strip-left').click();
   await frame.waitForFunction(() => document.querySelector('[data-testid="voice-strip"]').scrollLeft <= 4);

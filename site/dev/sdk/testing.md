@@ -19,7 +19,7 @@ describe(definition.name, () => {
 });
 ```
 
-Use `checkDevice` in Node for a fast check of a `DeviceDefinition`. Then run [`wubl check`](/reference/cli#wubl-check) in headless Chromium to test the built HTML against the FLOW harness and upstream napplet-conformance.
+Use `checkDevice` in Node for a fast check of a `DeviceDefinition`. Use [`wubl check`](/reference/cli#wubl-check) in headless Chromium to test a complete artifact under the selected binding.
 
 ## @wubl/device/conformance
 
@@ -32,6 +32,8 @@ export function checkDevice(def: DeviceDefinition, opts?: { note?: number; budge
 export function harness(def: DeviceDefinition): Harness & { readonly core: ReturnType<typeof createDeviceCore> };
 export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => void): Harness;
 export function runChecks(def: DeviceShape, make: () => Harness, opts?: { note?: number; budgetMs?: number }): ConformanceResult;
+
+export function runChecks(def: DeviceShape, make: () => Promise<RemoteSession>, opts?: { note?: number; budgetMs?: number }): Promise<ConformanceResult>;
 
 export interface ConformanceResult {
   readonly ok: boolean;
@@ -49,7 +51,7 @@ export interface Harness {
 
 - `checkDevice(def)` runs every check on fresh instances at 48000 Hz and 512-frame blocks with the `f32` encoding. `note` defaults to 36 for a device with `voices`, else 60. `budgetMs` defaults to 1.5. Run `pnpm vitest run devices/<id>`, and log `msPerBlock` to see your render cost.
 - `harness(def)` gives one configured instance for behaviour tests. `render(events, input?, playing?, sidechain?)` renders one block and returns its PCM; it throws unless exactly one well-formed `block` came back. Events use absolute frames, so use `h.t` (the next block's `t0`).
-- `harnessOver` and `runChecks` run the same suite over any synchronous transport. `@wubl/conformance` uses them against a module frame in a browser.
+- `harnessOver` and `runChecks` run the same suite over any synchronous transport. The asynchronous `runChecks` overload exercises the same fixtures through a real FLOW session and disposes each instance after its scenario.
 
 ```ts
 import { harness } from '@wubl/device/conformance';
@@ -85,6 +87,30 @@ From `runChecks` in `packages/device/src/conformance.ts`. Every device runs the 
 ## wubl check
 
 ```sh
+pnpm wubl check --flow tests/tooling/fixtures/gain.html --json
+pnpm wubl check --flow flow-guests/dist/acid.wasm --json
+```
+
+### Standalone FLOW
+
+Run `pnpm build:flow` and install Chromium as in [Your first module](/start/first-module). `wubl-conformance --flow <file>` and `runConformance(file, { protocol: 'flow' })` select the same path. `packages/conformance/src/flow-page.ts` mounts a restricted HTML processor or a Wasm worker and sends actual work over the private port. No upstream Napplet pass or outside-wubl notice is required. The report records `protocol: "flow"` and the SHA-256 of the original file. A wrong binding fails without retry.
+
+The suite covers declared capabilities, including sample transfers, reports, sidechains and grouped offline output. The 1.5 ms limit measures a complete block through the selected binding. An isolated implementation can fail this budget even if its samples are correct. `pnpm test:tooling` also checks the reviewed built-ins against an independently generated application pin. Never derive such a pin from a submitted file.
+
+A Wasm check without an application pin uses the same metered execution policy as Studio. To check a file under the reference interpreter, choose it explicitly through the Node API. This mode retains the same render budget and can be slower.
+
+```ts
+import { runConformance } from '@wubl/conformance';
+
+const report = await runConformance('processor.wasm', {
+  protocol: 'flow',
+  execution: 'interpreter',
+});
+```
+
+### Historical Napplet projects
+
+```sh
 pnpm wubl check wobble                 # build, then both passes
 pnpm wubl check wobble --json          # the ConformanceReport as JSON
 pnpm wubl check wobble --no-upstream   # the wubl pass only
@@ -95,7 +121,7 @@ pnpm wubl check dist/device.html       # a built file, no build step
 
 **Pass 1 checks the device protocol over NAP-FLOW.** The conformance page mounts the file in fresh frames and supplies a synchronous, in-page implementation of the Web binding (`packages/conformance/src/page.ts`). It expects a valid `hello` within 5 seconds and runs `runChecks` on a pool of instances. Controls use signals and renders use timed pulls with matching block replies. The browser measures the budget. A separate mount without any runtime checks the outside-wubl notice and warns if absent.
 
-Read `module.transport` in the JSON report. The SDK sends `"flow"` directly. The guest adapter stamps `"legacy"` when an older module uses its compatibility API. An omitted marker gives no evidence either way. See [versioning](/protocol/versioning#identifying-the-binding).
+The top-level `protocol` is `napplet` on this route. Read `module.transport` only as a diagnostic. The SDK sends `"flow"` directly. The guest adapter stamps `"legacy"` when an older module uses its compatibility API. An omitted marker gives no evidence either way. See [versioning](/protocol/versioning#identifying-the-binding).
 
 **Pass 2, napplet conformance, upstream and unchanged** (`@napplet/conformance-cli`): the sandbox without same-origin, boot after the injected `window.napplet`, no forbidden globals, well-formed envelopes, no navigation. Manifest checks are skipped until a manifest exists.
 
@@ -113,4 +139,4 @@ The report passes when every wubl error check passes and upstream passes (or was
 
 ## End to end in the studio
 
-`pnpm test:e2e` builds the studio and drives it headless with real module frames, kehto routing and the worklet (`tests/e2e/*.mjs`). To check a module there, put it on a track in a test project and assert its status is `streaming` through `window.__wubl.devices`. Never open a visible browser for this; every runner here is headless.
+`pnpm test:e2e` builds the studio and drives it headless with the device host, module sessions and the worklet (`tests/e2e/*.mjs`). To check a module there, put it on a track in a test project and assert its status is `streaming` through `window.__wubl.devices`. Never open a visible browser for this; every runner here is headless.

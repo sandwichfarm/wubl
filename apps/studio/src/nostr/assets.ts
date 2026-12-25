@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SAMPLE_ID, SAMPLE_RATE } from '@wubl/engine';
 import { item, kinds, limit, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { localKind } from '../module-kind.ts';
 import { ALL_RIGHTS_RESERVED } from '../licenses/catalogue.ts';
 import { assetKey } from './ledger.ts';
 import { waveformTag, type WavePreview } from './preview-hints.ts';
@@ -38,9 +39,10 @@ export interface Asset {
   files: AssetFile[];
   builtIn?: boolean;
   fromOthers?: boolean;
-  /** A module written here: the sha256 hex of its HTML (its kind's hash), which presets name it by. */
+  /** Local identity includes the selected projection even for identical bytes. */
+  moduleKind?: string;
   sha?: string;
-  /** Unsigned events in send order (a module is its manifest, then its listing). Empty for built-in and from-others. */
+  /** Unsigned events in send order. Empty for built-in and from-others. */
   build(owner: string, createdAt?: number): UnsignedEvent[];
   /** A song's files with their tags, for its tree (trees.ts). */
   bundle?: { ref: FileRef; load(): Promise<Uint8Array> }[];
@@ -97,7 +99,7 @@ export interface ProjectAssetsInput {
   modules?: (
     | { source: 'built-in'; id: string; title?: string }
     | { source: 'address'; address: string; title?: string }
-    | { source: 'local'; sha: string; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
+    | { source: 'local'; sha: string; protocol?: 'napplet' | 'flow'; projection?: 'iframe' | 'wasm'; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
   )[];
   samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording'; preview?: WavePreview; license?: string }
     & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
@@ -138,6 +140,36 @@ function measuredFile(ref: FileRef, id: string, preview?: WavePreview): FileRef 
     ...(SAMPLE_ID.test(id) ? { pcm: id.slice(7) } : {}) };
 }
 
+type LocalPublication = Extract<NonNullable<ProjectAssetsInput['modules']>[number], { source: 'local' }>;
+
+function moduleEvents(m: LocalPublication, license: string, owner: string, createdAt?: number): UnsignedEvent[] {
+  const template = licensed({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, license);
+  if (m.projection === 'wasm') {
+    if (m.protocol !== 'flow' || template.kind !== kinds.wasm) throw new Error('inconsistent Wasm publication');
+    return [template];
+  }
+  const manifest = tagManifest(template, m.role);
+  const selector = manifest.tags.find(t => t[0] === 'T')?.[1] ?? 'napplet';
+  if (selector !== (m.protocol ?? 'napplet')) throw new Error('module publication changed protocol');
+  // A FLOW module is itself discoverable and loadable by immutable event ID.
+  if (selector === 'flow') return [manifest];
+  const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
+  const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role, license,
+    implementations: [{ format: 'nip5d', ref }] }, createdAt);
+  return [manifest, listing];
+}
+
+async function moduleAsset(m: LocalPublication, license: string): Promise<Asset> {
+  const files = await Promise.all((m.files ?? []).map(fileOf));
+  const key = assetKey.module(m.root ?? m.sha, m);
+  const aliases = m.aliases?.map(h => assetKey.module(h, m)).filter(k => k !== key);
+  return {
+    key, ...(aliases?.length ? { aliases } : {}), moduleKind: localKind(m.sha, m),
+    kind: 'module', title: m.title, contentHash: underLicense(m.sha, license), sha: m.sha, dependsOn: [], files: files.map(f => f.asset),
+    build: (owner, createdAt) => moduleEvents(m, license, owner, createdAt),
+  };
+}
+
 /** Every publishable asset of a project, parts first, the song last. Conversations are never included. */
 export async function projectAssets(given: ProjectAssetsInput): Promise<Asset[]> {
   const input = { ...given, license: given.license ?? ALL_RIGHTS_RESERVED };
@@ -147,20 +179,7 @@ export async function projectAssets(given: ProjectAssetsInput): Promise<Asset[]>
       parts.push({ key: 'builtin:' + m.id, kind: 'module', title: m.title ?? m.id, contentHash: '', dependsOn: [], files: [], builtIn: true, build: () => [] });
     } else if (m.source === 'address') {
       parts.push({ key: 'address:' + m.address, kind: 'module', title: m.title ?? m.address, contentHash: '', dependsOn: [], files: [], fromOthers: true, build: () => [] });
-    } else {
-      const files = await Promise.all((m.files ?? []).map(fileOf));
-      parts.push({
-        key: assetKey.module(m.root ?? m.sha), ...(m.aliases?.length ? { aliases: m.aliases.map(h => assetKey.module(h)).filter(k => k !== assetKey.module(m.root ?? m.sha)) } : {}),
-        kind: 'module', title: m.title, contentHash: underLicense(m.sha, input.license), sha: m.sha, dependsOn: [], files: files.map(f => f.asset),
-        build(owner, createdAt) {
-          const manifest = tagManifest(licensed({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, input.license), m.role);
-          const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
-          const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role, license: input.license,
-            implementations: [{ format: 'nip5d', ref }] }, createdAt);
-          return [manifest, listing];
-        },
-      });
-    }
+    } else parts.push(await moduleAsset(m, input.license));
   }
   for (const s of input.samples ?? []) {
     const f = await fileOf({ ...s, path: slug(s.title) + '.wav', mime: s.mime ?? 'audio/wav' });
@@ -188,24 +207,23 @@ export async function projectAssets(given: ProjectAssetsInput): Promise<Asset[]>
     });
   }
   for (const p of input.presets ?? []) {
-    const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.sha);
+    const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:' + a.moduleKind);
     parts.push({
       key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: underLicense(presetHash(p), input.license), dependsOn: dep ? [dep.key] : [], files: [],
-      // A module published with it is linked by its listing and manifest coordinates (works.md: preset → module), so a
-      // studio that loaded the module from the network finds and applies it. The `wubl:sha256:` id stays for this studio.
-      // Links come from build only: the content hash (MODIFIED) does not change.
+      // A Web module can also be found by its published coordinates. The local ID keeps the exact version and binding.
       build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset, license: input.license,
         ...(dep ? { links: moduleLinks(dep, owner) } : {}) }, createdAt)],
     });
   }
   const bundle = await Promise.all(input.song.filter(b => !isConversation(b.path)).map(fileOf));
-  const builtIns = (input.modules ?? []).flatMap(m => m.source === 'built-in' ? ['wubl:device:' + m.id] : []);
+  const external = (input.modules ?? []).flatMap(m => m.source === 'built-in' ? ['wubl:device:' + m.id] : []);
+  for (const part of parts) if (part.moduleKind?.startsWith('wasm:')) external.push('wubl:' + part.moduleKind);
   const big = bundle.length > limit.files;
   const withTree = (owner: string, tree: string[] | undefined, createdAt?: number) => {
     if (big && !tree) throw new Error(`A song of ${bundle.length} files needs a tree`);
     const links = [...partLinks(big ? parts.filter(p => p.kind !== 'sample') : parts, owner), ...originLinks(input.origin, owner)];
     const e = item(owner, { type: 'song', d: songD, title: input.title, license: input.license, files: bundle.map(b => b.ref).filter(r => !big || r.path === 'project.json'),
-      ...(builtIns.length ? { external: builtIns } : {}), links, ...originCredit(input.origin, owner) }, createdAt);
+      ...(external.length ? { external } : {}), links, ...originCredit(input.origin, owner) }, createdAt);
     if (tree) e.tags.push(tree);
     if (utf8(JSON.stringify(e)).length > limit.event - 256) throw new Error('This song names too many parts for one event');
     const preview = input.songPreview;

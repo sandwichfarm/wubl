@@ -1,4 +1,7 @@
-# Reproducing the FLOW dependencies
+# Reproducing the historical Napplet FLOW dependencies
+
+Studio uses the [standalone FLOW pin](../../vendor/README.md) for new modules.
+These earlier bindings remain necessary for existing Napplet artifacts.
 
 The app and the standalone shim run offline. The committed inputs let a
 frozen install use the draft bindings before their first registry release.

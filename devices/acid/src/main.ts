@@ -1,4 +1,4 @@
-import { paramFromUnit, runDevice, unitFromParam } from '@wubl/device';
+import { paramFromUnit, runDevice, unitFromParam } from '@wubl/device/flow';
 import { definition } from './device.ts';
 
 const spec = (id: string) => definition.params.find((p) => p.id === id)!;

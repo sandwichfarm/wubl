@@ -1,8 +1,14 @@
-import type { DeviceMountFrame } from './sink-frame.ts';
+import type { Presentation } from './device-registration.ts';
+import type { DeviceSamples } from './device-samples.ts';
 
 export interface DeviceHandle {
   readonly instanceId: string;
-  readonly frame: HTMLIFrameElement;
+  /** A verified signed identifier may be empty. It is never taken from the guest. */
+  readonly dTag?: string;
+  readonly frame?: HTMLIFrameElement;
+  readonly surface?: HTMLElement;
+  readonly protocol?: 'napplet' | 'flow';
+  readonly projection?: 'iframe' | 'wasm';
   /** sha256 of the mounted artifact (hex). */
   readonly hash: string;
   /** Set handOffInput only after the last reader of a render's effect input. */
@@ -16,7 +22,11 @@ export interface DeviceHandle {
   close(): void;
 }
 
-export interface DeviceRoute extends DeviceMountFrame {
+export interface DeviceRoute {
+  readonly windowId: string;
+  readonly identity: Readonly<Pick<Presentation, 'protocol' | 'projection'> & { hash: string; dTag?: string }>;
+  readonly presentation: Presentation;
+  uploads?: DeviceSamples;
   channelId: string;
   queuedRenders: number;
   reconnecting: boolean;
@@ -32,16 +42,16 @@ export interface DeviceRoute extends DeviceMountFrame {
 
 export function createDeviceHandle(options: {
   instanceId: string;
-  hash: string;
   route: DeviceRoute;
   send: (route: DeviceRoute, payload: unknown, handOffInput: boolean) => void;
   close: (route: DeviceRoute) => void;
 }): DeviceHandle {
-  const { instanceId, hash, route } = options;
+  const { instanceId, route } = options;
   return {
     instanceId,
-    frame: route.frame,
-    hash,
+    frame: route.presentation.frame,
+    get surface() { return route.presentation.surface; },
+    ...route.identity,
     send: (payload, handOffInput = false) => options.send(route, payload, handOffInput),
     onMessage: cb => {
       route.message = cb;

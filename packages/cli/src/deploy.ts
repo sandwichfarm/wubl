@@ -20,7 +20,7 @@ export interface DeployOptions {
 /** Where `wubl deploy` stages the one file it publishes (gitignored). */
 export const PUBLISH_DIR = '.napplet/publish';
 
-export interface Tagged { readonly tags: readonly (readonly string[])[] }
+export interface Tagged { readonly kind?: number; readonly tags: readonly (readonly string[])[] }
 
 /** Every topic must be lowercase without '#', as upstream normalizes them. */
 export function withWublTopic(topics: readonly string[] | undefined, role: string): string[] {
@@ -89,11 +89,41 @@ export function untagged(report: DeployReport): string[] {
   return manifestTags(report).filter((m) => !m.tags.some((t) => t[0] === 't' && t[1] === WUBL_TOPIC)).map((m) => m.target);
 }
 
+function historicalBinding(report: DeployReport): boolean {
+  return !!report.manifests?.length && report.manifests.every(({ item, template, signedEvent }) => {
+    const kind = item?.kind ?? signedEvent?.kind ?? template?.kind;
+    if (kind !== 5129 && kind !== 15129 && kind !== 35129) return false;
+    return [template, signedEvent].every(event => {
+      if (!event) return true;
+      if (event.kind !== undefined && event.kind !== kind) return false;
+      if (!event.tags.some(tag => tag[0] === 't' && tag[1] === WUBL_TOPIC)) return false;
+      const selectors = event.tags.filter(tag => tag[0] === 'T');
+      return selectors.length === 0 || (selectors.length === 1 && selectors[0]!.length === 2 && selectors[0]![1] === 'napplet');
+    });
+  });
+}
+
+async function preflight(args: string[], dir: string): Promise<number> {
+  const pre = await runNapplet([...args, '--dry-run'], { cwd: dir });
+  let report: DeployReport | null = null;
+  try { report = JSON.parse(pre.stdout) as DeployReport; } catch { /* reported below */ }
+  if (!report || pre.code !== 0) {
+    console.error(bad(c.text('napplet deploy --dry-run failed')));
+    console.error(c.muted((pre.stderr || pre.stdout).trim()));
+    return pre.code || 1;
+  }
+  if (!historicalBinding(report) || untagged(report).length) {
+    console.error(bad(c.text('refusing to publish without a Napplet Web manifest and #wubl topic')));
+    return 1;
+  }
+  return 0;
+}
+
 export async function deploy(o: DeployOptions): Promise<number> {
   const log = (s: string) => { if (!o.json) console.log(s); };
   // A module from source is rebuilt; a generated one (wubl make) ships its verified file as is.
   const built = existsSync(join(o.dir, 'src/main.ts'))
-    ? await buildModule(o.dir)
+    ? await buildModule(o.dir, { historical: true })
     : { ...readMeta(o.dir), html: readFileSync(join(o.dir, 'dist/device.html'), 'utf8'), hash: '' };
   if (existsSync(join(o.dir, 'src/main.ts'))) writeModule(o.dir, built);
   const hash = built.hash || createHash('sha256').update(built.html).digest('hex');
@@ -118,12 +148,8 @@ export async function deploy(o: DeployOptions): Promise<number> {
   log(info(`${c.text('napplet')} ${c.muted(shown.join(' '))} ${c.muted('(upstream, --json -i)')}`));
   // A real publish is preceded by a dry run with the same settings: nothing is sent unless every manifest carries #wubl.
   if (!o.dryRun) {
-    const pre = await runNapplet([...args, '--dry-run'], { cwd: o.dir });
-    let preReport: DeployReport | null = null;
-    try { preReport = JSON.parse(pre.stdout) as DeployReport; } catch { /* reported below */ }
-    if (!preReport) { console.error(bad(c.text('napplet deploy --dry-run failed'))); console.error(c.muted((pre.stderr || pre.stdout).trim())); return pre.code || 1; }
-    const missing = untagged(preReport);
-    if (missing.length) { console.error(bad(`${c.text('refusing to publish: no')} ${c.orange('#' + WUBL_TOPIC)} ${c.text('on')} ${missing.join(', ')}`)); return 1; }
+    const code = await preflight(args, o.dir);
+    if (code) return code;
     log(ok(`${c.text('dry run: every manifest carries')} ${c.orange('#' + WUBL_TOPIC)}`));
   }
   const r = await runNapplet(args, { cwd: o.dir });
@@ -134,7 +160,7 @@ export async function deploy(o: DeployOptions): Promise<number> {
     console.error(c.muted((r.stderr || r.stdout).trim().split('\n').map((l) => '   ' + l).join('\n')));
     return r.code || 1;
   }
-  if (o.json) { console.log(JSON.stringify(report, null, 2)); return untagged(report).length ? 1 : r.code; }
+  if (o.json) { console.log(JSON.stringify(report, null, 2)); return r.code || (historicalBinding(report) && !untagged(report).length ? 0 : 1); }
 
   for (const m of report.manifests ?? []) {
     const tags = m.signedEvent?.tags ?? m.template?.tags ?? [];
@@ -153,6 +179,7 @@ export async function deploy(o: DeployOptions): Promise<number> {
     return 1;
   }
   if (r.code !== 0) { log(warn(c.text(`napplet exited ${r.code}`))); return r.code; }
+  if (!historicalBinding(report)) { log(bad(c.text('Expected a Napplet Web manifest'))); return 1; }
   log(o.dryRun
     ? ` ${c.onOrange(' DRY RUN ')} ${c.bold(c.text(`${built.title} would publish as a wubl module`))} ${c.muted('· nothing uploaded or sent')}`
     : ` ${c.onOrange(' PUBLISHED ')} ${c.bold(c.text(`${built.title} is live as a wubl module`))}`);

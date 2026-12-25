@@ -3,6 +3,7 @@ export { kinds, itemKinds, itemTypes, limit, hash, releaseId, coordinate, verify
 export * from './client.ts';
 export { Catalog, type CatalogChange } from './catalog.ts';
 export * from './parse.ts';
+export { modulePublicationKinds } from './module-publication.ts';
 export * from './files.ts';
 export * from './resolution.ts';
 export * from './formats.ts';

@@ -4,8 +4,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { observePage, watchChildren } from './web-profile.mjs';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
+const inline = process.env.WUBL_V8_INLINE === '1';
 const assets = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/assets\//;
 const launch = chromium.launch.bind(chromium);
 const active = new Map();
@@ -41,20 +43,19 @@ async function observe(page) {
   if (active.has(page)) return;
   await localOnly(page.context());
   const cdp = await page.context().newCDPSession(page);
-  const scripts = new Map();
-  cdp.on('Debugger.scriptParsed', ({ url, scriptId, hash }) => {
-    if (assets.test(url) || url === 'about:srcdoc') scripts.set(scriptId, hash);
-  });
-  await cdp.send('Profiler.enable');
-  // Keep the digests of script contexts even after a module is replaced.
-  await cdp.send('Debugger.enable');
+  const sample = await observePage(cdp);
+  const children = [];
+  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(cdp, children) : undefined;
   const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
   await start();
-  const flush = async () => {
-    if (page.isClosed() || page.url() === 'about:blank') return;
-    const { result } = await cdp.send('Profiler.takePreciseCoverage');
-    const values = result.filter(script => scripts.has(script.scriptId))
-      .map(script => ({ ...script, hash: scripts.get(script.scriptId) }));
+  const flush = async (final = false) => {
+    if (page.isClosed()) return;
+    await snapshot?.(final);
+    if (!inline && page.url() === 'about:blank') return;
+    const values = (await sample()).filter(script => inline || assets.test(script.url) || script.url === 'about:srcdoc');
+    for (const { realm, result } of children.splice(0)) {
+      for (const script of result) if (assets.test(script.url)) values.push({ ...script, realm });
+    }
     if (values.length) {
       writeFileSync(join(directory, ++serial + '.json.gz'), gzipSync(JSON.stringify(values), { level: 1 }));
     }
@@ -73,12 +74,12 @@ async function observe(page) {
   active.set(page, flush);
   before(page, 'reload', flush);
   before(page, 'goto', flush);
-  before(page, 'close', flush);
+  before(page, 'close', () => flush(true));
   page.once('close', () => active.delete(page));
 }
 
 async function flushPages(pages) {
-  for (const page of pages) await active.get(page)?.();
+  for (const page of pages) await active.get(page)?.(true);
 }
 
 chromium.launch = async (options = {}) => {

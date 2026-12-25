@@ -6,10 +6,12 @@ import { cargo, inventory, output, root, toolchain } from './rust-tools.mjs';
 import { combine, metrics, nativeReport, readScopes } from './rust-native.mjs';
 import { describe, inventoryFiles } from './rust-report.mjs';
 import { changesSince, markdown } from './rust-summary.mjs';
-import { sourceCoverage, supplementalCoverage } from './rust-lines.mjs';
+import { sourceCoverage, supplementalCoverage, unmappedSources } from './rust-lines.mjs';
+import { sourceIdentity, verifyIdentity } from './source-identity.mjs';
 import { standaloneReport, wasmReport } from './rust-wasm.mjs';
 import { wasmTests } from '../rust/modules.mjs';
 import { coverageInventory, requireCoverage, requireFullSelection } from './rust-gate.mjs';
+import { changedFiles } from './changed-files.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -91,7 +93,7 @@ function collect({ env, scopes }) {
   return { results, failures, supplemental };
 }
 
-function publish({ results, failures, supplemental }, { base, head, changes }) {
+function publish({ results, failures, supplemental }, { base, head, changes, identity }) {
   const native = results.filter(r => r.mode.startsWith('native-'));
   const allNative = native.length ? combine(native.map(r => r.production)) : undefined;
   const compiler = output('rustc', ['+' + toolchain, '-vV']).trim();
@@ -99,10 +101,12 @@ function publish({ results, failures, supplemental }, { base, head, changes }) {
   const sourceLines = sourceCoverage(results, changes);
   const report = {
     complete: !failures.length, failures, selection, base, head, toolchain, compiler, driver, allNative, sourceLines, results,
+    identity, unmappedChanges: unmappedSources([...results, ...supplemental], identity, changes),
     supplemental: supplementalCoverage(results, supplemental, changes),
   };
   writeFileSync(join(out, 'summary.json'), JSON.stringify(report, null, 2) + '\n');
   writeFileSync(join(out, 'summary.md'), markdown(report));
+  writeFileSync(join(out, 'changed-files.md'), changedFiles(report));
   for (const result of [...results, ...supplemental]) {
     for (const field of ['raw', 'production']) {
       const scores = metrics.map(key => {
@@ -128,10 +132,14 @@ try {
   // A selected Wasm module may also link another workspace crate. Compute
   // changes for those source files before collecting the actual LLVM mappings.
   const includesWasm = !values.native && webEntries.length > 0;
-  const sources = inventoryFiles(suites.flatMap(s => includesWasm && s.directory === 'rust' ? workspace : s.crates));
+  const crates = suites.flatMap(s => includesWasm && s.directory === 'rust' ? workspace : s.crates);
+  const sources = inventoryFiles(crates);
   const revision = changesSince(values.base, sources);
+  revision.identity = sourceIdentity(root, sources.map(f => f.path));
   const scopes = readScopes(sources.map(f => f.path), env);
-  publish(collect({ env, scopes }), revision);
+  const measurements = collect({ env, scopes });
+  verifyIdentity(revision.identity, root, inventoryFiles(crates).map(f => f.path));
+  publish(measurements, revision);
 } finally {
   rmSync(staging, { recursive: true, force: true });
 }

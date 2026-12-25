@@ -1,7 +1,7 @@
 /**
  * Modules that arrive as bytes rather than by address: written by the studio's
  * agent, or handed over by a connected one. They are content addressed: the
- * project refers to one as `sha256:<hex of its HTML>`, and the bytes live in
+ * project pins a binding and the hash of its bytes. The bytes live in
  * this browser profile (IndexedDB `wubl-modules`, kept apart from the projects
  * database so its schema never moves). A project that uses one plays on
  * another machine only once the same bytes are there too: saving such a song
@@ -9,23 +9,13 @@
  */
 import { DEVICE_RUNTIME } from './generated/device-runtime.ts';
 import { moduleSource, wrapModule } from './module-source.ts';
+import { isLocalKind, type LocalModule } from './module-kind.ts';
+import { matchesLocalKind } from './module-bytes.ts';
 
 export { moduleSource };
 
-export const LOCAL_PREFIX = 'sha256:';
-export const isLocalKind = (kind: string): boolean => /^sha256:[0-9a-f]{64}$/.test(kind);
-export interface LocalModule {
-  readonly html: string;
-  readonly title: string;
-  /** The module's own JavaScript (what `moduleHtml` wrapped), kept so it can be read and patched. */
-  readonly source?: string;
-  /** The version this one was patched from (`sha256:` kind). */
-  readonly parent?: string;
-  /** What the patch changed, in a few words. */
-  readonly note?: string;
-  /** When it was kept (ms since epoch). */
-  readonly at?: number;
-}
+export { isLocalKind, type LocalModule };
+export { localKind, parseLocalKind } from './module-kind.ts';
 
 const DB = 'wubl-modules';
 const STORE = 'bytes';
@@ -41,6 +31,10 @@ function open(): Promise<IDBDatabase> {
 }
 
 export async function saveLocalModule(kind: string, m: LocalModule): Promise<void> {
+  m = structuredClone(m);
+  if (!matchesLocalKind(kind, m)) throw new Error('module bytes or binding do not match the local identifier');
+  // A repeated import must leave the original editor source and lineage intact.
+  if (await loadLocalModule(kind) || memory.has(kind)) return;
   memory.set(kind, m);
   try {
     const db = await open();
@@ -55,7 +49,7 @@ export async function saveLocalModule(kind: string, m: LocalModule): Promise<voi
 
 export async function loadLocalModule(kind: string): Promise<LocalModule | null> {
   const hit = memory.get(kind);
-  if (hit) return hit;
+  if (hit) return structuredClone(hit);
   try {
     const db = await open();
     const m = await new Promise<LocalModule | undefined>((resolve, reject) => {
@@ -63,7 +57,7 @@ export async function loadLocalModule(kind: string): Promise<LocalModule | null>
       req.onsuccess = () => resolve(req.result as LocalModule | undefined);
       req.onerror = () => reject(req.error);
     });
-    if (m && typeof m.html === 'string') { memory.set(kind, m); return m; }
+    if (m && matchesLocalKind(kind, m)) { memory.set(kind, m); return structuredClone(m); }
   } catch { /* no store yet */ }
   return null;
 }
@@ -85,7 +79,7 @@ export async function listLocalModules(): Promise<string[]> {
 
 /**
  * Copies of modules loaded by address: the author's signed manifest event and the blobs it names, kept in the
- * same store under `address:<address>`. A song file carries them, and the studio mounts one (after checking the
+ * same store by address and immutable event ID. A song file carries them, and the studio mounts one (after checking the
  * signature, the address and every blob) when the address can't be reached.
  */
 export interface AddressCopy {
@@ -94,26 +88,30 @@ export interface AddressCopy {
   readonly blobs: ReadonlyMap<string, Uint8Array>;
 }
 const copies = new Map<string, AddressCopy>();
-const copyKey = (address: string) => `address:${address.trim().replace(/^nostr:/, '')}`;
+const copyKey = (address: string, id?: string) => `address:${address.trim().replace(/^nostr:/, '')}${id ? '#' + id : ''}`;
 
-export async function saveAddressCopy(address: string, c: AddressCopy): Promise<void> {
-  const key = copyKey(address);
-  copies.set(key, c);
+export async function saveAddressCopy(address: string, c: AddressCopy, protocol: 'napplet' | 'flow' = 'napplet'): Promise<void> {
+  // The unqualified key belongs to historical projects. A later FLOW event may share its coordinate.
+  const keys = protocol === 'napplet' ? [copyKey(address)] : [];
+  if (typeof c.event.id === 'string') keys.push(copyKey(address, c.event.id));
+  if (!keys.length) throw new Error('signed FLOW module is missing its event ID');
+  const copy = structuredClone({ title: c.title, event: c.event, blobs: new Map(c.blobs) });
+  for (const key of keys) copies.set(key, copy);
   try {
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put({ title: c.title, event: c.event, blobs: new Map(c.blobs) }, key);
+      for (const key of keys) tx.objectStore(STORE).put(copy, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   } catch (e) { console.warn('[wubl] could not keep a module copy', e); }
 }
 
-export async function loadAddressCopy(address: string): Promise<AddressCopy | null> {
-  const key = copyKey(address);
+export async function loadAddressCopy(address: string, eventId?: string): Promise<AddressCopy | null> {
+  const key = copyKey(address, eventId);
   const hit = copies.get(key);
-  if (hit) return hit;
+  if (hit) return structuredClone(hit);
   try {
     const db = await open();
     const c = await new Promise<AddressCopy | undefined>((resolve, reject) => {
@@ -121,7 +119,7 @@ export async function loadAddressCopy(address: string): Promise<AddressCopy | nu
       req.onsuccess = () => resolve(req.result as AddressCopy | undefined);
       req.onerror = () => reject(req.error);
     });
-    if (c && c.event && c.blobs instanceof Map) { copies.set(key, c); return c; }
+    if (c && c.event && c.blobs instanceof Map) { copies.set(key, c); return structuredClone(c); }
   } catch { /* no store yet */ }
   return null;
 }

@@ -2,7 +2,7 @@
  * Offline render bookkeeping that needs no devices: how a render tells a slow but progressing module from one that
  * stopped answering, the structured failure it reports, and what a freeze has to render (issue #94).
  */
-import { freezeChain, incompleteRender, OfflineRender, regionEnd, renderStart, resolveSidechains, type Arrangement, type Project } from '@wubl/engine';
+import { childrenOf, freezeChain, incompleteRender, OfflineRender, regionEnd, renderStart, resolveSidechains, type Arrangement, type Project } from '@wubl/engine';
 export { trimSilence } from '@wubl/engine';
 
 export type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
@@ -129,6 +129,20 @@ export class RenderWatch extends OfflineRender {
 export function freezeTracks(project: Project, track: number): Set<number> {
   const edges = resolveSidechains(project).map(s => s?.kind === 'track' ? s.track : -1);
   return new Set(freezeChain(edges, track));
+}
+
+/** A selected bounce also needs the source of each sidechain and every child feeding a selected group. */
+export function bounceTracks(project: Project, only: ReadonlySet<number>): Set<number> {
+  const tracks = new Set(only);
+  const inputs = resolveSidechains(project);
+  for (const track of tracks) {
+    const t = project.tracks[track]!;
+    if (t.frozen) continue;
+    if (t.group) for (const child of childrenOf(project, track)) tracks.add(child);
+    const source = inputs[track];
+    if (source?.kind === 'track') tracks.add(source.track);
+  }
+  return tracks;
 }
 
 /** Where a track's last region on the timeline ends (ticks), 0 when it has none. */

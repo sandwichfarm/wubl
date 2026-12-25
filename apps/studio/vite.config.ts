@@ -1,10 +1,23 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { audioStartup, engineBindings, rustModules } from './wasm.ts';
+
+/** A first Workbench audition must still work when the connection drops after Studio loads. */
+const offlineWorkbench: Plugin = {
+  name: 'wubl-offline-workbench',
+  apply: 'build',
+  transformIndexHtml(_html, { bundle }) {
+    const strict = /\/web\/(?:src\/strict|generated\/strict-bootstrap)\.[jt]s$/;
+    return Object.values(bundle ?? {}).flatMap(chunk => {
+      if (chunk.type !== 'chunk' || !strict.test(chunk.facadeModuleId ?? '')) return [];
+      return [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: './' + chunk.fileName } }];
+    });
+  },
+};
 
 export default defineConfig({
   base: './',
-  plugins: [rustModules(), svelte()],
+  plugins: [rustModules(), svelte(), offlineWorkbench],
   worker: { format: 'es', plugins: () => [rustModules()] },
   server: { port: 4317, strictPort: true },
   build: {

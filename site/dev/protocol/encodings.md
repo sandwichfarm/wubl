@@ -5,6 +5,10 @@ description: "The two PCM encodings of the device protocol, f32 and i16b64: thei
 
 # PCM encodings
 
+[Standalone FLOW](/protocol/standalone#render-an-interval) always uses stereo, interleaved little-endian Float32. Each plane takes `count × 8` bytes. Raw sample uploads use acknowledged chunks. A standalone device declares exactly `encodings: ['f32']`.
+
+## Historical Napplet encoding negotiation
+
 ```ts
 // packages/protocol/src/index.ts
 export type Encoding = 'f32' | 'i16b64';

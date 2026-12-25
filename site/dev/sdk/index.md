@@ -13,7 +13,15 @@ export { runDevice, type RunOptions, type SurfaceApi } from './runtime.ts';
 export * from '@wubl/protocol';   // types, checkHello, encodePcm, decodePcm, paramFromUnit, unitFromParam, formatParam
 ```
 
-`@wubl/device` (`packages/device`) is published as `@wubl/device` on JSR and `@wubl.one/device` on npm ([Packages](/tooling/packages) covers installing and the import names). A module in `devices/<id>` depends on the workspace copy, `"@wubl/device": "workspace:*"`. It has two entry points: `@wubl/device` and `@wubl/device/conformance` ([Testing a module](/sdk/testing)). It implements every device-side rule of the [protocol](/protocol/), so a module never handles messages by hand.
+[Packages](/tooling/packages) explains the workspace, JSR and npm import names. Choose the entry point for the selected binding.
+
+| Entry | Where to use it |
+|---|---|
+| `@wubl/device` | Shared DSP and `DeviceDefinition`. Its `runDevice` uses the historical Napplet binding. |
+| `@wubl/device/flow` | Reviewed application builds using `window.flow`. These bundles need an independent application pin. |
+| `@wubl/device/conformance` | [Node and browser test harnesses](/sdk/testing) for either binding |
+
+For standalone files that other users can load, start with the [restricted HTML example](/protocol/standalone#write-a-gain-effect) or a self-contained Wasm processor. The restricted script runs without imports or a global SDK.
 
 A definition is a plain object typed `DeviceDefinition`, passed to `runDevice`. A module is two files: `src/device.ts` exports a `DeviceDefinition` (pure, no DOM, testable in Node), and `src/main.ts` calls `runDevice` with it.
 
@@ -107,7 +115,9 @@ export interface RunOptions {
 }
 ```
 
-`runDevice` (`packages/device/src/runtime.ts`) calls `connectToWubl` from `@wubl/sdk`, accepts the first matching FLOW handle and closes any extra one. It signals `hello` with `transport: "flow"` and routes controls and validated render pulls to `createDeviceCore`. It replies to each pull with the matching block. It also disables the frame's context menu and drag-start. With `definition.surface` and `opts.surface` it builds a root element of that size and calls `surface` once; see [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Outside a wubl shell it shows the notice described in [Outside wubl](/tooling/outside-wubl).
+The standalone entry (`packages/device/src/flow.ts`) registers with `window.flow.define`, sends a stereo `f32` introduction and processes the caller’s borrowed output. It supports the same DSP and surface, optional host motion and fullscreen callbacks, and no shell timeout notice.
+
+The historical `runDevice` (`packages/device/src/runtime.ts`) calls `connectToDeviceFlow` from `@wubl/sdk`, accepts the first matching FLOW handle and closes any extra one. It signals `hello` with `transport: "flow"` and routes controls and validated render pulls to `createDeviceCore`. It replies to each pull with the matching block. It also disables the frame's context menu and drag-start. With `definition.surface` and `opts.surface` it builds a root element of that size and calls `surface` once; see [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Outside a wubl shell it shows the notice described in [Outside wubl](/tooling/outside-wubl).
 
 ## DSP building blocks
 
@@ -140,4 +150,4 @@ Protocol helpers come re-exported: `paramFromUnit`, `unitFromParam` and `formatP
 
 ## The global build
 
-For modules written without a bundler, `packages/device/src/global.ts` exposes this whole package as the global `wubl` (`wubl.runDevice`, `wubl.Osc`, …). `scripts/build-devices.mjs` bundles it into `apps/studio/src/generated/device-runtime.ts`, and the studio inlines it ahead of a runtime module's script. See [Modules written at runtime](/agents/runtime-modules).
+For historical JavaScript Workbench modules, `packages/device/src/global.ts` exposes this whole package as the global `wubl` (`wubl.runDevice`, `wubl.Osc`, …). `scripts/build-devices.mjs` bundles it into `apps/studio/src/generated/device-runtime.ts`, and the studio inlines it ahead of a runtime module's script. See [Modules written at runtime](/agents/runtime-modules).

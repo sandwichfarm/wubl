@@ -72,3 +72,17 @@ pnpm coverage:rust --wasm --only=planner packages/engine/test/planner-wasm.test.
 The [Node test runner](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/cli/src/wasm_bindgen_test_runner/node.rs) loads a profile hook through `NODE_ARGS`. The hook saves the instance’s counters synchronously at exit. All Wasm builds use the same Rust nightly, minicov 0.3.9 and LLVM 23. The [runner’s optional built-in profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) targets LLVM 22 and remains disabled.
 
 The primary Wasm tables measure the studio and worklet alone. Each entry in `supplemental.results` records a binary’s test count, raw profile, production totals and distinct source lines. The planner binary also links sample and time code. Every mapped workspace library contributes to the production counts. `supplemental.sourceLines` counts locations across the standalone profiles once. `supplemental.withStudio` adds the studio and worklet evidence when present. Both unions exclude native profiles.
+
+## Standalone FLOW guests
+
+The [FLOW integration](./flow.md) has its own Cargo workspace. After the same LLVM setup, run the following command from the repository root.
+
+```sh
+pnpm coverage:guests --base=origin/feat/rust-port
+```
+
+The command runs native tests and then invokes the public Wasm ABI from the Node test suite under `flow-guests/tests`. The two builds use private target directories. The Wasm build uses the release linker's memory limits and development optimization level 1 so the render checks keep their normal time budget. Native coverage uses the unoptimized development profile. The profiling export is confined to this test build. Admission, hash checks and performance measurements use the separately built release artifacts.
+
+Inspect `test-results/coverage/guests/summary.json` and the adjacent LLVM exports. The gate checks every crate and source file against the workspace, verifies that both guest binaries contributed to the run, and requires 100% mapped production lines independently on native, Wasm and the union. Compare each target’s mapped locations before drawing conclusions about code generated on only one target. The report retains the compiler version, the ABI test paths and the number of captured Wasm profiles.
+
+Both Rust commands record source hashes in `identity` and stop if a measured source changes during collection. Review `unmappedChanges` alongside the diff. This list includes physical additions without a production line counter, such as comments, declarations, test scopes and multiline expression continuations.

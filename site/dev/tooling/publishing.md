@@ -1,24 +1,49 @@
 ---
 title: "Publishing"
-description: "Publish a module with wubl deploy: the files it stages, the #wubl and #wubl-role topics, the dry run, signer flags and how the studio finds the result."
+description: "Prepare and sign a FLOW publication, verify staged files, keep older Napplet addresses stable and load the result in Studio."
 ---
 
 # Publishing
 
+## Standalone FLOW
+
 ```sh
-pnpm wubl deploy wobble --dry-run --relay wss://relay.example --server https://blossom.example -- --sec nsec1…   # first run
-pnpm wubl deploy wobble --dry-run -- --sec nsec1…                                               # napplet flags after --
-pnpm wubl deploy wobble                                                                         # publish
+pnpm wubl deploy --flow trim.html --dry-run --json \
+  --relay wss://relay.example --server https://blossom.example
 ```
 
-A published module is a NIP-5D napplet: a signed manifest event on relays pointing at one `/index.html` blob on Blossom servers. `wubl deploy` (`packages/cli/src/deploy.ts`) makes sure it is findable as a wubl module and leaves signing, uploading and publishing to the upstream `napplet deploy`.
+The example uses placeholder endpoints. Use your own when preparing a real template. The same command accepts `processor.wasm`. The [first module guide](/start/first-module) shows how to prepare the toolchain and `trim.html`.
 
-## What wubl deploy does
+1. **Check the exact file.** The CLI runs [conformance](/sdk/testing#wubl-check) on the restricted document or binary. It rejects application-only HTML bundles. No relay or blob server is contacted during a dry run.
+2. **Review the template.** Compare `manifests[0].artifactHash` with the SHA-256 of your original bytes. Inspect `manifests[0].template`, including the selector, role, title and server. Keep a distinct address when changing protocols.
+3. **Sign externally.** Give the exact template to a trusted Nostr signer. Save the single returned event as `event.json`. The CLI accepts no key or Napplet signer flags on the FLOW path. Add `--signed event.json` to the dry run above to verify it offline.
+4. **Stage and publish with approval.** Upload the unchanged file to your Blossom server so it can be read at `<server>/<sha256>`. Keep the same arguments and `--signed event.json`, then remove `--dry-run`. The CLI verifies the signature and checks each staged blob against the local digest before contacting any relay. It refuses redirects.
+
+The implementation is in `packages/cli/src/flow-deploy.ts`. Both formats carry one lowercase `["t","wubl"]` topic and a role topic. The protocol selector is separate.
+
+| Artifact | Signed event | Identity and selectors |
+|---|---|---|
+| Restricted HTML | Kind 35129 | A fresh `d` such as `flow-trim-<first 16 hash digits>`, one `["T","flow"]`, an `x` digest and HTTPS `server` hints |
+| Wasm | Kind 1063 | Immutable event ID, one HTTPS `url`, `x` digest, `["m","application/wasm"]` and `["flow","wasm/1"]`. No Web `T`. |
+
+Web selection follows the [proposed NIP-5D split](https://github.com/dskvr/nips/blob/501b802fe1c8ec953f510ff8652bbbff3d1425b9/5D.md#protocol-selection). Treat this as a draft binding. A Web manifest with no uppercase `T` or one `["T","napplet"]` selects the historical runtime. Unknown, malformed and repeated selectors are refused. A matching topic or `hello.transport` cannot override a signed choice.
+
+## Historical Napplet publication
+
+```sh
+pnpm wubl deploy wobble --dry-run --relay wss://relay.example --server https://blossom.example   # first run
+pnpm wubl deploy wobble --dry-run
+pnpm wubl deploy wobble     # only with publication approval
+```
+
+A historical publication uses a NIP-5D Napplet Web document with a signed manifest event on relays pointing at one `/index.html` blob on Blossom servers. `wubl deploy` (`packages/cli/src/deploy.ts`) makes sure it is findable as a wubl module and leaves signing, uploading and publishing to the upstream `napplet deploy`.
+
+## What historical wubl deploy does
 
 1. **Build.** A module with `src/main.ts` is rebuilt to `dist/device.html`. A generated module (from `wubl make`) ships its verified `dist/device.html` as is.
 2. **Stage one file.** It writes the artifact to `.napplet/publish/index.html` (gitignored). NIP-5D publishes exactly one `/index.html`.
 3. **Config.** It ensures `.napplet/config.yaml`. On the first run it creates it from `--relay` and `--server` (both required then) with `sourceDir: .napplet/publish` and `defaultTarget: root`. On every run it normalizes `metadata.topics` (lowercase, no `#`), adds `wubl` and `wubl-<role>` if missing, keeps the author's own topics, comments and order, and fills `metadata.description` if empty with "`<title>`: an instrument for wubl, the music workstation. Load it in wubl: https://wubl.one" (or "an effect").
-4. **Pre-flight.** For a real publish it first runs `napplet deploy --dry-run` with the same settings and refuses to go on unless every manifest carries `["t","wubl"]`.
+4. **Pre-flight.** For a real publish it first runs `napplet deploy --dry-run` with the same settings and refuses to go on unless every manifest has the historical Web binding and `["t","wubl"]`.
 5. **Deploy.** It runs `napplet deploy --json -i --no-zapstore --no-screenshot --source-dir .napplet/publish`, adding `--dry-run`, each `--relay` and `--server`, and everything after `--`.
 6. **Verify.** It reads upstream's JSON report and fails if any manifest lacks `["t","wubl"]`. It prints each target's kind, artifact hash, `t` tags and event id, the relays and the Blossom servers.
 
@@ -41,20 +66,12 @@ Always dry-run first, and publish only when the module's author asks. The `wubl-
 
 ## Signing and keys
 
-Signing is upstream's. Manage keys with `napplet keys …`, and pass any `napplet deploy` flag after `--`, for example a signer:
-
-```sh
-pnpm wubl deploy acid --dry-run -- --sec nsec1…
-```
+Use the upstream Napplet signer and pass its deploy options after `--`. Keep secret keys out of shell history.
 
 `wubl doctor` shows which napplet it will use: `$WUBL_NAPPLET`, `napplet` on `PATH`, or Deno with the pinned `jsr:@napplet/cli`.
 
 ## After publishing
 
-The manifest's address (`naddr1…`, or `nevent1…` for an event) is what users load. In the studio they paste it into LOAD ([Load a module](https://docs.wubl.one/guide/guides/load-a-module.html)), and an agent can pass it to [`load_module`](/reference/agent-tools#load-module). The studio:
+Use a named Web address (`naddr1…`) or an exact event reference (`nevent1…`). Wasm uses an exact event. Paste it into **LOAD** in Studio. The [resolver](https://github.com/sandwichfarm/wubl/blob/main/packages/host/src/resolve.ts) verifies the signed identity, selector and original artifact digest. Studio checks the role and processor behavior in [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) before placement.
 
-1. resolves it with `resolveDevice` (`packages/host/src/resolve.ts`): asks the address's relays plus `DEFAULT_RELAYS` for the newest matching event (8 s), fetches the blob from the manifest's own servers, and has kehto verify the signature and every blob hash;
-2. runs the [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside): a valid `hello` within 8 s, `ready` and one silent block within 1.5 s, and no extra reply;
-3. places the module by the role it declared, and refers to it in the project by its address.
-
-Anything that fails is refused with the reason, as "not a wubl module" when no valid `hello` came back.
+A saved project records the selected projection, protocol and byte pin. If the original is unavailable, restore a verified copy or deliberately switch a compatible slot. A newer publication at the same address cannot silently replace a saved module.

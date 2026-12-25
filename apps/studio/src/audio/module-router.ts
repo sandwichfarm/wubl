@@ -6,10 +6,11 @@ import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts'
 import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
 import { movedTracks } from '../project-change.ts';
-import type { ChainJob, Session } from './sessions.ts';
+import { matchesSession, type ChainJob, type Session } from './sessions.ts';
 import type { OfflineSpans } from './offline-spans.ts';
 
 const NO_EVENTS: readonly DeviceEvent[] = [];
+type BlockSource = Session | 'frozen' | undefined;
 export const WATCHDOG_MS = watchdogLimit(false, false);
 
 
@@ -122,28 +123,31 @@ export abstract class ModuleRouter {
   protected sessionAt(track: number, slot: number): Session | undefined {
     const ref = slot === 0 ? this.project.tracks[track]?.instrument : chainEffects(this.project, track)?.[slot - 1];
     const s = ref ? this.devices.get(ref.id) : undefined;
-    return s?.info.track === track && s.info.slot === slot ? s : undefined;
+    return s?.info.track === track && s.info.slot === slot && matchesSession(s, ref ?? undefined) ? s : undefined;
   }
 
   // Consumed synchronously. MixGraph snapshots the source set and no callback retains these arrays.
-  private sourceScratch?: { insts: (Session | undefined)[]; delivering: number[] };
+  private sourceScratch?: { insts: BlockSource[]; delivering: number[]; frozen: number[] };
   protected collectSources() {
     // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
     const tracks = this.project.tracks;
-    const scratch = this.sourceScratch ??= { insts: [], delivering: [] };
-    const {insts, delivering} = scratch;
+    const scratch = this.sourceScratch ??= { insts: [], delivering: [], frozen: [] };
+    const {insts, delivering, frozen} = scratch;
     insts.length = tracks.length;
     insts.fill(undefined);
     delivering.length = 0;
+    frozen.length = 0;
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i]!;
       if (t.group || (this.renderOnly && !this.renderOnly.has(i))) continue;
-      if (t.frozen) { delivering.push(i); continue; }
+      if (t.frozen) { insts[i] = 'frozen'; frozen.push(i); continue; }
       if (!t.instrument) continue;
       const s = this.sessionAt(i, 0);
       if (s && this.canRender(s)) { insts[i] = s; delivering.push(i); }
       else if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, i, 0, s);
     }
+    // Frozen blocks are available synchronously. All receivers must subscribe before one is delivered.
+    for (const track of frozen) delivering.push(track);
     return scratch;
   }
 
@@ -160,8 +164,12 @@ export abstract class ModuleRouter {
       const ref = effects[k - 1]!;
       if (ref.bypass) continue;
       const s = this.sessionAt(track, k);
-      if (s && s.info.instanceId === ref.id && s.info.kind === ref.kind && this.canRender(s)) return s;
-      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
+      if (s && s.info.instanceId === ref.id && matchesSession(s, ref) && this.canRender(s)) return s;
+      if (this.exporting) this.skip(ref.id, ref.kind, track, k, s);
+      else {
+        job.interrupted = true;
+        return;
+      }
     }
     return undefined;
   }
@@ -188,7 +196,7 @@ export abstract class ModuleRouter {
   }
 
   protected requestInstrument(inst: Session, t: Track, job: ChainJob, events: readonly DeviceEvent[],
-    insts: readonly (Session | undefined)[]) {
+    insts: readonly BlockSource[]) {
     const { track } = job;
     if (!this.exporting && this.sinkWorker && this.routeChain(inst, t, job, events)) return;
     if (this.directOwners.size) this.drainMixerRoute(track, job.t0);
@@ -405,7 +413,7 @@ export abstract class ModuleRouter {
       if (!events.length) continue;
       const ref = plan.effects[i]!;
       const s = this.devices.get(ref.id);
-      if (ref.bypass || !s?.ready || s.info.kind !== ref.kind) continue;
+      if (ref.bypass || !s?.ready || !matchesSession(s, ref)) continue;
       for (const e of events) {
         if (e.kind !== 'param' || e.value !== this.scheduler.baseParam(ref.id, e.id)) continue;
         (s.missedParams ??= new Map()).set(e.id, e.value);

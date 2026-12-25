@@ -1,5 +1,6 @@
 import type { Event as NostrEvent } from 'nostr-tools';
-import { verifyInWasm, type ReadBlob, type Verified } from './verification-wasm.ts';
+import { verifyInWasm, type ReadBlob } from './verification-wasm.ts';
+import { isHash, verdict, type Verified } from './artifact-verdict.ts';
 
 type Reply = Verified | { error: string } | { get: string; servers: string[] };
 let worker: Worker | undefined;
@@ -19,18 +20,14 @@ function browserWorker(): Worker | undefined {
   }
 }
 
-const isHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-
 function parseReply(data: string | Reply): Reply {
   // The native helper writes a JSON line. Parse it here, outside Electron's main process.
   const reply: Record<string, unknown> = typeof data === 'string' ? JSON.parse(data) : data;
   if (reply && typeof reply === 'object') {
-    const { error, get, servers, hash, title, dTag, html } = reply;
+    const { error, get, servers } = reply;
     if (typeof error === 'string') return { error };
     if (isHash(get) && Array.isArray(servers) && servers.every(s => typeof s === 'string')) return { get, servers };
-    if (isHash(hash) && typeof title === 'string' && typeof dTag === 'string' && typeof html === 'string') {
-      return { hash, title, dTag, html };
-    }
+    return verdict(reply);
   }
   throw new Error('invalid publication verifier response');
 }

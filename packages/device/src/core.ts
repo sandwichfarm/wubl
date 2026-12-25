@@ -151,6 +151,7 @@ export interface DeviceCore {
   /** Report a parameter change made on the surface. The shell echoes it back as a scheduled event. */
   setParam(id: string, value: number): void;
   handle(payload: unknown): void;
+  dispose(): void;
 }
 
 type OutputOwnership = 'owned' | 'cloned-on-send';
@@ -273,6 +274,10 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     hello,
     view: (): DeviceView => ({ params: values, activity }),
     start(): void { send(hello); },
+    dispose() {
+      proc?.dispose?.();
+      proc = null;
+    },
     /** Report a parameter change made on the surface. The shell echoes it back as a scheduled event. */
     setParam(id: string, value: number): void { send({ type: 'param', id, value }); },
     handle(payload: unknown): void {

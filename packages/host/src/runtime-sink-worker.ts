@@ -1,4 +1,4 @@
-/** Kehto owns the authenticated guest port. The other ports here are private host control links. */
+/** Kehto owns historical registrations. The host transfers standalone endpoints over a private control link. */
 import { dedicatedWorkerScope, startRuntimeWorker } from '@kehto/shell';
 import type { SinkWorkerCore } from './sink-worker-core.ts';
 

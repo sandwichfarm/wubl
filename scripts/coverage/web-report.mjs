@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { createCoverageSummary } from '@vitest/istanbul-lib-coverage';
+import { unmappedChanges } from './source-identity.mjs';
 
 const metrics = ['lines', 'functions', 'branches', 'statements'];
 const source = /^(?:(?:apps\/(?:studio|web)|(?:devices|packages)\/[^/]+)\/src\/(?!generated\/).+\.(?:ts|tsx|js|svelte)|apps\/desktop\/[^/]+\.cjs|packages\/[^/]+\/bin\/[^/]+\.mjs)$/;
@@ -60,7 +61,7 @@ function lineCounts(lines) {
 
 // Vite, Svelte, Node and Vitest do not emit equivalent function or branch trees.
 // Union only exact source-line keys. Keep other denominators specific to their runner.
-function fileSummary(entries, change) {
+function fileSummary(entries, change, identity) {
   const hits = new Map();
   const runners = {};
   for (const [name, coverage] of entries) {
@@ -73,6 +74,7 @@ function fileSummary(entries, change) {
   const added = lines.filter(([line]) => change === 'new' || change?.has(line));
   return {
     lines: lineCounts(lines), changedLines: lineCounts(added),
+    unmappedChanges: identity && unmappedChanges(identity, change, hits),
     missed: lines.filter(([, count]) => !count).map(([line]) => line),
     missedChanged: added.filter(([, count]) => !count).map(([line]) => line),
     status: change === 'new' ? 'new' : change ? 'modified' : 'unchanged',
@@ -123,7 +125,7 @@ function areas(files) {
   }));
 }
 
-export function summary({ root, sources, changes, base, head }, maps) {
+export function summary({ root, sources, changes, base, head, identity }, maps) {
   const files = {};
   const runners = {};
   const bySource = new Map(Array.from(sources, file => [file, []]));
@@ -138,7 +140,7 @@ export function summary({ root, sources, changes, base, head }, maps) {
   for (const [file, entries] of bySource) {
     const path = relative(root, file).split(sep).join('/');
     if (!entries.length) unmapped.push(path);
-    files[path] = fileSummary(entries, changes.get(file));
+    files[path] = fileSummary(entries, changes.get(file), identity?.files[path]);
   }
   const all = Object.values(files);
   const lines = {
@@ -147,7 +149,7 @@ export function summary({ root, sources, changes, base, head }, maps) {
     newFiles: sum(all.filter(file => file.status === 'new'), 'lines'),
     changedLines: sum(all, 'changedLines'),
   };
-  return { head, base, sourceFiles: all.length, unmapped, lines, runners, areas: areas(files), files };
+  return { head, base, identity, sourceFiles: all.length, unmapped, lines, runners, areas: areas(files), files };
 }
 
 const fraction = ({ covered, total }) => total ? covered + '/' + total + ' (' + (100 * covered / total).toFixed(2) + '%)' : '—';
@@ -217,6 +219,10 @@ export function markdown(report) {
     report.chromium ? 'The inventory covers production TS, TSX, JS and Svelte in Studio, Web, devices and packages, desktop CommonJS and CLI entry points.'
       : 'This report covers desktop CommonJS and CLI entry points.',
     'Generated bindings and third-party code sit outside the inventory. See summary.json for individual files and uncovered lines.',
+    ...report.identity ? [
+      'Inventory SHA-256 ' + report.identity.sha256 + '.',
+      'Each file lists added physical lines without a statement counter under `unmappedChanges`. This includes comments and type declarations.',
+    ] : [],
     '',
     'Unmapped files ' + report.unmapped.length + ' of ' + report.sourceFiles + '.',
     '',

@@ -55,3 +55,16 @@ it('blocks input immediately across overlays and export transitions even at 15 f
   expect(frame.inert).toBe(false);
   stop();
 });
+
+it('updates the drawing rate of a compiled surface even when the slot geometry has not changed', () => {
+  const { tick, stop, frame, store } = fixture();
+  const dataset = { flowSurface: '', fps: '' };
+  Object.assign(frame, { dataset });
+  tick(167);
+  expect(dataset.fps).toBe('15');
+  store.performance.fps = 60;
+  tick(234);
+  expect(dataset.fps).toBe('60');
+  expect(frame.style.left).toBe('20px');
+  stop();
+});

@@ -1,7 +1,7 @@
 // Stage the npm packages: node scripts/release/npm.mjs [--pack] [--version x.y.z]
 //
-// The workspace packages export TypeScript source (`./src/*.ts`), which JSR publishes as is
-// but Node will not run from node_modules. For npm each package is compiled into
+// JSR publishes staged TypeScript source. Node requires JavaScript in node_modules.
+// For npm each package is compiled into
 // `.release/npm/<id>` (dist/*.js + dist/*.d.ts), renamed from `@wubl/<id>` to `@wubl.one/<id>`,
 // and its imports of other wubl packages are rewritten to match. `--pack` also writes a
 // tarball per package into `.release/tarballs` (used by the smoke test and CI). `--version`
@@ -12,7 +12,8 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { IDS, NPM_SCOPE, REPO, ROOT, dir, manifest, npmName, readJson, toNpmSpecifiers } from './packages.mjs';
+import { IDS, NPM_SCOPE, REPO, ROOT, dir, npmName, readJson, toNpmSpecifiers } from './packages.mjs';
+import { stageSources } from './sources.mjs';
 
 const OUT = join(ROOT, '.release/npm');
 const TARBALLS = join(ROOT, '.release/tarballs');
@@ -22,7 +23,7 @@ const override = versionArg > 0 ? process.argv[versionArg + 1] : undefined;
 if (versionArg > 0 && !override) throw new Error('--version needs a value');
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
 
-rmSync(join(ROOT, '.release'), { recursive: true, force: true });
+for (const path of [OUT, TARBALLS]) rmSync(path, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 const walk = (d) => readdirSync(d).filter((f) => f !== 'node_modules').flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
@@ -45,9 +46,9 @@ function siblingPaths(from) {
 
 for (const id of IDS) {
   const src = dir(id);
-  const pkg = { ...manifest(id), ...(override ? { version: override } : {}) };
   const out = join(OUT, id);
-  mkdirSync(out, { recursive: true });
+  const { pkg, extraFiles } = stageSources(id, out);
+  if (override) pkg.version = override;
   // While compiling, let the staged package (and the packages after it, through its declarations)
   // resolve its npm dependencies from the workspace install.
   symlinkSync(join(src, 'node_modules'), join(out, 'node_modules'), 'dir');
@@ -57,17 +58,17 @@ for (const id of IDS) {
   writeFileSync(tsconfig, JSON.stringify({
     extends: relative(out, join(ROOT, 'tsconfig.base.json')),
     compilerOptions: {
-      noEmit: false, declaration: true, rewriteRelativeImportExtensions: true, outDir: 'dist', rootDir: relative(out, join(src, 'src')),
+      noEmit: false, declaration: true, rewriteRelativeImportExtensions: true, outDir: 'dist', rootDir: 'src',
       types: ['node'], resolveJsonModule: true, sourceMap: false,
       // Sibling wubl packages resolve to their already-staged declarations (IDS is in dependency
       // order), so only this package's own sources are compiled and emitted.
       paths: siblingPaths(out),
     },
-    include: [relative(out, join(src, 'src/**/*.ts'))],
-    exclude: [relative(out, join(src, 'src/**/*.test.ts'))],
+    include: ['src/**/*.ts'],
   }, null, 2));
   execFileSync(process.execPath, [tsc, '-p', tsconfig], { stdio: 'inherit', cwd: out });
   rmSync(tsconfig);
+  rmSync(join(out, 'src'), { recursive: true });
 
   for (const file of walk(join(out, 'dist'))) {
     if (/\.(js|d\.ts)$/.test(file)) writeFileSync(file, toNpmSpecifiers(readFileSync(file, 'utf8')));
@@ -107,7 +108,7 @@ for (const id of IDS) {
     keywords: ['wubl', 'napplet', 'nostr', 'audio', 'daw'],
     ...(Object.keys(bin).length ? { bin } : {}),
     exports,
-    files: ['dist', ...(Object.keys(bin).length ? ['bin'] : []), 'README.md', 'LICENSE'],
+    files: ['dist', ...(Object.keys(bin).length ? ['bin'] : []), 'README.md', 'LICENSE', ...extraFiles],
     ...(pkg.dependencies ? { dependencies: deps(pkg.dependencies) } : {}),
     ...(pkg.peerDependencies ? { peerDependencies: pkg.peerDependencies } : {}),
     ...(pkg.peerDependenciesMeta ? { peerDependenciesMeta: pkg.peerDependenciesMeta } : {}),

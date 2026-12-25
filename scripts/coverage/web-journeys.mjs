@@ -27,10 +27,17 @@ const extra = [
 ];
 const additional = {
   'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
+  'flow-studio': 'tests/e2e/flow-studio.mjs',
+  'flow-acid': 'tests/e2e/flow-acid.mjs',
+  'flow-authoring': 'tests/e2e/flow-authoring.mjs',
   'web-actions': 'tests/coverage/web-actions.mjs',
   'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs',
 };
-const expanded = [...journeys, ...extra, ...fixtureNames];
+export const flowJourneys = [
+  'flow-studio', 'flow-acid', 'flow-authoring', 'controls-flow',
+  'torus', 'controls-torus', 'web-modules', 'site',
+];
+const expanded = [...new Set([...journeys, ...extra, ...fixtureNames, ...flowJourneys])];
 
 async function previewPort() {
   const socket = createServer().listen(0, '127.0.0.1');
@@ -84,8 +91,8 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
       'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
     ]) cpSync(source(path), target(path), { recursive: true });
   }
-  const modules = devices.map(({ id, role, html, hash, title }) => {
-    const source = id === 'skin' || id === 'fx-convolve' ? { html, hash, title, dTag: id } : undefined;
+  const modules = devices.map(({ id, role, protocol, projection, html, hash, title }) => {
+    const source = id === 'skin' || id === 'fx-convolve' ? { address: id, protocol, projection, html, hash, title } : undefined;
     return { id, role, source };
   });
   writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(modules));
@@ -151,6 +158,10 @@ async function run({ sandbox, out, name }) {
   };
   for (const key of ['WUBL_TEST_URL', 'WUBL_MEMORY_SHOT', 'WUBL_SHOT_NAME', 'WUBL_DIST', 'WUBL_OLD_DIST', 'WUBL_DEBUG_SHOTS', 'WUBL_BEFORE']) delete env[key];
   if (name === 'viewport') env.WUBL_E2E_PORT = await previewPort();
+  if (name.startsWith('flow-')) {
+    env.WUBL_DIST = join(sandbox, 'apps/studio/dist');
+    env.WUBL_ENGINES = 'chromium';
+  }
   // Keep the 43 consecutive local relay ports below the usual ephemeral
   // port range so the preview server cannot land inside the relay pool.
   if (fixtureNames.includes(name)) env.WUBL_RELAY_BASE = String(18000 + (process.pid % 100) * 128);

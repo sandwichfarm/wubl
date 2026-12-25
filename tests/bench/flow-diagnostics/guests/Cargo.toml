@@ -1,0 +1,28 @@
+[package]
+name = "wubl-diag-examples"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace]
+
+[dependencies]
+flow-guest = { path = "../../../../vendor/flow/crates/flow-guest" }
+wubl-flow-device = { path = "../../../../flow-guests/device" }
+
+[[example]]
+name = "gain"
+path = "gain.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "sine"
+path = "sine.rs"
+crate-type = ["cdylib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -2,6 +2,7 @@
 // substitutes for the external installer, publisher and ContextVM service.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs, {
   appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -140,6 +141,7 @@ async function checkCommands(cli, command) {
   assert.match(about.out, /NAP-FLOW/);
   assert.match(about.out, /studio grants only flow/i);
   assert.match(about.out, /window\.napplet\.flow/);
+  assert.match(about.out, /window\.flow HTML and Wasm/);
   assert.match(about.out, /@wubl\/shim · pinned FLOW/);
   assert.doesNotMatch(about.out, /NAP-INC|\{inc,|@napplet\/nap\/\{?flow/);
   assert.ok(!about.out.includes('\x1b['));
@@ -149,6 +151,7 @@ async function checkCommands(cli, command) {
     const { out } = await command([name, '--help']);
     assert.match(out, new RegExp(name, 'i'));
     if (name === 'check' || name === 'skills') assert.match(out, /NAP-FLOW/);
+    if (name === 'check' || name === 'deploy') assert.match(out, /--flow/);
   }
   assert.match((await command(['unknown', '--help'])).out, /Make instruments/);
   assert.match((await command(['unknown'], 2)).err, /unknown command/);
@@ -187,13 +190,19 @@ async function checkTemplate(cli, command) {
   const fx = join(workspace, 'devices/echo');
   assert.equal(cli.readMeta(fx).role, 'effect');
   assert.match(readFileSync('devices/voice/src/device.ts', 'utf8'), /name: "voice"/);
+  // The historical build command must retain the original binding even if
+  // the source names the direct SDK, as checked by checkConformance below.
+  const entry = join(fx, 'src/main.ts');
+  const direct = readFileSync(entry, 'utf8').replace("'@wubl/device'", "'@wubl/device/flow'");
+  assert.match(direct, /@wubl\/device\/flow/);
+  writeFileSync(entry, direct);
   appendFileSync(join(fx, 'src/main.ts'), '\nimport "./fixture.css";\n');
   writeFileSync(join(fx, 'src/fixture.css'), 'body { color: red }');
   writeFileSync(join(fx, 'build.mjs'), 'export default { name: "fixture", setup() { } };\n');
   assert.match((await command(['build', 'echo'])).out, /sha256/);
   const built = await cli.buildModule(fx, { minify: false, id: 'fx' });
   assert.equal(built.id, 'fx');
-  assert.match(built.html, /<style>[\s\S]*color: red/);
+  assert.match(built.html, /<style>[\s\S]*color:\s*red/);
   assert.match(built.html, /<title>echo<\/title>/);
   return fx;
 }
@@ -244,6 +253,40 @@ async function checkConformance(command) {
   checkReport(renderReport, failed);
 }
 
+async function checkFlowCommands(command) {
+  const file = join(fixtures, 'gain.html');
+  const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+  const args = [file, '--flow', '--json', '--budget', '25'];
+  const checked = await command(['check', ...args]);
+  const direct = bin('conformance/bin/wubl-conformance.mjs', args, 0);
+  for (const json of [checked.out, direct.stdout]) {
+    const report = JSON.parse(json);
+    assert.ok(report.ok);
+    assert.equal(report.protocol, 'flow');
+    assert.equal(report.module.name, 'Inline gain');
+    assert.equal(report.artifact.sha256, sha256);
+  }
+  const deploy = ['deploy', file, '--flow', '--dry-run', '--json'];
+  assert.match((await command([...deploy, '--unknown'], 1)).err, /Unsupported FLOW/);
+  assert.match((await command([...deploy, file], 1)).err, /exactly one/);
+  assert.match((await command(['deploy', '--signed', 'absent'], 1)).err, /requires --flow/);
+  const relay = 'wss://relay.invalid', server = 'https://blob.invalid';
+  const result = await command([...deploy, '--relay', relay, '--server', server]);
+  const plan = JSON.parse(result.out);
+  assert.equal(plan.dryRun, true);
+  assert.deepEqual(plan.relays, [relay]);
+  assert.deepEqual(plan.blossomServers, [server]);
+  assert.equal(plan.manifests.length, 1);
+  const { item, artifactHash, template } = plan.manifests[0];
+  assert.equal(artifactHash, sha256);
+  assert.equal(item.kind, 35129);
+  assert.equal(template.kind, item.kind);
+  for (const [key, value] of [['d', item.target], ['x', sha256], ['T', 'flow'], ['server', server]]) {
+    assert.deepEqual(template.tags.filter(([tag]) => tag === key), [[key, value]]);
+  }
+  assert.ok(template.tags.some(([key, topic]) => key === 't' && topic === 'wubl'));
+}
+
 function checkReport(render, failure) {
   const checks = ['pass', 'skip', 'warn', 'fail'].map(status => ({ title: 'fixture ' + status, status, detail: 'reason' }));
   const upstream = { checks, summary: { passed: 1, failed: 1, skipped: 1, warnings: 1 } };
@@ -286,6 +329,7 @@ try {
   await checkPublishing(command, fx);
   await checkGeneration(cli, command, fixtures, invoke);
   await checkConformance(command);
+  await checkFlowCommands(command);
   await checkPageApi(fixtures);
 } finally {
   hooks.deregister();

@@ -21,7 +21,16 @@ import { AdaptiveQualityPolicy, LiveQuality, type ModuleCost, type PerformanceRe
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, RenderLead, returnsOf, slotOutput, StripBank, type MixLatency, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, frozenBlockReader, isTrackChain, mergeEvents, mixAutoKey, mixPlan, mixStrip, renderBase, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
-import { checkedBlock, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { checkedBlock, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import type { DevicePin } from '@wubl/engine';
+import { matchesSession, verifiedBuiltin } from './sessions.ts';
+import { samePin } from '../module-kind.ts';
+import { FlowMotion } from './flow-motion.ts';
+import { FlowFullscreen } from './flow-fullscreen.ts';
+import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type ModuleSource } from './module-source.ts';
+import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
+
+export { normalizeAddress, type AddressDevice, type ModuleSource };
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { exportWavs } from './wav-export.ts';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
@@ -34,9 +43,6 @@ import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
-import { addressRelays } from '../nostr/address-relays.ts';
-import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
-import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
@@ -65,13 +71,8 @@ export type LiveState = 'off' | 'pending' | 'on' | 'denied';
 
 /** Result of `Studio.probe`: a device loaded by address, tried in quarantine before it may join a track. */
 export type ProbeResult =
-  | { readonly ok: true; readonly hello: Hello; readonly title: string; readonly hash: string; readonly peak?: number }
+  | { readonly ok: true; readonly hello: Hello; readonly title: string; readonly hash: string; readonly pin: DevicePin; readonly peak?: number }
   | { readonly ok: false; readonly reason: string; readonly hello?: Hello };
-
-/** The canonical form of a napplet address (trimmed, without `nostr:`), used as the resolve cache key. */
-export function normalizeAddress(address: string): string {
-  return address.trim().replace(/^nostr:/, '');
-}
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -105,14 +106,8 @@ export interface ExportOpts extends Pick<RenderOpts, 'signal' | 'onWait' | 'allo
   readonly onMissing?: (m: readonly SkippedModule[]) => void;
 }
 
-/** A module loaded by address, verified; `fromCopy` when its bytes came from the kept copy, not the network. */
-export type AddressDevice = ResolvedDevice & { readonly fromCopy?: boolean };
-type ModuleSource = Pick<ResolvedDevice, 'address' | 'html' | 'title' | 'hash'> & { readonly dTag?: string };
-
 /** What a running module loaded from its copy says, on its card and in the status bar. */
 export const FROM_COPY_NOTE = 'plays the copy saved with the song: its address could not be reached';
-
-const blobBytes = (blobs: ReadonlyMap<string, Uint8Array>) => [...blobs.values()].reduce((n, b) => n + b.byteLength, 0);
 
 type Listener = () => void;
 
@@ -133,6 +128,8 @@ export class Studio extends ModuleRouter {
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
   /** The live transport. A render plans its blocks with a scheduler of its own, so nothing done to this one reaches it. */
   scheduler: Scheduler;
+  private readonly flowMotion = new FlowMotion(() => this.exporting ? null : this.audibleFrame);
+  private readonly fullscreen = new FlowFullscreen();
   private readonly startup = new StartupPacing(BLOCK, this.governor, {
     playing: () => this.scheduler.playing && !this.exporting && !this.audioRestarting && this.audio.running ? this.scheduler : undefined,
     returnThroughMaster: () => this.plan.masterFx && this.plan.returns.some(Boolean),
@@ -766,17 +763,16 @@ export class Studio extends ModuleRouter {
       this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1, lat);
     }
     const tracks = this.project.tracks;
-    for (let track = 0; track < tracks.length; track++) {
+    for (const track of delivering) {
       const t = tracks[track]!;
-      if (this.renderOnly && !this.renderOnly.has(track)) continue;
-      if (t.frozen && !t.group) {
+      const inst = insts[track];
+      if (inst === 'frozen') {
         // A frozen track plays its rendered audio: no module renders. Its chain output is ready now.
         readFrozen ??= frozenBlockReader(this.project, plan, carry, SAMPLE_RATE);
-        const pcm = plan.timeline[track] ? this.frozenPcm.get(t.frozen.sample) : undefined;
+        const pcm = plan.timeline[track] ? this.frozenPcm.get(t.frozen!.sample) : undefined;
         this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: NO_PARAMS, effects: t.effects, stage: 0, lat, direct: !!graph.direct[track] }, readFrozen(pcm));
         continue;
       }
-      const inst = insts[track];
       if (!t.instrument || !inst) continue;
       // Note FX go only to an instrument that declared them.
       let notes = plan.notes[track] ?? [];
@@ -814,6 +810,7 @@ export class Studio extends ModuleRouter {
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
     const job: ChainJob = { track: chain, position, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? NO_PARAMS, stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
     const next = this.nextStage(job);
+    if (job.interrupted) { this.retireChain(job); return; }
     if (!next) { this.chainDone(job, pcm); return; }
     this.jobs.set(t0 * RINGS + position, job);
     this.sendStage(next, job, pcm);
@@ -852,7 +849,8 @@ export class Studio extends ModuleRouter {
       return;
     }
     this.jobs.delete(key);
-    this.chainDone(job, out);
+    if (job.interrupted) this.retireChain(job);
+    else this.chainDone(job, out);
   }
 
   protected retireChain(job: Pick<ChainJob, 'track' | 't0' | 'lat'>) {
@@ -946,6 +944,8 @@ export class Studio extends ModuleRouter {
   }
 
   protected stopDevice(s: Session, reason: string): void {
+    this.flowMotion.close(s.handle);
+    this.fullscreen.close(s.handle);
     s.recovery?.cancel();
     s.info.status = 'stopped';
     this.releaseRoute(s);
@@ -973,6 +973,8 @@ export class Studio extends ModuleRouter {
 
   private closeDevice(id: string, session: Session) {
     this.devices.delete(id);
+    this.flowMotion.close(session.handle);
+    this.fullscreen.close(session.handle);
     this.releaseRoute(session);
     session.handle.close();
     if (!session.info.slot) this.sidechains.failTrack(this.delayKeys?.[session.info.track] ?? session.info.track);
@@ -990,19 +992,22 @@ export class Studio extends ModuleRouter {
     return this.syncChains();
   }
 
+  private readonly admissions = new ProcessorAdmissions(() => this.project, (ref, signal) => this.mountDevice(ref, signal));
+
   private async syncChains(restore = false): Promise<void> {
     const wanted = new Map<string, { ref: DeviceRef; track: number; slot: number }>();
     for (const c of allChains(this.project)) {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
       c.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track: c.chain, slot: i + 1 }));
     }
+    this.admissions.cancelSuperseded(wanted);
     this.retireRequests(s => {
       const w = wanted.get(s.info.instanceId);
-      return w?.ref.kind !== s.info.kind || w.track !== s.info.track || w.slot !== s.info.slot;
+      return !w || !matchesSession(s, w.ref) || w.track !== s.info.track || w.slot !== s.info.slot;
     });
     for (const [id, session] of this.devices) {
       // A patch or undo can reuse an instance ID with different code.
-      if (wanted.get(id)?.ref.kind !== session.info.kind) this.closeDevice(id, session);
+      if (!matchesSession(session, wanted.get(id)?.ref)) this.closeDevice(id, session);
     }
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
@@ -1018,7 +1023,7 @@ export class Studio extends ModuleRouter {
       const inflight = this.mounting.get(id);
       // Mounting already (another sync, a reload): wait for that one rather than reporting done before it is.
       if (inflight) { mounts.push(inflight); continue; }
-      const m = this.mountDevice(w.ref).finally(() => this.mounting.delete(id));
+      const m = this.admissions.launch(w.ref).finally(() => this.mounting.delete(id));
       this.mounting.set(id, m);
       mounts.push(m);
     }
@@ -1150,69 +1155,16 @@ export class Studio extends ModuleRouter {
     }, delay);
   }
 
-  /** Devices resolved from napplet addresses this session (address → verified bytes). */
-  private readonly resolved = new Map<string, Promise<AddressDevice>>();
-
-  /** A module loaded by address started from its kept copy (once per address per session): the store flashes it. */
+  private readonly signed = new SignedDevices();
   onFromCopy?: (title: string) => void;
   private readonly toldCopy = new Set<string>();
 
-  /**
-   * Resolve (once) and verify a device published as a napplet. Cached by normalised address for the session.
-   *
-   * Policy for modules loaded by address:
-   *  1. The address comes first: the manifest from relays, the blobs from its servers, verified by kehto.
-   *     Every success keeps a copy here (signed event + blobs, `saveAddressCopy`) when its blobs fit under
-   *     MAX_MODULE_BYTES, so a later save can bundle it in the song file.
-   *  2. If that fails (offline, relays or blob servers gone, bytes that don't verify), the kept copy (from an
-   *     earlier resolve or from a song file) is verified offline with `verifyDevice`: the event must be the one
-   *     the address names, signed by its author, and every blob must match. Only then is it mounted, marked
-   *     `fromCopy`, and the module says it plays "the copy saved with the song".
-   *  3. With no copy, or a copy that fails, the module stays stopped with the network error (and why the copy
-   *     was refused).
-   * A result from the copy is cached for the session like any other: the address is tried again next session.
-   */
-  resolveAddress(address: string): Promise<AddressDevice> {
-    const a = normalizeAddress(address);
-    let p = this.resolved.get(a);
-    if (!p) {
-      p = resolveDevice(a, { relays: addressRelays() }).then(
-        (r) => {
-          if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
-          return r;
-        },
-        async (e: unknown) => {
-          const copy = await loadAddressCopy(a);
-          if (!copy) throw e;
-          try {
-            return { ...(await verifyDevice(a, copy)), fromCopy: true };
-          } catch (why) {
-            throw new Error(`${e instanceof Error ? e.message : String(e)}; the copy saved with the song was refused: ${why instanceof Error ? why.message : String(why)}`);
-          }
-        },
-      );
-      this.resolved.set(a, p);
-      p.catch(() => this.resolved.delete(a));
-    }
-    return p;
+  resolveAddress(address: string, pin?: DevicePin): Promise<AddressDevice> {
+    return this.signed.resolve(address, pin);
   }
 
-  /**
-   * A copy of a module loaded by address for a song file to carry: the one resolved this session, else the one
-   * kept here, verified again (a copy kept from an opened song file is stored as it came). Null when there is none
-   * that verifies, or its blobs are over MAX_MODULE_BYTES.
-   */
-  async addressCopy(address: string): Promise<AddressCopy | null> {
-    const a = normalizeAddress(address);
-    let r: ResolvedDevice | null = null;
-    const session = this.resolved.get(a);
-    if (session) r = await session.catch(() => null);
-    if (!r) {
-      const kept = await loadAddressCopy(a);
-      if (kept) r = await verifyDevice(a, kept).catch(() => null);
-    }
-    if (!r || blobBytes(r.blobs) > MAX_MODULE_BYTES) return null;
-    return { title: r.title, event: { ...r.event }, blobs: r.blobs };
+  addressCopy(address: string, pin?: DevicePin) {
+    return this.signed.copy(address, pin);
   }
 
   /** Last valid hello seen per device kind (bundled id or normalised address). */
@@ -1249,23 +1201,24 @@ export class Studio extends ModuleRouter {
    * an instrument, a tone through an effect. Its output must stay finite and bounded, and `peak` reports how loud
    * it was, so a module that never makes a sound can be told apart from one that works.
    */
-  async probeSource(src: ModuleSource, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
+  async probeSource(src: ModuleSource, opts: { exercise?: boolean; restore?: DeviceRef } = {}): Promise<ProbeResult> {
     const q = await this.quarantine(src);
     if (!q.ok) return { ok: false, reason: q.reason, ...(q.hello ? { hello: q.hello } : {}) };
     const { hello, enc, send, waitFor, inbox } = q;
     try {
       const renderDeadline = performance.now() + PROBE_RENDER_MS;
       send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
-      const bad = { ok: false, reason: 'bad test render', hello } as const;
-      if (!(await waitFor((m) => m.type === 'ready', renderDeadline))) return bad;
+      const bad = () => ({ ok: false, reason: q.fault() ?? 'bad test render', hello }) as const;
+      if (!(await waitFor((m) => m.type === 'ready', renderDeadline))) return bad();
+      if (opts.restore) send({ type: 'state.set', state: { params: opts.restore.params, device: opts.restore.state ?? null } });
       const input = hello.role === 'effect' ? { input: encodePcm(new Float32Array(BLOCK * 2), enc) } : {};
       send({ type: 'render', t0: 0, frames: BLOCK, events: [], bpm: this.project.bpm, playing: false, ...input });
       const blk = await waitFor((m) => m.type === 'block', renderDeadline);
-      if (!blk || blk.t0 !== 0 || blk.frames !== BLOCK || !decodePcm(blk.pcm, BLOCK)) return bad;
+      if (!blk || blk.t0 !== 0 || blk.frames !== BLOCK || !checkedBlock(decodePcm(blk.pcm, BLOCK), BLOCK)) return bad();
       // Exactly one block per render: a second reply in a short grace window fails the probe.
       await sleep(60);
-      if (inbox.some((m) => m.type === 'block' || m.type === 'fault')) return bad;
-      if (!opts.exercise) return { ok: true, hello, title: src.title, hash: src.hash };
+      if (q.fault() || inbox.some((m) => m.type === 'block')) return bad();
+      if (!opts.exercise) return { ok: true, hello, title: src.title, hash: src.hash, pin: pinOf(src) };
       // Play it: four blocks with a note held (instrument) or a 220 Hz tone in (effect).
       let peak = 0;
       for (let b = 1; b <= 4; b++) {
@@ -1281,14 +1234,16 @@ export class Studio extends ModuleRouter {
         send({ type: 'render', t0, frames: BLOCK, events, bpm: this.project.bpm, playing: true, ...extra });
         const out = await waitFor((m) => m.type === 'block' && m.t0 === t0, deadline);
         const pcm = out && out.frames === BLOCK ? decodePcm(out.pcm, BLOCK) : null;
-        if (!pcm) return { ok: false, reason: `no block for a played render (t0 ${t0})`, hello };
+        if (!pcm) return { ok: false, reason: q.fault() ?? `no block for a played render (t0 ${t0})`, hello };
         for (const x of pcm) {
           if (!Number.isFinite(x)) return { ok: false, reason: 'output is not finite (NaN or Infinity) when played', hello };
           peak = Math.max(peak, Math.abs(x));
         }
         if (peak > 4) return { ok: false, reason: `output too loud when played (peak ${peak.toFixed(2)}, must stay under 4)`, hello };
       }
-      return { ok: true, hello, title: src.title, hash: src.hash, peak };
+      return { ok: true, hello, title: src.title, hash: src.hash, pin: pinOf(src), peak };
+    } catch (e) {
+      return { ok: false, reason: q.fault() ?? (e instanceof Error ? e.message : String(e)), hello };
     } finally {
       q.close();
     }
@@ -1318,21 +1273,22 @@ export class Studio extends ModuleRouter {
       wake();
     };
     let closedReason: string | null = null;
-    const mounting = this.host.mount(id, src.html, {
-      title: src.title, hash: src.hash, dTag: src.dTag, timeoutMs: PROBE_HELLO_MS, callerTimed: true,
-    }).then(
+    const controller = new AbortController();
+    const mounting = mountProcessor(this.host, id, src, SAMPLE_RATE, { timeoutMs: PROBE_HELLO_MS, signal: controller.signal }).then(
       (h) => {
         if (done) { h.close(); return null; }
         handle = h;
+        if (h.surface) h.surface.hidden = true;
         return h;
       },
-      () => null,
+      (error: unknown) => { closedReason = error instanceof Error ? error.message : String(error); return null; },
     );
     // The frame is appended synchronously by mount: keep it out of sight.
     const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
     if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
     const close = () => {
       done = true;
+      if (!handle) controller.abort();
       interrupt();
       (handle as DeviceHandle | null)?.close();
       if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
@@ -1359,7 +1315,7 @@ export class Studio extends ModuleRouter {
       throw new Error('Workbench interrupted before reply');
     };
     const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
-    if (!h) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
+    if (!h) { close(); return { ok: false, reason: closedReason ? `handshake failed. ${closedReason}` : 'no handshake in 8 s' }; }
     h.onClosed((r) => { closedReason = r; wake(); });
     h.onMessage((p) => {
       if (typeof p !== 'object' || p === null) return;
@@ -1368,7 +1324,11 @@ export class Studio extends ModuleRouter {
       inbox.push(p as Record<string, unknown>); wake();
     });
     const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
-    if (!raw) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
+    if (!raw) {
+      const reason = fault() ?? 'no handshake in 8 s';
+      close();
+      return { ok: false, reason };
+    }
     const hello = checkHello(raw);
     if (typeof hello === 'string') { close(); return { ok: false, reason: hello }; }
     this.kindHellos.set(src.address, hello);
@@ -1424,24 +1384,19 @@ export class Studio extends ModuleRouter {
   private currentMount(ref: DeviceRef): DeviceInfo | undefined {
     const now = findModule(this.project, ref.id);
     if (!now || this.project.tracks[now.chain]?.frozen) return;
-    if (now.ref.kind !== ref.kind) { setTimeout(() => void this.syncDevices(), 0); return; }
-    return { instanceId:ref.id, kind:ref.kind, track:now.chain, slot:now.slot, status:'loading', hello:null };
+    if (now.ref.kind !== ref.kind || !samePin(now.ref.pin, ref.pin)) return;
+    return { instanceId:ref.id, kind:ref.kind, pin:ref.pin, track:now.chain, slot:now.slot, status:'loading', hello:null };
   }
 
-  private async mountDevice(ref: DeviceRef): Promise<void> {
-    let source: Omit<ModuleSource, 'address'> & { fromCopy?: boolean };
+  private async mountDevice(ref: DeviceRef, signal?: AbortSignal): Promise<void> {
+    let source: ModuleSource;
     let handle: DeviceHandle;
     try {
-      const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
-      if (bundled) source = bundled;
-      else if (isNappletAddress(ref.kind)) source = await this.resolveAddress(ref.kind);
-      else if (isLocalKind(ref.kind)) {
-        const local = await loadLocalModule(ref.kind);
-        if (!local) throw new Error('module bytes are not on this machine');
-        source = { html: local.html, title: local.title, hash: ref.kind.slice(7) };
-      } else throw new Error(`unknown device ${ref.kind}`);
-      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, dTag: source.dTag, interactive: bundled?.interactive });
+      source = await processorSource(ref.kind, this.resolveAddress.bind(this), ref.pin ?? null);
+      if (signal?.aborted || !this.currentMount(ref)) return;
+      handle = await mountProcessor(this.host, ref.id, source, SAMPLE_RATE, { signal });
     } catch (e) {
+      if (signal?.aborted) return;
       console.warn('[wubl] mount failed', e);
       const info = this.currentMount(ref);
       if (!info) return;
@@ -1451,25 +1406,25 @@ export class Studio extends ModuleRouter {
     }
     this.failed.delete(ref.id);
     const info = this.currentMount(ref);
-    if (!info) { handle.close(); return; }
+    if (signal?.aborted || !info) { handle.close(); return; }
     if (source.fromCopy) {
       info.note = FROM_COPY_NOTE;
       const a = normalizeAddress(ref.kind);
       if (!this.toldCopy.has(a)) { this.toldCopy.add(a); this.onFromCopy?.(source.title); }
     }
-    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set(), msAvg: 0, msPeak: 0, slowSince: null };
+    const s: Session = { info: { ...info, pin: pinOf(source) }, requestedPin: ref.pin, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set(), msAvg: 0, msPeak: 0, slowSince: null };
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
     handle.onMessage((payload) => this.onDeviceMessage(s, ref, payload));
     // A device that never says hello is stopped rather than left handshaking.
-    setTimeout(() => { if (this.devices.get(ref.id) === s && !s.info.hello) this.stopDevice(s, 'no hello within 8 s'); }, 8000);
+    setTimeout(() => { if (this.devices.get(ref.id) === s && !s.info.hello && s.info.status !== 'stopped') this.stopDevice(s, 'no hello within 8 s'); }, 8000);
   }
 
   private enableResume(s: Session) {
     if (!this.sinkWorker || s.recovery || !s.handle.onReconnecting || !s.handle.onReconnected) return;
     const { instanceId, kind } = s.info;
-    if (s.handle.hash !== BUNDLED_DEVICES.find(d => d.id === kind)?.hash) return;
+    if (s.handle.hash !== s.info.pin?.hash || !BUNDLED_DEVICES.some(d => d.id === kind)) return;
     const current = () => this.devices.get(instanceId) === s && s.info.status !== 'stopped';
     s.recovery = new ChannelResume(s, () => current() && !this.exporting, times => {
       // The old endpoint may have forwarded any of these requests before
@@ -1502,7 +1457,12 @@ export class Studio extends ModuleRouter {
     this.emit();
   }
 
+  private activeTorus(s: Session): boolean {
+    return s.ready && s.info.status === 'streaming' && s.info.kind === 'torus' && verifiedBuiltin(s);
+  }
+
   private onDeviceMessage(s: Session, ref: DeviceRef, payload: unknown): void {
+    if (this.devices.get(ref.id) !== s || s.info.status === 'stopped') return;
     if (typeof payload !== 'object' || payload === null) return;
     const m = payload as Record<string, unknown>;
     switch (m.type) {
@@ -1514,6 +1474,7 @@ export class Studio extends ModuleRouter {
         s.ready = true;
         this.readyWaiters.get(s)?.();
         s.info.status = 'streaming';
+        if (this.activeTorus(s)) this.fullscreen.attach(s.handle);
         this.enableResume(s);
         s.lastReply = performance.now();
         void this.deliverSamples(s);
@@ -1521,18 +1482,14 @@ export class Studio extends ModuleRouter {
         this.emit();
         return;
       }
+      case 'fullscreen':
+      case 'motion': {
+        const permission = m.type === 'motion' ? this.flowMotion : this.fullscreen;
+        if (this.activeTorus(s) && typeof m.enabled === 'boolean') permission.request(s.handle, m.enabled);
+        return;
+      }
       case 'state': {
-        if (ref.kind === 'torus' && this.devices.get(ref.id) === s) {
-          if (m.id === 'gesture' && !this.exporting) {
-            const take = m.state as { before?: unknown; changes?: unknown };
-            if (validTorusAction(take?.before) && take.before.action === 'snapshot' && Array.isArray(take.changes)
-              && take.changes.length <= 32 && take.changes.every(validTorusAction)) {
-              this.onTorusGesture?.(ref.id, take.before, take.changes);
-            }
-          } else if (typeof m.id === 'string') {
-            this.captures.get(m.id)?.(ref.id, validTorusAction(m.state) && m.state.action === 'snapshot' ? m.state : null);
-          }
-        }
+        if (ref.kind === 'torus') this.torusState(s, m);
         // Only bundled surfaces may write opaque project data. Keep it bounded,
         // JSON-safe, and separate from state.get replies.
         if (m.id === 'surface' && typeof m.state === 'string' && m.state.length <= 131072
@@ -1551,6 +1508,21 @@ export class Studio extends ModuleRouter {
         const r = this.devices.get(ref.id) === s ? acceptReport(s.info.hello, m) : null;
         if (r) this.onReport(s, r);
       }
+    }
+  }
+
+  private torusState(s: Session, m: Record<string, unknown>) {
+    const id = s.info.instanceId;
+    if (m.id === 'gesture' && !this.exporting) {
+      const take = m.state as { before?: unknown; changes?: unknown; frame?: unknown };
+      if (validTorusAction(take?.before) && take.before.action === 'snapshot' && Array.isArray(take.changes)
+        && take.changes.length <= 32 && take.changes.every(validTorusAction)) {
+        const frame = this.flowMotion.recordedFrame(s.handle, take.frame);
+        if (take.frame !== undefined && frame === undefined) return;
+        this.onTorusGesture?.(id, take.before, take.changes, frame);
+      }
+    } else if (typeof m.id === 'string') {
+      this.captures.get(m.id)?.(id, validTorusAction(m.state) && m.state.action === 'snapshot' ? m.state : null);
     }
   }
 
@@ -1619,7 +1591,7 @@ export class Studio extends ModuleRouter {
     await Promise.all(waits);
   }
 
-  onTorusGesture?: (id: string, before: TorusSnapshot, changes: TorusAction[]) => void;
+  onTorusGesture?: (id: string, before: TorusSnapshot, changes: TorusAction[], frame?: number) => void;
   private captures = new Map<string, (id: string, value: TorusSnapshot | null) => void>();
 
   captureTorus(instance: string): Promise<TorusSnapshot | null> {
@@ -1684,7 +1656,10 @@ export class Studio extends ModuleRouter {
     return this.deviceInfos().map(d => ({ ...d }));
   }
   deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info ?? this.failed.get(instanceId); }
-  frameOf(instanceId: string): HTMLIFrameElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
+  frameOf(instanceId: string): HTMLElement | undefined {
+    const handle = this.devices.get(instanceId)?.handle;
+    return handle?.surface ?? handle?.frame;
+  }
 
   // ---------------------------------------------------------------- samples
 

@@ -4,7 +4,11 @@ The wubl device SDK: write a module as a `DeviceDefinition`, run it with `runDev
 
 ## How a module runs
 
-`runDevice` connects to the host's NAP-FLOW binding in the NIP-5D Web projection. It sends metadata and controls as signals and answers each render pull with one block. The core retains sample-accurate event timing and both `f32` and `i16b64` encodings. Write into the supplied output buffer during `render` only. Its backing store can transfer to the host as soon as the callback returns.
+For a shareable standalone HTML file, use the [restricted FLOW example](https://docs.wubl.one/dev/protocol/standalone). One inert script calls `window.flow.define` with the `wubl.audio/1` profile. The host owns the clock, connections and permissions.
+
+The reviewed built-ins import `runDevice` from `@wubl/device/flow`. This entry needs an independent application pin and sends stereo `f32` results over [standalone FLOW](https://flow.wubl.one/). A downloaded script bundle cannot grant itself that permission.
+
+The root `@wubl/device` export of `runDevice` keeps the historical Napplet Web binding and negotiates `f32` or `i16b64`. Both runtimes preserve sample-accurate event timing. Write into the supplied output buffer only while `render` is active.
 
 ## Install
 
