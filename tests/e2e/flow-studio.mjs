@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { launchBrowser } from './fixtures/static-probe.mjs';
-import { visitStudio, wake } from './fixtures/flow-studio-browser.mjs';
+import { cachedRequests, disconnectedReload, visitStudio, wake } from './fixtures/flow-studio-browser.mjs';
 import {
   arrange, checkRack, freezeReceiver, freezeSender, recordNote, verifyAudio,
   verifyPlayback, verifyRouting, verifySender, verifyTiming,
@@ -178,21 +178,26 @@ async function roundTrip(page, ids) {
   // the failed mount, and verify that stale responses cannot alter the mix.
   await open(page, song);
   await confirmSong(page, editor, ids);
+  await page.waitForFunction(() => window.__wubl.saveState === 'saved');
+  return editor;
 }
 
 async function journey(page, host) {
   const { ids, ...verified } = await exerciseGraph(page);
-  await roundTrip(page, ids);
-  // All restored modules are now loaded. Disconnect even the static file
-  // origin for the final export, playback and recording.
+  const editor = await roundTrip(page, ids);
+  const allowed = await disconnectedReload(page, host);
   const before = host.requests;
+  await confirmSong(page, editor, ids);
+  // No further files should be needed to export, play or record.
+  const localFiles = await cachedRequests(page, allowed);
   await page.context().setOffline(true);
   await verifyAudio(page);
   await verifyPlayback(page);
   const recordedFrames = await recordNote(page);
   const offlineRequests = host.requests - before;
   assert.equal(offlineRequests, 0);
-  return { ...verified, playback: 'muted AudioWorklet', recordedFrames, offlineRequests };
+  assert.equal(await cachedRequests(page, allowed), localFiles);
+  return { ...verified, playback: 'muted AudioWorklet', recordedFrames, localFiles, offlineRequests };
 }
 
 const failures = [];
@@ -201,7 +206,7 @@ for (const engine of engines.split(',').map(name => name.trim())) {
   try {
     for (const base of bases) {
       try {
-        const report = await visitStudio(browser, base, journey);
+        const report = await visitStudio(browser, base, journey, { cache: true });
         console.log(JSON.stringify({ engine, version: browser.version(), base, ...report }));
       }
       catch (cause) { failures.push(new Error(engine + ' at ' + base, { cause })); }

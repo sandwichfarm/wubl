@@ -98,6 +98,8 @@ The installer fetches the exact [FLOW source](https://github.com/sandwichfarm/fl
 
 Run `pnpm build` for the self-contained studio in `apps/studio/dist`. A static host can serve it at the root or a subdirectory. Serve `.wasm` as `application/wasm`. The browser does the work locally.
 
+The [disconnected reload check](tests/e2e/flow-studio.mjs) saves previously requested assets in a disposable browser cache, closes the static host and reloads a mixed project. Studio needs a local copy of its assets to reopen offline. The test supplies that cache. Studio itself does not install a service worker.
+
 For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
 Open **MIDI → PUSH 1 / 2 / 3** to [play with Ableton Push](site/guide/guides/ableton-push.md). All three virtual controllers work without hardware. Push 3 adds a jog wheel, Capture and per-note expression on Poly. Physical support is experimental.

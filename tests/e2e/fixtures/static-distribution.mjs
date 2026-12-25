@@ -78,6 +78,12 @@ export async function distribution(dir, base, { gzip = false } = {}) {
   return {
     url: origin + base, denied, served, downloads,
     get requests() { return requests; },
+    cacheWorker(handler) {
+      const url = base + 'test-local-copy.js';
+      assert.ok(!files.has(url));
+      files.set(url, { type: 'text/javascript', bytes: Buffer.from('(' + handler.toString() + ')()') });
+      return url;
+    },
     // Use this same rejecting listener as a dead end for other destinations,
     // including worker sockets that Playwright's page routes may not see.
     proxy: { server: origin },
@@ -114,6 +120,7 @@ export async function distribution(dir, base, { gzip = false } = {}) {
       return urls;
     },
     close() {
+      if (!server.listening) return;
       server.close();
       server.closeAllConnections();
     },
