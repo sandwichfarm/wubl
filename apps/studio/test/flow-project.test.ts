@@ -185,3 +185,36 @@ it('remembers the signed event chosen in LOAD when reused from the library', asy
   store.addLoaded(store.loaded[0]!);
   expect(store.selectedTrack.instrument).toMatchObject({ kind: address, pin });
 });
+
+it.each([true, false])('refreshes the saved library row only after a new successful LOAD (previous pin: %s)', async pinned => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
+  const address = 'naddr1voice';
+  const previous = { ...builtinPin('acid')!, eventId: '4'.repeat(64) };
+  const latest = { ...builtinPin('drums')!, eventId: '5'.repeat(64) };
+  const first = song();
+  first.studio.probe = vi.fn().mockResolvedValue(result(previous));
+  expect(await first.loadAddress(address)).toBe(true);
+  if (!pinned) storage.set('wubl.loaded', JSON.stringify([{ ...first.loaded[0], pin: undefined }]));
+
+  const current = song();
+  const saved = current.loaded[0]!;
+  expect(saved.pin).toEqual(pinned ? previous : undefined);
+  current.studio.probe = vi.fn().mockResolvedValueOnce({ ok: false, reason: 'invalid signature' })
+    .mockResolvedValue(result(latest, { ...effect, name: 'Echo', color: '#123456' }));
+  expect(await current.loadAddress(address)).toBe(false);
+  expect(current.loaded[0]).toBe(saved);
+  expect(song().loaded[0]).toEqual(saved);
+  expect(await current.loadAddress('nostr:' + address)).toBe(true);
+  expect(current.selectedTrack.effects[0]).toMatchObject({ kind: address, pin: latest });
+  expect(current.loaded).toEqual([{ address, title: 'Echo', role: 'effect', color: '#123456', pin: latest }]);
+  expect(first.selectedTrack.instrument?.pin).toEqual(previous);
+
+  const reopened = song();
+  expect(reopened.loaded).toEqual(current.loaded);
+  reopened.addLoaded(reopened.loaded[0]!);
+  expect(reopened.selectedTrack.effects[0]).toMatchObject({ kind: address, pin: latest });
+});

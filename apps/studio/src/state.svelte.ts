@@ -22,7 +22,8 @@ import { parseLocalKind } from './module-kind.ts';
 import { prepareLocal, type LoadOptions } from './module-bytes.ts';
 import { builtinPin, switchProjection } from './builtin-projection.ts';
 import { processorSource, type ModuleSource } from './audio/module-source.ts';
-import { keepSignedCopies } from './audio/signed-devices.ts';
+import { keepSignedCopies, normalizeAddress } from './audio/signed-devices.ts';
+import { isNappletAddress } from '@wubl/host';
 import type { DevicePin } from '@wubl/engine';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
@@ -1478,10 +1479,16 @@ export class Store {
 
   /** Add a module to the LOAD list. */
   private remember(m: LoadedModule, replaces?: string): void {
-    if (this.loaded.some((x) => x.address === m.address)) return;
-    // A new version goes right after the one it was patched from (older versions stay: tracks may still use them).
-    const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
-    this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
+    const index = this.loaded.findIndex(x => x.address === m.address);
+    if (index >= 0) {
+      // Explicit LOAD refreshes the library row. Existing projects keep their own pins.
+      if (!m.pin?.eventId) return;
+      this.loaded = this.loaded.with(index, m);
+    } else {
+      // Keep local versions next to the one they were patched from.
+      const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
+      this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
+    }
     localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
   }
 
@@ -1510,6 +1517,10 @@ export class Store {
 
   /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
   async moduleBytes(kind: string, pin?: DevicePin | null): Promise<ModuleSource | null> {
+    if (pin === undefined && isNappletAddress(kind)) {
+      const address = normalizeAddress(kind);
+      pin = this.loaded.find(m => m.address === address)?.pin;
+    }
     try { return await processorSource(kind, (...args) => this.studio.resolveAddress(...args), pin); }
     catch { return null; }
   }
