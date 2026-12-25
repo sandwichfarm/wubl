@@ -2,7 +2,7 @@ import { parseStrictDocument } from '@sandwichfarm/flow/strict';
 import { sha256Hex } from '@wubl/host';
 import type { DeviceRef } from '@wubl/engine';
 import { isLocalKind, loadLocalModule, localKind, moduleHtml, moduleSource } from '../modules.ts';
-import { samePin } from '../module-kind.ts';
+import { refusedCopy, samePin } from '../module-kind.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import type { Store } from '../state.svelte.ts';
 import { oneOf, str, ToolError } from './args.ts';
@@ -22,8 +22,25 @@ export interface Target {
   readonly position?: { readonly track: number; readonly slot: number };
 }
 
+/** A rejected archive copy belongs to its slot. A live or cached publication cannot replace it. */
+export function copyRefusal(ref: DeviceRef) {
+  const reason = refusedCopy(ref);
+  return reason === undefined ? undefined : `The copy saved with the song was refused. ${reason}`.trimEnd();
+}
+
+function checkCopy(ref: DeviceRef) {
+  const error = copyRefusal(ref);
+  if (error !== undefined) throw new ToolError(error);
+}
+
+export function instanceHello(store: Store, ref: DeviceRef) {
+  checkCopy(ref);
+  return store.hello(ref) ?? store.studio.helloOfKind(ref.kind);
+}
+
 /** Select the installed instance's bytes, even when the registry has a newer build. */
 export function instancePin(store: Store, ref: DeviceRef) {
+  checkCopy(ref);
   const live = store.studio.deviceInfo(ref.id);
   if (live?.kind === ref.kind && live.pin) {
     if (ref.pin && !samePin(ref.pin, live.pin)) throw new ToolError('Module changed. Check this slot again.');

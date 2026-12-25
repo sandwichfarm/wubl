@@ -173,6 +173,54 @@ async function legacySlot(extra: Partial<DeviceRef> = {}) {
   return { ...context, src, ref, bench };
 }
 
+it('blocks refused slot reads before a stale live pin, cached greeting or publication can be used', async () => {
+  const refusedCopy = { address: signed, reason: 'signature failed' };
+  const { song, bench, probe } = await legacySlot({ pin: undefined, refusedCopy });
+  const live = vi.mocked(song.studio.deviceInfo).mockClear();
+  const cached = vi.spyOn(song.studio, 'helloOfKind');
+  const error = 'The copy saved with the song was refused. signature failed';
+  const calls = [
+    ['get_module_source', selection], ['test_module', selection], ['profile_module', selection],
+    ['analyse_module', selection], ['compare_modules', { ...selection, module_b: 'acid' }],
+    ['patch_module', { ...selection, fork: true, format: 'flow', code: FLOW_INSTRUMENT }],
+    ['check_performance', { track: 1 }], ['describe_module', selection],
+    ['set_param', { ...selection, param: 'level', value: 0.4 }],
+    ['set_params', { ...selection, values: { level: 0.4 } }],
+  ] as const;
+  for (const [name, input] of calls) {
+    expect(await runTool(song, name, input), name).toEqual({ ok: false, error });
+  }
+  expect((await dispatch(song, 'get_session', {})).result).toMatchObject({
+    tracks: expect.arrayContaining([expect.objectContaining({
+      track: 1, instrument: { chain: 0, module: signed, title: signed, status: 'stopped', error },
+    })]),
+  });
+  expect(live).not.toHaveBeenCalled();
+  expect(cached).not.toHaveBeenCalled();
+  expect(song.moduleBytes).not.toHaveBeenCalled();
+  expect(bench).not.toHaveBeenCalled();
+  expect(probe).not.toHaveBeenCalled();
+});
+
+it('scopes refusal to the unpinned reference, including when its reason is empty', async () => {
+  const refusedCopy = { address: signed, reason: '' };
+  const { song, ref, src } = await legacySlot({ pin: undefined, refusedCopy });
+  vi.mocked(song.studio.deviceInfo).mockReturnValue(undefined);
+  expect(await runTool(song, 'get_module_source', selection)).toEqual({
+    ok: false, error: 'The copy saved with the song was refused.',
+  });
+  expect(song.moduleBytes).not.toHaveBeenCalled();
+  const pin = pinOf(src);
+  song.editTrack(0, track => ({ ...track, instrument: { ...ref, pin } }));
+  expect((await dispatch(song, 'get_module_source', selection)).result).toMatchObject({ code: EXAMPLE_MODULE });
+  expect(song.moduleBytes).toHaveBeenLastCalledWith(signed, pin);
+  const other = await legacySlot({ pin: undefined });
+  vi.mocked(other.song.studio.deviceInfo).mockReturnValue(undefined);
+  expect((await dispatch(other.song, 'get_module_source', selection)).result).toMatchObject({ code: EXAMPLE_MODULE });
+  expect(other.song.moduleBytes).toHaveBeenCalledWith(signed, null);
+  expect(instancePin(song, { ...ref, kind: signed + '-other' })).toBeNull();
+});
+
 it('auditions a complete draft against the pinned original with one matched audio attachment', async () => {
   const { song, src, bench } = await legacySlot();
   const encode = vi.spyOn(render, 'renderAttachment').mockResolvedValue('YXVkaW8=');

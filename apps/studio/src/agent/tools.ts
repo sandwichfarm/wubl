@@ -10,12 +10,11 @@ import { COMPOSITION_SCRIPT_TOOLS } from './tools-composition-script.ts';
  */
 import { PROPOSAL_TOOLS } from './tools-proposals.ts';
 import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, clipBars, emptyClip, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_CLIP_BARS, MAX_TRACKS, METER_UNITS, meterBar, validMeter, type Meter, type DeviceRef, type Note } from '@wubl/engine';
-import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind } from '../modules.ts';
 import { consumeSwitchApproval } from './module-revisions.ts';
 import { samePin } from '../module-kind.ts';
-import { authorModule, FORMAT } from './module-authoring.ts';
+import { authorModule, copyRefusal, FORMAT, instanceHello } from './module-authoring.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
 import { MAX_CHAIN, barTicks, beats, bindProject, bool, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
@@ -47,10 +46,6 @@ function titleOf(store: Store, kind: string): string {
   return BUNDLED_DEVICES.find((d) => d.id === kind)?.title ?? store.loaded.find((m) => m.address === kind)?.title ?? kind;
 }
 
-function helloOf(store: Store, ref: DeviceRef): Hello | null {
-  return store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
-}
-
 // A greeting alone cannot tell the historical direct route from standalone FLOW.
 function upgradeHint(store: Store, ref: DeviceRef) {
   const live = store.studio.deviceInfo(ref.id);
@@ -76,8 +71,10 @@ function moduleAt(store: Store, track: number, chain: number): DeviceRef {
 }
 
 function moduleSummary(store: Store, ref: DeviceRef, chain: number) {
+  const error = copyRefusal(ref);
+  if (error !== undefined) return { chain, module: ref.kind, title: ref.kind, status: 'stopped', error };
   const info = store.devices.find((d) => d.instanceId === ref.id);
-  const hello = helloOf(store, ref);
+  const hello = instanceHello(store, ref);
   return {
     chain, module: ref.kind, title: hello?.name ?? titleOf(store, ref.kind), status: info?.status ?? 'loading',
     ...upgradeHint(store, ref),
@@ -179,7 +176,7 @@ export const TOOLS: readonly AgentTool[] = [
     readOnly: true,
     run(store, a) {
       const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
-      const h = helloOf(store, ref);
+      const h = instanceHello(store, ref);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       return {
         module: ref.kind, title: h.name, role: h.role,
@@ -233,7 +230,7 @@ export const TOOLS: readonly AgentTool[] = [
     inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
     run(store, a) {
       const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
-      const h = helloOf(store, ref);
+      const h = instanceHello(store, ref);
       const spec = h?.params.find((p) => p.id === a.param);
       if (!spec) throw new ToolError(`no param "${String(a.param)}"${h ? `; it has ${h.params.map((p) => p.id).join(', ')}` : ' (the module has not started yet)'}`);
       const v = Math.min(spec.max, Math.max(spec.min, numIn(a.value, -1e9, 1e9, 'value')));

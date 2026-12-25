@@ -10,7 +10,7 @@
 import { mergeEvents, PPQ, Scheduler, type DeviceRef, type Project } from '@wubl/engine';
 import type { DeviceEvent, Hello, PerformanceShape, ReportSummary } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
-import { instancePin } from './module-authoring.ts';
+import { instanceHello, instancePin } from './module-authoring.ts';
 import { BIG, play, SR, type Driver } from '../bench/driver.ts';
 import { barBeat, summariseInferred, type KeptEntry, type ModuleReport } from '../audio/reports.ts';
 import { noteName } from '../music/theory.ts';
@@ -140,7 +140,7 @@ function keptOut(kept: ModuleReport, opts: { inferred?: boolean; limit?: number 
 function instrumentOf(store: Store, track: number): { ref: DeviceRef; hello: Hello } {
   const ref = store.project.tracks[track]?.instrument;
   if (!ref) throw new ToolError(`track ${track + 1} has no instrument`);
-  const hello = store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
+  const hello = instanceHello(store, ref);
   if (!hello) throw new ToolError('the module has not started yet: try again in a moment');
   return { ref, hello };
 }

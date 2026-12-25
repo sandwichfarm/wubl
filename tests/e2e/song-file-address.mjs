@@ -212,6 +212,24 @@ async function offlineCopies(browser, host, { project, savedPath }) {
   await b2.context.close();
 }
 
+async function refusedWorkbench(page, why) {
+  await page.evaluate(() => {
+    const store = window.__wubl;
+    store.pick(0);
+    store.deviceSlot = 0;
+    store.setLayout(layout => ({ ...layout, right: { open: true, view: 'bench' } }));
+  });
+  const bench = page.locator('[data-bench]');
+  await bench.locator('[data-bench-test]').click();
+  assert.match(await bench.locator('.err').innerText(), why);
+  assert.equal(await bench.locator('[data-bench-verdict]').count(), 0);
+  await bench.locator('[data-bench-source]').click();
+  const reason = await bench.getByRole('alert').innerText();
+  assert.match(reason, /copy saved with the song was refused/i);
+  assert.match(reason, why);
+  assert.equal(await bench.locator('[data-bench-code]').count(), 0);
+}
+
 async function refusedCopies(browser, host, project) {
   // C: a blob changed in place is refused when the file opens.
   const tampered = new Uint8Array(blob); tampered[tampered.length - 20] ^= 1;
@@ -251,6 +269,7 @@ async function refusedCopies(browser, host, project) {
     }
     const name = await x.page.evaluate(() => window.__wubl.project.name);
     check(`${tag}: ${what} is refused: the module stays stopped`, name === 'tram offline' && dev?.status === 'stopped' && !dev?.name && /refused/.test(dev?.error ?? '') && why.test(dev?.error ?? ''), dev?.error);
+    await refusedWorkbench(x.page, why);
     await x.page.waitForTimeout(500);
     check(`${tag}: and never runs`, (await deviceOf(x.page))?.status === 'stopped');
     assert.equal(x.net.blobs, 0);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { FLOW_INSTRUMENT } from '../agent/flow-instrument.ts';
-  import { authorModule, draftSource, editableSource, instancePin, type Target } from '../agent/module-authoring.ts';
+  import { authorModule, copyRefusal, draftSource, editableSource, instancePin, type Target } from '../agent/module-authoring.ts';
   import { WORKBENCH_TOOLS } from '../agent/tools-workbench.ts';
   import { auditionModule } from '../bench/audition.ts';
   import { downloadBlob } from '../persist.ts';
@@ -34,7 +34,7 @@
   onDestroy(() => { disposed = true; });
 
   const ref = $derived(store.selectedDevice);
-  const key = $derived(fresh ? 'new' : JSON.stringify([kind, ref?.id, ref?.pin]));
+  const key = $derived(fresh ? 'new' : JSON.stringify([kind, ref?.id, ref?.pin, ref && copyRefusal(ref)]));
   const stale = $derived(source && source.key !== key);
   const format = $derived(porting ? 'flow' : source?.format);
   const signedScript = $derived(!source?.local && format === 'javascript');
