@@ -7,29 +7,55 @@ import { flowProfile, installFlowProfile } from '../../../iso/flow-profile.mjs';
 import { arrange, checkRack, verifyAudio, verifyTiming } from '../../../tests/e2e/fixtures/flow-studio-graph.mjs';
 import { launch, profileDir, ready } from './session.mjs';
 
-async function playRoute(page) {
-  const before = await page.evaluate(() => {
+// The one-bar arrangement can be silent before the Playwright timeout. Retain
+// peak observations and the final poll so a failure identifies the missing signal.
+function playingRoute(probe) {
+  const s = window.__wubl;
+  const { studio } = s;
+  const frames = studio.audibleFrame - probe.frame;
+  const callbacks = studio.audio.diagnostics.callbacks - probe.callbacks;
+  const master = Math.max(...s.meters.master);
+  const blocks = probe.counters.map(([id, n]) => studio.healthOf(id).blocks - n);
+  probe.polls++;
+  probe.uiPeak = Math.max(probe.uiPeak, master);
+  probe.enginePeak = Math.max(probe.enginePeak, ...studio.meters.master);
+  probe.latest = { playing: s.playing, frames, callbacks, master, blocks, xruns: s.xruns, error: s.audioError };
+  probe.first ??= probe.latest;
+  if (!probe.playing && s.playing) probe.playing = probe.latest;
+  if (!probe.produced && blocks.every(n => n > 0)) probe.produced = probe.latest;
+  if (!probe.audible && master > 0.01) probe.audible = probe.latest;
+  return s.playing && frames > 4096 && callbacks > 0 && master > 0.01 && blocks.every(n => n > 0);
+}
+
+async function playRoute(page, pins) {
+  const probe = await page.evaluateHandle(() => {
     const s = window.__wubl;
     const counters = s.studio.health().map(d => [d.id, d.blocks]);
+    if (counters.length !== 3) throw new Error('Expected three processors before playback');
     s.backToTimeline();
     s.seek(0);
     s.togglePlay();
-    return { counters, callbacks: s.studio.audio.diagnostics.callbacks, frame: s.studio.audibleFrame };
+    return {
+      counters, callbacks: s.studio.audio.diagnostics.callbacks, frame: s.studio.audibleFrame,
+      polls: 0, uiPeak: 0, enginePeak: 0,
+    };
   });
-  assert.equal(before.counters.length, 3);
-  await page.waitForFunction(({ counters, callbacks, frame }) => {
-    const s = window.__wubl;
-    return s.playing && s.studio.audibleFrame > frame + 4096 && s.studio.audio.diagnostics.callbacks > callbacks
-      && Math.max(...s.meters.master) > 0.01 && counters.every(([id, n]) => s.studio.healthOf(id).blocks > n);
-  }, before);
-  const result = await page.evaluate(() => {
-    const s = window.__wubl;
-    s.togglePlay();
-    return { error: s.audioError, callbacks: s.studio.audio.diagnostics.callbacks };
-  });
-  assert.equal(result.error, '');
-  await page.waitForFunction(() => !window.__wubl.playing);
-  return result.callbacks - before.callbacks;
+  try {
+    await page.waitForFunction(playingRoute, probe);
+    const result = await page.evaluate(before => {
+      const s = window.__wubl;
+      s.togglePlay();
+      return { error: s.audioError, callbacks: s.studio.audio.diagnostics.callbacks - before.callbacks };
+    }, probe);
+    assert.equal(result.error, '');
+    await page.waitForFunction(() => !window.__wubl.playing);
+    return result.callbacks;
+  } catch (cause) {
+    const record = await probe.jsonValue().catch(error => ({ unavailable: error.message }));
+    throw new Error(`Playback failed for ${pins.join(' → ')}\n${JSON.stringify(record)}`, { cause });
+  } finally {
+    await probe.dispose();
+  }
 }
 
 async function routes(page) {
@@ -42,7 +68,7 @@ async function routes(page) {
     assert.ok(ok);
     pins[slot] = projection;
     assert.deepEqual(await checkRack(page, pins), ids);
-    const callbacks = await playRoute(page);
+    const callbacks = await playRoute(page, pins);
     const pcm = await verifyAudio(page);
     const timing = await verifyTiming(page);
     reports.push({ route: pins.slice(0, 2), callbacks, pcm, timing });
