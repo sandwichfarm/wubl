@@ -5,6 +5,7 @@ import { launchBenchmark, starter } from '../../apps/desktop/test/session.mjs';
 import { layoutProof } from '../bench/standalone/chains.mjs';
 import { awaitOpenCounters } from '../bench/sweep/clock-proof.mjs';
 import { launch, ready, layoutHash } from '../bench/sweep/lib.mjs';
+import { observeHeadroom, assertHealthy, assertProgress } from './fixtures/headroom.mjs';
 import { matchingExports } from '../bench/sweep/workload-checks.mjs';
 import {
   installWorkloadInput, setupWorkload, selectWorkloadScene, renderWorkloadScene,
@@ -24,70 +25,8 @@ const layouts = {
 // Both frozen pre-FLOW releases produced these exact bytes on both targets.
 const wav = '28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772';
 
-// Keep actual dispatch and replies untouched. A recovered processor must still fail the test.
-function observe({ masterRing, trackVocoder, liveVocoder }) {
-  const s = window.__wubl, st = s.studio;
-  const { stopDevice, sendRender, onBlock } = st;
-  const state = window.__headroom = { stops:[], liveInput:false, trackInput:false, complete:false };
-  const expected = new Set(s.devices.map(d => d.instanceId));
-  const blocks = new Map();
-  function interval(t0) {
-    if (!blocks.has(t0)) blocks.set(t0, { ids:new Set(), hot:false, audible:false });
-    if (blocks.size > 64) blocks.delete(blocks.keys().next().value);
-    return blocks.get(t0);
-  }
-  function observeInput(track, render) {
-    if (render.sidechain?.some(v => Math.abs(v) > 0)) {
-      if (track === liveVocoder) state.liveInput = true;
-      if (track === trackVocoder) state.trackInput = true;
-    }
-    if (!state.complete && track === masterRing && render.input.some(v => Number.isFinite(v) && Math.abs(v) > 4)) {
-      interval(render.t0).hot = true;
-    }
-  }
-  function observeExport(track, render) {
-    const pass = state.export;
-    if (track === trackVocoder && render.sidechain?.some(v => Math.abs(v) > 0)) pass.trackInput = true;
-    if (track === liveVocoder && render.sidechain) pass.liveInput = true;
-    if (track !== masterRing || pass.first) return;
-    const input = render.input;
-    pass.first = {
-      samples:input.length, excursions:input.filter(v => Math.abs(v) > 4).length,
-      finite:input.every(Number.isFinite), left:input[44], right:input[657],
-    };
-  }
-  st.stopDevice = function(session, reason) {
-    const { kind, track, slot } = session.info;
-    state.stops.push({ kind, track, slot, reason });
-    return stopDevice.call(this, session, reason);
-  };
-  st.sendRender = function(session, render) {
-    if (st.exporting) observeExport(session.info.track, render);
-    else if (render.playing) observeInput(session.info.track, render);
-    return sendRender.call(this, session, render);
-  };
-  st.onBlock = function(session, block) {
-    if (!st.exporting && s.playing && !state.complete) {
-      const { track, instanceId } = session.info;
-      const row = interval(block.t0);
-      if (expected.has(instanceId)) row.ids.add(instanceId);
-      if (track === masterRing) row.audible = block.pcm.some(v => Number.isFinite(v) && Math.abs(v) > 0);
-      state.complete = row.hot && row.audible && row.ids.size === expected.size;
-    }
-    return onBlock.call(this, session, block);
-  };
-}
-
-async function assertHealthy(page) {
-  const health = await page.evaluate(() => ({
-    stops:window.__headroom.stops,
-    streaming:window.__wubl.devices.filter(d => d.status === 'streaming').length,
-  }));
-  assert.deepEqual(health, { stops:[], streaming:spec.count });
-}
-
 async function playAndEdit(page, setup) {
-  await page.evaluate(observe, setup);
+  await page.evaluate(observeHeadroom, setup);
   await awaitOpenCounters(page);
   await page.evaluate(() => window.__wubl.togglePlay());
   await page.waitForFunction(() => {
@@ -99,14 +38,16 @@ async function playAndEdit(page, setup) {
   const proof = await layoutProof(page, spec);
   assert.equal(proof.semanticLayoutHash, layouts[target]);
   for (const [mode, view] of [['MIX', 'mix'], ['ARRANGE', 'timeline']]) {
-    const edit = await page.evaluate(async mode => {
+    const { frontier, ...edit } = await page.evaluate(async mode => {
       const s = window.__wubl;
       s.usePreset(mode);
+      const frontier = s.studio.scheduler.frontier;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { playing:s.playing, view:s.layout.centre.view, track:s.sidechainOf(4)?.kind, live:s.sidechainOf(5)?.kind };
+      return { frontier, playing:s.playing, view:s.layout.centre.view, track:s.sidechainOf(4)?.kind, live:s.sidechainOf(5)?.kind };
     }, mode);
     assert.deepEqual(edit, { playing:true, view, track:'track', live:'live' });
-    await assertHealthy(page);
+    await assertHealthy(page, mode, spec.count);
+    await assertProgress(page, mode, frontier);
   }
 }
 
@@ -132,7 +73,7 @@ async function checkExports(page) {
     assert.equal(result.bits, 16);
     assert.equal(result.peak, 4126);
     assert.equal(result.clipped, 0);
-    await assertHealthy(page);
+    await assertHealthy(page, 'export ' + (pass + 1), spec.count);
   }
   assert.ok(matchingExports(renders[0], renders[1], hashes));
 }
