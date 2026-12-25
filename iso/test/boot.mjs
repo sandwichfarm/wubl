@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, copyFileSync, lstatSync, readFileSync, writeFile
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { processSamples, removalCheck, running } from '../boot-report.mjs';
+import { flowPlayback } from '../flow-playback.mjs';
 import { playback } from '../playback.mjs';
 
 const { values: opt } = parseArgs({ options: {
@@ -21,7 +22,7 @@ const { values: opt } = parseArgs({ options: {
   memory: { type: 'string', default: '4096' }, timeout: { type: 'string', default: '900' }, accel: { type: 'string' },
   'keep-stick': { type: 'boolean', default: false }, append: { type: 'string', default: '' },
   'drive-mode': { type: 'boolean', default: false }, offline: { type: 'boolean', default: false },
-  'data-image': { type: 'string' },
+  'data-image': { type: 'string' }, flow: { type: 'boolean', default: false },
 } });
 if (!opt.iso) throw new Error('--iso is required');
 if (!['bios', 'uefi'].includes(opt.firmware)) throw new Error('Choose bios or uefi');
@@ -29,6 +30,9 @@ if (opt.accel && !['kvm', 'tcg'].includes(opt.accel)) throw new Error('Choose kv
 const dataImage = opt['data-image'] && resolve(opt['data-image']);
 if (dataImage && (dataImage.includes(',') || !lstatSync(dataImage).isFile())) {
   throw new Error('--data-image must be a disposable regular file with no commas in its path');
+}
+if (opt.flow && !(dataImage && opt.offline && opt.accel === 'kvm')) {
+  throw new Error('--flow requires --data-image, --offline and --accel kvm');
 }
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });
@@ -231,7 +235,8 @@ try {
   await keys('spc'); await sleep(kvm ? 8000 : 20000);
   result.playing = await screenshot('studio-playing');
   await keys('spc');
-  result.checks.sound = playback(readFileSync(wavPath), before);
+  const wav = readFileSync(wavPath);
+  result.checks.sound = playback(wav, before);
   result.checks.processes = processSamples(reports());
   // Under TCG the modules cannot render in real time (they report STARVED), so silence there says
   // nothing about the audio path; with KVM it is a failure.
@@ -239,6 +244,7 @@ try {
     if (kvm) throw new Error('no sound reached the sound card');
     result.checks.sound.note = 'not measured: software emulation is too slow for real-time rendering';
   }
+  if (opt.flow) result.checks.flow = flowPlayback(wav, before);
 
   // Close wubl: the session menu takes over the screen. Ctrl+Q quits builds that have a Quit
   // command; the ones without (the desktop menu has no File menu) close their window on Ctrl+W.

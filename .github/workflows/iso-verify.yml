@@ -36,11 +36,12 @@ jobs:
           node-version: 26
       - name: Check image scripts and bundle verification
         run: |
-          for f in iso/build.sh iso/make-iso.sh iso/test/persistence.sh iso/flash/wubl-flash iso/rootfs/usr/lib/wubl/session iso/rootfs/usr/lib/wubl/test-report; do bash -n "$f"; done
+          for f in iso/build.sh iso/make-iso.sh iso/test/persistence.sh iso/test/flow-live.sh iso/flash/wubl-flash iso/rootfs/usr/lib/wubl/session iso/rootfs/usr/lib/wubl/test-report; do bash -n "$f"; done
           for f in iso/rootfs/usr/lib/wubl/screen.sh iso/rootfs/usr/lib/live/boot/9995-wubl.sh iso/rootfs/etc/initramfs-tools/scripts/init-top/wubl iso/rootfs/usr/lib/wubl/automount; do sh -n "$f"; done
           node --test --experimental-test-coverage \
             --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs \
             --test-coverage-include=iso/boot-report.mjs \
+            --test-coverage-include='iso/flow-*.mjs' \
             --test-coverage-include=apps/desktop/asset-digest.mjs \
             --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/*.test.mjs
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
@@ -58,6 +59,7 @@ jobs:
           if [[ "$BRANCH_BUNDLE" == true ]]; then
             test -z "$RELEASE"
             node iso/check-bundle.mjs "$RUNNER_TEMP/linux" "$RUNNER_TEMP/unpacked" > iso/out/linux.json
+            cp "$RUNNER_TEMP/linux/desktop/flow-live.json" iso/out/flow-live.json
             iso/build.sh --bundle "$RUNNER_TEMP/unpacked/wubl-linux-x64"
           else
             test "$GITHUB_EVENT_NAME" != pull_request
@@ -140,6 +142,11 @@ jobs:
         env:
           IMAGE: ${{ needs.image.outputs.name }}
         run: iso/test/persistence.sh "iso/out/$IMAGE" test-results/iso/bios/persistence
+      - name: Play a mixed FLOW project from a disposable profile after USB removal
+        if: inputs.branch_bundle && matrix.firmware == 'bios'
+        env:
+          IMAGE: ${{ needs.image.outputs.name }}
+        run: iso/test/flow-live.sh "iso/out/$IMAGE" iso/out/flow-live.json test-results/iso/bios/flow
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
