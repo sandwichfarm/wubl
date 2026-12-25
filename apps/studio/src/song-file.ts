@@ -22,7 +22,7 @@
  */
 import { allChains, checkProject, contextOf, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type DevicePin, type Project } from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { modulePath, parseLocalKind, samePin, type LocalModule } from './module-kind.ts';
+import { modulePath, parseLocalKind, refusedCopy, samePin, type LocalModule } from './module-kind.ts';
 import { hexOf, matchesLocalKind, moduleBytes, readModule } from './module-bytes.ts';
 import { readConversations, toBundle, type ConvFile, type Imported } from './agent/conversation-file.ts';
 import { licenseId, sampleLicense } from './licenses/catalogue.ts';
@@ -93,13 +93,24 @@ export function localKinds(p: Project): string[] {
   return [...out].sort();
 }
 
+/** Never let a cached publication fill the slot of a rejected attachment, including in archived variants. */
+export function withRefusedCopies(project: Project, refused: ReadonlyMap<string, string>): Project {
+  const song = structuredClone(project);
+  for (const ref of processors(song)) {
+    const reason = refused.get(ref.kind);
+    if (reason !== undefined && !ref.pin) Object.assign(ref, { refusedCopy: { address: ref.kind, reason } });
+  }
+  return song;
+}
+
 interface AddressRef { readonly address: string; readonly key: string; readonly pin?: DevicePin }
 
 /** Two saved variants may use different immutable events at the same mutable address. */
 export function addressRefs(p: Project): AddressRef[] {
   const refs = new Map<string, AddressRef>();
-  for (const { kind: address, pin } of processors(p)) {
-    if (!ADDRESS.test(address)) continue;
+  for (const ref of processors(p)) {
+    const { kind: address, pin } = ref;
+    if (!ADDRESS.test(address) || refusedCopy(ref) !== undefined) continue;
     if (pin && !pin.eventId) throw new Error('signed module pin needs an event ID');
     const key = pin?.eventId ? `${address}#${pin.eventId}` : address;
     if (refs.has(key) && !samePin(refs.get(key)?.pin, pin)) throw new Error('conflicting module pins for one event');

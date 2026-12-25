@@ -846,8 +846,8 @@ export class Store {
    * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
    * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
    */
-  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
-    if (parts.addresses) await keepSignedCopies(p, parts.addresses);
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[]; refusedCopies?: ReadonlyMap<string, string> }> {
+    const refusedCopies = parts.addresses && await keepSignedCopies(p, parts.addresses);
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
     for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
@@ -858,7 +858,7 @@ export class Store {
       const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
       if (!r.ok) refused.push(r.reason);
     }
-    return { refused };
+    return refusedCopies?.size ? { refused, refusedCopies } : { refused };
   }
 
   undo(): void { this.goto(this.edits.past - 1); }

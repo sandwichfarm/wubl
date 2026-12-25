@@ -3,7 +3,7 @@ import type { DeviceHandle } from '@wubl/host';
 import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
 import type { LiveQuality } from './load.ts';
 import type { SinkEvents } from './sink-events.ts';
-import { samePin } from '../module-kind.ts';
+import { refusedCopy, samePin } from '../module-kind.ts';
 import { builtinPin } from '../builtin-projection.ts';
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
@@ -89,7 +89,7 @@ export interface Session {
 }
 
 export function matchesSession(s: Session, ref?: DeviceRef): boolean {
-  return s.info.kind === ref?.kind && samePin(s.requestedPin, ref.pin);
+  return s.info.kind === ref?.kind && samePin(s.requestedPin, ref.pin) && refusedCopy(ref) === undefined;
 }
 
 /** Recheck the admitted bytes against the independent application pin before allowing built-in capabilities. */

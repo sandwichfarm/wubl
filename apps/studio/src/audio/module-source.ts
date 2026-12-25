@@ -3,7 +3,7 @@ import { isNappletAddress, type DeviceHost, type DeviceMountOptions } from '@wub
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { BUNDLED_WASM } from '../generated/wasm-devices.ts';
 import { builtinPin } from '../builtin-projection.ts';
-import { parseLocalKind, samePin, type ModulePayload } from '../module-kind.ts';
+import { parseLocalKind, samePin, sameSource, type ModulePayload } from '../module-kind.ts';
 import { loadLocalModule } from '../modules.ts';
 import type { AddressDevice } from './signed-devices.ts';
 
@@ -101,7 +101,7 @@ export class ProcessorAdmissions {
   cancelSuperseded(wanted: ReadonlyMap<string, { ref: DeviceRef }>): void {
     for (const [id, { ref, controller }] of this.pending) {
       const current = wanted.get(id)?.ref;
-      if (current?.kind !== ref.kind || !samePin(current.pin, ref.pin)) controller.abort();
+      if (!current || !sameSource(current, ref)) controller.abort();
     }
   }
 
@@ -114,7 +114,7 @@ export class ProcessorAdmissions {
       const project = this.project();
       const now = findModule(project, ref.id);
       if (!now || project.tracks[now.chain]?.frozen) return;
-      if (!controller.signal.aborted && now.ref.kind === ref.kind && samePin(now.ref.pin, ref.pin)) return;
+      if (!controller.signal.aborted && sameSource(now.ref, ref)) return;
       ref = now.ref;
     }
   }

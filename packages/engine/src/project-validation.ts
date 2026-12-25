@@ -66,6 +66,10 @@ function checkDevice(value: unknown, bus: boolean): string | null {
   const reason = device_error(bus, field(device?.id), field(device?.kind), field(device?.bypass), field(device?.sidechain));
   if (reason) return reason;
   if (device?.pin !== undefined && !validPin(device.pin)) return 'bad module pin';
+  if (device?.refusedCopy !== undefined) {
+    const refusal = fields(device.refusedCopy);
+    if (typeof refusal?.address !== 'string' || typeof refusal.reason !== 'string' || refusal.reason.length > 512) return 'bad module refusal';
+  }
   return !bus && device?.keymap !== undefined ? checkKeymap(device.keymap) : null;
 }
 

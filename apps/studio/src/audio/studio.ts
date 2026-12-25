@@ -24,7 +24,7 @@ import { DelayBank, isReturn, mixLatency, NO_LATENCY, RenderLead, returnsOf, slo
 import { checkedBlock, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import type { DevicePin } from '@wubl/engine';
 import { matchesSession, verifiedBuiltin } from './sessions.ts';
-import { samePin } from '../module-kind.ts';
+import { refusedCopy, sameSource } from '../module-kind.ts';
 import { FlowMotion } from './flow-motion.ts';
 import { FlowFullscreen } from './flow-fullscreen.ts';
 import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type ModuleSource } from './module-source.ts';
@@ -1384,7 +1384,7 @@ export class Studio extends ModuleRouter {
   private currentMount(ref: DeviceRef): DeviceInfo | undefined {
     const now = findModule(this.project, ref.id);
     if (!now || this.project.tracks[now.chain]?.frozen) return;
-    if (now.ref.kind !== ref.kind || !samePin(now.ref.pin, ref.pin)) return;
+    if (!sameSource(now.ref, ref)) return;
     return { instanceId:ref.id, kind:ref.kind, pin:ref.pin, track:now.chain, slot:now.slot, status:'loading', hello:null };
   }
 
@@ -1392,6 +1392,8 @@ export class Studio extends ModuleRouter {
     let source: ModuleSource;
     let handle: DeviceHandle;
     try {
+      const refusal = refusedCopy(ref);
+      if (refusal !== undefined) throw new Error(`The copy saved with the song was refused. ${refusal}`);
       source = await processorSource(ref.kind, this.resolveAddress.bind(this), ref.pin ?? null);
       if (signal?.aborted || !this.currentMount(ref)) return;
       handle = await mountProcessor(this.host, ref.id, source, SAMPLE_RATE, { signal });

@@ -70,6 +70,8 @@ export interface DeviceRef {
   readonly kind: string;
   /** Older projects without a pin use the historical HTML binding. */
   readonly pin?: DevicePin;
+  /** A rejected unpinned attachment stays stopped on clone and undo. This grants no authority or bytes. */
+  readonly refusedCopy?: { readonly address: string; readonly reason: string };
   readonly params: Readonly<Record<string, number>>;
   readonly state?: unknown;
   /** Bypassed: an effect is skipped in the chain (stays mounted); an instrument silences its track. */

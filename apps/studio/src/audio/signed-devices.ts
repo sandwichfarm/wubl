@@ -17,18 +17,35 @@ export function eventPin(pin?: DevicePin): ArtifactPin | undefined {
   return { eventId, protocol, projection, hash };
 }
 
+/** Only unpinned Web publications can use the historical stopped-slot behavior. */
+function legacyWeb(copy: AddressCopy): boolean {
+  const { kind, tags } = copy.event;
+  if (kind !== 5129 && kind !== 15129 && kind !== 35129) return false;
+  if (!Array.isArray(tags) || !tags.every(Array.isArray)) return false;
+  const selectors = tags.filter(t => t[0] === 'T');
+  const first = selectors[0];
+  return !selectors.length || (selectors.length === 1 && first?.length === 2 && first[1] === 'napplet');
+}
+
 /** Check the signed identity and pin before a song import can update a kept copy. */
 export async function keepSignedCopies(project: Project, copies: ReadonlyMap<string, AddressCopy>) {
   const refs = new Map(addressRefs(project).map(r => [r.key, r]));
   const checked: { address: string; copy: AddressCopy; protocol: DevicePin['protocol'] }[] = [];
+  const refused = new Map<string, string>();
   for (const [key, copy] of copies) {
     const ref = refs.get(key);
     const address = ref?.address ?? key;
     const pin = eventPin(ref?.pin);
     const verified = await verifyDevice(address, copy, pin).catch(async error => {
-      if (pin || !(await loadAddressCopy(address))) throw error;
-      // Older files could include an unrelated broken attachment. Leave an existing copy untouched.
-      return null;
+      // Preserve an unrelated copy already on disk. A referenced failure must never fall back to it.
+      if (!ref && await loadAddressCopy(address)) return null;
+      if (!ref || pin || !legacyWeb(copy)) throw error;
+      // Confirm against the same archive before recording a refusal across project saves.
+      // A transient verifier failure alone must not disable an otherwise valid instrument.
+      return verifyDevice(address, copy).catch(reason => {
+        refused.set(address, (reason instanceof Error ? reason.message : String(reason)).slice(0, 512));
+        return null;
+      });
     });
     if (!verified) continue;
     if (!pin && verified.protocol !== 'napplet') throw new Error('signed FLOW module needs a pin');
@@ -37,6 +54,7 @@ export async function keepSignedCopies(project: Project, copies: ReadonlyMap<str
     checked.push({ address, copy: snapshot, protocol: verified.protocol });
   }
   for (const { address, copy, protocol } of checked) await saveAddressCopy(address, copy, protocol);
+  return refused;
 }
 
 function cacheKey(address: string, pin?: DevicePin): string {

@@ -1,4 +1,4 @@
-import type { DevicePin } from '@wubl/engine';
+import type { DevicePin, DeviceRef } from '@wubl/engine';
 
 /** Unqualified historical bytes are always HTML with the original binding. */
 export type ModulePayload =
@@ -39,4 +39,13 @@ export function modulePath(kind: string): string {
 
 export function samePin(a?: DevicePin, b?: DevicePin): boolean {
   return a === b || (!!a && !!b && a.hash === b.hash && a.protocol === b.protocol && a.projection === b.projection && a.eventId === b.eventId);
+}
+
+/** A refusal belongs only to the original unpinned address. Explicit replacements carry their own pin. */
+export function refusedCopy(ref: DeviceRef): string | undefined {
+  if (!ref.pin && ref.refusedCopy?.address === ref.kind) return ref.refusedCopy.reason;
+}
+
+export function sameSource(a: DeviceRef, b: DeviceRef): boolean {
+  return a.kind === b.kind && samePin(a.pin, b.pin) && refusedCopy(a) === refusedCopy(b);
 }
