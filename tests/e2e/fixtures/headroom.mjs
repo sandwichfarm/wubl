@@ -1,5 +1,28 @@
 import assert from 'node:assert/strict';
 
+// On failure identify incomplete admissions separately from a delayed display.
+// Do not change the workload, extend its 30 s limit or try to launch it again.
+export async function checkStartup(page, setup, options) {
+  try {
+    return await page.evaluate(setup, options);
+  } catch (cause) {
+    const status = await page.evaluate(() => {
+      const { studio, devices } = window.__wubl;
+      const engine = studio.deviceInfos();
+      function count(rows) {
+        const totals = new Map();
+        for (const { status } of rows) totals.set(status, (totals.get(status) ?? 0) + 1);
+        return Object.fromEntries(totals);
+      }
+      const pending = engine.filter(d => d.status !== 'streaming').map(d => ({
+        kind:d.kind, track:d.track, slot:d.slot, state:d.status, error:d.error?.slice(0, 256),
+      }));
+      return { engine:count(engine), ui:count(devices), mounting:studio.mounting.size, pending };
+    });
+    throw new Error('Workload setup failed ' + JSON.stringify(status), { cause });
+  }
+}
+
 // Keep actual dispatch and replies untouched. A recovered processor must still fail the test.
 export function observeHeadroom({ masterRing, trackVocoder, liveVocoder, loaded }) {
   const s = window.__wubl, st = s.studio;

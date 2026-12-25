@@ -5,7 +5,7 @@ import { launchBenchmark, starter } from '../../apps/desktop/test/session.mjs';
 import { layoutProof } from '../bench/standalone/chains.mjs';
 import { awaitOpenCounters } from '../bench/sweep/clock-proof.mjs';
 import { launch, ready, layoutHash } from '../bench/sweep/lib.mjs';
-import { observeHeadroom, assertHealthy, assertProgress } from './fixtures/headroom.mjs';
+import { observeHeadroom, assertHealthy, assertProgress, checkStartup } from './fixtures/headroom.mjs';
 import { matchingExports } from '../bench/sweep/workload-checks.mjs';
 import {
   installWorkloadInput, setupWorkload, selectWorkloadScene, renderWorkloadScene,
@@ -94,7 +94,7 @@ try {
     if (!s.studio.audio.native) s.studio.horizonMs = 40;
   });
   await installWorkloadInput(session, target);
-  const setup = await page.evaluate(setupWorkload, { ...rings, modules:spec.count, startMode:'manual' });
+  const setup = await checkStartup(page, setupWorkload, { ...rings, modules:spec.count, startMode:'manual' });
   assert.equal(setup.loaded.length, spec.count);
   assert.ok(setup.loaded.every(d => d.status === 'streaming'));
   await playAndEdit(page, setup);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertHealthy, assertProgress, observeHeadroom } from './fixtures/headroom.mjs';
+import { assertHealthy, assertProgress, checkStartup, observeHeadroom } from './fixtures/headroom.mjs';
 
 // Model one Playwright evaluation at a time and publish only when the test asks.
 function fixture(t) {
@@ -42,6 +42,25 @@ function fixture(t) {
   };
   return { page, publish, sessions, store, studio, listeners };
 }
+
+test('a failed 64-module launch keeps both readiness views and the original timeout', async t => {
+  const { page, studio, sessions } = fixture(t);
+  const timeout = Error('Workload modules did not become ready');
+  const fail = () => { throw timeout; };
+  studio.mounting.set('one', 42);
+  sessions[3].info.status = 'stopped';
+  sessions[3].info.error = 'admission failed';
+  sessions[4].info.status = 'starved';
+  await assert.rejects(checkStartup(page, fail, { modules:64 }), error => {
+    assert.equal(error.cause, timeout);
+    assert.match(error.message, /"engine":\{"streaming":62,"stopped":1,"starved":1\}/);
+    assert.match(error.message, /"ui":\{"streaming":64\}/);
+    assert.match(error.message, /"mounting":1/);
+    assert.match(error.message, /admission failed/);
+    return true;
+  });
+  assert.equal(await checkStartup(page, ({ modules }) => modules, { modules:64 }), 64);
+});
 
 test('a stale display must catch up on the very next publication', async t => {
   const { page, store, publish, listeners } = fixture(t);

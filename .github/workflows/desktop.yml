@@ -222,6 +222,7 @@ jobs:
           pnpm desktop:install
       - run: node apps/desktop/archive.mjs
       - name: Boot the extracted app and compare the exported scene
+        id: smoke
         shell: bash
         env:
           EXPECTED_WAV: ${{ needs.studio.outputs.wav }}
@@ -244,7 +245,6 @@ jobs:
             test ! -f apps/desktop/test/devices.mjs || xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/devices.mjs --unpacked
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
               xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/flow-smoke.mjs --unpacked
-              TARGET=desktop WUBL_BENCH_EXECUTABLE="$binary" xvfb-run -a node tests/e2e/headroom.mjs
               xvfb-run -a node scripts/coverage/web.mjs --desktop-only --unpacked --require-full --base=HEAD^1
             fi
           else
@@ -267,6 +267,12 @@ jobs:
           done
           node -e "require('node:assert').equal(require('./test-results/native/desktop/smoke.json').export.sha, process.env.EXPECTED_WAV)"
           node apps/desktop/archive.mjs --manifest --unpacked
+          # Keep the 64-module check fatal. Preserve the verified PR bundle if
+          # this last check fails so Live can still boot the very same archive.
+          if [ "$RUNNER_OS" = Linux ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo 'verified_bundle=true' >> "$GITHUB_OUTPUT"
+            TARGET=desktop WUBL_BENCH_EXECUTABLE="$binary" xvfb-run -a node tests/e2e/headroom.mjs
+          fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always() && runner.os == 'Linux' && github.event_name == 'pull_request'
         with:
@@ -275,6 +281,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && (success() || steps.smoke.outputs.verified_bundle == 'true') }}
         with:
           name: wubl-${{ matrix.target }}-${{ github.sha }}
           path: test-results/native/
