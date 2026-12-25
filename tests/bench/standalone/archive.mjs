@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { sha, readJson, repo } from './manifest.mjs';
 
@@ -40,18 +40,66 @@ function inventory(out) {
   return [...known].sort();
 }
 
+// Process the raw data before the diagnostic summary and operator journal.
+// The public records must describe the bytes a reader can actually verify.
+function order(name) {
+  if (name === 'journal.json') return 2;
+  return name.endsWith(join('diagnostics','summary.json')) ? 1 : 0;
+}
+
+function source(files, name, digest) {
+  const file = files.get(name);
+  assert.ok(file && file.originalSha256 === digest, 'Original evidence missing or changed for ' + name);
+  return file;
+}
+
+function publicJournal(data, files) {
+  const state = JSON.parse(data);
+  for (const attempt of state.attempts) {
+    // A job that never wrote a digest must remain unverified.
+    if (!attempt.rawSha256) continue;
+    const subdir = attempt.job.kind === 'diagnostics' ? 'diagnostics' : '';
+    const raw = join(attempt.dir, subdir, 'raw.jsonl');
+    attempt.rawSha256 = source(files, raw, attempt.rawSha256).sha256;
+  }
+  return state;
+}
+
+function publicDiagnostics(data, root, files) {
+  const summary = JSON.parse(data);
+  // A checkpoint interrupted between append and summary can refer to an
+  // earlier prefix. Preserve the incomplete verdict without upgrading it.
+  if (!summary.complete) return summary;
+  const raw = source(files, join(root,'raw.jsonl'), summary.raw.sha256);
+  assert.equal(raw.originalBytes, summary.raw.bytes, 'Original diagnostic byte count changed');
+  summary.raw = { ...summary.raw, bytes:raw.bytes, sha256:raw.sha256 };
+  for (const [arm,build] of Object.entries(summary.builds)) {
+    const asset = join(root,arm+'-assets.json');
+    build.assetsHash = source(files, asset, build.assetsHash).sha256;
+  }
+  return summary;
+}
+
+function publicBytes(name, data, files) {
+  const priority = order(name);
+  if (!priority) return data;
+  const record = priority === 2 ? publicJournal(data, files) : publicDiagnostics(data, dirname(name), files);
+  return Buffer.from(JSON.stringify(record, null, 2)+'\n');
+}
+
 export function pack(out, config, dest, limit = maxArchive) {
   assert.ok(limit <= maxArchive);
-  const names = inventory(out);
+  const names = inventory(out).sort((a,b) => order(a)-order(b));
+  const files = new Map();
   const remove = paths(out, config);
   const index = { format:'gzip-parts-v1', files:[], bytes:0 };
   let n = 0;
   mkdirSync(dest, {mode:0o700});
   for (const name of names) {
     const raw = readFileSync(join(out, name));
-    const data = redact(raw, remove);
+    const data = publicBytes(name, redact(raw, remove), files);
     const file = {
-      name, originalSha256:sha(raw), sha256:sha(data), bytes:data.length, parts:[],
+      name, originalSha256:sha(raw), originalBytes:raw.length, sha256:sha(data), bytes:data.length, parts:[],
     };
     for (let i=0; i<data.length; i+=chunk) {
       const gzip = gzipSync(data.subarray(i,i+chunk), {level:9, mtime:0});
@@ -64,6 +112,7 @@ export function pack(out, config, dest, limit = maxArchive) {
       index.bytes += gzip.length;
     }
     index.files.push(file);
+    files.set(name,file);
   }
   const doc = JSON.stringify(index)+'\n';
   assert.ok(Buffer.byteLength(doc) < maxFile && index.bytes+Buffer.byteLength(doc) <= limit);

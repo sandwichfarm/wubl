@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -81,6 +81,20 @@ function capacity(job) {
 }
 
 const web = (kind,arms) => schedule().filter(job => job.kind === kind && job.target === 'browser' && arms.includes(job.arm));
+
+test('the coverage table distinguishes unavailable or expired jobs from actual launches', t => {
+  const {out,state,put} = fixture(t);
+  const [a,b,c] = schedule('capacity');
+  put(a,[capacity(a)]);
+  state.attempts.push({job:b,dir:b.id,status:'unavailable'}, {job:c,dir:c.id,status:'incomplete'});
+  const series = summarize(out,state).series.capacity;
+  assert.equal(series.scheduled,192);
+  assert.equal(series.attempted,1);
+  assert.equal(series.verified,1);
+  assert.equal(series.missing.length,189);
+  assert.deepEqual(series.unverified,[b.id,c.id]);
+  assert.equal(series.complete,false);
+});
 
 test('strict capacity reports use semantic views without mutating raw evidence', t => {
   const {out,state,put} = fixture(t);
@@ -203,18 +217,7 @@ test('external summaries require a full schedule and independently validated Aci
   writeJson(join(dir,'raw.jsonl.meta.json'),meta);
   const summary = acidSummary(rows,meta);
   writeJson(join(dir,'raw.jsonl.summary.json'),summary);
-  const diagnostics = join(put(schedule('diagnostics')[0]),'diagnostics');
-  mkdirSync(diagnostics);
-  const inventory = {};
-  for (const [arm,{browser}] of Object.entries(builds)) {
-    writeFileSync(join(diagnostics,arm+'-assets.json'),'[]');
-    inventory[arm] = {buildHash:browser.buildHash,assetsHash:sha('[]')};
-  }
-  const raw = JSON.stringify({status:'ok'})+'\n';
-  writeFileSync(join(diagnostics,'raw.jsonl'),raw);
-  state.attempts.at(-1).rawSha256 = sha(raw);
-  writeJson(join(diagnostics,'summary.json'),{complete:true,settings,planned:1,rows:[{}],builds:inventory,
-    raw:{bytes:Buffer.byteLength(raw),sha256:sha(raw)}});
+  diagnosticFixture({state,put},'asset');
   assert.ok(evidenceFor(out,state).every(r => r.external));
   writeJson(join(dir,'raw.jsonl.summary.json'),{...summary,trials:1});
   assert.ok(evidenceFor(out,state)[0].issue);
@@ -248,4 +251,91 @@ test('pack preserves every structured byte after redaction and bounds each gzip 
   assert.equal(sha(uncompressed),file.sha256);
   assert.equal(JSON.parse(uncompressed).source,'<local>');
   assert.throws(() => pack(out,config,join(temp,'overflow'),1024),/limit/);
+});
+
+function diagnosticFixture({state,put}, path, complete = true) {
+  const root = join(put(schedule('diagnostics')[0]),'diagnostics');
+  mkdirSync(root);
+  const inventory = {};
+  const assets = JSON.stringify([{path}]);
+  for (const [arm,{browser}] of Object.entries(builds)) {
+    writeFileSync(join(root,arm+'-assets.json'),assets);
+    inventory[arm] = {buildHash:browser.buildHash,assetsHash:sha(assets)};
+  }
+  const raw = JSON.stringify({status:'ok',path})+'\n';
+  writeFileSync(join(root,'raw.jsonl'),raw);
+  state.attempts.at(-1).rawSha256 = sha(raw);
+  writeJson(join(root,'summary.json'),{complete,settings,planned:1,rows:[{}],builds:inventory,
+    raw:{bytes:Buffer.byteLength(raw),sha256:sha(raw)}});
+  return root;
+}
+
+function unpack(dest, folder, index) {
+  for (const file of index.files) {
+    const bytes = Buffer.concat(file.parts.map(([part,hash]) => {
+      const gzip = readFileSync(join(dest,part));
+      assert.equal(sha(gzip),hash);
+      return gunzipSync(gzip);
+    }));
+    assert.equal(sha(bytes),file.sha256);
+    const path = join(folder,file.name);
+    mkdirSync(dirname(path),{recursive:true});
+    writeFileSync(path,bytes);
+  }
+}
+
+test('published evidence rebuilds the same report after redacting raw records and diagnostic assets', async t => {
+  const context = fixture(t);
+  const {temp,out,state,put} = context;
+  const config = join(temp,'private.json');
+  writeJson(config,{builds:{D:{dist:temp}}});
+  for (const kind of ['workload','startup']) {
+    const job = web(kind,'D')[0];
+    put(job,[{...editing(job),dist:temp,wublBenchDir:join(temp,'package')}]);
+  }
+  const diagnostics = diagnosticFixture(context, temp);
+  const journal = join(out,'journal.json');
+  writeJson(journal,state);
+  const original = readFileSync(journal);
+  const before = await main(['--report','--out',out]);
+  assert.ok(before.series.diagnostics.complete && before.series.workload.verified === 1);
+  const dest = join(temp,'archive'), folder = join(temp,'public');
+  const index = pack(out,config,dest);
+  assert.deepEqual(readFileSync(journal),original);
+  for (const file of index.files) {
+    assert.equal(file.originalSha256,sha(readFileSync(join(out,file.name))));
+    if (file.name.endsWith('raw.jsonl')) assert.notEqual(file.sha256,file.originalSha256);
+  }
+  unpack(dest,folder,index);
+  const rebuilt = await main(['--report','--out',folder]);
+  assert.deepEqual(rebuilt,before);
+  assert.deepEqual(readFileSync(join(folder,'report.json')),readFileSync(join(out,'report.json')));
+  const publicJournal = JSON.parse(readFileSync(join(folder,'journal.json')));
+  const [first] = publicJournal.attempts;
+  const raw = join(folder,first.dir,'raw.jsonl');
+  assert.equal(first.rawSha256,sha(readFileSync(raw)));
+  assert.equal(JSON.parse(readFileSync(raw)).dist,'<local>');
+  writeFileSync(raw,'{}\n');
+  assert.match(evidenceFor(folder,publicJournal)[0].issue,/changed after collection/);
+  writeFileSync(join(diagnostics,'A-assets.json'),'tampered');
+  assert.throws(() => pack(out,config,join(temp,'altered')), /evidence missing or changed/);
+});
+
+test('packing preserves an incomplete checkpoint and rejects changed private rows', async t => {
+  const context = fixture(t);
+  const {temp,out,state,put} = context;
+  const config = join(temp,'private.json');
+  writeJson(config,{builds:{D:{dist:temp}}});
+  const job = web('capacity','D')[0];
+  const dir = put(job,[capacity(job)]);
+  put(web('startup','A')[0],null,'interrupted');
+  diagnosticFixture(context, temp, false);
+  writeJson(join(out,'journal.json'),state);
+  await main(['--report','--out',out]);
+  const dest = join(temp,'archive'), folder = join(temp,'public');
+  unpack(dest,folder,pack(out,config,dest));
+  const result = await main(['--report','--out',folder]);
+  assert.deepEqual(result.series.diagnostics.unverified,['diagnostics']);
+  writeFileSync(join(dir,'raw.jsonl'),'tampered');
+  assert.throws(() => pack(out,config,join(temp,'altered')), /evidence missing or changed/);
 });

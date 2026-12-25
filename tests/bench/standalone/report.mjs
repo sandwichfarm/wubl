@@ -39,11 +39,12 @@ export function summarize(out, state) {
   const statuses = {};
   for (const name of series) {
     const selected = rows.filter(r => r.series === name);
+    const attempted = records.filter(r => r.job.series === name && r.started).length;
     const missing = expected.filter(job => job.series === name && !selected.some(r => r.id === job.id));
     const unverified = selected.filter(r => r.issue).map(r => r.id);
     const failed = selected.filter(r => r.status === 'failed').map(r => r.id);
     statuses[name] = {
-      scheduled:selected.length+missing.length, attempted:selected.length,
+      scheduled:selected.length+missing.length, attempted,
       verified:selected.length-unverified.length, missing:missing.map(job => job.id),
       unverified, failed, complete:!missing.length && !unverified.length,
     };

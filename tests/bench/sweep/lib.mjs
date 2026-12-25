@@ -89,18 +89,20 @@ export function cpuDelta(a, b) {
   const prev = new Map(a.procs.map((r) => [r.pid, r]));
   const joined = [];
   let pct = 0, busiestRenderer = null;
+  let countersValid = b.procs.length > 0 && b.now > a.now;
   for (const r of b.procs) {
     const start = prev.get(r.pid);
     if (!start) { joined.push(r.type); continue; }
     prev.delete(r.pid);
     const k = r.type + (r.util ? ':' + r.util.split('.').pop() : '');
     const delta = (r.cpu - start.cpu) * scale;
+    if (!Number.isFinite(delta) || delta < 0) countersValid = false;
     pct += delta;
     if (r.type === 'renderer') busiestRenderer = Math.max(busiestRenderer ?? 0, delta * 10);
     per[k] = (per[k] ?? 0) + delta;
   }
   // With PID churn this is only the CPU of the surviving processes, never a negative delta.
-  const complete = !prev.size && !joined.length;
+  const complete = countersValid && !prev.size && !joined.length;
   return { pct, per, procs:b.procs.length, complete, ...hostLoad(a,b,pct,complete), joined, left:[...prev.values()].map(r=>r.type),
     maxRendererMsPerSec:complete && busiestRenderer !== null ? +busiestRenderer.toFixed(2) : null };
 }
