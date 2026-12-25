@@ -12,7 +12,7 @@ development time.
 | [Kehto's guest prelude](https://github.com/napplet/web/commit/08cd0ade620126edac8a1ea089c4583a261d2100) | `08cd0ade620126edac8a1ea089c4583a261d2100` | Kehto builds this unreleased binding into its shell. No floating branch is fetched at startup. |
 
 The binding depends on [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
-and the [Web payload proposal](https://github.com/napplet/naps/pull/166).
+and the [Web payload proposal](https://github.com/napplet/naps/pull/166). Both proposals closed without merging. [Wubl #205](https://github.com/sandwichfarm/wubl/issues/205) tracks the pins.
 The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303)
 still needs to allow binary values on the private port for this draft binding
 to conform. The existing sandbox, registration and port stay in place.

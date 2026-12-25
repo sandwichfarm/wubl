@@ -58,7 +58,7 @@ The browser and native mixer preserve their previous rounding points. Each platf
 
 Modules keep the NIP-5D **Web projection**. Browser, desktop and wubl live mount each instance in an opaque sandbox. Kehto opens one `wubl.device` flow on the authenticated frame's existing private port. The studio grants only `flow`. Processing is local, works offline and has no access to the signer, relays, network or persistent storage.
 
-The experimental binding uses the [FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md). [Proposal #170](https://github.com/napplet/naps/pull/170) closed without merging. Binary payloads depend on [Web transfer proposal #166](https://github.com/napplet/naps/pull/166). The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects for the whole envelope. The sandbox and registration work with this binding, but binary conformance requires a change to the wire specification.
+The experimental binding uses the [FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md). Binary payloads use the transfer rules in [Web proposal #166](https://github.com/napplet/naps/pull/166). Both that proposal and [FLOW #170](https://github.com/napplet/naps/pull/170) closed without merging. [Wubl #205](https://github.com/sandwichfarm/wubl/issues/205) tracks interoperability and the pinned dependencies. The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects for the whole envelope. The sandbox and registration work with this binding, but binary conformance requires a change to the wire specification.
 
 At 48,000 ticks per second each tick names one stereo frame. A flow permits up to 256 outstanding pulls. A pull carries a `render` for exactly its start and length. Only one `block` can satisfy the pull ID and interval. Other messages use signals. Typed arrays retain their precision. The binding clones by default and can transfer exclusively owned buffers. Devices can still negotiate the legacy `i16b64` block encoding.
 
@@ -132,7 +132,7 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Further checks | Instructions |
 | --- | --- |
 | wubl live | [Offline boot, audio, drive removal and storage checks](performance/rust/live.md) |
-| Performance comparisons | [Power, thermal state and machine load](performance/rust/conditions.md) |
+| Performance comparisons | [Port assessment and open issues](performance/rust/assessment.md), [power, thermal state and machine load](performance/rust/conditions.md) |
 | Regression and parity checks | [41 groups and 68 Studio journeys](performance/rust/checks.md), [compatibility findings and known limitations](performance/rust/regressions.md) |
 | Coverage measurements | [Coverage tables and comparison checks](performance/rust/coverage.md), [executable lines by file](performance/rust/runs/source-coverage.csv), [Rust counts](performance/rust/runs/rust-coverage.json.gz) and [browser and desktop counts](performance/rust/runs/web-coverage.json.gz) |
 | Static startup and sign-in | [Cold visits, bytes at idle and the first offline sign-in menu](performance/rust/startup.md#opening-sign-in-after-the-site-goes-offline) |

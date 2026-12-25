@@ -116,7 +116,7 @@ pnpm wubl check acid
 
 ## How it works
 
-The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. The host requests one `render` per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each module runs in a sandboxed NIP-5D Web frame. It answers each [NAP-FLOW pull](site/dev/protocol/index.md#transport) with one PCM block for that interval. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
+The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. During playback the host requests one `render` per 512-frame block. Its adaptive lead starts at 40 ms and can range from 20 to 150 ms. Each module runs in a sandboxed NIP-5D Web frame. It answers each [NAP-FLOW pull](site/dev/protocol/index.md#transport) with one PCM block for that interval. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
 
 ## Build a module
 
@@ -134,7 +134,7 @@ The module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`,
 ```
 apps/
   desktop/     Electron shell, loopback server and native Rust audio, capture and MIDI
-  studio/      the studio UI (Svelte 5) and audio adapters; the agent lives in src/agent
+  studio/      the studio UI (Svelte 5), audio adapters and the agent in src/agent
   web/         the wubl.one homepage
 devices/       the 50 first-party modules
 docs/          design notes, feature write-ups and screenshots
@@ -142,11 +142,12 @@ iso/           the bootable live image
 packages/
   cli/ conformance/ cvm/ sdk/ shim/   module tooling and the `wubl` CLI
   device/      the module SDK: DSP building blocks and the conformance harness
-  engine/      musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV
+  engine/      browser bindings for time, transport, editing, mixing and WAV export
   host/        mounts sandboxed modules, opens device flows and resolves modules by address
   op1/         the OP-1 modules' shared layer: screens, synth voices, effect mix, meter
   protocol/    the module protocol, versioned and validated
   worklet/     the browser AudioWorklet mixer and sample clock
+rust/          shared engine crates, WebAssembly bindings and native libraries
 site/          docs.wubl.one (see site/CONTENT.md)
 skills/        how to build a module for wubl, plus a template
 ```

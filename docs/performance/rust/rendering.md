@@ -203,7 +203,7 @@ The archive includes 40 timestamped samples per profiled run, with counts and to
 
 ### GPU process samples
 
-Both builds started with similar footprints. Between the samples near 12 and 15 seconds, the original’s GPU process released 162.15 and 165.00 MiB in the two runs. The port stayed near its starting level. The original briefly returned to that range around 102 seconds. The table shows Darwin physical footprint at each time in MiB. The last three columns use the Chrome memory dump after playback. Private covers the entire GPU process. Size and effective size cover only the allocator labeled `gpu`.
+Both builds started with similar footprints. Between the samples near 12 and 15 seconds, the original GPU process’s physical footprint dropped by 162.16 and 165.00 MiB in the two runs. The port stayed near its starting level. The original briefly returned to that range around 102 seconds. The table shows Darwin physical footprint at each time in MiB. The last three columns use the Chrome memory dump after playback. Private covers the entire GPU process. Size and effective size cover only the allocator labeled `gpu`.
 
 | Pair · build | 12 s | 15 s | 99 s | 102 s | 105 s | Private | GPU size | GPU effective |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -212,4 +212,36 @@ Both builds started with similar footprints. Between the samples near 12 and 15 
 | 2 · original | 610.78 | 445.78 | 451.27 | 626.74 | 459.58 | 427.44 | 237.14 | 117.99 |
 | 2 · port | 606.72 | 606.11 | 607.19 | 608.66 | 610.30 | 584.72 | 236.28 | 117.51 |
 
-Chrome’s process measurements confirm the extra memory after playback. The reported effective size of the GPU allocator differed by less than 0.5 MiB in each pair. The extra footprint remains unexplained.
+Chrome’s process measurements confirm the extra memory after playback. The reported effective size of the GPU allocator differed by less than 0.5 MiB in each pair. A more detailed measurement follows.
+
+## Memory eligible for reclamation
+
+We repeated the [64-module workload](workload.md) in full Chromium and kept the editor switches and live input. In each series the original ran first in pair 1 and the port ran first in pair 2. A separate observer sampled the physical footprint of the GPU process every 137 ms and checked the identity of that child before and after each run. It did not poll the JavaScript heap.
+
+### While playing
+
+In the [four 110-second runs](runs/memory-sample-a.json.gz), the original’s footprint fell by roughly 160 MiB several times in the first 18 seconds. In both original runs its footprint rose again near 101.5 seconds and fell around 103.2 seconds. Every port sample after 15 seconds stayed above 530 MiB. The table shows medians of the GPU process footprint in MiB. The final column counts consecutive samples whose footprints differed by more than 90 MiB in either direction.
+
+| Pair and build | 0–12 s | 15–45 s | 80–110 s | Samples | Large changes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 · original | 592.64 | 440.05 | 440.45 | 794 | 17 |
+| 1 · port | 603.75 | 607.59 | 609.42 | 794 | 0 |
+| 2 · port | 600.75 | 606.27 | 608.50 | 793 | 0 |
+| 2 · original | 598.50 | 445.97 | 439.70 | 795 | 17 |
+
+All four runs passed their audio checks. AC power was present for 98 of 100 observations. The last two recorded battery power during the final run. Low power mode was off and the thermal state stayed nominal. The largest sample interval was 198.1 ms. The two shorter series below each used one power source throughout.
+
+### Which GPU counters changed
+
+In the [AC series](runs/memory-counters-a.json.gz) and [battery series](runs/memory-counters-b.json.gz), we took a single Chromium memory dump after 34 seconds of playback and before exporting the scene. The observer kept counters from the identified GPU process. All eight dumps completed without reported data loss. Each power log has 40 samples with low power mode off and nominal thermal state. All eight runs passed, and both scene exports in every run matched the digest in the longer workload.
+
+Each cell reads original / port in MiB. Footprint is the last Darwin measurement before the dump. The next four columns are [Chromium’s IOAccelerator counters](https://chromium.googlesource.com/chromium/src/+/HEAD/gpu/command_buffer/service/command_buffer_service.cc#170). Chromium counts volatile and empty regions as purgeable. The virtual total is the sum of purgeable and nonpurgeable regions. Resident pages overlap those regions. The final column reports nonpurgeable IOSurface memory separately.
+
+| Power and pair | Footprint | Nonpurgeable | Purgeable | Resident | Virtual | IOSurface |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AC 1 | 447.16 / 601.66 | 316.27 / 473.23 | 137.25 / 2.38 | 433.28 / 471.34 | 453.52 / 475.61 | 90.59 / 89.39 |
+| AC 2 | 440.50 / 606.53 | 310.36 / 476.80 | 135.17 / 9.08 | 425.28 / 481.61 | 445.53 / 485.88 | 89.91 / 90.31 |
+| Battery 1 | 442.67 / 605.99 | 316.34 / 478.66 | 136.69 / 0.33 | 432.77 / 474.72 | 453.03 / 478.98 | 90.16 / 89.88 |
+| Battery 2 | 445.09 / 605.67 | 319.44 / 478.84 | 129.06 / 0.08 | 428.27 / 474.66 | 448.50 / 478.92 | 90.00 / 90.52 |
+
+On the port, nonpurgeable IOAccelerator memory was 157–166 MiB higher and purgeable memory was 126–136 MiB lower. The increase in resident memory was smaller at 38–56 MiB. This accounts for the direction and scale of the footprint change. These measurements do not identify which rendering operation kept the allocations active or show unbounded growth. [Issue #198](https://github.com/sandwichfarm/wubl/issues/198) tracks that investigation.

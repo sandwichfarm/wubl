@@ -17,7 +17,7 @@ export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault 
 
 A module is a single HTML file using the NIP-5D Web projection. The shell opens one `wubl.device` flow to each sandboxed instance through its private, authenticated binding. The handle has `ticksPerSecond: 48000` and `capacity: 256`. One tick is one stereo sample frame. Capacity limits outstanding pulls and is independent of the block size.
 
-The Web binding follows [the FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and depends on [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). [Proposal #170](https://github.com/napplet/naps/pull/170) closed without merging. This binary binding is experimental. The current [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects. The studio grants only `flow`. Processing is local and works offline. A module has no access to the signer, relays, network or persistent storage.
+The Web binding follows [the FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and depends on [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). Both the transfer draft and [FLOW #170](https://github.com/napplet/naps/pull/170) closed without merging. This binary binding is experimental. The current [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects. The studio grants only `flow`. Processing is local and works offline. A module has no access to the signer, relays, network or persistent storage.
 
 | Operation | Device API | Payload |
 |---|---|---|

@@ -19,7 +19,7 @@ The negotiated encoding covers `block.pcm` (device → shell) and `render.input`
 
 ## f32
 
-The studio prefers `f32` when offered. Each PCM field contains a `Float32Array` with `frames × 2` elements. The [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166) preserves these typed arrays across the private NIP-5D Web binding. There is no JSON encoding step.
+The studio prefers `f32` when offered. Each PCM field contains a `Float32Array` with `frames × 2` elements. The experimental binding preserves these typed arrays across the private port using the rules in [Web transfer draft #166](https://github.com/napplet/naps/pull/166). That draft closed without merging. Wubl transfers the samples without JSON encoding.
 
 The default send clones the value, so the sender can reuse its scratch storage. The SDK allocates an exclusive `f32` buffer per output block and passes `{ transfer: [pcm.buffer] }` to `handle.reply`. A successful transfer detaches the entire buffer, including any views sharing it. Transfer only buffers you own exclusively. Omit the option for shared or reusable storage.
 
