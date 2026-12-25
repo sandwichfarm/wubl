@@ -74,7 +74,7 @@ function render(web, rust, guests) {
       '| ' + label + ' | ' + fraction(row) + ' | ' + fraction(row.addedLines) + ' |'), '',
     'Target rows overlap. The source union counts each mapped location once. Generated bindings, third-party libraries, tests and build scripts are outside the production counts.',
     'The Web collection includes desktop adapter tests. The packaged desktop gate runs separately.',
-    'The tables list physical additions without a counter as inclusive ranges. These include types, comments and multiline expressions attributed to another line.',
+    'The tables list physical additions without a line counter as inclusive ranges. These include types, comments and multiline expressions attributed to another line.',
     'A count of 0/0 means no line counter mapped to that scope.', '',
     '## Web, Studio, packages and devices', '', changedFiles(web),
     'The Web totals include the SINE script embedded in the Workbench template. Strict QuickJS measured '

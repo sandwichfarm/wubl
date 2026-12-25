@@ -50,7 +50,7 @@ export function verifyRevision(root, revision, identities) {
   assert.equal(offset, output.length);
 }
 
-// Retain the physical additions without a counter for independent review.
+// Retain the physical additions without a line counter for independent review.
 // Includes types, comments and multiline expressions attributed to another line.
 export function unmappedChanges({ lineCount }, change, measured) {
   if (!change) return [];

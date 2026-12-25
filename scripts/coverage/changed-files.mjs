@@ -37,7 +37,7 @@ export function changedFiles(report) {
   return [
     'Source inventory SHA-256 `' + report.identity.sha256 + '`.',
     '',
-    '| Source | Change | Full file | Added lines | Missed additions | Additions without a counter |',
+    '| Source | Change | Full file | Added lines | Missed additions | Additions without a line counter |',
     '| --- | --- | ---: | ---: | --- | --- |',
     ...lines, '',
   ].join('\n');
