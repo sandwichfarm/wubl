@@ -94,11 +94,14 @@ async function editAndUndo(page, module, run) {
   const code = page.locator('[data-bench-code]');
   const text = await code.inputValue();
   assert(text.includes('release: 0.08'));
-  await code.fill(text.replace('release: 0.08', 'release: 0.25'));
+  const revision = text.replace('release: 0.08', 'release: 0.25');
+  await code.fill(revision);
   await page.locator('[data-bench-apply]').click();
   await page.waitForFunction(() => window.__wubl.bench?.version === 3 && window.__wubl.bench.test);
   const edited = await page.evaluate(() => window.__wubl.selectedTrack.instrument.kind);
   assert.notEqual(edited, module);
+  await page.locator('[data-bench-source]').click();
+  assert.equal(await code.inputValue(), revision);
   await page.evaluate(() => window.__wubl.undo());
   await page.waitForFunction(kind => window.__wubl.devices.some(item =>
     item.kind === kind && item.status === 'streaming'), module);
@@ -106,8 +109,15 @@ async function editAndUndo(page, module, run) {
   const restored = await run('get_module_source', { track: 5, chain: 0 });
   assert.equal(restored.version, 2);
   assert.equal(restored.code, text);
-  // Both builds retain the local draft while the editor is mounted. Reopen
-  // the pane so the editor reads the source that actually streams after undo.
+  assert.equal(await code.inputValue(), text, 'Undo must refresh the mounted editor');
+  await page.evaluate(() => window.__wubl.redo());
+  await page.waitForFunction(kind => window.__wubl.devices.some(item =>
+    item.kind === kind && item.status === 'streaming'), edited);
+  assert.equal(await code.inputValue(), revision, 'Redo must restore the edited version');
+  await page.evaluate(() => window.__wubl.undo());
+  await page.waitForFunction(kind => window.__wubl.devices.some(item =>
+    item.kind === kind && item.status === 'streaming'), module);
+  assert.equal(await code.inputValue(), text);
   await page.evaluate(() => window.__wubl.setLayout(layout => ({ ...layout, right: { open: false, view: 'bench' } })));
   await page.locator('[data-bench]').waitFor({ state: 'detached' });
   await page.evaluate(() => window.__wubl.setLayout(layout => ({ ...layout, right: { open: true, view: 'bench' } })));

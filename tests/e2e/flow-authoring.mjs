@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { launchBrowser, observeStudio } from './fixtures/static-probe.mjs';
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 
 const kindOf = text => 'flow:' + createHash('sha256').update(text).digest('hex');
@@ -34,8 +34,14 @@ function connect() {
 async function start(browser, errors) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('**/*', route =>
-    new URL(route.request().url()).origin === previewOrigin ? route.continue() : route.abort());
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    // WebKit exposes the opaque iframe's in-memory worker as an XHR.
+    if (url.origin === previewOrigin || /^blob:null\/[\da-f-]+$/i.test(url.href)) return route.continue();
+    errors.push('Unexpected authoring request to ' + url.origin);
+    return route.abort();
+  });
+  await page.addInitScript(observeStudio);
   await page.addInitScript(connect);
   await page.goto(previewOrigin + '/?starter');
   await page.waitForFunction(() => window.__wubl?.studio.ctx && window.authorTools.has('wubl_create_module'));
@@ -102,6 +108,37 @@ async function create(page) {
   return { template, code, slot };
 }
 
+async function verifySourceHistory(page, { slot, current, code, changed }) {
+  // APPLY returns to REPORT. Keep SOURCE mounted across both history moves.
+  await click(page, 'source');
+  assert.equal(await source(page).inputValue(), changed);
+  const checkVersion = async (direction, expected, text) => {
+    await page.evaluate(method => window.__wubl[method](), direction);
+    assert.deepEqual(await mounted(page, expected.kind), expected);
+    assert.equal((await run(page, 'get_module_source', selection)).code, text);
+  };
+  await checkVersion('undo', slot, code);
+  assert.equal(await source(page).inputValue(), code);
+  await checkVersion('redo', current, changed);
+  assert.equal(await source(page).inputValue(), changed);
+
+  // History may move behind an unsaved draft. Don't replace it or allow it to
+  // be applied to a different revision until the author returns or reverts.
+  const draft = changed.replace('level = 0.25', 'level = 0.125');
+  assert.notEqual(draft, changed);
+  await source(page).fill(draft);
+  await checkVersion('undo', slot, code);
+  assert.equal(await source(page).inputValue(), draft);
+  const apply = page.locator('[data-bench-apply]');
+  assert(await apply.isDisabled());
+  await checkVersion('redo', current, changed);
+  assert.equal(await source(page).inputValue(), draft);
+  assert(await apply.isEnabled());
+  await page.getByRole('button', { name: 'REVERT', exact: true }).click();
+  assert.equal(await source(page).inputValue(), changed);
+  await page.locator('[data-bench]').getByRole('button', { name: 'REPORT', exact: true }).click();
+}
+
 async function revise(page, { code, slot }) {
   await click(page, 'source');
   assert.equal(await source(page).inputValue(), code);
@@ -116,10 +153,7 @@ async function revise(page, { code, slot }) {
   assert.equal(current.id, slot.id);
   assert.deepEqual(current.params, slot.params);
   assert.equal((await run(page, 'get_module_source', selection)).code, changed);
-  await page.evaluate(() => window.__wubl.undo());
-  assert.deepEqual(await mounted(page, slot.kind), slot);
-  await page.evaluate(() => window.__wubl.redo());
-  assert.deepEqual(await mounted(page, current.kind), current);
+  await verifySourceHistory(page, { slot, current, code, changed });
   await click(page, 'test');
   await page.waitForFunction(() => !document.querySelector('[data-bench-test]').disabled);
   await page.locator('[data-bench-verdict]').waitFor();
@@ -281,19 +315,28 @@ async function missingDocument(page, code) {
 
 const root = process.env.WUBL_ROOT && resolve(process.env.WUBL_ROOT, 'apps/studio');
 const server = await startPreview({ root, outDir: process.env.WUBL_DIST });
-let browser;
-try {
-  browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+async function exercise(browser) {
   const errors = [];
   const page = await start(browser, errors);
   const original = await create(page);
+  assert(await page.evaluate(() => window.__staticProof.muted), 'Audition must run with a muted destination');
   const changed = await revise(page, original);
   await agent(page, original.template);
   await fork(page, original.template);
   await reopen(browser, page, changed, errors);
   assert.deepEqual(errors, []);
   await page.close();
+}
+
+const engines = process.env.WUBL_V8_SNAPSHOTS ? 'chromium' : process.env.WUBL_ENGINES || 'chromium';
+try {
+  for (const name of engines.split(',').map(value => value.trim())) {
+    const browser = await launchBrowser(name);
+    try {
+      await exercise(browser);
+      console.log(name, browser.version(), 'completed offline authoring and recovery');
+    } finally { await browser.close(); }
+  }
 } finally {
-  await browser?.close();
   await server.close();
 }
