@@ -17,7 +17,7 @@ studio page (apps/studio)
                                                  └── historical Napplet frame
 ```
 
-`scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/main/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
+`scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
 
 [Standalone FLOW](https://flow.wubl.one/) supplies ordered work, cancellation, limits and a private port. The [`wubl.audio/1` profile](/protocol/standalone) supplies the stereo format and device controls. Studio owns routing, state, permissions and scheduling. The original INC measurements in `docs/01-architecture.md` describe the earlier experiment.
 
@@ -83,7 +83,7 @@ Studio checks the selected protocol, projection and exact bytes before mounting 
 - **WebAssembly** uses a supervised worker with private memory and a bounded mailbox. Unpinned code is metered. The host can select the interpreter explicitly for reference checks. A compiled device can ask Studio to draw a surface. Acid supports pointer and arrow-key filter edits. Saturate uses the ordinary parameter controls.
 - **Historical Napplet Web** keeps Kehto’s sandbox, experimental NAP-FLOW and the guest adapter for older callbacks. An absent Web selector remains historical. See [publishing](/tooling/publishing) for how signed selectors work.
 
-The [reviewed list](https://github.com/sandwichfarm/wubl/blob/main/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the archived historical registry. A project pins the selected version. Reopening never silently changes implementation.
+The [reviewed list](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the archived historical registry. A project pins the selected version. Reopening never silently changes implementation.
 
 Studio owns sensor consent and fullscreen. The visible Torus stage can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
 

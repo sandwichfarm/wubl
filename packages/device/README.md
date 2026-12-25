@@ -4,7 +4,7 @@ The wubl device SDK: write a module as a `DeviceDefinition`, run it with `runDev
 
 ## How a module runs
 
-For a shareable standalone HTML file, use the [restricted FLOW example](https://docs.wubl.one/dev/protocol/standalone). One inert script calls `window.flow.define` with the `wubl.audio/1` profile. The host owns the clock, connections and permissions.
+For a shareable standalone HTML file, use the [restricted FLOW example](https://flow.wubl.one/guide/author.html#complete-gain-document). One inert script calls `window.flow.define` with the `wubl.audio/1` profile. The host owns the clock, connections and permissions.
 
 The reviewed built-ins import `runDevice` from `@wubl/device/flow`. This entry needs an independent application pin and sends stereo `f32` results over [standalone FLOW](https://flow.wubl.one/). A downloaded script bundle cannot grant itself that permission.
 

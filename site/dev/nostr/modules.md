@@ -16,13 +16,15 @@ A module is an instrument or an effect. Standalone FLOW Web modules use kind 351
 
 ## Module identity
 
-A wubl project names a module in one of three ways (`DeviceRef.kind` in `packages/engine/src/project.ts`). Events use the matching tag:
+Wubl stores a device reference and its selected artifact pin. These identifiers distinguish local formats and signed references. The last row is a proposed listing.
 
 | In a project | Meaning | Tag that refers to it | Filter |
 |---|---|---|---|
 | `drums`, `poly`, … | a bundled module | `["i","wubl:device:<id>"]` with `["k","wubl:device"]` | `#i` |
-| `sha256:<hex>` | a module written in this studio, named by its bytes | `["i","wubl:sha256:<hex>"]` with `["k","wubl:sha256"]` | `#i` |
+| `flow:<hex>` / `wasm:<hex>` | local HTML or compiled FLOW bytes | `["i","wubl:flow:<hex>"]` or `["i","wubl:wasm:<hex>"]` | `#i` |
+| `sha256:<hex>` | a historical local module, named by its bytes | `["i","wubl:sha256:<hex>"]` with `["k","wubl:sha256"]` | `#i` |
 | `naddr1…` / `nevent1…` | a published Web module | `["a","35129:<pubkey>:<d>",<relay>,"module"]` | `#a` |
+| `nevent1…` for a kind 1063 file | a compiled FLOW guest | exact signed file event | `ids` |
 | (new) | a module listing | `["a","33570:<pubkey>:<d>",<relay>,"module"]` | `#a` |
 
 The `i`/`k` pairs follow NIP-73's pattern for external ids, so NIP-22 comments and NIP-25 reactions can be scoped to a bundled module that has no event of its own.
@@ -89,11 +91,11 @@ A format-agnostic card for one module: what it is, which implementations of it e
 
 | Format | Meaning | Status |
 |---|---|---|
-| `nip5d` | a NIP-5D Web module speaking the wubl device protocol over NAP-FLOW | runs today |
+| `nip5d` | Web module using the signed protocol selector, with Napplet as the historical default | direct manifests run today |
 | `wam2` | a Web Audio Module 2.0 bundle | reserved |
 | `clap`, `vst3`, `au`, `lv2` | a native plugin binary, for the desktop app | reserved |
 | `faust` | Faust DSP source that the host compiles | reserved |
-| `wasm` | a bare WebAssembly device on the wubl protocol | reserved |
+| `wasm` | a compiled implementation in a future listing | reserved for listings. Direct signed FLOW files run today. |
 
 A client MUST skip `impl` tags whose format it cannot run, and shows the listing anyway. When it can run none of them, it says "not a wubl module" for this host ([no "napplet" in the UI](/nostr/social#words-in-the-ui)). New formats are new format names: no new kind, no new tag.
 
@@ -105,8 +107,8 @@ Anyone. A curator can list someone else's napplet, or a porter can add a CLAP bu
 
 | Want | Filter |
 |---|---|
-| every wubl module, either form | `{"kinds":[33570,35129], "#t":["wubl"]}` |
-| instruments only | `{"kinds":[33570], "#l":["role:instrument"]}` and `{"kinds":[35129], "#t":["wubl-instrument"]}` |
+| all listings and direct publications | `{"kinds":[33570,5129,15129,35129,1063], "#t":["wubl"]}` |
+| instruments only | `{"kinds":[33570], "#l":["role:instrument"]}` and `{"kinds":[5129,15129,35129,1063], "#t":["wubl-instrument"]}` |
 | the listing for a manifest | `{"kinds":[33570], "#a":["35129:<pubkey>:<d>"]}` |
 
 ## Source on ngit (optional)

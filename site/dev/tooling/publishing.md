@@ -72,6 +72,6 @@ Use the upstream Napplet signer and pass its deploy options after `--`. Keep sec
 
 ## After publishing
 
-Use a named Web address (`naddr1…`) or an exact event reference (`nevent1…`). Wasm uses an exact event. Paste it into **LOAD** in Studio. The [resolver](https://github.com/sandwichfarm/wubl/blob/main/packages/host/src/resolve.ts) verifies the signed identity, selector and original artifact digest. Studio checks the role and processor behavior in [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) before placement.
+Use a named Web address (`naddr1…`) or an exact event reference (`nevent1…`). Wasm uses an exact event. Paste it into **LOAD** in Studio. The [resolver](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/packages/host/src/resolve.ts) verifies the signed identity, selector and original artifact digest. Studio checks the role and processor behavior in [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) before placement.
 
 A saved project records the selected projection, protocol and byte pin. If the original is unavailable, restore a verified copy or deliberately switch a compatible slot. A newer publication at the same address cannot silently replace a saved module.

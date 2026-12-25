@@ -1,7 +1,7 @@
 /**
- * wubl device protocol v0.6 over NAP-FLOW. The shell opens the flow.
+ * wubl device protocol v0.6 over standalone FLOW or historical NAP-FLOW.
  * The device sends `hello`, the shell sends `configure` and the device replies `ready`.
- * Each `render` pull gets one `block`. Signals carry the other messages.
+ * Each `render` request gets one `block`. Signals carry the other messages.
  * Every event time is an absolute sample frame on the shell's clock.
  *
  * 0.2 (backward compatible with 0.1 devices): `hello.noteFx` declares per-note

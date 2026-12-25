@@ -16,7 +16,7 @@ This workflow works offline without a compiler. Keep the title, optional control
 
 ## Check the downloaded file
 
-Use a repository checkout for these commands until a package release includes `--flow`. Follow the [build requirements](https://github.com/sandwichfarm/wubl/blob/main/docs/rust.md#build-requirements) for Node, pnpm and the Rust WebAssembly target. Run these commands from the repository root with `trim.html` in that directory.
+Use the [integration branch](https://github.com/sandwichfarm/wubl/pull/208) for these commands until a package release includes `--flow`. Follow the [build requirements](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/docs/rust.md#build-requirements) for Node, pnpm and the Rust WebAssembly target. Run these commands from the repository root with `trim.html` in that directory.
 
 ```sh
 pnpm install --frozen-lockfile

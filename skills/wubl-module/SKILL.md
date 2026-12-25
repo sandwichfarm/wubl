@@ -14,7 +14,7 @@ Napplet modules use a separate compatibility binding.
 ## Route
 
 1. **Pick the path.**
-   - For one editable file, use the [standalone effect](https://docs.wubl.one/dev/protocol/standalone) or Studio’s **BENCH › + FLOW**. Keep the whole document, including the title and single inert script. The same file works in `create_module` with `format: "flow"`.
+   - For one editable file, use the [standalone effect](https://flow.wubl.one/guide/author.html#complete-gain-document) or Studio’s **BENCH › + FLOW**. Keep the whole document, including the title and single inert script. The same file works in `create_module` with `format: "flow"`.
    - Historical TypeScript DSP, in this repo: `wubl new <id> [--effect]`, then load **build-wubl-device** (skills/build-device) and follow it.
    - Generated from an idea: `wubl make "<idea>" [--effect] --cvm <cvm.json>` sends the idea, wrapped in the wubl device contract, to a napplet CVM, then fetches the verified file and runs conformance. Use `--print` first to show the framed idea. The account must already be funded; never fund or spend on the user's behalf.
 2. **Design the sound before code**: role (instrument receives notes; effect receives `ctx.input`), the four most important controls (page 1 → encoders Q W E R, blue green white orange), voices for drums, note FX, sidechain. Keep param names ≤ 8 chars, uppercase.

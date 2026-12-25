@@ -21,7 +21,7 @@ The `@wubl` scope on npm belongs to someone else, so npm gets `@wubl.one` (after
 
 `cli` and `conformance` drive esbuild, Chromium and the napplet tools from local files, so their commands and `runConformance` run on Node from npm. From JSR they import, and the pure parts (`buildModule`'s helpers, `renderReport`, the deploy tag helpers) work, but use npm to run them.
 
-All seven share one version and are released together ([releasing](https://github.com/sandwichfarm/wubl/blob/main/docs/releasing.md)).
+All seven share one version and are released together ([releasing](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/docs/releasing.md)).
 
 ## Install
 

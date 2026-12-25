@@ -20,7 +20,7 @@ wubl check --flow processor.wasm --json
 wubl deploy --flow trim.html --dry-run --json --relay wss://relay.example --server https://blossom.example
 ```
 
-Use the [single-file example](https://docs.wubl.one/dev/protocol/standalone) or a self-contained Wasm processor. The report identifies the exact SHA-256 and selected binding. A dry run performs local conformance and prepares `manifests[0].template`. Sign externally. Verify the signed event offline by adding `--signed event.json`. See [publishing](https://docs.wubl.one/dev/tooling/publishing) for the staging and release steps.
+Use the [single-file example](https://flow.wubl.one/guide/author.html#complete-gain-document) or a self-contained Wasm processor. The report identifies the exact SHA-256 and selected binding. A dry run performs local conformance and prepares `manifests[0].template`. Sign externally. Verify the signed event offline by adding `--signed event.json`. See [publishing](https://docs.wubl.one/dev/tooling/publishing) for the staging and release steps.
 
 ## Historical Napplet projects
 
