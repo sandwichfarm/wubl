@@ -1,21 +1,14 @@
 // Measure planning separately from browser DSP. Compare full event streams before timing the same inputs.
-import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { loadEngine } from '../../parity/load-engine.mjs';
 
 const [baseline, feature = '.'] = process.argv.slice(2);
 if (!baseline) throw Error('Usage: node tests/bench/sweep/planner.mjs BASELINE_WORKTREE [FEATURE_WORKTREE]');
 const bars = 512, bar = 3840, tracks = 64, blocks = 1000;
 const start = (bars - 5) * bar;
-
-async function engine(root) {
-  const bundle = await build({ stdin: {
-    contents: "export { Scheduler } from './scheduler.ts'; export { newTrack, emptyProject } from './project.ts';",
-    resolveDir: resolve(root, 'packages/engine/src'),
-  }, bundle:true, write:false, platform:'node', format:'esm' });
-  return import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
-}
 
 function project(e, dense, long) {
   const repeats = long ? 128 : 1;
@@ -43,6 +36,7 @@ function project(e, dense, long) {
 }
 
 function run(e, p, count, hash) {
+  const setup = performance.now();
   const s = new e.Scheduler(p, 48000, 512);
   s.play(start);
   const t = performance.now();
@@ -53,23 +47,45 @@ function run(e, p, count, hash) {
     for (const list of plan.notes) events += list.length;
     if (hash) hash.update(JSON.stringify({...plan,params:[...plan.params]}));
   }
+  const planning = performance.now() - t;
   assert.ok(events > 0);
-  return performance.now() - t;
+  return { setup: +(t - setup).toFixed(3), planning: +planning.toFixed(2) };
 }
 
-const engines = [await engine(baseline), await engine(feature)];
+function digest(engine, p) {
+  const hash = createHash('sha256');
+  run(engine, p, blocks, hash);
+  return hash.digest('hex');
+}
+
+const engines = [await loadEngine(baseline), await loadEngine(feature)];
+const trials = Number(process.env.TRIALS ?? 5);
+assert.ok(Number.isSafeInteger(trials) && trials > 0);
+// Prove the Rust planner handled every block in an otherwise identical pass.
+// Time fresh, uninstrumented instances. Keep comparisons of older trees usable.
+const observed = existsSync(resolve(feature, 'rust/planner/Cargo.toml'))
+  ? await loadEngine(feature, { observe: true }) : null;
 for (const [dense, long] of [[false,false], [true,false], [false,true]]) {
   const p = project(engines[0], dense, long);
-  const hashes = engines.map(e => {
-    const hash = createHash('sha256');
-    run(e, p, blocks, hash);
-    return hash.digest('hex');
-  });
+  const hashes = engines.map(e => digest(e, p));
   assert.equal(hashes[0],hashes[1], 'Scheduler changed the note, lock, automation or transport stream');
-  for (const e of engines) run(e, p, 200);
-  const ms = [[],[]];
-  for (let trial=0; trial<5; trial++) {
-    for (const arm of (trial%2 ? [1,0] : [0,1])) ms[arm].push(+run(engines[arm], p, blocks).toFixed(2));
+  if (observed) {
+    observed.wasmCalls.clear();
+    assert.equal(digest(observed, p), hashes[1]);
+    assert.equal(observed.wasmCalls.get('planner_next'), blocks, 'Expected one Wasm plan per block');
   }
-  console.log(JSON.stringify({tracks,blocks,notes:long ? 2048 : 16,regions:dense?bars:1,points:dense?bars*4:0,sha:hashes[0],baseline:ms[0],feature:ms[1]}));
+  for (const e of engines) run(e, p, 200);
+  const ms = [[],[]], setupMs = [[],[]];
+  for (let trial=0; trial<trials; trial++) {
+    for (const arm of (trial%2 ? [1,0] : [0,1])) {
+      const { setup, planning } = run(engines[arm], p, blocks);
+      setupMs[arm].push(setup);
+      ms[arm].push(planning);
+    }
+  }
+  console.log(JSON.stringify({
+    tracks, blocks, wasmPlans:observed?.wasmCalls.get('planner_next'), notes:long ? 2048 : 16,
+    regions:dense ? bars : 1, points:dense ? bars*4 : 0, sha:hashes[0], baseline:ms[0], feature:ms[1],
+    setupMs:{baseline:setupMs[0],feature:setupMs[1]},
+  }));
 }

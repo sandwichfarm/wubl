@@ -1,13 +1,13 @@
 ---
 title: "Lifecycle"
-description: "The order of device protocol messages from channel open to the render loop, and what the shell does on a fault, a bad reply or a timeout."
+description: "The order of device protocol messages from flow open to the render loop, and what the shell does on a fault, a bad reply or a timeout."
 ---
 
 # Lifecycle
 
 ```text
 shell                                   device
-  │  mount frame, open NAP-INC channel     │
+  │  mount frame, open wubl.device flow    │
   │ ─────────────────────────────────────► │
   │                                hello   │  within 8 s
   │ ◄───────────────────────────────────── │
@@ -17,26 +17,26 @@ shell                                   device
   │ ◄───────────────────────────────────── │
   │  state.set { params, device }          │
   │ ─────────────────────────────────────► │
-  │  render t0                             │  one per block, a horizon ahead
+  │  pull(id, t0, frames, render)          │  one per interval, a horizon ahead
   │ ─────────────────────────────────────► │
-  │                             block t0   │  exactly one per render
+  │                    reply(id, block)   │  exactly one per render
   │ ◄───────────────────────────────────── │
   │  …                                     │
 ```
 
 The message shapes are in the [message reference](/reference/messages). This page is the order they flow in and what each side does with them. The shell side is `apps/studio/src/audio/studio.ts` (`Studio.mountDevice`, `onDeviceMessage`, `onBlock`, `watchdog`, `probeSource`); the device side is `createDeviceCore` in `packages/device/src/core.ts`.
 
-## Channel open
+## Opening a flow
 
-The shell mounts the module's HTML as a sandboxed frame (`DeviceHost.mount` in `packages/host/src/index.ts`: `srcdoc`, `sandbox="allow-scripts"`, kehto's zero-network CSP), waits up to 8000 ms for the frame's NAP-INC endpoint to register, and then opens one channel to it. If the endpoint never appears, `mount` rejects with "device did not start" and the module is shown as stopped.
+The shell mounts the HTML in an opaque `srcdoc` frame with `sandbox="allow-scripts"` and Kehto's zero-network CSP. After Kehto authenticates the binding, `DeviceHost` opens a [device flow](/protocol/#transport) on its private port. The mount deadline defaults to 8000 ms. A timeout rejects the mount with "device did not start".
 
-- The shell MUST open exactly one channel per mounted instance. No topics are used.
-- A device MUST speak the protocol only on the channel the shell opens. `runDevice` accepts the first channel and closes any later one (`packages/device/src/runtime.ts`).
-- The channel is the only signal that a wubl shell is present. A device that sees no channel shows the outside-wubl notice; see [Outside wubl](/tooling/outside-wubl).
+- The shell opens one device flow per mounted instance.
+- A device MUST use the flow opened by the shell. `runDevice` accepts one active handle matching `wubl.device`, 48000 ticks per second and capacity 256. It closes additional handles.
+- If no matching flow opens, the SDK shows the [outside-wubl notice](/tooling/outside-wubl).
 
 ## Handshake: hello, configure, ready
 
-1. The device sends the [`hello`](/reference/messages#hello) message as soon as the channel opens. `runDevice` sends it at once, or after `RunOptions.prepare` resolves if one is given.
+1. The device sends the [`hello`](/reference/messages#hello) message as soon as the flow opens. `runDevice` sends it at once, or after `RunOptions.prepare` resolves if one is given.
 2. The shell validates it with `checkHello` (`packages/protocol/src/index.ts`), checks that the role fits the chain slot (an instrument in slot 0 of a track, an effect in slots 1–2 of a track, a return or the master chain), and picks an encoding with `negotiateEncoding`.
 3. The shell sends the [`configure`](/reference/messages#configure) message: `protocol` (the shell's version), `sampleRate`, `blockFrames`, `channels: 2` and the chosen `encoding`. The studio uses 48000 Hz and 512-frame blocks (`SAMPLE_RATE` and `BLOCK` in `apps/studio/src/audio/backend.ts`).
 4. The device answers with the [`ready`](/reference/messages#ready) message.
@@ -44,18 +44,20 @@ The shell mounts the module's HTML as a sandboxed frame (`DeviceHost.mount` in `
 
 Normative:
 
-- A device MUST send `hello` within 8 s of the channel opening, or the shell stops it ("no hello within 8 s").
+- A device MUST send `hello` within 8 s of the flow opening, or the shell stops it ("no hello within 8 s").
 - A device MUST answer every `configure` with `ready`. `configure` MAY arrive more than once: before an export the studio re-sends it to every device (`Studio.freshDevices`) so each render starts from a fresh processor. The SDK disposes the old processor and builds a new one from `create` on each `configure`.
 - A device SHOULD treat `configure` as the moment to allocate. The SDK calls `create({ sampleRate, blockFrames })` and then applies every parameter once with its current value before replying `ready`.
 - The shell MUST NOT send `render` to a device that has not sent `ready`.
 
 ## The render loop
 
-For each block the shell sends one [`render`](/reference/messages#render) message and the device answers with one [`block`](/reference/messages#block) message carrying the same `t0` and `frames`.
+The shell puts a [`render`](/reference/messages#render) in the payload of each pull. Its `t0` is the pull’s `start` and its `frames` is the pull’s `length`. The device returns the [`block`](/reference/messages#block) with `handle.reply(id, block)`. The binding delivers the result as `flow.pull.result` for that pull ID.
+
+Live pulls cover one processor block. During export, a device can opt into [grouped offline pulls](./timing#grouped-offline-pulls). The same correlation and cancellation rules apply to the entire interval.
 
 - A device MUST reply to every `render` with exactly one `block`, with the same `t0`, the same `frames` and `frames × 2` interleaved stereo samples in the negotiated encoding.
-- A device that declared `hello.reports` (protocol 0.6) MAY send one `report` before a render's `block`, carrying what it inferred, adjusted, played although infeasible, or was limited in during that render. A report is never a reply: the `block` still comes, last. Any other device MUST NOT send one; the shell ignores it.
-- A device MUST NOT send a `block` the shell did not ask for. The shell routes blocks by `t0` and drops a block it no longer expects (a chain that changed mid-flight).
+- A device that declared `hello.reports` (protocol 0.6) MAY send one `report` signal before replying to a pull. The report describes performance decisions or limitations during that render. The device still owes the `block`. Other devices MUST omit reports.
+- A device MUST reply only to outstanding pulls. The host checks both the ID and interval. It ignores unsolicited `block` signals and drops stale or repeated results. Use `handle.fail(id, reason)` to reject an invalid interval. Stop pending work for a cancelled or expired `pullId`.
 - Effects receive the previous chain stage's output in `render.input`, for the same `t0`. The shell sends an effect's render only after the stage before it has replied. See [Timing and the horizon](/protocol/timing).
 - One reply per request is the backpressure: the shell counts renders outstanding per device, and a device with outstanding renders and no reply is starved.
 
@@ -91,7 +93,7 @@ The shell never trusts a device. Every case below ends in `Studio.stopDevice`: t
 | `block.t0` not a safe integer, or `block.frames` ≠ the configured block size | `invalid block size or time` |
 | `block.pcm` that does not decode to `frames × 2` finite samples | `malformed block` |
 | renders outstanding and no reply for more than 1500 ms (`WATCHDOG_MS`) | `no audio for <n> ms` |
-| the channel closes | `channel closed: <reason>` |
+| the device flow closes | `channel closed: <reason>` |
 | a `fault` message | `device fault: <message>` |
 
 Short of the watchdog, a device with renders outstanding and no reply for longer than the current horizon is shown as **starved**. Its late blocks are replaced by silence in the mixer and counted. It returns to **streaming** on its next block.

@@ -1,21 +1,16 @@
 // Exercise the real AudioWorklet and the chat adapter. The provider is stubbed.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { previewPort as port, startPreview } from '../../apps/studio/test/preview.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const port = process.env.WUBL_PORT ?? '4317';
 const url = `http://127.0.0.1:${port}/`;
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', port, '--strictPort'], { cwd: root, stdio: 'ignore' });
+const server = await startPreview();
 let browser;
 
 try {
-  for (let i = 0; i < 200; i++) {
-    try { if ((await fetch(url)).ok) break; } catch { /* wait for Vite */ }
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.addInitScript(() => {
@@ -93,5 +88,5 @@ try {
   console.log('PASS  real live master and stem arrive as stereo WAV, with playback and history intact');
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }

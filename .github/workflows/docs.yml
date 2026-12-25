@@ -18,6 +18,10 @@ on:
       - apps/studio/src/**
       - devices/**
       - scripts/build-devices.mjs
+      - rust/**
+      - scripts/build-rust.mjs
+      - scripts/rust/**
+      - .github/actions/rust-web/**
       - pnpm-lock.yaml
       - .github/workflows/docs.yml
   workflow_dispatch:
@@ -54,6 +58,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
+      - uses: ./.github/actions/rust-web
       - run: pnpm install --frozen-lockfile
       - name: Build the docs (reference generated from the code)
         run: pnpm --filter @wubl/site build
@@ -68,7 +73,7 @@ jobs:
           environment: docs
       - name: Check the live site serves this build
         run: |
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             live=$(curl -fsSL -H 'Cache-Control: no-cache' "$DOCS_URL/build-id.txt?$GITHUB_SHA" | tr -d '[:space:]' || true)
             if [ "$live" = "$GITHUB_SHA" ]; then
               for p in / /guide/ /dev/ /llms.txt /robots.txt /sitemap.xml /guide/llms-full.txt /dev/reference/messages.html /dev/reference/messages.md; do

@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { findBase, readChanges } from './changes.mjs';
 import { styleChanges, vagueNames } from './design.mjs';
 import { lintChanges } from './lint.mjs';
+import { verifyGuestSources } from './pinned-guest.mjs';
 import { newProblems } from './ratchet.mjs';
 import { findClones, findDeadCode } from './scans.mjs';
 
@@ -40,12 +41,14 @@ function warnGateEdits(changes) {
 
 const base = findBase(options.base);
 const changes = readChanges(base, options.committed ? 'HEAD' : null);
+const { authored, problems: pinProblems } = verifyGuestSources(changes, options.committed);
 const problems = [
-  ...newProblems(await lintChanges(changes)),
+  ...pinProblems,
+  ...newProblems(await lintChanges(authored)),
   ...newProblems(styleChanges(changes)),
   ...vagueNames(changes),
   ...findClones(changes),
-  ...findDeadCode(changes),
+  ...findDeadCode(authored),
 ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 
 problems.forEach(print);

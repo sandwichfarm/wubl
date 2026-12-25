@@ -1,6 +1,7 @@
 // Spectrogram picture for agents that can look at images: a log-frequency
 // spectrogram encoded as an RGB PNG, with no DOM or canvas.
 
+import { crc32 } from './crc32.ts';
 import { fft, hann, toMono } from './dsp.ts';
 
 const N = 4096;
@@ -84,22 +85,6 @@ export async function spectrogramPng(
     }
   }
   return encodePng(width, height, await zlib(raw));
-}
-
-const CRC = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-
-/** CRC-32 as used by PNG chunks. */
-export function crc32(bytes: Uint8Array, crc = 0xffffffff): number {
-  for (let i = 0; i < bytes.length; i++) crc = CRC[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
 }
 
 /** Adler-32 as used by zlib streams. */

@@ -6,6 +6,8 @@ const { supervise, devices, deviceId, PcmRoutes } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
+const { installRelayPorts } = require('./relay.cjs');
+const { installVerification } = require('./verification.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
 // A hidden test run must never reach the person's own keystore: on macOS each freshly built app would make the system
@@ -229,6 +231,8 @@ async function open() {
   installPushHandlers({ contents, url, trusted });
   installAudioHandlers({ contents, url, trusted });
   installMixerPort({ contents, trusted });
+  installRelayPorts({ ipcMain, contents, trusted });
+  installVerification({ ipcMain, contents, trusted });
   installAgentHandlers({ contents, url, trusted });
   installCredentials(trusted);
   await win.loadURL(url);

@@ -213,7 +213,7 @@ async function activity(page, d, world) {
 build(E2E_DIST, SHOTS, check);
 const world = await feedWorld({ base: Number(process.env.WUBL_RELAY_BASE ?? 24490) });
 const keys = { song: `33572:${world.nadia.pk}:harbour`, mix: `36787:${world.nadia.pk}:harbour`, single: `34139:${world.nadia.pk}:harbour-single` };
-const url = await preview(PORT, E2E_DIST);
+const { server, url } = await preview(PORT, E2E_DIST);
 if (!url) { check(`the preview server runs on port ${PORT}`, false, 'is the port in use? set WUBL_PORT'); world.close(); process.exit(1); }
 const offsite = [];
 const { browser, page } = await fencedPage({ owner: world.owner.pk, relays: [world.boot.url], offsite, info });
@@ -232,6 +232,7 @@ try {
   check('signed in, nothing reached for a relay or server off 127.0.0.1', offsite.length === 0, offsite.slice(0, 3).join(', '));
 } finally {
   await browser.close();
+  await server.close();
   world.close();
 }
 console.log(failures() ? `\n${failures()} check(s) failed` : '\nall checks passed');

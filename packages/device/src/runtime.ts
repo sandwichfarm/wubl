@@ -1,4 +1,5 @@
-import { connectToWubl, type ChannelHandle } from '@wubl/sdk';
+import { flowPayload, type DeviceToShell } from '@wubl/protocol';
+import { connectToDeviceFlow, isRenderPull, type FlowHandle, type FlowPull } from '@wubl/sdk';
 import { createDeviceCore, type DeviceDefinition, type DeviceView } from './core.ts';
 
 export interface SurfaceApi {
@@ -17,35 +18,75 @@ export interface RunOptions {
   capture?(): unknown;
   /** Draw the device's own surface. Called once with a root element sized to `definition.surface`. */
   surface?(root: HTMLElement, api: SurfaceApi): void;
-  /** How long a shell has to open the channel before the module shows its "this is a wubl module" notice (default 4000 ms). */
+  /** Time before showing the "this is a wubl module" notice (default 4000 ms). */
   shellTimeoutMs?: number;
 }
 
-/**
- * Run a device inside its napplet frame. The shell opens the channel; the
- * device answers on it and nowhere else. Only the first channel is accepted.
- * Outside a wubl shell (another NIP-5D shell, or a plain browser tab) the
- * module shows a branded notice linking to wubl instead (`@wubl/sdk`).
- */
-export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
-  let ch: ChannelHandle | null = null;
-  // The bundled NAP-INC shim calls MessagePort.postMessage synchronously.
-  // Its structured clone is complete before emit returns.
-  const core = createDeviceCore(def, (m) => ch?.emit(m), () => performance.now(), 'cloned-on-send');
-  connectToWubl({ module: { name: def.name, role: def.role }, timeoutMs: opts.shellTimeoutMs, onChannel: (h) => {
-    if (ch) { h.close(); return; }
-    ch = h;
-    h.on((e) => {
-      const m = e.payload as { type?: string; id?: string } | undefined;
-      if (m?.type === 'capture' && opts.capture && m.id) {
-        h.emit({ type: 'state', id: m.id, state: opts.capture() });
-      } else core.handle(e.payload);
+function deviceSession(def: DeviceDefinition, opts: RunOptions): SurfaceApi {
+  let active: FlowHandle | undefined;
+  let rendering: FlowPull | undefined;
+
+  function send(message: Readonly<DeviceToShell>): void {
+    if (!active) return;
+    if (message.type !== 'block') {
+      const value = message.type === 'hello' ? { ...message, transport: 'flow' } : message;
+      active.signal(flowPayload(value));
+      return;
+    }
+    const pull = rendering;
+    if (!pull || pull.start !== message.t0 || pull.length !== message.frames) return;
+    // The core's owned mode allocates an exclusive f32 backing store for each
+    // block. String-encoded blocks never transfer the encoder's scratch space.
+    const { pcm } = message;
+    const options = typeof pcm !== 'string' && pcm.buffer instanceof ArrayBuffer ? { transfer: [pcm.buffer] } : undefined;
+    if (active.reply(pull.id, message, options)) rendering = undefined;
+  }
+
+  const core = createDeviceCore(def, send, () => performance.now());
+  function state(id: string, value: unknown): void {
+    send({ type: 'state', id, state: value });
+  }
+
+  function onFlow(flow: FlowHandle): void {
+    if (active) { flow.close(); return; }
+    active = flow;
+    flow.onClosed(() => { active = undefined; rendering = undefined; });
+    flow.onCancel(({ pullId }) => { if (rendering?.id === pullId) rendering = undefined; });
+    flow.onSignal((value) => {
+      if (!value || typeof value !== 'object' || !('type' in value) || value.type === 'render') return;
+      if (value.type === 'capture' && opts.capture && typeof value.id === 'string' && value.id) {
+        state(value.id, opts.capture());
+      } else core.handle(value);
     });
-    h.onClosed(() => { ch = null; });
-    if (opts.prepare) void opts.prepare.then(core.start, () => h.emit({ type: 'fault', message: 'Device initialization failed' }));
-    else core.start();
-  } });
-  // A module frame is part of the instrument: no browser menu, no image/text dragging (a surface draws its own menus).
+    flow.onPull((pull) => {
+      if (!isRenderPull(pull)) { flow.fail(pull.id, 'Invalid render interval'); return; }
+      rendering = pull;
+      core.handle(pull.payload);
+      if (rendering) {
+        rendering = undefined;
+        flow.fail(pull.id, 'Device returned no block');
+      }
+    });
+    if (!opts.prepare) core.start();
+    else void opts.prepare.then(
+      () => { if (active === flow) core.start(); },
+      () => { if (active === flow) send({ type: 'fault', message: 'Device initialization failed' }); },
+    );
+  }
+
+  connectToDeviceFlow({ module: { name: def.name, role: def.role }, timeoutMs: opts.shellTimeoutMs, onFlow });
+  return {
+    view: core.view,
+    setParam: core.setParam,
+    gesture: (value) => state('gesture', value),
+    saveState: (value) => state('surface', value),
+  };
+}
+
+/** Run a module in the first wubl device flow opened by its NIP-5D host. */
+export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
+  const api = deviceSession(def, opts);
+  // A module frame is part of the instrument. A surface draws its own menus.
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('dragstart', (e) => e.preventDefault());
   if (def.surface && opts.surface) {
@@ -54,11 +95,6 @@ export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
     const root = document.createElement('div');
     root.style.cssText = `width:${def.surface.w}px;height:${def.surface.h}px;position:relative;overflow:hidden`;
     document.body.append(root);
-    opts.surface(root, {
-      view: core.view,
-      setParam: core.setParam,
-      gesture: (state) => ch?.emit({ type: 'state', id: 'gesture', state }),
-      saveState: (state) => ch?.emit({ type: 'state', id: 'surface', state }),
-    });
+    opts.surface(root, api);
   }
 }

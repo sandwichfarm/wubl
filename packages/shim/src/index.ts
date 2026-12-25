@@ -1,84 +1,96 @@
 /**
- * @wubl/shim: the shell side of a wubl module's runtime.
- *
- * Upstream `@napplet/shim` (napplet/napplet, MIT) installs `window.napplet`
- * inside a napplet frame. Even with a domain allowlist it bundles all 31
- * domain installers. A wubl module only ever gets NAP-INC, NAP-THEME and
- * NAP-RESOURCE, so this wrapper builds the same `window.napplet` from just
- * those three upstream domain shims (`@napplet/nap/<domain>/shim`) and the
- * shared NIP-5D boundary. The objects and wire messages are upstream's, so a
- * module sees exactly what it would under `@napplet/shim` with
- * `domains: ['inc', 'theme', 'resource']`.
+ * The standalone browser shim for a processor host. Keep one authenticated
+ * port and include only the three allowed domains. The processor binding and
+ * the two domain handlers come from the pinned napplet/web sources.
  */
 import type { NappletGlobal } from '@napplet/core';
-import { connectShell, onShellMessage, type ShellMessage } from '@napplet/nap/boundary';
-import { channel as incChannel, emit as incEmit, on as incOn, handleIncMessage, installIncShim } from '@napplet/nap/inc/shim';
-import * as themeShim from '@napplet/nap/theme/shim';
-import * as resourceShim from '@napplet/nap/resource/shim';
-import { WUBL_DOMAINS, type WublDomain } from '@wubl/sdk';
+import { legacyDeviceApi, WUBL_DOMAINS, type FlowApi, type LegacyDeviceApi, type WublDomain } from '@wubl/sdk';
+import { connect, postFlow, type DisconnectReason, type Envelope } from './boundary.ts';
+import { createFlow } from './generated/flow/binding.ts';
+import type { FlowBinding } from './generated/flow/types.ts';
+import * as theme from './generated/theme/shim.ts';
+import * as resource from './generated/resource/shim.ts';
 
 export { WUBL_DOMAINS, WUBL_NAPS, type WublDomain } from '@wubl/sdk';
 
 export interface WublRuntimeOptions {
-  /** A subset of {@link WUBL_DOMAINS} to expose. Default: all three. Unknown names are dropped. */
+  /** A subset of {@link WUBL_DOMAINS} to expose. Default to all three. */
   readonly domains?: readonly string[];
 }
 
-/** The `window.napplet` a wubl module sees. */
-export type WublNapplet = Pick<NappletGlobal, WublDomain>;
-
-type Handler = (msg: { type: string; [key: string]: unknown }) => void;
-const ROUTES: Readonly<Record<WublDomain, Handler>> = {
-  inc: handleIncMessage as Handler,
-  theme: themeShim.handleThemeMessage as Handler,
-  resource: resourceShim.handleResourceMessage as Handler,
-};
-const INSTALL: Readonly<Record<WublDomain, () => void>> = {
-  inc: () => { installIncShim(); },
-  theme: () => { themeShim.installThemeShim(); },
-  resource: () => { resourceShim.installResourceShim(); },
+export type WublNapplet = Pick<NappletGlobal, 'theme' | 'resource'> & {
+  flow: FlowApi;
+  /** @deprecated Older device scripts can listen for a local compatibility handle. */
+  readonly inc?: LegacyDeviceApi;
 };
 
 /** Normalize an allowlist to wubl's domains, in wubl's order. */
 export function wublDomains(domains?: readonly string[]): WublDomain[] {
-  if (!domains) return [...WUBL_DOMAINS];
-  const want = new Set(domains);
-  return WUBL_DOMAINS.filter((d) => want.has(d));
+  return WUBL_DOMAINS.filter(domain => !domains || domains.includes(domain));
 }
 
-/** Build the namespace object for the given domains, without installing anything. */
+const schedule = globalThis.setTimeout.bind(globalThis);
+let binding: FlowBinding | undefined;
+let active: readonly WublDomain[] = [];
+let realm: Window | undefined;
+let enabled = false;
+
+function processor(): FlowBinding {
+  if (binding) return binding;
+  const current: FlowBinding = createFlow(
+    (message, transfer) => current === binding && postFlow(message, transfer),
+    drain => schedule(() => { if (current === binding) drain(); }, 0),
+  );
+  binding = current;
+  return current;
+}
+
+// Invalidate outstanding work immediately. Guest callbacks must run outside
+// the private port event, even when a new install precedes this task.
+function disconnected(reason: DisconnectReason): void {
+  enabled = false;
+  const previous = binding;
+  binding = undefined;
+  if (previous) schedule(() => previous.dispose(reason), 0);
+}
+
+function receive(message: Envelope): void {
+  const domain = message.type.split('.', 1)[0];
+  if (domain === 'theme' && active.includes('theme')) theme.handleThemeMessage(message);
+  if (domain === 'resource' && active.includes('resource')) resource.handleResourceMessage(message);
+}
+
+/** Build only the selected namespaces. Older channel listeners use the same flow. */
 export function createWublNapplet(domains: readonly WublDomain[]): Partial<WublNapplet> {
-  const napplet: Partial<WublNapplet> = {};
-  if (domains.includes('inc')) napplet.inc = { emit: incEmit, on: incOn, channel: incChannel };
-  if (domains.includes('theme')) napplet.theme = { get: themeShim.get, onChanged: themeShim.onChanged };
+  const next: Partial<WublNapplet> = {};
+  if (domains.includes('flow')) next.flow = processor().api;
+  if (domains.includes('theme')) next.theme = { get: theme.get, onChanged: theme.onChanged };
   if (domains.includes('resource')) {
-    napplet.resource = { info: resourceShim.info, bytes: resourceShim.bytes, bytesMany: resourceShim.bytesMany, bytesAsObjectURL: resourceShim.bytesAsObjectURL };
+    next.resource = { info: resource.info, bytes: resource.bytes, bytesMany: resource.bytesMany, bytesAsObjectURL: resource.bytesAsObjectURL };
   }
-  return napplet;
+  const api = next.flow;
+  if (!api) return next;
+  let legacy: LegacyDeviceApi | undefined;
+  // Old modules check for an own property before registering their listener.
+  return Object.defineProperty(next, 'inc', {
+    get() { return legacy ??= legacyDeviceApi(api); },
+  });
 }
 
-let installed: Set<WublDomain> | null = null;
-
-/**
- * Install `window.napplet` for a wubl module. Call before the module's own
- * script runs. It opens the NIP-5D channel to the shell (upstream boundary)
- * and routes only `inc.*`, `theme.*` and `resource.*` messages.
- */
+/** Install the runtime before any module code and bind once per document. */
 export function installWublRuntime(options: WublRuntimeOptions = {}): Partial<WublNapplet> {
   const domains = wublDomains(options.domains);
-  connectShell();
+  if ((realm && window !== realm) || (active.includes('flow') && !domains.includes('flow'))) {
+    binding?.dispose();
+    binding = undefined;
+  }
+  realm = window;
+  connect(receive, message => { if (enabled) binding!.receive(message); }, disconnected);
+  enabled = domains.includes('flow');
+  active = domains;
+  if (domains.includes('theme')) theme.installThemeShim();
+  if (domains.includes('resource')) resource.installResourceShim();
   const napplet = createWublNapplet(domains);
   (globalThis as { napplet?: unknown }).napplet = napplet;
-  if (!installed) {
-    installed = new Set();
-    onShellMessage((msg: ShellMessage) => {
-      const dot = msg.type.indexOf('.');
-      const domain = msg.type.slice(0, dot) as WublDomain;
-      if (installed!.has(domain) && (globalThis as { napplet?: Record<string, unknown> }).napplet?.[domain]) {
-        ROUTES[domain](msg as { type: string; [key: string]: unknown });
-      }
-    });
-  }
-  for (const d of domains) if (!installed.has(d)) { installed.add(d); INSTALL[d](); }
   return napplet;
 }

@@ -58,7 +58,7 @@ export function tone(hz: number, seconds: number, opts: { amp?: number; attack?:
 export function drumLoop(bpm = 120): Float32Array {
   const beat = Math.round((60 / bpm) * SR), n = beat * 8, out = new Float32Array(n * 2);
   const k = kick(), h = hat();
-  const add = (src: Float32Array, at: number) => { for (let i = 0; i < src.length && at * 2 + i < out.length; i++) out[at * 2 + i] += src[i]!; };
+  const add = (src: Float32Array, at: number) => { for (let i = 0; i < src.length && at * 2 + i < out.length; i++) out[at * 2 + i]! += src[i]!; };
   for (let b = 0; b < 8; b++) { add(k, b * beat); add(h, b * beat + (beat >> 1)); }
   return out;
 }

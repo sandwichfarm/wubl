@@ -1,4 +1,4 @@
-import type { RecoveringRoute } from './sink-reconnect.ts';
+import type { DeviceMountFrame } from './sink-frame.ts';
 
 export interface DeviceHandle {
   readonly instanceId: string;
@@ -11,24 +11,31 @@ export interface DeviceHandle {
   onClosed(cb: (reason: string) => void): void;
   /** Installed together to opt in to same-frame route recovery after sink failure. */
   onReconnecting?(cb: (reason: string, pendingRenders: readonly number[]) => void): void;
-  /** Called after the new INC channel is open; the device may still be handshaking. */
+  /** Called after the replacement flow is open. The device may still be handshaking. */
   onReconnected?(cb: () => void): void;
   close(): void;
 }
 
-export interface DeviceRoute<Sink> extends RecoveringRoute<Sink> {
+export interface DeviceRoute extends DeviceMountFrame {
+  channelId: string;
+  queuedRenders: number;
+  reconnecting: boolean;
+  disposed: boolean;
+  reconnectTimer?: ReturnType<typeof setTimeout>;
+  reconnectingCallback?: (reason: string, pendingRenders: readonly number[]) => void;
+  reconnectedCallback?: () => void;
+  closed?: (reason: string) => void;
+  closeReason?: string;
   message?: (payload: unknown) => void;
   buffer: unknown[];
-  frame: HTMLIFrameElement;
-  unobserve: () => void;
 }
 
-export function createDeviceHandle<Sink>(options: {
+export function createDeviceHandle(options: {
   instanceId: string;
   hash: string;
-  route: DeviceRoute<Sink>;
-  send: (route: DeviceRoute<Sink>, payload: unknown, handOffInput: boolean) => void;
-  close: (route: DeviceRoute<Sink>) => void;
+  route: DeviceRoute;
+  send: (route: DeviceRoute, payload: unknown, handOffInput: boolean) => void;
+  close: (route: DeviceRoute) => void;
 }): DeviceHandle {
   const { instanceId, hash, route } = options;
   return {
@@ -38,9 +45,15 @@ export function createDeviceHandle<Sink>(options: {
     send: (payload, handOffInput = false) => options.send(route, payload, handOffInput),
     onMessage: cb => {
       route.message = cb;
-      for (const payload of route.buffer.splice(0)) cb(payload);
+      for (const payload of route.buffer.splice(0)) {
+        if (route.disposed || route.reconnecting) break;
+        cb(payload);
+      }
     },
-    onClosed: cb => { route.closed = cb; },
+    onClosed: cb => {
+      route.closed = cb;
+      if (route.closeReason !== undefined) cb(route.closeReason);
+    },
     onReconnecting: cb => { route.reconnectingCallback = cb; },
     onReconnected: cb => { route.reconnectedCallback = cb; },
     close: () => options.close(route),

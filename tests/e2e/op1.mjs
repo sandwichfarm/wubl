@@ -25,8 +25,11 @@ let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
 try {
-  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  // Precise V8 instrumentation disables optimized code. Record an extra
+  // window on the same live instruments after each timing assertion.
+  const deferCoverage = page[Symbol.for('wubl.coverage.deferSample')];
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (m.text().includes('[wubl]')) console.log('  console:', m.text()); });
@@ -61,12 +64,14 @@ try {
       s.launchScene(1); s.track = 4; s.deviceSlot = slot;
       s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'surface', max: false }, right: { open: true, view: 'params' } }));
     }, slot);
+    const profileSurface = await deferCoverage?.();
     await page.waitForTimeout(2200);
     const x0 = await ev(() => window.__wubl.xruns);
     await page.waitForTimeout(1500);
     const st = await ev((k) => ({ status: window.__wubl.devices.find((d) => d.kind === k)?.status, xruns: window.__wubl.xruns, master: window.__wubl.meters.peaks[4] }), `op1-${kind}`);
     check(`${kind} still streaming while playing`, st.status === 'streaming', st.status);
     check(`${kind} makes sound, no underruns while its screen is drawn`, st.master > 0 && st.xruns - x0 <= 1, `track 5 peak ${st.master.toFixed(3)}, xruns +${st.xruns - x0}`);
+    if (profileSurface) await profileSurface(1500);
     // The OP-1 screen as the studio draws it, and the module's params beside it.
     // The surface frame sits over the largest on-screen surface slot.
     const box = await page.evaluate(() => {
@@ -111,6 +116,7 @@ try {
     }, phrase(false));
     await page.waitForFunction(() => window.__wubl.devices.filter((d) => d.kind.startsWith('op1-')).length >= 8 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 })
       .then(() => check('8 OP-1 modules at once all stream', true), () => check('8 OP-1 modules at once all stream', false));
+    const profileRig = await deferCoverage?.();
     await ev(() => window.__wubl.launchScene(1));
     await page.waitForTimeout(1500);
     const x0 = await ev(() => window.__wubl.xruns);
@@ -118,6 +124,7 @@ try {
     const r = await ev(() => ({ xruns: window.__wubl.xruns, peaks: window.__wubl.meters.peaks.slice(4, 8) }));
     check('8 OP-1 modules at once: no underruns over 5 s', r.xruns - x0 <= 1, `xruns +${r.xruns - x0}`);
     check('8 OP-1 modules at once: all four tracks sound', r.peaks.every((p) => p > 0), r.peaks.map((p) => p.toFixed(2)).join(' '));
+    if (profileRig) await profileRig(5000);
   }
   const xr = await ev(() => window.__wubl.devices.filter((d) => d.status !== "streaming").map((d) => `${d.kind}#${d.instanceId}:${d.status}:${d.error ?? ""}:t${d.track}s${d.slot}`));
   check('no module stopped', xr.length === 0, xr.join(' '));

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>sine</title></head><body><script>
+// A hand-written instrument using the shell binding directly, without the SDK.
+window.napplet?.flow?.onOpened(flow => {
+  if (flow.format !== 'wubl.device' || flow.ticksPerSecond !== 48000 || flow.capacity !== 256) return flow.close();
+  let sr = 48000;
+  let level = 0.5;
+  const notes = new Map();
+  flow.onSignal(message => {
+    if (message.type !== 'configure') return;
+    sr = message.sampleRate;
+    flow.signal({ type: 'ready' });
+  });
+  flow.onPull(({ id, start, length, payload }) => {
+    if (payload.type !== 'render' || payload.t0 !== start || payload.frames !== length) return flow.fail(id, 'bad interval');
+    const pcm = new Float32Array(length * 2);
+    let next = 0;
+    for (let frame = 0; frame < length; frame++) {
+      while (payload.events[next]?.t === start + frame) {
+        const event = payload.events[next++];
+        if (event.kind === 'on') notes.set(event.note, event);
+        if (event.kind === 'off') notes.delete(event.note);
+        if (event.kind === 'panic') notes.clear();
+        if (event.kind === 'param' && event.id === 'level') level = event.value;
+      }
+      let sample = 0;
+      for (const { note, t, vel } of notes.values()) {
+        const hz = 440 * 2 ** ((note - 69) / 12);
+        sample += 0.3 * vel * Math.cos(2 * Math.PI * hz * (start + frame - t) / sr);
+      }
+      pcm[2 * frame] = pcm[2 * frame + 1] = sample * level;
+    }
+    const block = { type: 'block', t0: start, frames: length, pcm };
+    flow.reply(id, block, { transfer: [pcm.buffer] });
+    if (pcm.byteLength) flow.signal({ type: 'fault', message: 'output ownership was not transferred' });
+  });
+  flow.signal({
+    type: 'hello', protocol: '0.6.0', transport: 'flow', name: 'sine', role: 'instrument', encodings: ['f32'],
+    params: [{ id: 'level', name: 'LEVEL', min: 0, max: 1, default: 0.5 }], pages: [{ name: 'MAIN', params: ['level'] }],
+  });
+});
+</script></body></html>

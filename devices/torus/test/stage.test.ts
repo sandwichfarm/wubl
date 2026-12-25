@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 import {
   cameraFarClip,
   cameraFarDistance,
@@ -100,6 +100,27 @@ describe("phone layout", () => {
 });
 
 describe("landscape fullscreen", () => {
+  it("recovers from a synchronous refusal and lets WebKit enter before locking", async () => {
+    vi.useFakeTimers();
+    try {
+      let active = false;
+      const locks: boolean[] = [];
+      const result = enterLandscapeStage({
+        active: () => active,
+        requestFullscreen() { throw new Error("blocked"); },
+        webkitRequestFullscreen() { setTimeout(() => { active = true; }, 250); },
+        lockLandscape: async () => { locks.push(active); },
+      });
+      await vi.advanceTimersByTimeAsync(300);
+      assert.deepEqual(locks, []);
+      await vi.runAllTimersAsync();
+      assert.equal(await result, "on");
+      assert.deepEqual(locks, [true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("enters and then locks", async () => {
     let on = false;
     let locked = 0;

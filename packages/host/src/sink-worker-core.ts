@@ -1,25 +1,27 @@
-/** Worker-owned INC sink ports. All device traffic still passes through Kehto channels. */
+/** Runs ordered render chains over the host's authenticated device flows. */
 import { slotInput, slotOutput, type SlotMs } from '@wubl/engine/slot';
 import { checkedBlock, ownedBuffer } from './pcm.ts';
+import type { DeviceFlows, RenderControl } from './device-flow.ts';
+import { handOff, record } from './device-payload.ts';
+import { validChainRequest } from './sink-chain-request.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from './worker-protocol.ts';
 
 export interface Stage {
-  sink: number;
   channel: string;
   events: readonly unknown[];
   slot?: { ms?: SlotMs; mix?: number };
 }
 export interface ChainBlock { track: number; t0: number; frames: number; bpm: number; playing: boolean; direct: boolean; token?: number; slowAfterMs?: number }
 type Job = { id: number; stages: Stage[]; block: ChainBlock; index: number; ms: (number | null)[]; dry?: Float32Array; expires: number; started: number; slowReported: boolean };
-type MessageRecord = Record<string, unknown>;
 const key = (channel: string, t0: number) => `${channel}:${t0}`;
 const LIMIT = 3000;
-const record = (value: unknown): MessageRecord | null => value !== null && typeof value === 'object' ? value as MessageRecord : null;
+
+/** Present only when the runtime owns both the processor flows and the chain worker. */
+type LocalFlows = Pick<DeviceFlows, 'sendFromHost' | 'send' | 'cancel' | 'control'>;
 
 export class SinkWorkerCore {
-  private readonly sinks = new Map<number, MessagePort>();
   private readonly jobs = new Map<number, Job>();
-  private readonly waiting = new Map<string, Job>();
+  private readonly waiting = new Set<string>();
   private readonly retired = new Map<string, number>();
   private mixer?: MessagePort;
   private liveness?: MessagePort;
@@ -27,13 +29,10 @@ export class SinkWorkerCore {
   private lastPrune = 0;
   private readonly progress = new Map<string, number>();
   private monitor?: ReturnType<typeof setInterval>;
-  constructor(private readonly post: (message: WorkerHostMessage, transfer?: Transferable[]) => void) {}
-  attach(id: number, port: MessagePort) {
-    this.sinks.set(id, port);
-    port.onmessage = e => this.receive(id, e.data);
-    port.onmessageerror = () => this.failSink(id, 'sink message could not be decoded');
-    port.start();
-  }
+  constructor(
+    private readonly post: (message: WorkerHostMessage, transfer?: Transferable[]) => void,
+    private readonly flows?: LocalFlows,
+  ) {}
   attachMixer(port: MessagePort, transfer = true) { this.transfer = transfer; this.mixer?.close(); this.mixer = port; port.start(); }
   attachLiveness(port: MessagePort) {
     this.liveness?.close();
@@ -42,28 +41,37 @@ export class SinkWorkerCore {
     port.start();
   }
   closeLiveness() { this.liveness?.close(); this.liveness = undefined; }
-  send(sink: number, message: unknown) {
-    // This worker owns the copy it received, even when the studio retained the dry signal.
-    const payload = record(record(message)?.payload);
-    const buffer = payload?.type === 'render' ? ownedBuffer(payload.input) : undefined;
-    this.sinks.get(sink)?.postMessage(message, buffer ? [buffer] : []);
+  control(message: RenderControl) {
+    if (this.flows) this.flows.control(message);
+    else this.post(message);
+  }
+  /** Configuration and pulls must travel in the same order as the host posted them. */
+  device(channel: string, payload: unknown) {
+    if (this.flows) return this.flows.sendFromHost(channel, payload);
+    const buffer = handOff(payload);
+    this.post({ t: 'device', channel, payload }, buffer ? [buffer] : []);
   }
   ping(id: number) { this.post({ t: 'pong', id }); }
   start(id: number, stages: Stage[], block: ChainBlock) {
     const now = Date.now();
     if (now - this.lastPrune >= 250) { for (const [k, until] of this.retired) if (until <= now) this.retired.delete(k); this.lastPrune = now; }
-    if (!stages.length || stages.some(s => !this.sinks.has(s.sink) || this.waiting.has(key(s.channel, block.t0)) || this.retired.has(key(s.channel, block.t0)))) {
+    if (this.jobs.has(id)) return;
+    if (!validChainRequest(stages, block) || stages.some(s => this.unavailable(s.channel, block.t0, now))) {
       this.post({t:'done',id,ms:[],error:'channel unavailable or block already in flight'}); return;
     }
     const expires = now + Math.max(LIMIT, (block.slowAfterMs ?? 0) + 1000);
     const job: Job = { id, stages, block, index: 0, ms: [], expires, started:now, slowReported:false };
     this.jobs.set(id, job);
+    for (const stage of stages) this.waiting.add(key(stage.channel, block.t0));
     // One monitor serves every track. Avoid starting and cancelling a timer per block.
     if (this.monitor === undefined) this.monitor = setInterval(() => this.checkSlow(), 250);
     this.render(job);
   }
+  private unavailable(channel: string, t0: number, now: number): boolean {
+    const k = key(channel, t0);
+    return !channel || this.waiting.has(k) || (this.retired.get(k) ?? 0) > now;
+  }
   private checkSlow() {
-    if (this.stopMonitorWhenIdle()) return;
     const now = Date.now(), reported = new Set<string>();
     for (const job of this.jobs.values()) {
       if (now >= job.expires) { this.finish(job, 'chain timed out'); continue; }
@@ -88,7 +96,6 @@ export class SinkWorkerCore {
   private render(job: Job, input?: Float32Array) {
     const stage = job.stages[job.index]!;
     job.started = Date.now(); job.slowReported = false;
-    this.waiting.set(key(stage.channel, job.block.t0), job);
     const {t0,frames,bpm,playing} = job.block;
     try {
       if (input && stage.slot) {
@@ -97,45 +104,25 @@ export class SinkWorkerCore {
       }
       // Stereo blends send a copy of the retained dry input. Mid/side sends an owned buffer.
       const buffer = input?.buffer !== job.dry?.buffer ? ownedBuffer(input) : undefined;
-      this.sinks.get(stage.sink)!.postMessage({
-        type:'inc.channel.emit', channelId:stage.channel,
-        payload:{type:'render',t0,frames,bpm,playing,events:stage.events,...(input ? {input} : {})},
-      }, buffer ? [buffer] : []);
+      const payload = {type:'render',t0,frames,bpm,playing,events:stage.events,...(input ? {input} : {})};
+      if (this.flows) this.flows.send(stage.channel, payload, !!buffer, job.id);
+      else this.post({ t:'pull', id: job.id, channel: stage.channel, payload }, buffer ? [buffer] : []);
     } catch (e) { this.finish(job, `send failed: ${String(e)}`); }
   }
-  private receive(sink: number, incoming: unknown) {
-    const message = record(incoming);
-    if (!message) { this.forwardSink(sink, incoming); return; }
-    if (message.type === 'inc.channel.closed') this.closeChannel(sink, message.channelId);
-    const payload = record(message.payload);
-    if (message.type === 'inc.channel.event' && payload?.type === 'block' && this.routeBlock(sink, message.channelId, payload)) return;
-    this.forwardSink(sink, incoming, payload);
-  }
-  private closeChannel(sink: number, channelId: unknown) {
-    this.progress.delete(String(channelId));
-    for (const job of [...this.jobs.values()]) {
-      if (job.stages.some((stage) => stage.sink === sink && stage.channel === channelId)) this.finish(job, 'channel closed');
-    }
-  }
-  private routeBlock(sink: number, channelId: unknown, payload: MessageRecord): boolean {
-    const k = key(String(channelId), Number(payload.t0));
-    if ((this.retired.get(k) ?? 0) <= Date.now()) this.retired.delete(k);
-    const job = this.waiting.get(k);
-    if (job && job.stages[job.index]!.sink === sink) {
-      this.waiting.delete(k);
-      this.acceptBlock(job, payload);
-      return true;
-    }
-    return this.retired.has(k);
-  }
-  private acceptBlock(job: Job, payload: MessageRecord) {
-    let pcm = checkedBlock(payload.pcm, job.block.frames);
-    const timing = payload.ms;
-    if (payload.frames !== job.block.frames || !pcm || timing !== undefined && (typeof timing !== 'number' || !Number.isFinite(timing) || timing < 0)) {
+  /** The service has already matched one FLOW pull. Its interval must also match this stage. */
+  result(id: number, channel: string, value: unknown) {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    const payload = record(value);
+    let pcm = checkedBlock(payload?.pcm, job.block.frames);
+    const timing = payload?.ms;
+    const stage = job.stages[job.index]!;
+    if (stage.channel !== channel || payload?.type !== 'block' || payload.t0 !== job.block.t0
+        || payload.frames !== job.block.frames || !pcm
+        || timing !== undefined && (typeof timing !== 'number' || !Number.isFinite(timing) || timing < 0)) {
       this.finish(job, 'invalid block reply', undefined, job.index);
       return;
     }
-    const stage = job.stages[job.index]!;
     this.progress.set(stage.channel, Date.now());
     job.ms.push(typeof timing === 'number' ? timing : null);
     if (job.dry && stage.slot) {
@@ -144,6 +131,12 @@ export class SinkWorkerCore {
     }
     if (++job.index < job.stages.length) { this.render(job, pcm); return; }
     this.finishDirectOrReturn(job, pcm);
+  }
+  failure(id: number, channel: string, error: string) {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    const reason = job.stages[job.index]!.channel === channel && error ? error : 'invalid block reply';
+    this.finish(job, reason, undefined, job.index);
   }
   private finishDirectOrReturn(job: Job, pcm: Float32Array) {
     const { block } = job;
@@ -156,27 +149,26 @@ export class SinkWorkerCore {
       this.finish(job);
     } catch (e) { this.finish(job, `mixer send failed: ${String(e)}`); }
   }
-  private forwardSink(sink: number, message: unknown, payload = record(record(message)?.payload)) {
-    const buffer = record(message)?.type === 'inc.channel.event' && payload?.type === 'block' ? ownedBuffer(payload.pcm) : undefined;
-    this.post({t:'sink',sink,message}, buffer ? [buffer] : undefined);
-  }
   private finish(job: Job, error?: string, pcm?: Float32Array, stage?: number) {
     if (!this.jobs.delete(job.id)) return;
-    this.waiting.delete(key(job.stages[job.index]?.channel ?? '', job.block.t0));
-    if (error) for (const stage of job.stages) this.retired.set(key(stage.channel, job.block.t0), Date.now() + LIMIT);
-    this.post({t:'done',id:job.id,ms:job.ms,...(error ? {error} : {}),...(stage === undefined ? {} : {stage}),...(pcm ? {pcm} : {})}, pcm ? [pcm.buffer] : []);
+    for (const ref of job.stages) {
+      const k = key(ref.channel, job.block.t0);
+      this.waiting.delete(k);
+      if (error) this.retired.set(k, Date.now() + LIMIT);
+    }
     this.stopMonitorWhenIdle();
+    if (error) this.flows?.cancel(job.id, error === 'chain timed out' ? 'expired' : 'cancelled');
+    this.post({t:'done',id:job.id,ms:job.ms,...(error ? {error} : {}),...(stage === undefined ? {} : {stage}),...(pcm ? {pcm} : {})}, pcm ? [pcm.buffer] : []);
   }
-  private stopMonitorWhenIdle(): boolean {
-    if (this.jobs.size) return false;
+  private stopMonitorWhenIdle() {
+    if (this.jobs.size) return;
     clearInterval(this.monitor);
     this.monitor = undefined;
     this.progress.clear();
-    return true;
   }
-  retire(sink: number, channel: string) {
+  retire(channel: string) {
     this.progress.delete(channel);
-    for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.sink === sink && s.channel === channel)) this.finish(job, 'channel closed');
+    for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.channel === channel)) this.finish(job, 'channel closed');
   }
   cancel(track?: number) { for (const job of [...this.jobs.values()]) if (track === undefined || job.block.track === track) this.finish(job, 'cancelled'); }
   cancelJobs(ids: readonly number[]) {
@@ -185,20 +177,30 @@ export class SinkWorkerCore {
       if (job) this.finish(job, 'cancelled');
     }
   }
-  private failSink(sink: number, reason: string) {
-    for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.sink === sink)) this.finish(job, reason);
-    this.post({t:'sinkError',sink,reason});
+  dispose() {
+    const outstanding = [...this.jobs.keys()];
+    this.jobs.clear();
+    this.waiting.clear();
+    this.retired.clear();
+    this.stopMonitorWhenIdle();
+    for (const id of outstanding) this.flows?.cancel(id, 'cancelled');
+    this.mixer?.close();
+    this.mixer = undefined;
+    this.closeLiveness();
   }
 }
 
 /** Control messages come from the host, never from a napplet. */
 export function handleSinkMessage(core: SinkWorkerCore, data: HostWorkerMessage): void {
   switch (data.t) {
-    case 'attach': core.attach(data.sink, data.port); break;
+    case 'cancelOffline':
+    case 'callerTimed': core.control(data); break;
+    case 'device': core.device(data.channel, data.payload); break;
     case 'mixer': core.attachMixer(data.port, data.transfer); break;
-    case 'send': core.send(data.sink, data.message); break;
+    case 'result': core.result(data.id, data.channel, data.payload); break;
+    case 'failure': core.failure(data.id, data.channel, data.error); break;
     case 'chain': core.start(data.id, data.stages, data.block); break;
-    case 'retire': core.retire(data.sink, data.channel); break;
+    case 'retire': core.retire(data.channel); break;
     case 'cancel': core.cancel(data.track); break;
     case 'cancelJobs': core.cancelJobs(data.ids); break;
     case 'confirmSlow': core.confirmSlow(data.id, data.stage); break;
@@ -207,7 +209,17 @@ export function handleSinkMessage(core: SinkWorkerCore, data: HostWorkerMessage)
   }
 }
 
-export function bindSinkControl(port: MessagePort, core: SinkWorkerCore): void {
+export function bindSinkControl(port: MessagePort, core: SinkWorkerCore): () => void {
+  const release = () => {
+    port.onmessage = null;
+    port.onmessageerror = null;
+    port.removeEventListener('close', release);
+    port.close();
+    core.dispose();
+  };
   port.onmessage = ({ data }: MessageEvent<HostWorkerMessage>) => handleSinkMessage(core, data);
+  port.onmessageerror = release;
+  port.addEventListener('close', release);
   port.start();
+  return release;
 }

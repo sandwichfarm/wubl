@@ -1,0 +1,18 @@
+[package]
+name = "wubl-planner"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wubl-time = { path = "../time", default-features = false }
+wubl-sample = { path = "../sample", default-features = false }
+serde.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+serde-wasm-bindgen.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.80"

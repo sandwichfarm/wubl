@@ -16,7 +16,7 @@ import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
 import { assetKey, lastSongKey, unlistedKey, type Ledger, type LedgerState } from './ledger.ts';
 import type { LibraryLists, ProjectSources } from './project-assets.ts';
-import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
+import type { BatchDecision, BatchRequest, BatchResponse, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
 import { formatRate } from './store.ts';
 import type { SelectableItem } from './selection.ts';
@@ -39,7 +39,7 @@ export interface PublishingContext {
 }
 
 /** A batch approval waiting for the person (SignerPrompt A). Resolve it through `decide`. */
-export interface PendingBatch { request: BatchRequest; resolve(decision: BatchDecision): void }
+export interface PendingBatch { request: BatchRequest; resolve(decision: BatchResponse): void }
 /** One signing review waiting for the person: one-by-one entries, or a permit outside a batch. Resolve through `answer`. */
 export interface PendingReview { request: ReviewRequest; upload: boolean; resolve(decision: ReviewDecision): void }
 /** DRY RUN: what PUBLISH would sign and send, unsigned. */
@@ -113,10 +113,10 @@ class Publishing {
   private signing: Signing | null = null;
   /** The account `signing` was made for (nostrSigning is per account). */
   private signingFor: string | null = null;
-  private oneByOne = new Set<string>();
   private reviews: PendingReview[] = [];
   private gen = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private planRequest = 0;
+  private timer?: ReturnType<typeof setTimeout>;
 
   /** The batch prompt to show now. */
   get batch(): PendingBatch | null { return this.prompts[0] ?? null; }
@@ -177,7 +177,8 @@ class Publishing {
       });
       $effect(() => {
         ctx.project();
-        if (this.status === 'ready') untrack(() => this.schedule());
+        // Sign-in already plans immediately. Only edits need the delayed refresh.
+        untrack(() => { if (this.status === 'ready') this.schedule(); });
       });
     });
   }
@@ -214,18 +215,14 @@ class Publishing {
         owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: sessionBlossom(client),
         publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, relays),
         prompt: request => this.ask(request),
+        busy: () => this.busy,
         loadFile: (sha, from) => this.loadFile(sha, from),
       });
       const staged = trees.idbBlobs();
       this.heavy = { trees, release, staged, queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
       releaseAudio.onChange = () => this.arrange();
       this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); void this.sweep(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
-      const review = queue.review(this.uiReview);
-      setReview((request, signal) => {
-        // ONE BY ONE: entries of that job skip the batch approval and come here, one at a time.
-        if (this.oneByOne.size && this.queue.jobs.some(j => this.oneByOne.has(j.id) && j.stage === 'signing')) return this.uiReview(request, signal);
-        return review(request, signal);
-      });
+      setReview(queue.review(this.uiReview));
       this.setSigning(await nostrSigning());
       if (gen !== this.gen) return;
       await queue.restore();
@@ -249,15 +246,16 @@ class Publishing {
     this.prompts = []; this.reviews = []; this.review = null;
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
-    if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
+    clearTimeout(this.timer);
+    this.planning = false;
+    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song';
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
 
   private setSigning(signing: Signing | null) { this.signing = signing; this.signingFor = signing ? account.pubkey : null; }
 
-  private async ask(request: BatchRequest): Promise<BatchDecision> {
+  private async ask(request: BatchRequest): Promise<BatchResponse> {
     // A permit renewal (no events) under the session's "skip upload-permit review" goes through without a prompt.
     if (!request.entries.length && request.permit && this.skipUploadReview) {
       const signing = await nostrSigning();
@@ -357,15 +355,18 @@ class Publishing {
   setScope(scope: 'song' | 'mine') { this.scope = scope; if (scope === 'mine') void this.loadMine(); }
 
   private schedule() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => { this.timer = null; void this.refresh(); }, this.ctx?.debounceMs ?? 1500);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { void this.refresh(); }, this.ctx?.debounceMs ?? 1500);
   }
 
   /** Re-enumerate the open project's assets (hashes new files in chunks; sample hashes are cached). */
   async refresh(): Promise<Plan | null> {
     const h = this.heavy, ctx = this.ctx, id = openId();
     if (!h || !ctx || !id) return null;
-    const gen = this.gen;
+    // This plan includes pending edits. An older lookup must not dismiss its preview.
+    clearTimeout(this.timer);
+    const request = ++this.planRequest;
+    const current = () => h === this.heavy && request === this.planRequest && openId() === id;
     // Another project's rows must not stay up while this one is planned: PUBLISH would ask for items that are gone.
     if (this.plannedFor !== id) { this.plannedFor = id; this.all = []; this.assets = []; this.plan = null; this.dry = null; this.error = null; }
     this.planning = true;
@@ -373,14 +374,14 @@ class Publishing {
       const sources = await (ctx.sources ?? defaultSources)();
       const input = await h.projectInput(ctx.project(), id, sources);
       const assets = await h.projectAssets(input);
-      if (gen !== this.gen || openId() !== id) return null;
+      if (!current()) return null;
       this.all = assets; this.missing = input.missing;
       this.arrange();
       return this.plan;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      if (current()) this.error = e instanceof Error ? e.message : String(e);
       return null;
-    } finally { this.planning = false; }
+    } finally { if (request === this.planRequest) this.planning = false; }
   }
 
   /** Open the Publish review (⌘⇧P, FILE › Publish…, the header chip). Plans the project now. */
@@ -443,13 +444,14 @@ class Publishing {
     if (!head) return false;
     if (decision === 'sign') {
       const signing = await nostrSigning();
+      if (this.prompts[0] !== head) return false; // Cancel or sign-out while asking for the key.
       if (!signing) { this.needsUnlock = true; return false; }
       this.setSigning(signing); this.needsUnlock = false;
       if (opts.skipUploads !== undefined) this.skipUploadReview = opts.skipUploads;
-      if (opts.oneByOne) this.oneByOne.add(head.request.jobId); else this.oneByOne.delete(head.request.jobId);
     }
     this.prompts = this.prompts.filter(p => p !== head);
-    head.resolve(decision);
+    // The queue may ask the signer before its next UI snapshot shows the signing stage.
+    head.resolve(decision === 'sign' && opts.oneByOne ? 'one-by-one' : decision);
     return true;
   }
 

@@ -341,6 +341,8 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
   const renderVoice = (v: Voice, off: number, n: number): void => {
     const A = v.o[0]!; const B = v.o[1]!;
     if (!(A.on && A.warp >= 13 && B.on && B.warp >= 13)) { renderVoiceFast(v, off, n); return; }
+    // Both oscillators modulate each other. Their FM, AM or RM modes stay
+    // fixed until the next control tick, even across a split render block.
     const routeA = P[I.fa!]! >= 0.5; const routeB = P[I.fb!]! >= 0.5; const routeN = P[I.fn!]! >= 0.5; const routeS = P[I.fs!]! >= 0.5;
     const subDirect = P[I.subdirect!]! >= 0.5;
     const amp = v.env[0]!;
@@ -349,23 +351,18 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
       // OSC A then OSC B (B can take A as its FM/AM/RM modulator, A takes B's last sample).
       for (let k = 0; k < 2; k++) {
         const o = k === 0 ? A : B;
-        if (!o.on) continue;
         const other = k === 0 ? B.last : A.last;
         const c0 = o.c0; const c1 = o.c1; const len = c0.length - 1; const ff = o.ff;
         const warp = o.warp; const a = o.wamt;
         let sl = 0; let sr2 = 0; let mono = 0;
         for (let u = 0; u < o.n; u++) {
-          let p = o.ph[u]! + o.off; p -= Math.floor(p);
-          let rp = warp === 0 || warp >= 12 ? p : warpPhase(warp, p, a);
+          let rp = o.ph[u]! + o.off;
+          rp -= Math.floor(rp);
           if (warp === 13) { rp += a * 1.5 * other; rp -= Math.floor(rp); }
           const x = rp * len; const j = x | 0; const f = x - j;
           const s0 = c0[j]! + (c0[j + 1]! - c0[j]!) * f; const s1 = c1[j]! + (c1[j + 1]! - c1[j]!) * f;
           let s = s0 + (s1 - s0) * ff;
           switch (warp) {
-            case 2: s *= 0.5 - 0.5 * Math.cos(TAU * p); break;
-            case 6: if (rp === 0 && p >= 1 - a * 0.97) s = c0[0]! + (c1[0]! - c0[0]!) * ff; break;
-            case 10: if (p > 1 - a) s = -s; break;
-            case 12: { const steps = Math.max(1, Math.pow(2, 8 * (1 - a))); s = Math.round(s * steps) / steps; break; }
             case 14: s *= 1 - a * 0.5 * (1 - other); break;
             case 15: s *= 1 - a + a * other; break;
           }

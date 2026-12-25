@@ -2,7 +2,7 @@
   "name": "@wubl/shim",
   "version": "0.31.0",
   "private": true,
-  "description": "The napplet runtime shim, cut down to the three NAP domains a wubl module gets: inc, theme, resource.",
+  "description": "A NIP-5D runtime for wubl modules with FLOW, theme and resource support.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -84,6 +84,42 @@ it('keeps an actual WebSocket subscription open for events after EOSE', async ()
   expect(result).toMatchObject({ row: { slot: 0, entry: { event: { id: item.id } } } });
 });
 
+it('answers a read challenge with AUTH and retries the original filter without publishing', async () => {
+  const entry = bob.sample('restricted');
+  const operations: string[] = [];
+  const requests: unknown[] = [];
+  let authenticated = false;
+  const url = await serve((socket, [op, payload, filter]) => {
+    if (op === 'CLOSE') return;
+    operations.push(String(op));
+    if (op === 'AUTH') {
+      const event = payload as NostrEvent;
+      authenticated = verifyEvent(event) && event.kind === 22242 && event.pubkey === alice.pk;
+      socket.send(JSON.stringify(['OK', event.id, authenticated, '']));
+    } else if (op === 'REQ') {
+      requests.push(filter);
+      if (!authenticated) {
+        socket.send(JSON.stringify(['AUTH', 'read-access']));
+        socket.send(JSON.stringify(['CLOSED', payload, 'auth-required: restricted']));
+      } else {
+        socket.send(JSON.stringify(['EVENT', payload, entry]));
+        socket.send(JSON.stringify(['EOSE', payload]));
+      }
+    }
+  });
+  const io = applesauce({ authenticate: async (relay, challenge, signal) => {
+    signal.throwIfAborted();
+    return alice.sign({ kind: 22242, pubkey: alice.pk, content: '', created_at: Math.floor(Date.now() / 1000),
+      tags: [['relay', relay], ['challenge', challenge]] });
+  } });
+  cleanups.push(() => io.close?.());
+  const ids = [entry.id];
+  const result = await firstValueFrom(io.read(url, [{ ids }], false, 3000).pipe(timeout(4000)));
+  expect(result).toMatchObject({ id: entry.id });
+  expect(operations).toEqual(['REQ', 'AUTH', 'REQ']);
+  expect(requests).toEqual([{ ids }, { ids }]);
+});
+
 it('aborts pending AUTH review on publication cancellation even if the signer answers late', async () => {
   const ops: unknown[] = [];
   const url = await serve((socket, [op, payload]) => {

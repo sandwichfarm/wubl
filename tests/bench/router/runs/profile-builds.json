@@ -1,0 +1,43 @@
+{
+  "kehto": "git+https://github.com/kehto/rust?rev=557b2cba4b7070f7dfce0dce4c9f0d1a61a12b7e#557b2cba4b7070f7dfce0dce4c9f0d1a61a12b7e",
+  "source": {
+    "hashFormat": "tree-v1",
+    "executableHash": "de28a9f43aa7928ac2604654784b08a79e0b214ca71e4e1ef9bd84b5901bbb62",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+    "nativeBuildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "wasm": {
+    "hashFormat": "tree-v1",
+    "executableHash": "78f322312e489723bf2a692bb745b4f0151f0cc9f733fb92c5b78348cc8918da",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "1833e58c01fa13435f680e2cc497799c824d4425988722d52d3d39e4c6b496fd",
+    "nativeBuildHash": "1833e58c01fa13435f680e2cc497799c824d4425988722d52d3d39e4c6b496fd",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "web": {
+    "hashFormat": "tree-v1",
+    "executableHash": "ad3c080d2708ff754a7b4979c205b238efde78ffd770514b4a69fbee2cc408be",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "5b7f2262fcd3cfd1e78a1149feaae2d650ac962060641c72da3edb98a95b4360",
+    "nativeBuildHash": "5b7f2262fcd3cfd1e78a1149feaae2d650ac962060641c72da3edb98a95b4360",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "direct": {
+    "hashFormat": "tree-v1",
+    "executableHash": "1ac172c3edc168a74bc050268e9e37602edd3bce68f35a92a4e80aac5a72f20b",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "6136406426ba9040273c445e1f68abc7e8f83c1c741ecf81b0847c27e1b79d6f",
+    "nativeBuildHash": "6136406426ba9040273c445e1f68abc7e8f83c1c741ecf81b0847c27e1b79d6f",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  }
+}

@@ -15,18 +15,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const RATE: u64 = 48_000;
-pub const B: usize = 512;
-/// Ring layout by capacity, as @wubl/engine's mix.ts: one ring per track
-/// (groups are tracks), one per return, then the master chain's output.
-pub const TRACKS: usize = 64;
-pub const RETURNS: usize = 8;
-pub const RINGS: usize = TRACKS + RETURNS + 1;
-// The mixer itself only needs the `direct` mask; the index documents the layout and the tests use it.
-#[allow(dead_code)]
-pub const MASTER_RING: usize = RINGS - 1;
+#[cfg(test)]
+use wubl_mixer::MASTER_RING;
+use wubl_mixer::{mix_native, native_clicks, output_native, CLICK_FRAMES};
+pub use wubl_mixer::{Stereo, BLOCK as B, RINGS, RING_TRACKS as TRACKS};
+
+pub const RATE: u64 = wubl_mixer::RATE as u64;
 pub(crate) const SLOTS: usize = 32;
-pub type Stereo = [f32; 2];
 pub type Samples = [f32; B * 2];
 pub const MAX_SAFE_INT: u64 = 9_007_199_254_740_991;
 const LISTEN_BLOCKS: usize = (12 * RATE as usize).div_ceil(B);
@@ -459,7 +454,7 @@ pub struct Mixer {
     epoch: u64,
     quiet: u64,
     clicks: Vec<(u64, bool)>,
-    waves: [[f32; 1200]; 2],
+    waves: [[f32; CLICK_FRAMES]; 2],
     report: Report,
     last_signal: u64,
     missed: [bool; RINGS],
@@ -480,17 +475,7 @@ fn aligned(frame: u64) -> u64 {
 
 impl Mixer {
     pub fn new(pipes: Arc<Pipes>) -> Self {
-        let waves = std::array::from_fn(|accent| {
-            std::array::from_fn(|i| {
-                let t = i as f64 / RATE as f64;
-                let (hz, gain) = if accent == 1 {
-                    (1760., 0.5)
-                } else {
-                    (1320., 0.32)
-                };
-                ((std::f64::consts::TAU * hz * t).sin() * (-t / 0.0035).exp() * gain) as f32
-            })
-        });
+        let waves = native_clicks();
         // A restarted engine carries the clock on from where the last one stopped (Pipes::starting).
         let start = pipes.frame.load(Relaxed);
         Self {
@@ -559,7 +544,7 @@ impl Mixer {
                 self.quiet = if reset { until } else { self.quiet.max(until) }
             }
             Command::Click { at, accent } => {
-                if at.saturating_add(1200) > self.report.frame
+                if at.saturating_add(CLICK_FRAMES as u64) > self.report.frame
                     && self.clicks.len() < 64
                     && !self.clicks.iter().any(|c| c.0 == at)
                 {
@@ -778,17 +763,7 @@ impl Mixer {
             let gl = self.gains[t * 2];
             let gr = self.gains[t * 2 + 1];
             let pcm = &slot.samples[offset * 2..(offset + count) * 2];
-            let mut max = *peak;
-            for (dst, src) in data.iter_mut().zip(pcm.as_chunks::<2>().0) {
-                let left = src[0] * gl;
-                let right = src[1] * gr;
-                max = max.max(left.abs()).max(right.abs());
-                if direct {
-                    dst[0] += left;
-                    dst[1] += right;
-                }
-            }
-            *peak = max;
+            *peak = mix_native(data, pcm.as_chunks::<2>().0, [gl, gr], direct, *peak);
         }
     }
 
@@ -807,14 +782,12 @@ impl Mixer {
         let mut sum = self.quantum.data[f as usize % 128];
         let mut click = 0.;
         for &(at, accent) in &self.clicks {
-            if f >= at && f - at < 1200 {
+            if f >= at && f - at < CLICK_FRAMES as u64 {
                 click += self.waves[accent as usize][(f - at) as usize];
             }
         }
         for (i, s) in sum.iter_mut().enumerate() {
-            let v = *s * self.master + click;
-            self.report.master[i] = self.report.master[i].max(v.abs());
-            *s = v.clamp(-1., 1.);
+            *s = output_native(*s, self.master, click, &mut self.report.master[i]);
             if s.abs() > 0.001 {
                 if f.saturating_sub(self.last_signal) > 4096 {
                     self.report.onset = f;
@@ -825,28 +798,26 @@ impl Mixer {
         self.capture_output(f, index, offset, sum);
         self.report.frame += 1;
         if self.report.frame.is_multiple_of(128) {
-            self.clicks.retain(|c| c.0.saturating_add(1200) > f);
+            self.clicks
+                .retain(|c| c.0.saturating_add(CLICK_FRAMES as u64) > f);
             self.missed.fill(false);
         }
         sum
     }
 
     fn capture_output(&mut self, frame: u64, index: usize, offset: usize, output: Stereo) {
-        let Some(current) = &self.listen else {
+        let Some(listen) = &mut self.listen else {
             return;
         };
-        if frame < current.block.frame {
+        if frame < listen.block.frame {
             return;
         }
-        let track = current.track;
+        let track = listen.track;
         let missing = frame >= self.quiet
             && match track {
                 Some(track) => self.quantum.missing & (1_u128 << track) != 0,
                 None => self.quantum.missing != 0,
             };
-        let Some(listen) = &mut self.listen else {
-            return;
-        };
         let requested_frames = if listen.remaining == 1 {
             listen.tail_frames as usize
         } else {
@@ -1020,6 +991,7 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod callback_edges;
     #[test]
     fn callback_over_budget_uses_exact_frames_and_rate_and_stays_cumulative() {
         let mut report = Report::default();

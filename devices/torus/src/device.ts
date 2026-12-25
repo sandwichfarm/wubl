@@ -14,9 +14,19 @@ export const session: {
   restore?: string;
   player?: TorusPlayer;
   capture?: () => TorusSnapshot;
+  receiveParam?: (id: string, value: number) => void;
   recording?: boolean;
   offline?: boolean;
 } = {};
+
+const stageState = {
+  getState: () => session.saved,
+  setState(state: unknown) {
+    if (typeof state === 'string' && state !== session.saved) {
+      session.restore = session.saved = state;
+    }
+  },
+};
 
 export const definition: DeviceDefinition = {
   name: 'torus',
@@ -56,13 +66,9 @@ export const definition: DeviceDefinition = {
         if (command.action === 'begin' || command.action === 'stop') stage.panic();
         player.command(command);
       },
-      getState: () => session.saved,
-      setState(state) {
-        if (typeof state === 'string' && state !== session.saved) {
-          session.restore = session.saved = state;
-        }
-      },
+      ...stageState,
       param(id, value) {
+        session.receiveParam?.(id, value);
         if (id === 'voice') index = Math.max(0, Math.min(INSTRUMENTS.length - 1, Math.round(value)));
         if (id === 'a4') {
           a4 = value;

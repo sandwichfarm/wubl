@@ -133,14 +133,11 @@ export interface Curve {
   readonly wave?: LfoWave;
 }
 
-function lfo(wave: LfoWave, phase: number): number {
+function smoothLfo(wave: 'sine' | 'triangle', phase: number): number {
   const x = phase - Math.floor(phase);
   switch (wave) {
     case 'sine': return 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
     case 'triangle': return x < 0.5 ? x * 2 : 2 - x * 2;
-    case 'square': return x < 0.5 ? 1 : 0;
-    case 'saw': return x;
-    case 'ramp_down': return 1 - x;
   }
 }
 
@@ -172,10 +169,7 @@ export function curvePoints(c: Curve, max = 512): AutoPoint[] {
   if (c.shape === 'lfo') {
     const period = Math.max(1, c.periodTicks ?? TICKS_PER_BAR);
     const wave = c.wave ?? 'sine';
-    const sharp = wave === 'square' || wave === 'saw' || wave === 'ramp_down';
-    const perCycle = sharp ? 2 : Math.max(4, Math.round((perBar * period) / TICKS_PER_BAR) || 8);
-    const n = Math.min(max - 2, Math.ceil((span / period) * perCycle));
-    if (sharp) {
+    if (wave === 'square' || wave === 'saw' || wave === 'ramp_down') {
       for (let cyc = 0; c.startTick + cyc * period < c.endTick && pts.length < max - 4; cyc++) {
         const t0 = c.startTick + cyc * period;
         if (wave === 'square') { push(t0, at(1)); push(t0 + period / 2 - 1, at(1)); push(t0 + period / 2, at(0)); push(Math.min(c.endTick, t0 + period - 1), at(0)); }
@@ -183,7 +177,12 @@ export function curvePoints(c: Curve, max = 512): AutoPoint[] {
       }
       return pts;
     }
-    for (let i = 0; i <= n; i++) { const t = c.startTick + (span * i) / n; push(t, at(lfo(wave, (t - c.startTick) / period))); }
+    const perCycle = Math.max(4, Math.round((perBar * period) / TICKS_PER_BAR) || 8);
+    const n = Math.min(max - 2, Math.ceil((span / period) * perCycle));
+    for (let i = 0; i <= n; i++) {
+      const t = c.startTick + (span * i) / n;
+      push(t, at(smoothLfo(wave, (t - c.startTick) / period)));
+    }
     return pts;
   }
   const n = Math.max(2, Math.min(max - 1, Math.ceil((span / TICKS_PER_BAR) * perBar)));

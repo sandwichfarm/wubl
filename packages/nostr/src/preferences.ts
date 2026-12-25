@@ -1,5 +1,6 @@
 import { transports, type Transport } from './files.ts';
 import { concerns, type Concern } from './settings.ts';
+import { private_host } from './generated/community.js';
 import { check, distinct, isRecord, isUInt, itemKinds, kinds, limit, one, tags, uint, unsigned, values, webUrl,
   type UnsignedEvent } from './wire.ts';
 
@@ -13,18 +14,9 @@ export interface StoragePreferences {
 
 /** Classify literal hosts and local names. A host doing its own DNS must check resolved addresses too. */
 export function isPrivateHost(hostname: string): boolean {
-  let host: string;
   try {
-    host = new URL('http://' + hostname).hostname.toLowerCase().replace(/\.$/, '');
+    return private_host(new URL('http://' + hostname).hostname.toLowerCase());
   } catch { return true; }
-  // IPv6 global unicast. Reject encoded IPv4, 6to4 and Teredo hints.
-  if (host.startsWith('[')) return !/^\[[23][a-f0-9]{3}:/.test(host) || /^\[(2002:|2001:(0:|:))/.test(host);
-  if (!host.includes('.') || /(?:^|\.)(localhost|local|localdomain|internal|home|lan|home\.arpa)$/.test(host)) return true;
-  if (!/^[\d.]+$/.test(host)) return false;
-  const [a, b] = host.split('.').map(Number) as [number, number];
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254)
-    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
-    || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19));
 }
 
 /** Public endpoints are origins or conventional announce paths. Passkeys often hide in a URL path. */

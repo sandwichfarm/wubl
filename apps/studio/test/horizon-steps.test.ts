@@ -39,5 +39,15 @@ it('does not compete with native adaptation or override a horizon lock', () => {
     s.observeStarvation(200, [8,12]);
     expect(s.xruns).toBe(20);
     expect(s.horizonMs).toBe(40);
+    s.horizonMs = 70;
+    s.observeStarvation(12000, [8,12]);
+    expect(s.horizonMs).toBe(70);
   }
+});
+
+it('leaves voluntary low horizons alone when there is no starvation to recover from', () => {
+  const s = controller();
+  s.horizonMs = 20;
+  s.observeStarvation(15000, [0]);
+  expect(s.horizonMs).toBe(20);
 });

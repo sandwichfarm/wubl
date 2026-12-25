@@ -1,7 +1,9 @@
-import { selectOptimalRelays, type ProfilePointer } from 'applesauce-core/helpers';
-import { groupRoutes, maxRelaysPerUser, type Healthy } from './outbox.ts';
+import type { ProfilePointer } from 'applesauce-core/helpers';
+import { groupRoutes, selectRelays, type Healthy } from './outbox.ts';
 import { relays } from './directory.ts';
-import { isPrivateHost } from './preferences.ts';
+import {
+  held_slots, keep_bootstrap, lookup_kind, private_coordinate, private_host, private_kind, relay_access, RelayAccess,
+} from './generated/community.js';
 import { address, check, distinct, isHash, kinds, values, type Filter, type NostrEvent } from './wire.ts';
 import { batches, byCoordinate, type Query } from './queries.ts';
 import type { NostrSettings } from './settings.ts';
@@ -11,13 +13,14 @@ import type { Catalog } from './catalog.ts';
 export type Source = 'global' | 'following' | 'network' | 'curated';
 export type Lookup = (filters: Filter[]) => ParsedEvent[];
 
-const privateKind = (kind: number) => kind === kinds.draft || kind === kinds.preferences;
-const privateCoordinate = (value: string) => value.startsWith(kinds.draft + ':') || value.startsWith(kinds.preferences + ':');
+// Only the kind and colon cross into Wasm, even for long opaque identifiers.
+const privateCoordinate = (value: string) => private_coordinate(value.slice(0, 6));
 
 /** Deleting or linking a private event reveals its address or id. Keep those references on the same relays. */
 export function privatePublication(event: NostrEvent) {
-  return privateKind(event.kind) || ['a', 'A', 'q'].some(t => values(event, t).some(privateCoordinate))
-    || (event.kind === kinds.deletion && values(event, 'k').some(v => privateKind(Number(v))));
+  return private_kind(event.kind) || event.tags.some(([name, value]) => !!value &&
+    ((name === 'a' || name === 'A' || name === 'q') ? privateCoordinate(value)
+      : event.kind === kinds.deletion && name === 'k' && private_kind(Number(value))));
 }
 
 function trustGraph(lookup: Lookup, owner: string | undefined, settings: NostrSettings, depth: number) {
@@ -62,8 +65,10 @@ export function trustFor(catalog: Catalog, owner: string | undefined, settings: 
 export function relayPolicy(settings: NostrSettings, max = settings.maxRelays) {
   const allowed = new Set(relays([...settings.relays, ...settings.lookupRelays, ...settings.searchRelays, ...settings.privateRelays]));
   const blocked = new Set(relays(settings.blockedRelays));
-  return (urls: Iterable<string>) => relays(urls).filter(url => !blocked.has(url)
-    && (allowed.has(url) || settings.allowPrivateHints || !isPrivateHost(new URL(url).hostname))).slice(0, max);
+  return (urls: Iterable<string>) => relays(urls).filter(url => {
+    const access = relay_access(blocked.has(url), allowed.has(url), settings.allowPrivateHints);
+    return access === RelayAccess.Allowed || (access === RelayAccess.PublicOnly && !private_host(new URL(url).hostname));
+  }).slice(0, max);
 }
 
 /** `maxRelays` limits connections, not whose relays we know about. This only bounds one person's (untrusted) list. */
@@ -104,7 +109,7 @@ function curated(lookup: Lookup, settings: NostrSettings) {
   const groups = new Map<string, string[]>();
   for (const key of keys) {
     const { pubkey, kind, identifier } = address(key);
-    if (kind === kinds.preferences || kind === kinds.draft) continue;
+    if (private_kind(kind)) continue;
     const k = [kind, pubkey].join(':');
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(identifier);
@@ -137,10 +142,9 @@ export interface ReadPlan {
 }
 
 /** People's public lists, also asked for on the lookup relays (applesauce's `lookupRelays`), which index them for everyone. */
-const listKinds: number[] = [kinds.profile, kinds.follows, kinds.relays];
 export function lookupFilters(filters: Filter[]): Filter[] {
   return filters.flatMap(f => {
-    const wanted = f.authors?.length ? f.kinds?.filter(k => listKinds.includes(k)) ?? [] : [];
+    const wanted = f.authors?.length ? f.kinds?.filter(lookup_kind) ?? [] : [];
     return wanted.length ? [{ ...f, kinds: wanted }] : [];
   });
 }
@@ -158,7 +162,7 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
       routes.get(url)!.push(...filters);
     }
   };
-  if (query.private || query.filters.some(f => f.kinds?.some(privateKind) || f['#a']?.some(privateCoordinate)
+  if (query.private || query.filters.some(f => f.kinds?.some(private_kind) || f['#a']?.some(privateCoordinate)
     || f['#A']?.some(privateCoordinate) || f['#q']?.some(privateCoordinate))) {
     check(owner && query.filters.every(f => f.authors?.length === 1 && f.authors[0] === owner), 'Private queries must select the owner');
     route(settings.privateRelays, query.filters);
@@ -196,7 +200,7 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
   // The bootstrap relays come first, so learned outboxes cannot crowd them out: they hold the firehose, and for named
   // people whatever their own relays lack. Only a limit too small for both gives the slots to outboxes.
-  const keep = combined || self.length > 0 || settings.maxRelays > 2 * base.length;
+  const keep = keep_bootstrap(combined, self.length > 0, settings.maxRelays, base.length);
   if (keep) route([...base, ...self.flatMap(pk => lists.get(pk)?.write ?? [])], filters);
   const full = new Set(routes.keys());
   route(settings.lookupRelays, lookupFilters(filters));
@@ -208,8 +212,8 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   const held = new Set([...first.values()].flat().flatMap(f => f.authors!));
   // More people than one group can hold: cover each person once, and keep a
   // quarter of the slots moving through everyone else's relays.
-  if (slots > 1 && usable.some(p => p.relays.length && !held.has(p.pubkey)))
-    first = groupRoutes(usable, authorFilters, slots - Math.max(1, Math.floor(slots / 4)), { fallbacks, open, perUser: 1 });
+  const stay = held_slots(slots, usable.some(p => p.relays.length && !held.has(p.pubkey)));
+  if (stay < slots) first = groupRoutes(usable, authorFilters, stay, { fallbacks, open, perUser: 1 });
   for (const [url, fs] of first) route([url], fs);
   if (!keep && usable.every(p => !p.relays.length || held.has(p.pubkey))) route(base, filters);
   return { filters, routes, people, scoped: authorFilters, base: [...new Set([...full, ...base])], trust: graph.trust, includes };
@@ -219,7 +223,7 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
 export function listRelays(lists: ProfilePointer[], owner: string | undefined, maxConnections: number): ProfilePointer[] {
   const first = lists.filter(p => p.pubkey === owner), rest = lists.filter(p => p.pubkey !== owner);
   const left = maxConnections - new Set(first.flatMap(p => p.relays ?? [])).size;
-  return [...first, ...left > 0 ? selectOptimalRelays(rest, { maxConnections: left, maxRelaysPerUser }) : []];
+  return [...first, ...left > 0 ? selectRelays(rest, left) : []];
 }
 
 export function publicationRelays(event: NostrEvent, settings: NostrSettings, lookup: Lookup): string[] {

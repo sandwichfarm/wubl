@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { torusBody, torusScene } from '@wubl/device-torus/performance';
 import { newRegion, type Clip } from '@wubl/engine';
 import { notePreview, overviewPath } from '../src/ui/timeline-preview.ts';
 
@@ -7,6 +8,23 @@ const clip: Clip = {id:'c', name:'notes', lengthTicks:960, notes:[note]};
 const region = newRegion(0, 0, 2000, 60);
 
 describe('timeline preview geometry', () => {
+  it('crops Torus bodies and snapshots at the region boundaries and repeats only looping performances', () => {
+    const scene = torusScene();
+    const performance: NonNullable<Clip['torus']> = {
+      mode: 'reset', initial: scene, events: [
+        { id: 'hit', tick: 0, action: 'spawn', body: torusBody(0) },
+        { id: 'scene', tick: 60, action: 'snapshot', bodies: [], scene },
+      ],
+    };
+    const torus: Clip = { ...clip, notes: [], torus: performance };
+    const crop = { offsetTicks: 60, lengthTicks: 960 };
+    const repeated = notePreview(torus, crop)!;
+    expect(repeated.notes.split('M').slice(1).map(mark => mark.split('h')[0])).toEqual(['0 0.86', '900 0']);
+    const once = notePreview({ ...torus, torus: { ...performance, once: true } }, crop)!;
+    expect(once.notes).toBe(repeated.notes.split('M900')[0]);
+    expect(once.loops).toBe(repeated.loops);
+  });
+
   it('caches the crop across editor switches and invalidates on an offset or note edit', () => {
     const path = notePreview(clip, region);
     expect(path?.notes).toMatch(/^M60 /);

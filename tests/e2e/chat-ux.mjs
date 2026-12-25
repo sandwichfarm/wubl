@@ -5,7 +5,7 @@
 //
 //   node tests/e2e/chat-ux.mjs                 (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 node tests/e2e/chat-ux.mjs    also writes docs/chat-ux/*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,8 +15,21 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1';
 const shotDir = join(root, 'docs/chat-ux');
 if (shots) mkdirSync(shotDir, { recursive: true });
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const origin = `http://127.0.0.1:${PORT}`;
+// Each context starts empty. Seed the connection before the first navigation so
+// a setup reload can't cancel the studio's in-flight Wasm initialization.
+const connection = {
+  id: 'c1', name: 'claude', provider: 'anthropic', model: 'claude-opus-5-5',
+  baseURL: 'https://stub.wubl.test', effort: 'medium', color: '#FF8A3D', secret: { plain: 'sk-ant-test' },
+};
+const storageState = {
+  cookies: [],
+  origins: [{ origin, localStorage: [
+    { name: 'wubl.connections', value: JSON.stringify({ list: [connection], def: connection.id }) },
+    { name: 'wubl.vault.skip', value: '1' },
+  ] }],
+};
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -70,17 +83,17 @@ async function dragSelect(locator) {
   await page.mouse.up();
 }
 const clip = () => ev(() => navigator.clipboard.readText());
+const copySelection = process.platform === 'darwin' ? /^\s*Copy\s*⌘C\s*$/ : /^\s*Copy\s*Ctrl\+C\s*$/;
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
 
-  for (const [engine, launch] of [['chromium', () => chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] })],
-    ['firefox', () => firefox.launch({ headless: true, firefoxUserPrefs: { 'dom.events.asyncClipboard.readText': true, 'dom.events.testing.asyncClipboard': true, 'media.autoplay.default': 0 } })]]) {
+  for (const [engine, launch] of [['chromium', () => chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] })],
+    ['firefox', () => firefox.launch({ headless: true, firefoxUserPrefs: { 'dom.events.asyncClipboard.readText': true, 'dom.events.testing.asyncClipboard': true, 'media.autoplay.default': 0, 'media.volume_scale': '0.0' } })]]) {
     const browser = await launch();
     for (const [w, h] of [[1440, 900], [1180, 600]]) {
       const at = `${engine} ${w}×${h}`;
-      const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: engine === 'chromium' ? 2 : 1 });
-      if (engine === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://127.0.0.1:${PORT}` });
+      const context = await browser.newContext({ storageState, viewport: { width: w, height: h }, deviceScaleFactor: engine === 'chromium' ? 2 : 1 });
+      if (engine === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
       page = await context.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
@@ -94,13 +107,7 @@ try {
         await new Promise((r) => setTimeout(r, 150));
         await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(reply(JSON.parse(req.postData()))) });
       });
-      await page.goto(`http://127.0.0.1:${PORT}/?starter`);
-      await ev(() => {
-        indexedDB.deleteDatabase('wubl'); localStorage.clear();
-        localStorage.setItem('wubl.connections', JSON.stringify({ list: [{ id: 'c1', name: 'claude', provider: 'anthropic', model: 'claude-opus-5-5', baseURL: 'https://stub.wubl.test', effort: 'medium', color: '#FF8A3D', secret: { plain: 'sk-ant-test' } }], def: 'c1' }));
-        localStorage.setItem('wubl.vault.skip', '1');
-      });
-      await page.reload();
+      await page.goto(`${origin}/?starter`);
       await page.mouse.click(w / 2, h / 2);
       await page.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 30000 });
       await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
@@ -184,7 +191,7 @@ try {
       const items = await page.locator('[data-context-menu] [role="menuitem"]').allTextContents();
       check(`${at} right-click: a selection offers Copy (and the reply)`, items.some((t) => /^Copy/.test(t.trim())) && items.some((t) => /Copy reply/.test(t)), JSON.stringify(items));
       if (shots && engine === 'chromium' && w === 1440) await page.locator('[data-agent]').screenshot({ path: join(shotDir, 'context-menu.png') });
-      await page.locator('[data-context-menu] [role="menuitem"]', { hasText: /^\s*Copy\s*⌘C/ }).first().click();
+      await page.locator('[data-context-menu] [role="menuitem"]', { hasText: copySelection }).click();
       await page.waitForTimeout(150);
       check(`${at} right-click Copy: copies the selection`, (await clip()) === selected, JSON.stringify(await clip()));
       await box.fill('take: ');
@@ -241,7 +248,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

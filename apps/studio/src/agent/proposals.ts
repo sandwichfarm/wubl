@@ -8,6 +8,7 @@
  * and fixed rows (such as clip slots) by position. Failed calls keep later edits even at a conflicting path.
  */
 import { emptyArrangement, mixDevice, PROJECT_FORMAT, regionEnd, type Note, type Project, type Region } from '@wubl/engine';
+import { sameProjectData as same } from './project-equality.ts';
 
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected';
 
@@ -34,7 +35,6 @@ export const MAX_PENDING = 12;
 
 export class Conflict extends Error {}
 
-const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 type Member = { id: string };
 const idList = (v: readonly unknown[]): v is Member[] =>

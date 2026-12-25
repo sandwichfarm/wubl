@@ -48,7 +48,7 @@ const COMMAND_HELP: Record<string, () => string> = {
   new: () => `${banner('new')}\n ${c.text('wubl new')} ${c.blue('<id>')} ${c.muted('[--effect]')}\n\n ${c.text('Copies the device template into devices/<id>, names it, and sets its role.')}\n ${c.text('Then: edit src/device.ts, run')} ${c.orange('pnpm install')}${c.text(', and')} ${c.orange('wubl check <id>')}${c.text('.')}\n`,
   make: () => `${banner('make')}\n ${c.text('wubl make')} ${c.blue('"<idea>"')} ${c.muted('[--effect] [--id <id>] [--out <dir>] [--cvm <cvm.json>] [--key-file <path>] [--max <sats>] [--print]')}\n\n ${c.text('Sends your idea, wrapped in the wubl device contract, to a napplet CVM (napplet/cvm).')}\n ${c.text('The CVM writes, builds and verifies the module; wubl fetches it, checks its hash, and')}\n ${c.text('runs wubl conformance on it.')} ${c.muted('The account must already be funded. --print shows the framed idea and sends nothing.')}\n`,
   build: () => `${banner('build')}\n ${c.text('wubl build')} ${c.blue('[id|dir]')}\n\n ${c.text('Bundles src/main.ts into dist/device.html: one self-contained file, no network.')}\n`,
-  check: () => `${banner('check')}\n ${c.text('wubl check')} ${c.blue('[id|dir|file.html]')} ${c.muted('[--json] [--no-upstream] [--budget <ms>] [--no-build]')}\n\n ${c.text('Builds the module, then runs both passes in headless Chromium:')}\n   ${c.blue('1')} ${c.text('wubl protocol over NAP-INC (the checkDevice suite, against the real file)')}\n   ${c.blue('2')} ${c.text('napplet-conformance, unchanged (NIP-5D boot, sandbox, forbidden globals)')}\n`,
+  check: () => `${banner('check')}\n ${c.text('wubl check')} ${c.blue('[id|dir|file.html]')} ${c.muted('[--json] [--no-upstream] [--budget <ms>] [--no-build]')}\n\n ${c.text('Builds the module, then runs both passes in headless Chromium:')}\n   ${c.blue('1')} ${c.text('wubl protocol over NAP-FLOW (checkDevice on the built file)')}\n   ${c.blue('2')} ${c.text('napplet-conformance, unchanged (NIP-5D boot, sandbox, forbidden globals)')}\n`,
   deploy: () => `${banner('deploy')}\n ${c.text('wubl deploy')} ${c.blue('[id|dir]')} ${c.muted('[--dry-run] [--json] [--relay <url>]… [--server <url>]… [-- <napplet deploy flags>]')}\n\n ${c.text('Builds, makes sure .napplet/config.yaml carries the')} ${c.orange('#wubl')} ${c.text('topic (and')} ${c.orange('#wubl-<role>')}${c.text('),')}\n ${c.text('then runs')} ${c.blue('napplet deploy')} ${c.text('and verifies every manifest has')} ${c.orange('["t","wubl"]')}${c.text('.')}\n ${c.text('wubl shells find modules by that tag; other NIP-5D shells can skip them.')}\n ${c.muted('Signer flags go after --, e.g. wubl deploy acid --dry-run -- --sec nsec1…')}\n`,
   skills: () => `${banner('skills')}${renderSkills()}\n`,
 };
@@ -69,11 +69,11 @@ function about(): string {
   L.push(section('wraps'));
   L.push(field('cli', `${c.text('napplet')} ${c.muted(`(${n ? `${n.version} via ${n.via}` : 'not found'}) · config, signing, Blossom, publishing`)}`, 14));
   L.push(field('conformance', `${c.text('@napplet/conformance-cli')} ${c.muted('· NIP-5D boot and sandbox checks')}`, 14));
-  L.push(field('sdk', `${c.text('@napplet/nap/{inc,theme,resource}/sdk')}`, 14));
-  L.push(field('shim', `${c.text('@napplet/nap/{inc,theme,resource}/shim')} ${c.muted('+ boundary')}`, 14));
+  L.push(field('sdk', c.text('@wubl/sdk · window.napplet.flow + @napplet/nap/{theme,resource}/sdk'), 14));
+  L.push(field('shim', c.text('@wubl/shim · pinned FLOW, theme and resource bindings + private port'), 14));
   L.push(field('skills', `${c.text('napplet/web')} ${c.muted('· napplet-icon, with wubl’s own on top')}`, 14));
   L.push(field('cvm', `${c.text('napplet/cvm')} ${c.muted('· generation over ContextVM')}`, 14));
-  L.push(section('NAPs a module gets'));
+  L.push(section('SDK domains · the studio grants only flow'));
   for (const d of WUBL_DOMAINS) L.push(field(WUBL_NAPS[d].nap, `${c.text(WUBL_NAPS[d].source)} ${c.muted(WUBL_NAPS[d].stage)}`, 14));
   L.push(section('credits'));
   L.push(` ${c.text('napplet, NIP-5D and the NAPs:')} ${c.muted(LINKS.napplet + ' · ' + LINKS.naps)} ${c.muted('(MIT)')}`);

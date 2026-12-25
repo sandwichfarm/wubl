@@ -176,7 +176,7 @@ describe('a model that refuses media (Ollama, text-only)', () => {
   });
 });
 
-describe('GPT-6.3 Astra on an OpenAI key', () => {
+describe('audio attachments with API keys', () => {
   const conn: Connection = { id: 'o', name: 'openai', provider: 'openai', model: 'gpt-6.3-astra', baseURL: '', effort: 'medium', color: '#fff' };
   const store = { takeDecisionsNote: () => null, undoCount: 0, agentMode: 'collaborate' } as unknown as Store;
   const meta = (id: string) => ({ id, title: '', connection: null, project: null, projectName: '', created: 0, updated: 0, used: 0, pinned: false, messages: 0, bytes: 0, search: '' });
@@ -187,11 +187,11 @@ describe('GPT-6.3 Astra on an OpenAI key', () => {
     { type: 'response.completed', response: { model: 'gpt-6.3-astra' } },
   ].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 });
   let sent: { url: string; body: string }[];
-  const run = async (id: string, answers: (() => Response)[]) => {
+  const run = async (id: string, answers: (() => Response)[], connection: Connection = conn) => {
     sent = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { sent.push({ url, body: String(init.body) }); return answers[sent.length - 1]!(); }));
     const c = new Conversation(store, meta(id), null, () => {});
-    await c.send('listen', conn, 'sk-test');
+    await c.send('listen', connection, 'sk-test');
     return c;
   };
   beforeEach(() => forgetRefused());
@@ -216,5 +216,29 @@ describe('GPT-6.3 Astra on an OpenAI key', () => {
   it('reports a refused key as a key problem, not a ChatGPT plan one', async () => {
     const c = await run('h3', [render, () => new Response(JSON.stringify({ error: { code: 'invalid_api_key', message: 'Incorrect API key' } }), { status: 401 })]);
     expect(c.entries.at(-1)).toMatchObject({ kind: 'error', text: expect.stringMatching(/refused the API key/) });
+  });
+
+  it('keeps an access error without a provider code and leaves audio enabled', async () => {
+    const c = await run('h4', [render, () => Response.json({ detail: 'workspace suspended' }, { status: 403 })]);
+    expect(c.entries.at(-1)).toMatchObject({ kind: 'error', text: expect.stringMatching(/refused the API key.*workspace suspended/) });
+    expect(sent).toHaveLength(2);
+    expect(accepts(conn.provider, conn.baseURL, conn.model).audio).toBe(true);
+  });
+
+  it('sends Claude the spectrogram and a note in place of the audio through the Messages API', async () => {
+    const claude: Connection = { ...conn, id: 'a', name: 'Claude', provider: 'anthropic', model: 'claude-sonnet-4-6', baseURL: 'https://agent.invalid' };
+    const reply = (stop_reason: string, content: object[]) => () => Response.json({
+      type: 'message', role: 'assistant', id: 'msg_' + stop_reason, model: claude.model, content,
+      stop_reason, stop_sequence: null, usage: { input_tokens: 40, output_tokens: 8 },
+    });
+    const c = await run('claude', [
+      reply('tool_use', [{ type: 'tool_use', id: 'call1', name: 'render_preview', input: {} }]),
+      reply('end_turn', [{ type: 'text', text: 'The mix peaks below zero.' }]),
+    ], claude);
+    expect(c.entries.at(-1)).toEqual({ kind: 'text', text: 'The mix peaks below zero.' });
+    expect(c.requests.map(x => x.usage?.input)).toEqual([40, 40]);
+    expect(sent[1]!.body).toContain('UE5H');
+    expect(sent[1]!.body).toContain('this model takes no audio');
+    expect(sent[1]!.body).not.toContain('UklGRg');
   });
 });

@@ -14,7 +14,7 @@ function observeWorker(unavailable) {
     value: { registerTool(tool) { if (tool.name === 'wubl_render_preview') window.preview = tool.execute; } },
   });
   localStorage.setItem('wubl.webmcp', '1');
-  const log = window.work = { attempts: 0, stopped: 0, jobs: [], hold: false, release: null };
+  const log = window.work = { attempts: 0, stopped: 0, jobs: [], held: [], hold: false, release: null };
   window.Worker = class extends Worker {
     constructor(url, options) {
       const render = String(url).includes('render.worker');
@@ -26,7 +26,10 @@ function observeWorker(unavailable) {
       this.render = render;
       if (!render) return;
       this.addEventListener('message', (event) => {
-        if (!log.hold || event.data.kind === 'ready') return;
+        // Let startup traffic through, including the engine request and its reply port.
+        const kind = event.data?.kind;
+        if (!log.hold || (kind !== 'analyse' && kind !== 'encode')) return;
+        log.held.push(kind);
         event.stopImmediatePropagation();
         log.release = () => {
           log.hold = false;
@@ -227,7 +230,9 @@ async function run(browser, unavailable) {
     assert.equal(downloads.length, 1, 'only the successful export downloaded');
     const log = await page.evaluate(() => window.work);
     assert.ok(log.attempts > 0);
-    assert.deepEqual(await jobs(page), unavailable ? [] : ['analyse', 'analyse', 'encode', 'encode']);
+    const sent = await jobs(page);
+    assert.deepEqual(sent, unavailable ? [] : ['analyse', 'analyse', 'encode', 'encode']);
+    assert.deepEqual(log.held, sent, 'paused the actual reply to every render job');
     if (!unavailable) {
       assert.equal(log.jobs[0].bytes.length, summary.stems.length + 1);
       assert.ok(log.jobs.every((j) => j.transferred && j.bytes.every((n) => n > 0)), 'PCM transferred');

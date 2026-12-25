@@ -10,19 +10,20 @@
 //
 //   node tests/e2e/agent.mjs            (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 node tests/e2e/agent.mjs   also writes docs/screenshots/agent-*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
+import { legacyAgentStorage } from './fixtures/legacy-agent.mjs';
 import { EXAMPLE_MODULE } from '../../apps/studio/src/agent/prompt.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1';
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const origin = `http://127.0.0.1:${PORT}`;
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -65,9 +66,11 @@ function reply(body) {
 }
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2,
+    storageState: legacyAgentStorage(PORT),
+  });
   page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -82,12 +85,9 @@ try {
   });
 
   // Real Chromium: is WebMCP there without a flag? (Reported, not required.)
-  await page.goto(`http://127.0.0.1:${PORT}/?starter`);
+  await page.goto(`${origin}/?starter`);
   const native = await page.evaluate(() => ({ doc: 'modelContext' in document, nav: 'modelContext' in navigator }));
   console.log(`INFO  native WebMCP in this Chromium: document.modelContext ${native.doc}, navigator.modelContext ${native.nav}`);
-  await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
-  await page.evaluate(() => localStorage.setItem('wubl.agent', JSON.stringify({ apiKey: 'sk-ant-test', model: 'claude-opus-5-5', effort: 'medium', baseURL: 'https://stub.wubl.test' })));
-  await page.reload();
   await page.mouse.click(700, 450);
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -388,7 +388,7 @@ try {
       },
     };
   });
-  await wpage.goto(`http://127.0.0.1:${PORT}/?starter`);
+  await wpage.goto(`${origin}/?starter`);
   await wpage.mouse.click(700, 450);
   await wpage.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
   await wpage.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
@@ -451,7 +451,7 @@ try {
   let where = null;
   await dpage.exposeFunction('__mcpSwitch', async (on, tools) => { if (!on) { ep.stop(); return null; } where = await ep.start(tools); return where; });
   await dpage.addInitScript(() => { window.wublAgent = { mcp: (on, tools) => window.__mcpSwitch(on, tools), serve(run) { window.__agentServe = run; } }; });
-  await dpage.goto(`http://127.0.0.1:${PORT}/?starter`);
+  await dpage.goto(`${origin}/?starter`);
   await dpage.mouse.click(700, 450);
   await dpage.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
   await dpage.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
@@ -486,7 +486,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall agent checks passed');
 process.exit(failures ? 1 : 0);

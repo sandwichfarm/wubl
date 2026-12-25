@@ -22,13 +22,23 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 for (const f of ['index.html', '404.html', 'favicon.svg', 'app/index.html', 'stems/stems.json', 'stems/air.mp3', 'stems/drums.mp3', 'stems/bass.mp3', 'stems/keys.mp3', 'stems/lead.mp3']) check(`dist-site/${f} exists`, existsSync(join(dir, f)));
 const home = readFileSync(join(dir, 'index.html'), 'utf8');
 check('homepage facts are filled in', !/%[A-Z]+%/.test(home), (home.match(/%[A-Z]+%/g) ?? []).join(' '));
-check('homepage never says napplet', !/napplet|NIP-5D|NAP-INC|kehto|kernl/i.test(home));
+check('homepage never says napplet', !/napplet|NIP-5D|NAP-[A-Z]+|kehto|kernl/i.test(home));
 for (const href of ['/app/']) check(`homepage links ${href}`, home.includes(`href="${href}"`));
 check('studio is the unchanged build', readFileSync(join(dir, 'app/index.html'), 'utf8') === readFileSync(join(root, 'apps/studio/dist/index.html'), 'utf8'));
 
 const server = await serve(dir, PORT);
 const base = `http://127.0.0.1:${PORT}`;
-const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--use-mock-keychain',
+    '--disable-background-networking', '--use-fake-device-for-media-stream', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+});
+async function localContext(options = {}) {
+  const ctx = await browser.newContext({ ...options, serviceWorkers: 'block' });
+  await ctx.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  await ctx.routeWebSocket('**/*', socket => socket.close());
+  return ctx;
+}
 try {
   // Every internal link and asset on the homepage resolves.
   const refs = [...new Set([...home.matchAll(/(?:href|src)="(\/[^"#]*)"/g)].map((m) => m[1]))];
@@ -38,7 +48,7 @@ try {
 
   // The homepage: no errors, every scene reachable on the scroll timeline, sound plays.
   {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
+    const ctx = await localContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -68,19 +78,21 @@ try {
 
   // Old links to the studio still land in it.
   {
-    const page = await browser.newPage();
+    const ctx = await localContext();
+    const page = await ctx.newPage();
     await page.goto(`${base}/?starter`);
     await page.waitForURL(/\/app\/\?starter$/, { timeout: 5000 }).catch(() => {});
     check('/?starter goes on to /app/?starter', page.url() === `${base}/app/?starter`, page.url());
     await page.goto(`${base}/app`);
     await page.waitForURL(/\/app\/$/, { timeout: 5000 }).catch(() => {});
     check('/app goes on to /app/', page.url() === `${base}/app/`, page.url());
-    await page.close();
+    await ctx.close();
   }
 
   // The studio boots from /app/: its modules start and stream.
   {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const ctx = await localContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${base}/app/?starter`);
@@ -88,14 +100,16 @@ try {
     const ok = await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 60000 }).then(() => true, () => false);
     const detail = ok ? '' : JSON.stringify(await page.evaluate(() => window.__wubl?.devices.map((d) => d.status) ?? 'no studio'));
     check('studio at /app/ starts and every module streams', ok, detail);
+    const transports = await page.evaluate(() => window.__wubl?.devices.map(d => d.hello?.transport ?? 'unknown') ?? []);
+    check('each starter module reports direct FLOW', transports.length >= 7 && transports.every(t => t === 'flow'), transports.join(', '));
     check('studio has no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     if (shots) await page.screenshot({ path: join(shots, 'studio-at-app.png') });
-    await page.close();
+    await ctx.close();
   }
 
   // A phone: the words and the art share the screen.
   if (shots) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const ctx = await localContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     await page.goto(`${base}/#capture`);
     await page.waitForFunction(() => !!window.__home?.tl);

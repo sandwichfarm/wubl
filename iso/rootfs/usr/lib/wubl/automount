@@ -1,8 +1,10 @@
 #!/bin/sh
 # Mount a removable filesystem at /media/<label> (or /media/<device>), owned by the performer.
 dev="$1"
-label=$(/usr/sbin/blkid -o value -s LABEL "$dev" | tr -c 'A-Za-z0-9._-\n' '_')
-[ -n "$label" ] || label=$(basename "$dev")
+label=$(/usr/sbin/blkid -o value -s LABEL "$dev")
+# Strip blkid's newline before sanitizing. A hyphen inside a tr set starts a range.
+label=$(printf '%s' "$label" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
+case "$label" in ''|.|..) label=$(basename "$dev") ;; esac
 opts=""
 case "$(/usr/sbin/blkid -o value -s TYPE "$dev")" in
   vfat|exfat|ntfs|ntfs3) opts="--options=uid=1000,gid=1000,umask=022" ;;

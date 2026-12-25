@@ -20,16 +20,31 @@ function fakeCvm(over: Partial<Record<string, Record<string, unknown>>> = {}) {
 }
 
 describe('@wubl/cvm', () => {
-  it('frames the idea with the wubl contract inside the CVM limit', () => {
-    const idea = frameIdea('a warm FM bell', 'instrument');
-    expect(idea.length).toBeLessThanOrEqual(IDEA_LIMIT);
-    expect(idea.startsWith(contract('instrument'))).toBe(true);
-    expect(idea).toContain('window.napplet.inc.channel.onOpened');
-    expect(idea).toContain('{"required":["inc"],"optional":[]}');
-    expect(idea.endsWith('a warm FM bell')).toBe(true);
-    expect(contract('effect')).toContain('input');
-    expect(() => frameIdea('x'.repeat(IDEA_LIMIT), 'effect')).toThrow(/room for/);
-    expect(() => frameIdea('  ', 'effect')).toThrow();
+  it.each(['instrument', 'effect'] as const)('frames a %s for the injected FLOW API', (role) => {
+    const prompt = contract(role);
+    expect(prompt).toContain('{"required":["flow"],"optional":[]}');
+    expect(prompt).toContain('window.napplet.flow.onOpened');
+    expect(prompt).toContain('format "wubl.device", ticksPerSecond 48000, capacity 256');
+    expect(prompt).toContain('h.signal({type:"hello",transport:"flow",protocol:"0.6.0"');
+    expect(prompt).toContain('h.onSignal');
+    expect(prompt).toContain('h.onPull');
+    expect(prompt).toContain('t0===p.start and frames===p.length');
+    expect(prompt).toContain('h.fail(p.id');
+    expect(prompt).toContain('h.reply(p.id,{type:"block",t0,frames,pcm');
+    expect(prompt).toContain('Float32Array(frames*2)');
+    expect(prompt).not.toMatch(/NAP-INC|napplet\.inc|@napplet\/|@wubl\//);
+    if (role === 'effect') expect(prompt).toContain('input (absent means silence)');
+  });
+
+  it.each(['instrument', 'effect'] as const)('keeps the existing idea budget for a %s', (role) => {
+    const prompt = contract(role);
+    const room = IDEA_LIMIT - prompt.length;
+    // A description accepted by the 0.31.0 CLI must still fit with the new contract.
+    expect(room).toBeGreaterThanOrEqual(role === 'instrument' ? 1973 : 1972);
+    const idea = 'x'.repeat(room);
+    expect(frameIdea(' ' + idea + ' ', role)).toBe(prompt + idea);
+    expect(() => frameIdea(idea + 'x', role)).toThrow(/room for/);
+    expect(() => frameIdea('  ', role)).toThrow(/describe/);
   });
 
   it('runs service_info → funded_admission → start_session → preview files, and verifies the bytes', async () => {
@@ -39,7 +54,7 @@ describe('@wubl/cvm', () => {
     const [, adm, start, prev] = f.calls;
     expect(adm!.args).toMatchObject({ requestedCap: '200', unit: 'sat' });
     expect(start!.args).toMatchObject({ admissionReference: 'adm-1', maximum: '200' });
-    expect(String(start!.args.idea)).toContain('wubl');
+    expect(start!.args.idea).toBe(contract('instrument') + 'a warm FM bell');
     expect(Object.keys(start!.args).sort()).toEqual(['admissionReference', 'idea', 'idempotencyKey', 'maximum']);
     expect(adm!.args.idempotencyKey).not.toBe(start!.args.idempotencyKey);
     expect(prev!.args).toEqual({ action: 'preview', sessionId: 's-1', artifactId: 'a-1' });

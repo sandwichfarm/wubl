@@ -206,3 +206,70 @@ test('api: only the plan\'s two calls; the reply streams back by id and Stop abo
   await assert.rejects(host.api({ id: 'x1', path: '/v1/models', method: 'GET', token: 't' }, none), /OpenAI request failed: net::ERR_CONNECTION_TIMED_OUT\. Check that a firewall/);
   try { await host.close(); } catch { /* nothing waiting */ }
 });
+
+test('a failed callback bind leaves no sign-in to reopen', async t => {
+  const { Server } = require('node:http');
+  const { host, opened } = setup(t);
+  const listen = t.mock.method(Server.prototype, 'listen', function (port, hostname) {
+    assert.equal(port, 0);
+    assert.equal(hostname, '127.0.0.1');
+    queueMicrotask(() => this.emit('error', Object.assign(Error('port busy'), { code: 'EADDRINUSE' })));
+    return this;
+  });
+  await assert.rejects(host.listen(), /port busy/);
+  assert.equal(listen.mock.callCount(), 1);
+  await assert.rejects(host.reopen(URL_OK), /No sign-in is waiting/);
+  assert.deepEqual(opened, []);
+});
+
+test('missing requests are rejected and nested request failures keep their original diagnostics', async t => {
+  let failure;
+  const { host } = setup(t, { fetch: async () => { throw failure; } });
+  await assert.rejects(host.auth(null), /Not an OpenAI sign-in endpoint/);
+  await assert.rejects(host.api(null, t.mock.fn()), /Invalid request id/);
+  const request = { url: 'https://auth.openai.com/synthetic' };
+  for (const [underlying, message] of [
+    [new Error('outer', { cause: Error('inner failure') }), /inner failure$/],
+    [new Error('outer', { cause: 'network unavailable' }), /network unavailable$/],
+    ['unexpected failure', /unexpected failure$/],
+  ]) {
+    failure = underlying;
+    await assert.rejects(host.auth(request), message);
+  }
+});
+
+const modelsRequest = { id: 'list', path: '/v1/models', method: 'GET', token: 'fixture' };
+
+test('late response headers time out, and shutdown cancels outstanding requests', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fetch = (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  const { host } = setup(t, { fetch });
+  const sink = t.mock.fn();
+  const late = host.api(modelsRequest, sink);
+  t.mock.timers.tick(60000);
+  await assert.rejects(late, /did not answer within a minute/);
+  const pending = host.api(modelsRequest, sink);
+  await assert.rejects(host.api(modelsRequest, sink), /Invalid request id/);
+  host.close();
+  await assert.rejects(pending, /abort/i);
+  host.abortApi(modelsRequest.id);
+  assert.equal(sink.mock.callCount(), 0);
+});
+
+test('a response without a body ends once and a broken stream reports its cause', async t => {
+  let response = new Response(null, { status: 204 });
+  const { host } = setup(t, { fetch: async () => response });
+  const events = [];
+  const record = (id, event) => events.push([id, event]);
+  assert.deepEqual(await host.api(modelsRequest, record), { status: 204, headers: {} });
+  assert.deepEqual(events, [['list', { type: 'end' }]]);
+  const broken = new ReadableStream({ start(controller) { controller.error(Error('pipe ended')); } });
+  response = new Response(broken);
+  const finished = Promise.withResolvers();
+  await host.api(modelsRequest, (id, event) => { record(id, event); finished.resolve(); });
+  await finished.promise;
+  assert.deepEqual(events[1], ['list', { type: 'error', message: 'OpenAI reply was cut off: pipe ended' }]);
+  assert.equal(events.length, 2);
+});

@@ -39,6 +39,17 @@ const xhrClient = (o: { stallMs?: number } = {}) => new Blossom(undefined, { xhr
 
 afterEach(() => { vi.useRealTimers(); FakeXhr.last = undefined; });
 
+it('reports a synchronous upload refusal and clears its stall timer', async () => {
+  vi.useFakeTimers();
+  const xhr = new FakeXhr();
+  xhr.send = () => { throw new Error('upload refused'); };
+  const b = new Blossom(undefined, { xhr: () => xhr });
+  expect(await b.upload(SERVER_S, body, sha, 'audio/wav', {})).toMatchObject({
+    ok: false, status: 0, reason: 'upload refused',
+  });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 describe('Blossom upload over XHR', () => {
   it('reports cumulative progress, sends no cookies, and maps the descriptor', async () => {
     const seen: number[] = [];

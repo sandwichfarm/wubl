@@ -1,13 +1,24 @@
-/** Experimental combined runtime and sink: only a host-transferred control port is intercepted. */
-import { startRuntimeWorker } from '@kehto/shell';
-import { bindSinkControl, SinkWorkerCore } from './sink-worker-core.ts';
+/** Kehto owns the authenticated guest port. The other ports here are private host control links. */
+import { dedicatedWorkerScope, startRuntimeWorker } from '@kehto/shell';
+import type { SinkWorkerCore } from './sink-worker-core.ts';
 
-// This is a private host→runtime link, not a napplet envelope or a pre-ACL observer.
-self.addEventListener('message', (event: MessageEvent) => {
-  const message = event.data;
-  if (message?.t !== 'media-port' || message.name !== 'wubl-sink-control' || !(message.port instanceof MessagePort)) return;
-  const control = message.port;
-  const core = new SinkWorkerCore((value, transfer = []) => control.postMessage(value, transfer));
-  bindSinkControl(control, core);
+// Install the runtime listener before loading the Wasm slot implementation.
+// The runtime replays early host ports and MessagePort queues their messages.
+startRuntimeWorker(dedicatedWorkerScope(), async context => {
+  const [worker, devices] = await Promise.all([import('./sink-worker-core.ts'), import('./runtime-device-flows.ts')]);
+  const flows = devices.createRuntimeDeviceFlows();
+  let core: SinkWorkerCore | undefined;
+  let disconnect: (() => void) | undefined;
+  flows.chainResult = (id, channel, payload) => core?.result(id, channel, payload);
+  flows.chainFailure = (id, channel, reason) => core?.failure(id, channel, reason);
+  flows.chainRetire = channel => core?.retire(channel);
+  context.onMediaPort((name, port) => {
+    if (name === 'wubl-device-control') flows.attach(port);
+    if (name !== 'wubl-sink-control') return;
+    // Drop old jobs before a replacement can accept render replies.
+    disconnect?.();
+    core = new worker.SinkWorkerCore((value, transfer = []) => port.postMessage(value, transfer), flows);
+    disconnect = worker.bindSinkControl(port, core);
+  });
+  return { services: { flow: flows.service }, onNappletBound: flows.bound };
 });
-startRuntimeWorker(self as never);

@@ -314,6 +314,13 @@ describe('planEntry', () => {
   it('maps not eligible to the ineligible card', () => {
     expect(planEntry(pe('subscription_sharing_user_not_eligible'), 'm')).toMatchObject({ kind: 'error', plan: 'ineligible' });
   });
+  it.each(['subscription_sharing_usage_unavailable', 'subscription_sharing_user_unavailable'])('offers a later retry without an account action for %s', code => {
+    expect(planEntry(pe(code), 'm')).toEqual({ kind: 'error', text: expect.stringMatching(/unavailable.*later/) });
+  });
+  it('keeps the provider message for a new plan error code', () => {
+    const failure = new ProviderError('Workspace paused', 403, { code: 'workspace_paused' });
+    expect(planEntry(failure, 'm')).toEqual({ kind: 'error', text: 'ChatGPT plan: Workspace paused' });
+  });
   it('returns null for ordinary errors', () => {
     expect(planEntry(new Error('x'), 'm')).toBeNull();
     expect(planEntry(new ProviderError('500: x', 500), 'm')).toBeNull();

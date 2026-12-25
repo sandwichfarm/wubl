@@ -23,6 +23,7 @@ import {
 import type { CavityWorld } from "./cavity";
 import { EqCurveGraph, formatDb, formatFreq } from "./eq-graph";
 import { HandRig, liftFromDrag, rollFromTwist } from "./gestures";
+import { ProbeSlots } from "./probe-slots";
 import {
   angDiff,
   blendSpin,
@@ -727,13 +728,9 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     let userTurned = false;
 
     const shelves: ShelfSpot[] = [0, 1, 2].map((i) => defaultShelf(i));
-    const bodies: ProbeBody[] = specsRef.current.map((_, i) => ({
-      ...topSpawnUv(home, i),
-      vu: 0,
-      vv: 0,
-    }));
-    const parked: (Vec3 | null)[] = bodies.map(() => null);
-    const stuckNotes: number[][] = bodies.map(() => []);
+    const slots = new ProbeSlots();
+    slots.reconcile(specsRef.current, home);
+    const { bodies, parked, stuckNotes } = slots;
     const drive: Drive = { screenX: 0, screenY: 0 };
     const orbit: TorusPose & { roll: number } = {
       yaw: home.yaw,
@@ -1205,6 +1202,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           vx: replay?.vx ?? vel?.x ?? 0, vy: replay?.vy ?? vel?.y ?? 0, vz: replay?.vz ?? vel?.z ?? 0 };
       }) };
     };
+    session.receiveParam = controls.receive;
     session.capture = () => session.player?.active ? session.player.snapshot() : capture();
 
     const follow = (player: TorusPlayer) => {
@@ -1293,7 +1291,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       const instrument = specsRef.current[slotRef.current]?.instrument ?? voicePickRef.current ?? "glass";
       const { lowGain, midGain, highGain } = eqRef.current;
-      if (!player) controls({
+      if (!player) controls.sync({
         voice: INSTRUMENTS.indexOf(instrument), a4: a4HzRef.current,
         grid: detailRef.current, chord: mergeRef.current,
         space: SPATIAL_MODES.indexOf(spatialRef.current), lowGain, midGain, highGain,
@@ -1411,22 +1409,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       drive.screenX = clamp01(external.x + keys.x);
       drive.screenY = clamp01(external.y + keys.y);
       const specs = specsRef.current;
-      while (bodies.length < specs.length) {
-        bodies.push({
-          ...topSpawnUv(orbit, bodies.length),
-          vu: 0,
-          vv: 0,
-        });
-      }
-      while (bodies.length > specs.length) bodies.pop();
-      while (parked.length < bodies.length) {
-        parked.push(null);
-        stuckNotes.push([]);
-      }
-      while (parked.length > bodies.length) {
-        parked.pop();
-        stuckNotes.pop();
-      }
+      slots.reconcile(specs, orbit);
       const poses = bodies.map((body, i) =>
         cavityAnchor(body.u, body.v, shapeRadius(specs[i]?.shape ?? "sphere", specs[i]?.scale ?? 1)),
       );
@@ -1599,14 +1582,10 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       const src = specsRef.current[index];
       if (!src || specsRef.current.length >= MAX_SHAPES) return;
       const parent = bodies[index];
-      bodies.push({
+      slots.appendFree({
         u: wrap((parent?.u ?? topSpawnUv(orbit, bodies.length).u) + 0.34),
         v: parent?.v ?? Math.PI / 2,
-        vu: 0,
-        vv: 0,
       });
-      parked.push(null);
-      stuckNotes.push([]);
       const next = [...specsRef.current, { ...src, on: true }];
       specsRef.current = next;
       slotRef.current = next.length - 1;
@@ -1619,15 +1598,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     const addType = (shape: ShapeId) => {
       unlock(true);
       if (!isShape(shape) || specsRef.current.length >= MAX_SHAPES) return;
-      const spawn = topSpawnUv(orbit, specsRef.current.length);
-      bodies.push({
-        u: spawn.u,
-        v: spawn.v,
-        vu: 0,
-        vv: 0,
-      });
-      parked.push(null);
-      stuckNotes.push([]);
+      slots.appendFree(topSpawnUv(orbit, specsRef.current.length));
       const instrument = voicePickRef.current ?? instrumentFor(shape);
       voicePickRef.current = null;
       setVoicePick(null);
@@ -2349,6 +2320,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     return () => {
       disposed = true;
       session.capture = undefined;
+      session.receiveParam = undefined;
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       visibility.disconnect();

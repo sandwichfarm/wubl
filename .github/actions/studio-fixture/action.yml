@@ -1,0 +1,19 @@
+name: Restore the tested studio
+description: Fetch this run's static site, generated device sources and matching Rust bindings
+inputs:
+  sha256:
+    description: SHA256 of the distribution tarball
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+      with:
+        name: studio-fixture
+        path: ${{ runner.temp }}
+    - shell: bash
+      env:
+        CHECKSUM: ${{ inputs.sha256 }}
+      run: |
+        echo "$CHECKSUM  $RUNNER_TEMP/studio.tar.gz" | sha256sum -c
+        tar -xzf "$RUNNER_TEMP/studio.tar.gz"

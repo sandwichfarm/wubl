@@ -7,11 +7,11 @@ launch in time. The mockups are in `docs/mockups/`.
 ## Seven rules
 
 1. **Time belongs to the shell.** There is one sample clock, the worklet's. Every note, parameter change and launch carries a sample time. Nothing plays "on message arrival". A device renders the future it is asked for, and the mixer plays block `t0` at frame `t0`.
-2. **Devices are guests.** They are sandboxed, nostr-agnostic and speak only NAP-INC. A crashed or silent device is marked **Stopped** and its track is muted, but the song keeps going. A guest can never stall the host's clock. Today every device frame shares one renderer process, so a device that *hangs* starves the others until the watchdog stops it (about 1.5 s); per-device isolation is on the roadmap.
+2. **Devices are guests.** They are sandboxed and nostr-agnostic. The shell opens one private NAP-FLOW binding per instance. A crashed or silent device is marked **Stopped** and its track is muted, but the song keeps going. A guest can never stall the host's clock. Today every device frame shares one renderer process, so a device that *hangs* starves the others until the watchdog stops it (about 1.5 s). Per-device process isolation is on the roadmap.
 3. **The shell becomes the device.** Devices declare and the shell draws. A new instrument gets the same encoders, keys and health readout as every other one. A device paints pixels only on its own surface, and a device without one still gets a full page.
 4. **Four encoders, four colours.** Blue, green, white and orange always sit on Q W E R, in that order. The colour tells you the position, never decoration. A page has at most four parameters.
 5. **Loud, flat, fast.** A black ground and saturated colour, with no gradients and no shadows. Target 60 fps. During live playback, meters and transport visuals can step down to 30 or 15 updates per second under pressure. Restore the full rate as headroom returns. No main-thread task may take more than 8 ms (D1); hot widgets draw on canvas or as CSS transforms.
-6. **Show the machine.** The horizon, live latency, underruns, INC rate and module health are always on screen, in the status bar. Musicians trust what they can see, and wubl says so when it is late.
+6. **Show the machine.** The horizon, live latency, underruns, FLOW rate and module health are always on screen, in the status bar. Musicians trust what they can see, and wubl says so when it is late.
 7. **Same song, same bytes.** Rendering is deterministic: devices use seeded noise, and export uses the same devices and the same mixer math as playback.
 
 ## Visual language

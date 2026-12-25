@@ -4,6 +4,12 @@ Use one checkout's harness for both builds. Run commands serially, keep the same
 
 ## Set up
 
+For the Rust port use [the frozen reference](../../parity/engine.md) at
+`7023da45137667b2fc06129a4b33eb51a95f6f21`. It already includes the callback
+counters. Omit the historical telemetry patch below. Build each checkout from
+its own lockfile with `pnpm desktop:build` or `pnpm build` for browser only.
+Use the harness from the candidate tree for both arms.
+
 On macOS arm64, from a checkout containing these changes, choose a baseline revision and a new worktree. The commands below use the revision for the source measurements in this series. The patch to the baseline instruments the native callback. It leaves Web Audio, device DSP, scheduling and mixer routing unchanged.
 
 ```sh
@@ -24,6 +30,60 @@ mkdir -p test-results/sweep
 For browser-only tests use `pnpm build` in each tree. Chromium is muted. The packaged benchmark uses the paced, simulated Rust callback and a disposable profile with a mock keychain. No speaker, microphone, system MIDI or hardware latency measurement is needed. Capture each build's commit, browser and OS versions and helper hash. Never mix driver types in an A/B pair. The executable must come from the package whose assets are hashed. Leave `WUBL_BENCH_EXECUTABLE` unset. The harness hashes all studio assets, desktop host code, helper and executable. It compares a bounded fingerprint of the framework binary (size, beginning, middle and end). A matching sample does not prove that the entire framework is identical.
 
 Native meter reports can be coalesced. The unmodified baseline exposes the largest callback time within each delivered window. A short overrun between deliveries can therefore go unnoticed. The [telemetry patch](native-counters-9442e80.patch) counts every callback that takes longer than its own frame count divided by the actual device rate. The harness compares that cumulative count at startup, steady playback and drain. After the 250 ms drain it saves the last mixer frame and waits up to one second for a meter from a later callback. The result includes both frames in `nativeTiming.drain.boundary`. A timeout makes the evidence incomplete. A positive overrun disqualifies the corresponding phase even if the simulator catches up and every PCM block arrived. Reports from older helpers without the counter can demonstrate misses, but they cannot establish glitch-free playback. Use the same patch only on the indicated baseline. The new helper already includes it.
+
+## Playing and queued clips
+
+Run `node --expose-gc tests/bench/sweep/track-status.mjs /path/to/reference .` after building both worktrees. It compares all status fields across active and stopped tracks and checks one Wasm read per request in an untimed run. Each JSON line records the microseconds to poll all tracks once, averaged over `FRAMES` refreshes (default 16,000). Nine trials per track count alternate which arm runs first. This measures the scheduler API in Node. Browser rendering and hardware feedback are outside the timed loop.
+
+## Cold browser startup
+
+The [startup probe](cold-studio.mjs) launches a fresh browser for each arm, serves a single static directory under `/app/` and rejects other traffic. It records the distribution digest, browser version, request counts and Wasm request order. Each trial waits for the studio's audio context, then sends one key press and waits for 16 streaming modules and an advancing frame counter on muted Web Audio.
+
+```sh
+TRIALS=5 node tests/bench/sweep/cold-studio.mjs "$a" "$b" test-results/sweep/cold.jsonl
+```
+
+Both elapsed times use the page's navigation start. `uiMs` ends at the first successful check of the studio context. `readyMs` includes the scripted key press and device startup. Browser launch time, audio hardware latency and warm cache performance are outside this measurement.
+
+To compare two Rust builds, append `--workers` to the command with a fresh output file. The runner opens a separate empty context per packaged worker, sends two messages immediately, checks both replies and sends a third. The worker rows record the first reply and all three replies in milliseconds from worker construction. The [same fixture](../../e2e/fixtures/worker-exchange.mjs) tests message delivery with a 150 ms delay in the release checks. The benchmark defaults to no added delay.
+
+Use `--shared-workers` to measure an existing page handing its compiled engine to a new worker in the second arm. The first arm fetches Wasm on demand. Page compilation happens before the timer, which includes the module request, structured clone and worker instantiation. The probe checks the number of Wasm downloads at the file host.
+
+To isolate the scheduling of Wasm requests, build another copy from the **same Rust checkout** with the custom chunk groups removed. Run after the ordinary production build. The two distributions should have identical Wasm binaries.
+
+```sh
+export SERIAL_DIST="$(mktemp -d)/studio"
+node --input-type=module - <<'NODE'
+import { build } from 'vite';
+import { resolve } from 'node:path';
+import config from './apps/studio/vite.config.ts';
+const buildOptions = { ...config.build, outDir: resolve(process.env.SERIAL_DIST) };
+delete buildOptions.rolldownOptions.output.codeSplitting;
+await build({ ...config, root: resolve('apps/studio'), configFile: false, build: buildOptions });
+NODE
+TRIALS=5 WASM_DELAY_MS=100 node tests/bench/sweep/cold-studio.mjs \
+  "$SERIAL_DIST" "$b" test-results/sweep/wasm-start.jsonl
+```
+
+The delay applies independently to each Wasm request. This is a controlled test of dependency ordering. All other assets use the unthrottled loopback connection. [The static suite](../../e2e/static-studio.mjs) checks the ordering without a timing threshold by holding the first request until all the startup bindings have asked for their files.
+
+Use `--link` to measure a complete compressed visit in Chromium. The fixture
+prepares gzip at level 9 for HTML, scripts, styles, SVG and Wasm before starting
+the clock. Fonts and raster images use their existing bytes. The browser applies
+[one download rule](https://chromedevtools.github.io/devtools-protocol/tot/Network/#method-emulateNetworkConditionsByRule)
+to the whole page. The default profile sets a 40 ms minimum time to response
+headers and 20 Mbit/s of aggregate download capacity. Upload is unrestricted.
+Use a separate run for `WASM_DELAY_MS`.
+
+```sh
+TRIALS=7 COLD_DOWN_MBPS=20 COLD_LATENCY_MS=40 WUBL_ENGINES=chromium \
+  node tests/bench/sweep/cold-studio.mjs "$a" "$b" test-results/sweep/visit.jsonl --link
+```
+
+The `link` field records the applied settings, the number of page requests
+matched by Chromium and the number of those with a gzip response. The run fails
+if no compressed response carries the rule. The file host can see additional
+worker requests. Each visit uses a fresh browser without a service worker.
 
 ## Find the limit
 
@@ -97,6 +157,16 @@ node tests/bench/sweep/fifo.mjs "$base"
 ```
 
 Profiling adds overhead. Run it separately. The trace records instrumented CPU time by thread and category, including style, layout, paint and GC. Allocation samples cover the page target only. The bounded trace can truncate under load. Shorten it and repeat if this happens. A missing worker or missing thread timestamp means that CPU measurement is unavailable. The startup probe times the first two seconds of scheduler, message and DSP activity. The planner and envelope comparisons require both checkouts' dependencies and compare output while timing.
+
+The normal sweep also records two different startup intervals. `ready16Ms`
+measures wall time from launching a fresh process with a disposable profile
+to all 16 initial devices streaming and the audio clock advancing. The OS
+file cache may be warm. `playToPlanMs` measures Play to the first playing
+block after the requested workload has settled. Neither measures sound at a
+physical output. The JSONL field `wasmResources` lists the main page's Wasm
+resource timings at readiness. Use the parity checks to establish execution.
+Desktop host hashes cover the packaged relay and verification programs when
+present. The audio helper retains its own hash.
 
 ## Exercise routing, live input and exports
 
@@ -329,6 +399,13 @@ node tests/bench/sweep/fifo.mjs "$base"
 
 The mixer fixture compiles disposable copies of both Rust mixers in release mode. It calls the mixer directly with identical inputs across 0, 8, 32, 64 and 73 active rings. The 48 kHz case uses 128 frames per callback. The 44.1 kHz and 96 kHz cases vary callback lengths to check phase continuity. Every pair must agree on frame counts, callbacks and exact stereo sample hashes. The fixture never opens an audio device. The separate piano-roll benchmark measures selection through forced layout with playback stopped. It checks matching visible note counts on each page.
 
+Planner and FIFO comparisons use the same production entry points as
+`pnpm test:parity`. The unmeasured pass verifies one Wasm plan per block
+or one Wasm FIFO read per distinct block, including re-reads served from
+the cache. The release-era JavaScript checkout still works as either arm.
+The planner reports construction and Play in `setupMs` separately from
+the 1,000-block loop. Include both when comparing the cost of a new song.
+
 The timeline variant mounts 1,024 regions. With playback stopped, it times 32 synthetic tick changes per sample, letting reactive updates flush between ticks. It measures 32 samples after four warmups and checks the final tick, playhead position and region count. The geometry check runs outside the timed interval. The playback workload measures actual editor changes under audio load.
 
 The Groove test checks playing and queued cells and clip progress across 64 tracks. Tracker tests virtualized, multi-lane playback highlights, scrolling, stop and the bottom editor. Record supplies a synthetic clip with microphone access disabled. It compares pixels across cursor, trim, gain, source and geometry changes. Default pixel density is 1. Repeat with `EDITOR_DPR=1.25`, `1.5`, `1.75` and `2` to cover fractional and high densities. A separate resize probe checks whether a fractional edge accumulates color as the playhead moves. Interior pixels have to match at every size. `OUT=path.jsonl` saves the raw batches, artifact digests and evidence from both builds.
@@ -340,11 +417,15 @@ LAYOUT=groove COUNTS=64 TRIALS=3 THROTTLES=1 SECS=10 MODES=lock \
   TARGETS=shell,chromium node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/groove.jsonl
 ```
 
-The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. The intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
+The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. Each checkout uses its own block validator. For baselines predating the validator, the intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
 
 ### Sink worker and control
 
 `bench:sink` exercises Poly → fx-saturate with `MODE=control|sink` and `TARGET=web|desktop`. It captures a stereo reference, live timing, routing, recovery and two offline renders. The fault probe holds one live note, terminates the worker, then measures mixer output in 256-frame bins. It records both the longest and total quiet time. A nonzero gap always counts as an interruption, even within the configurable recovery limit. The later attack is a separate test.
+
+A timing probe records the scheduler frontier at key down and key up. It finds the first sample above 0.0001 inside the pressed interval. The pre-roll must be quiet, the final held block must still have signal and the last 512-frame block must be quiet after release. The first valid onset supplies the 2,048 stereo values used for a paired comparison. Missing data, overlap and nonfinite audio invalidate the probe.
+
+Recovery measurements start immediately before worker termination. The page polls every 100 ms. The last negative observation and first confirmed recovery bound the elapsed time. If the first poll succeeds, the lower bound is zero. A timeout has no upper bound. These observations can include delays on the page. Use the mixer capture to measure audible interruptions.
 
 For a zero-latency Filter slot on Poly, supply `SLOT=stereo`, `mid`, `side` or `dry`. The first three use a 60% insert blend. Dry uses 0% and still requires the effect to process every block. Each run measures routing, and the worker run also checks fault recovery. Compare the `sample` array and offline hashes for each pair.
 

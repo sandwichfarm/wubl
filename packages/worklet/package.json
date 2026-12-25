@@ -3,6 +3,10 @@
   "version": "0.31.0",
   "private": true,
   "type": "module",
-  "exports": { "./mixer": "./src/mixer.ts", "./capture": "./src/capture.ts" },
+  "exports": {
+    "./mixer": "./src/mixer.ts",
+    "./mixer.wasm": "./src/generated/mixer.wasm",
+    "./capture": "./src/capture.ts"
+  },
   "dependencies": { "@wubl/engine": "workspace:*" }
 }

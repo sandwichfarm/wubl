@@ -1,12 +1,11 @@
 // Performance panel and playback_performance agent integration, using the built studio (no build performed).
 // Run after a studio build: node tests/e2e/performance.mjs
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
 
-const root = new URL('../..', import.meta.url).pathname;
 const port = process.env.WUBL_PORT ?? '4332';
 const base = `http://127.0.0.1:${port}`;
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'], { cwd: root, stdio: 'ignore' });
+const server = await startPreview({ port });
 let browser;
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` (${detail})` : ''}`); if (!ok) failures++; };
@@ -101,7 +100,6 @@ async function agentOn(page) {
 }
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`${base}/`)).ok) break; } catch { /* The server may not have bound its port yet. */ } await new Promise((r) => setTimeout(r, 100)); }
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addInitScript(() => {
@@ -282,6 +280,6 @@ try {
   await browser.close();
 } finally {
   await browser?.close().catch(() => { /* Preserve the test failure if the browser already closed. */ });
-  server.kill();
+  await server.close();
 }
 if (failures) process.exitCode = 1;

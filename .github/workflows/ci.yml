@@ -39,7 +39,10 @@ jobs:
           node scripts/slop/gate.mjs --committed --base HEAD^1 $report
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -47,18 +50,38 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
+      - uses: ./.github/actions/rust-web
       - run: pnpm install --frozen-lockfile
+      - name: Check native Rust, browser bindings and standalone Wasm tests
+        run: pnpm test:rust
       - name: Type-check
         run: pnpm type-check
-      - name: Test (unit, device conformance)
+      - name: Unit tests, device conformance and timed tests
         run: pnpm test
       - name: Check Studio components
         run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error
+      - name: Compare event and PCM traces with the frozen reference
+        run: |
+          pnpm test:parity
+          node --test tests/bench/sweep/*.test.mjs tests/bench/router/*.test.mjs
+      - name: Build the static studio with the tested bindings
+        id: bundle
+        run: |
+          pnpm --filter @wubl/studio build
+          tar -czf "$RUNNER_TEMP/studio.tar.gz" apps/studio/dist apps/studio/src/generated \
+            packages/{engine,host,nostr,worklet}/src/generated devices/*/dist
+          echo "digest=$(sha256sum "$RUNNER_TEMP/studio.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: studio-fixture
+          path: ${{ runner.temp }}/studio.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
-  # What wubl.one deploys: the homepage at / and the studio at /app/, composed into dist-site and checked
-  # headless (links, every scene of the scroll timeline, the sound, old URLs, the studio booting from /app/).
   site:
-    runs-on: ubuntu-latest
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -67,20 +90,172 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
-      - name: Build (modules, the studio, the homepage; composed into dist-site)
-        run: pnpm build:site
-      - name: Check the site
-        run: pnpm check:site
-      - name: Check Discover previews, playback and visible downloads against a local relay
-        run: node tests/e2e/discover-previews.mjs
-      - name: Exercise Push 1, 2 and 3 surfaces, MIDI ports and displays
-        run: node tests/e2e/push.mjs
+      - uses: ./.github/actions/studio-fixture
+        with:
+          sha256: ${{ needs.test.outputs.digest }}
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Start a silent 48 kHz audio device for browser playback
+        run: &browser-audio |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          # Chromium consults the server default even when the sink already runs at 48 kHz.
+          mkdir -p "$HOME/.config/pulse"
+          printf '\ndefault-sample-rate = 48000\nalternate-sample-rate = 48000\n' >> "$HOME/.config/pulse/daemon.conf"
+          pulseaudio --start --exit-idle-time=-1
+          # A null sink otherwise starts with two seconds of silence queued.
+          pactl load-module module-null-sink sink_name=ci_audio rate=48000 channels=2 norewinds=1
+          pactl set-default-sink ci_audio
+          test "$(pactl get-default-sink)" = ci_audio
+          LC_ALL=C pactl info | grep -E '^Default Sample Specification: .* 48000Hz$'
+      - name: Compose the homepage and studio at /app/
+        run: pnpm --filter @wubl/web build && node scripts/build-site.mjs
+      - run: pnpm check:site
+      - name: Check offline discovery in classic and ES module scripts
+        run: node packages/nostr/test/browser.mjs
+      - name: Check the isolated studio at both mount points
+        env:
+          WUBL_ENGINES: chromium,firefox,webkit
+        run: |
+          pnpm test:static
+          node tests/e2e/worker-start.mjs
+          node tests/e2e/song-file-address.mjs
+      - name: Fetch the frozen studio for differential tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 7023da45137667b2fc06129a4b33eb51a95f6f21
+          path: test-results/reference
+          persist-credentials: false
+      - name: Build the reference with its own locked dependencies
+        working-directory: test-results/reference
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Compare every bundled processor with the frozen device SDK
+        run: |
+          mkdir -p test-results/parity
+          node tests/parity/devices/compare.mjs --reference=test-results/reference --rows \
+            > test-results/parity/devices.json
+      - name: Compare actions, tool responses and profile upgrades
+        run: |
+          node tests/parity/actions.mjs --reference=test-results/reference --platform=web
+          for browser in chromium firefox; do
+            node tests/parity/upgrade.mjs --reference=test-results/reference --platform=web --browser="$browser" \
+              > "test-results/parity/upgrade-$browser.json"
+          done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: push-evidence
-          path: test-results/push/
+          name: browser-parity
+          path: test-results/parity/
+          retention-days: 14
+
+  journeys:
+    needs: test
+    runs-on: ubuntu-24.04
+    # Keep time for installing browsers and uploading the log if the step times out.
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/studio-fixture
+        with:
+          sha256: ${{ needs.test.outputs.digest }}
+      - run: pnpm exec playwright install --with-deps chromium firefox
+      - name: Start the browser audio device for playback and timing checks
+        run: *browser-audio
+      - name: Install the loopback bunker signer for the Nostr tests
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 4 https://github.com/fiatjaf/nak/releases/download/v0.17.2/nak-v0.17.2-linux-amd64 -o nak
+          echo '09604449be24509e9dedcc3e90471ee5735b9dea5bbfdbe2653482686faabad2  nak' | sha256sum -c
+          chmod +x nak
+          ./nak --version
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Browser journeys with local fixtures
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          mkdir -p test-results/e2e
+          node scripts/studio-journeys.mjs --skip-network --shard=${{ matrix.shard }}/4 > test-results/e2e/journeys.log 2>&1 || {
+            tail -100 test-results/e2e/journeys.log
+            exit 1
+          }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: journeys-${{ matrix.shard }}
+          path: |
+            test-results/push/
+            test-results/e2e/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [application, rust]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: ./.github/actions/rust-web
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/studio-fixture
+        with:
+          sha256: ${{ needs.test.outputs.digest }}
+      - name: Install Linux audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev
+      - name: Check coverage reports and gates
+        run: node --test tests/coverage/*.test.mjs
+      - name: Start the browser audio device for coverage
+        if: matrix.scope == 'application'
+        run: *browser-audio
+      - name: Measure Studio, modules, workers and CLI tools
+        if: matrix.scope == 'application'
+        timeout-minutes: 120
+        run: |
+          pnpm exec playwright install --with-deps chromium firefox
+          pnpm build:native
+          pnpm --filter @wubl/nostr test:coverage
+          pnpm coverage:web --extended-journeys --require-full --base=HEAD^1
+      - name: Install Rust coverage tools
+        if: matrix.scope == 'rust'
+        run: |
+          rustup toolchain install nightly-2026-12-18 --profile minimal --component llvm-tools-preview --target wasm32-unknown-unknown
+          cargo install cargo-llvm-cov --version 0.9.1 --locked
+      - name: Check production scope and require full native and Wasm line coverage
+        if: matrix.scope == 'rust'
+        timeout-minutes: 120
+        run: |
+          cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
+          pnpm coverage:rust --require-full --base=HEAD^1
+          test -s test-results/coverage/rust/wasm-mixer.json
+          test -s test-results/coverage/rust/wasm-planner.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: source-coverage-${{ matrix.scope }}
+          path: test-results/coverage/
+          if-no-files-found: error
           retention-days: 14
 
   # wubl's module tooling against its real upstreams: headless Chromium for
@@ -130,6 +305,7 @@ jobs:
   # both VitePress suites, and check them (site/scripts/check.mjs). The same
   # steps as docs.yml up to its upload, so a merged PR deploys.
   docs:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -139,7 +315,12 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/studio-fixture
+        with:
+          sha256: ${{ needs.test.outputs.digest }}
       - name: Build the docs
+        env:
+          WUBL_STUDIO_FIXTURE_SHA256: ${{ needs.test.outputs.digest }}
         run: pnpm --filter @wubl/site build
       - name: Check the docs
         run: pnpm --filter @wubl/site check

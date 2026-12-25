@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "types": ["node"], "resolveJsonModule": true, "erasableSyntaxOnly": true },
-  "include": ["packages/nostr/src/native.ts", "packages/cli/src/**/*.ts", "packages/conformance/src/**/*.ts", "packages/cvm/src/**/*.ts", "tests/tooling/**/*.ts"]
+  "include": ["apps/studio/vite.config.ts", "packages/nostr/src/native.ts", "packages/cli/src/**/*.ts", "packages/conformance/src/**/*.ts", "packages/cvm/src/**/*.ts", "tests/tooling/**/*.ts"]
 }

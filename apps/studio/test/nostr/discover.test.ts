@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { deletion, kinds, type NostrClient } from '@wubl/nostr';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { browse, comment, deletion, kinds, parseEvent, type NostrClient } from '@wubl/nostr';
+import { throwError } from 'rxjs';
 import { decode } from 'nostr-tools/nip19';
 import {
   ago, comingSoon, DiscoverFeed, groupOf, loadTarget, presetModules, presetParams, watchDetail, type Detail,
@@ -24,6 +25,28 @@ const directory = () => [
 ];
 
 describe('DISCOVER feed', () => {
+  it('reports an invalid feed query before opening a subscription, then accepts a corrected range', async () => {
+    const c = client(fakeRelays().io);
+    const notify = vi.fn(), discover = vi.spyOn(c, 'discover');
+    let high = 180;
+    const feed = new DiscoverFeed({
+      client: c, owner: null, notify,
+      get query() { return browse({ bpm: [110, high] }); },
+    });
+    open.push(feed, c);
+    feed.source = 'global';
+    feed.start();
+    expect(feed.done).toBe(true);
+    expect(feed.error).toMatch(/up to 50 tempos/);
+    expect(notify).toHaveBeenCalled();
+    expect(discover).not.toHaveBeenCalled();
+    high = 115;
+    feed.start();
+    await until(() => feed.done, 'restarted feed');
+    expect(discover).toHaveBeenCalled();
+    expect(feed.error).toBeNull();
+  });
+
   it('reads follows from each author\'s outbox relays only, and labels them', async () => {
     const wob = alice.module('wobble', 'Wobble'), spr = bob.module('spring', 'Spring Tank', now - 50);
     const { relays, feed } = setup({ [HUB]: directory(), [OUT_A]: [wob], [OUT_B]: [spr] }, me.pk);
@@ -147,6 +170,44 @@ describe('DISCOVER feed', () => {
     c.close();
     feed.start();
     expect(feed.view().error).toBeTruthy();
+  });
+});
+
+describe('discovery with partial relay information', () => {
+  it('settles a closed client’s directory without retrying the same account', () => {
+    const { feed } = setup({}, me.pk);
+    const read = vi.spyOn(feed.client, 'discover');
+    feed.client.close();
+    feed.loadDirectory();
+    expect(feed.directory).toBe('done');
+    feed.loadDirectory();
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
+  });
+
+  it('keeps the follow list when its second profile read fails', async () => {
+    const { feed, c } = setup({ [HUB]: [me.follows([alice])] }, me.pk);
+    const discover = c.discover.bind(c);
+    const read = vi.spyOn(c, 'discover').mockImplementationOnce(discover)
+      .mockReturnValueOnce(throwError(() => new Error('profile relay offline')));
+    try {
+      feed.loadDirectory();
+      await until(() => feed.directory === 'done', 'directory settled');
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(feed.dir.follows(feed.owner!)).toContain(alice.pk);
+      expect(feed.trust().label(alice.pk).kind).toBe('followed');
+    } finally { read.mockRestore(); }
+  });
+
+  it('checks a comment by event id without looking for a replaceable address', () => {
+    const { c, relays } = setup({}, null);
+    const entry = parseEvent(alice.sign(comment(alice.pk, bob.module('spring', 'Spring'), 'Lovely', {}, now)));
+    const replies: Detail[] = [];
+    const stop = watchDetail(c, { key: entry.key, pubkey: alice.pk, entry }, null, d => replies.push(d));
+    try {
+      expect(replies.at(-1)).toMatchObject({ checked: true, foundOn: 0 });
+      expect(relays.reads.flatMap(r => r.filters).some(f => f['#d'])).toBe(false);
+    } finally { stop(); }
   });
 });
 

@@ -199,6 +199,8 @@ describe('song files', () => {
 
     it('reads its own WAVs and refuses others', () => {
       expect(Array.from(wavPcm(encodeWav(KICK, SAMPLE_RATE, 'f32')) as Float32Array)).toEqual(Array.from(KICK));
+      // The RIFF and fmt chunks survived, but an interrupted write never produced a data chunk.
+      expect(wavPcm(encodeWav(KICK, SAMPLE_RATE, 'f32').slice(0, 36))).toBe('damaged WAV');
       expect(wavPcm(encodeWav(KICK, SAMPLE_RATE, 's16'))).toMatch(/not 32-bit float/);
       expect(wavPcm(encodeWav(KICK, 44100, 'f32'))).toMatch(/48 kHz/);
       expect(wavPcm(strToU8('hello there'))).toBe('not a WAV');

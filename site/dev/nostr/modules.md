@@ -89,7 +89,7 @@ A format-agnostic card for one module: what it is, which implementations of it e
 
 | Format | Meaning | Status |
 |---|---|---|
-| `nip5d` | a NIP-5D napplet speaking the wubl device protocol over NAP-INC | runs today |
+| `nip5d` | a NIP-5D Web module speaking the wubl device protocol over NAP-FLOW | runs today |
 | `wam2` | a Web Audio Module 2.0 bundle | reserved |
 | `clap`, `vst3`, `au`, `lv2` | a native plugin binary, for the desktop app | reserved |
 | `faust` | Faust DSP source that the host compiles | reserved |

@@ -1,31 +1,36 @@
 # Module tooling
 
-wubl's tools for module authors are thin wrappers over
-[napplet/napplet](https://github.com/napplet/napplet) (MIT): wubl adds its device
-protocol, brand and defaults, and leaves everything else to upstream. Upstream
-fixes arrive with a version bump; nothing is forked.
+wubl's tools for module authors build on [napplet/napplet](https://github.com/napplet/napplet) (MIT). wubl supplies the device protocol, authoring defaults and checks for the finished artifact.
 
 | wubl | wraps | what wubl adds |
 |---|---|---|
 | `wubl` CLI (`packages/cli`) | `napplet` CLI 0.17.1+ (PATH, `$WUBL_NAPPLET`, or `jsr:@napplet/cli` via Deno) | `new` from the wubl template, `build` to one file, `check`, `deploy` that always tags `#wubl` and `#wubl-<role>`, `make` via a CVM, wubl's colours |
-| `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli` 0.7.9, run unchanged | wubl's device protocol over NAP-INC against the built file (the `checkDevice` suite), the outside-wubl notice check, one branded report |
-| `@wubl/sdk` | `@napplet/nap/{inc,theme,resource}/sdk` | only the three domains a module needs; `connectToWubl` (shell detection) and the "This is a wubl module" notice |
-| `@wubl/shim` | `@napplet/nap/{inc,theme,resource}/shim` + `boundary` | upstream's `window.napplet` for those three domains only (no other installers bundled) |
+| `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli` 0.7.9, run unchanged | wubl's device protocol over NAP-FLOW against the built file (the `checkDevice` suite), the outside-wubl notice check, one branded report |
+| `@wubl/sdk` | the injected `window.napplet.flow` binding and `@napplet/nap/{theme,resource}/sdk` | `connectToWubl`, FLOW types, the outside-wubl notice and the guest compatibility adapter |
+| `@wubl/shim` | the pinned FLOW binding, theme and resource handlers from `napplet/web` | a standalone `window.napplet` limited to the requested subset of these domains |
 | skills (`skills/wubl-*`) | `napplet/web` skills | `wubl-module`, `wubl-check`, `wubl-deploy` over `build-wubl-device`; reuses `napplet-icon`, says which upstream skills don't apply |
 | `@wubl/cvm` | napplet/cvm (ContextVM) | the wubl device contract in the idea, fetch + sha256 check, wubl conformance on the result |
 
 The packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (the npm `@wubl` scope is taken): protocol, sdk, shim, device, conformance, cvm and cli. See [releasing.md](releasing.md) for the names, the release workflow and the OIDC setup.
 
-NAPs a module gets: NAP-INC and NAP-THEME (napplet/naps@005a70f, merged), NAP-RESOURCE (napplet/naps#80@ae5b9c6, draft, reserved for remote samples).
+The studio grants a module only `flow`, using [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md)
+and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166).
+Control messages travel as signals. Each pull carries a `render` for one sample
+interval and expects a single `block` reply with its ID. All processing is
+local and offline. Modules have no signer, relays, network or storage.
 
 ## Shell detection
 
-A wubl shell opens a NAP-INC channel to every module it mounts. Nothing else
-does, so the channel is the signal. Outside wubl, `@wubl/device` modules show a
-branded card linking to [wubl.one](https://wubl.one) and [what is a wubl module?](modules.md):
-at once in a plain browser tab or a shell without INC, and after 4 s in a shell
-with INC that never opens the channel. The card goes away when a channel opens.
-Other shells keep working as before.
+New modules use `runDevice` or the [direct Web API](../site/dev/protocol/index.md#implementing-a-device-without-the-sdk).
+The host supplies the binding, so a module needs no prerelease runtime dependency.
+`connectToWubl` waits for a `wubl.device` flow at 48000 ticks per second with capacity 256.
+In a plain tab or a shell without FLOW, the SDK shows the module notice immediately.
+In a shell with FLOW it waits 4 seconds by default. A late match removes the notice.
+
+For an existing build, inspect `module.transport` in `wubl check --json`.
+A direct module reports `flow` and the guest adapter stamps `legacy`.
+Missing or unfamiliar markers leave this unknown. Treat it as a migration hint only.
+Ask before rebuilding from source and keep the original artifact intact.
 
 ## Try it
 

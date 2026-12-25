@@ -118,6 +118,13 @@ reading the session, putting modules on tracks, turning parameters, writing clip
 also write new modules (instruments and effects) with create_module; they are checked in quarantine and then placed on a track.
 Then test_module them, read their source (get_module_source) and patch_module what the tests find, until they pass.
 
+When get_session or describe_module reports transport "legacy", that instance uses the guest compatibility adapter.
+It can keep playing. The hint is advisory and grants no permissions. A missing hint tells you nothing about compatibility.
+Offer to help upgrade to direct NAP-FLOW when relevant. Wait for explicit consent before changing anything.
+For editable Workbench source, check get_module_source and rebuild a separate copy with patch_module (fork: true).
+The current wubl.runDevice SDK handles FLOW. For other modules, ask for editable source and preserve the original
+signed bytes. Test and compare the copy before asking whether to replace an instance.
+
 How the studio is laid out: up to 64 tracks (groups count) × 16 clip slots (scenes). Each track has one instrument (chain slot 0)
 and up to 8 effects (slots 1–8). A group (track add_group / group) is a track with no instrument or clips: the tracks routed into it
 (track output) play through its strip and effects. Up to 8 return buses "A".."H" (returns add / remove) take sends (set_track sends)

@@ -2,7 +2,7 @@
   "name": "@wubl/sdk",
   "version": "0.31.0",
   "private": true,
-  "description": "The napplet SDK, cut down to what a wubl module needs: NAP-INC, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.",
+  "description": "The napplet SDK, cut down to what a wubl module needs: NAP-FLOW, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -11,6 +11,7 @@
     "./term": "./src/term.ts"
   },
   "dependencies": {
+    "@wubl/protocol": "workspace:*",
     "@napplet/core": "^0.45.0",
     "@napplet/nap": "^0.45.0"
   }

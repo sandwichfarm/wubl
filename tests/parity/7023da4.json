@@ -1,0 +1,119 @@
+{
+  "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+  "cases": {
+    "project": {
+      "rows": 15,
+      "sha256": "41908177d5ac007cb88663ac112989bb24786f4405d2f690e6717f65aac9d714"
+    },
+    "document": {
+      "rows": 5,
+      "sha256": "cfa8ef3c9af472919faa03c124f3a02fd4fdeac254710c2369a04683167983ff"
+    },
+    "protocol": {
+      "rows": 12,
+      "sha256": "1c3ad70475610bceae46455a1b0e6003e94f19c5deeea743283a68bb2a43237d"
+    },
+    "capture": {
+      "rows": 11,
+      "sha256": "0ef5aacfee0a17f70a3115ece3ca6b9ec5af2940986635976c8f606bf904d9ab"
+    },
+    "sidechains": {
+      "rows": 10,
+      "sha256": "7d45e956cb4dad456996d39a6815fca22bbe6a0b897947599f54c801fe4b43a7"
+    },
+    "graph": {
+      "rows": 6,
+      "sha256": "1eef0c6973451da22057ae4c55447ae070a4dc4ce1616596b04ec1f232b478a4"
+    },
+    "launch": {
+      "rows": 600,
+      "notes": 138,
+      "params": 47,
+      "sha256": "b6e2db9658f9212bcae7ff9b3c6c6bf648627a8ee5560ba9da3ab1165a5988e0"
+    },
+    "edits-499": {
+      "rows": 480,
+      "notes": 175,
+      "params": 226,
+      "sha256": "e2d498bfdb51b90ebdf13b897c27f1616abde0ce130ff4985ec5681c4048d3ef"
+    },
+    "edits-7023": {
+      "rows": 480,
+      "notes": 220,
+      "params": 485,
+      "sha256": "833097ff28ae26aa30968037e99ed636dd42cd094980b7076dbc4b83f03d1c0c"
+    },
+    "clock-44100": {
+      "rows": 57,
+      "sha256": "422c857353510aa26ca608cf4511558faa4cd42ffc500e594d814367bdbfe7a5"
+    },
+    "samples-44100": {
+      "rows": 8,
+      "sha256": "bc76df10f8ced8f2f4e0ab40c694d7581aed5794d08c9c703c2dc9e020918d9c"
+    },
+    "strip-44100": {
+      "rows": 70,
+      "sha256": "4212c5defa81cd7cc6424d149f43eb63d3a0e92d413d13ffa263787e58208cc6"
+    },
+    "timeline-44100-256": {
+      "rows": 641,
+      "notes": 174,
+      "params": 494,
+      "sha256": "d829fd29487fcff99a256a1eb491fb23fef62cb2ce8157451bb7fc364b9893fe"
+    },
+    "session-44100-256": {
+      "rows": 641,
+      "notes": 146,
+      "params": 0,
+      "sha256": "31b329a4aea6e066d6e1315bbb61a76af57d402b400c67f90ff61a6bc8734608"
+    },
+    "clock-48000": {
+      "rows": 57,
+      "sha256": "98222a662f9c881beefda8bf71af49e9330a5b2267e6e224f71f54dcc07d384c"
+    },
+    "samples-48000": {
+      "rows": 8,
+      "sha256": "40946e44caca285e94a0bfa9562e7f3d520085078cbb3fcc57ba696e63a1146e"
+    },
+    "strip-48000": {
+      "rows": 70,
+      "sha256": "51ec9c8468d6fac9548707a7c4f8d35d4c663adde4d52ee32fec81bad2e8a819"
+    },
+    "timeline-48000-512": {
+      "rows": 641,
+      "notes": 293,
+      "params": 374,
+      "sha256": "f015ed512ae156cad2162b89c759430f2d4f85706194b58fcc1d5c4c32506405"
+    },
+    "session-48000-512": {
+      "rows": 641,
+      "notes": 132,
+      "params": 0,
+      "sha256": "e456e0d819214e3cc95217e86f9a04ddbcd83da8c8dd9eaa8a844a46463a0835"
+    },
+    "clock-96000": {
+      "rows": 57,
+      "sha256": "ff2b430b7f07b3509c51294ed136b77d734d03352faf766c72fbf44455d3cd35"
+    },
+    "samples-96000": {
+      "rows": 8,
+      "sha256": "85c69cf8ba0af950cfee446464f888690ab9bd06fa46f948700cb0b39b74098a"
+    },
+    "strip-96000": {
+      "rows": 70,
+      "sha256": "7c6bb0acff018093a0958d487dbe4ba440ef8fbc0fdc89fa3235faca64c7c44a"
+    },
+    "timeline-96000-1024": {
+      "rows": 641,
+      "notes": 293,
+      "params": 374,
+      "sha256": "b643e4f2b4b4b1ed3c98192e74cc4aeb0544e9b45126aeedd0a08944815d8fd7"
+    },
+    "session-96000-1024": {
+      "rows": 641,
+      "notes": 132,
+      "params": 0,
+      "sha256": "7b4753661520e2668b73f175eec9d45ece09280ba8ef39bec7ddc6a66ab89e53"
+    }
+  }
+}

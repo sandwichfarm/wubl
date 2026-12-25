@@ -1,66 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RINGS } from '@wubl/engine/mix';
 
-const BLOCK = 512;
-const Q = 128;
-
-class Port {
-  onmessage?: (message: { data: unknown }) => void;
-  posted: { t: string; starved?: number[]; missingFrames?: number }[] = [];
-  postMessage(message: { t: string; starved?: number[]; missingFrames?: number }) { this.posted.push(message); }
-  receive(data: unknown) { this.onmessage?.({ data }); }
-}
-
-interface Mixer {
-  port: Port;
-  process(input: Float32Array[][], output: Float32Array[][]): boolean;
-}
-
-let Mixer: new () => Mixer;
-
-async function setup() {
-  vi.stubGlobal('AudioWorkletProcessor', class { readonly port = new Port(); });
-  vi.stubGlobal('registerProcessor', (_: string, process: new () => Mixer) => { Mixer = process; });
-  vi.stubGlobal('sampleRate', 48000);
-  vi.stubGlobal('currentFrame', 0);
-  await import('../src/mixer.ts');
-
-  const mixer = new Mixer();
-  const worker = new Port();
-  const send = (command: unknown) => mixer.port.receive(command);
-  send({ t: 'gains', gains: new Float32Array(RINGS * 2).fill(1), master: 1 });
-  send({ t: 'expectTracks', mask: [1] });
-  send({ t: 'mixerPort', port: worker });
-
-  const block = (t0: number) => {
-    const stereo = new Float32Array(BLOCK * 2);
-    const channels = [new Float32Array(Q), new Float32Array(Q)];
-    for (let frame = t0; frame < t0 + BLOCK; frame += Q) {
-      vi.stubGlobal('currentFrame', frame);
-      mixer.process([], [channels]);
-      channels.forEach((channel, i) => stereo.set(channel, (frame - t0) * 2 + Q * i));
-    }
-    return stereo;
-  };
-
-  return {
-    send,
-    block,
-    replies: mixer.port.posted,
-    workerBlock(token: number, t0: number, value: number) {
-      worker.receive({ t: 'blk', track: 0, token, t0, data: new Float32Array(BLOCK * 2).fill(value) });
-    },
-    pcm(t0: number, value: number) {
-      send({ t: 'blk', track: 0, t0, data: new Float32Array(BLOCK * 2).fill(value) });
-    },
-    expectBlock(t0: number, value: number) {
-      expect(block(t0).every(sample => sample === value)).toBe(true);
-    },
-    starvation() {
-      return mixer.port.posted.findLast(message => message.t === 'meters')?.starved?.[0];
-    },
-  };
-}
+import { BLOCK, setup } from './processor.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 

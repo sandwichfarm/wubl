@@ -77,6 +77,8 @@ export interface Session {
   /** Since when its average has been over its share of the real-time budget (null: within it). */
   slowSince: number | null;
   quality?: LiveQuality;
+  /** Project edits whose upstream audio expired before this effect was asked to render. */
+  missedParams?: Map<string, number>;
   recovery?: { readonly events: SinkEvents; readonly resumed: number; consume(hello: Hello): boolean; cancel(): void };
 }
 

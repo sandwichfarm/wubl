@@ -1,13 +1,11 @@
 // MVP acceptance, headless (never a visible window). Each check maps to a line
 // of docs/00-mvp-and-roadmap.md "Acceptance test". Run after `pnpm build`:
 //   node tests/e2e/acceptance.mjs [--skip-network]
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFileSync } from 'node:fs';
 import { nip19 } from 'nostr-tools';
 import { chromium } from 'playwright';
 
-const ROOT = new URL('../..', import.meta.url).pathname;
-const PORT = process.env.WUBL_PORT ?? '4317';
 const URL_ = `http://127.0.0.1:${PORT}/?starter`; // the starter groove (the demo song is checked in demo.mjs)
 const skipNetwork = process.argv.includes('--skip-network');
 let failures = 0;
@@ -18,8 +16,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: ROOT, stdio: 'ignore' });
-for (let i = 0; i < 200; i++) { try { if ((await fetch(URL_)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+const server = await startPreview();
 
 /** Pull an Int16 WAV (after the 44-byte header) out of the page as a plain array of samples. */
 async function exportScene(page, mode = 'scene') {
@@ -37,6 +34,23 @@ async function waitDevices(page, n, ms = 25000) {
     const s = window.__wubl;
     return s && s.devices.length >= k && s.devices.every((d) => d.status === 'streaming');
   }, n, { timeout: ms }).then(() => true).catch(() => false);
+}
+
+// Sample existing counters on the edit calls. Leave the audio callbacks alone.
+function editDuringPlayback(v) {
+  const s = window.__wubl;
+  const { start, observations } = window.__playback;
+  const last = observations.at(-1);
+  const xruns = s.xruns - window.__x0;
+  if (v % 5 === 0 || last?.xruns !== xruns || last?.horizon !== s.horizon) {
+    const report = s.performance;
+    observations.push({
+      ms: Math.round(performance.now() - start), view: s.layout.centre.view, track: s.track,
+      xruns, horizon: s.horizon, replyP99: report?.replyP99, marginP5: report?.marginP5, fps: report?.fps,
+    });
+  }
+  s.track = v % 8;
+  s.setParam(`poly-${v % 8}`, 'cutoff', 400 + ((v * 97) % 4000));
 }
 
 try {
@@ -154,24 +168,32 @@ try {
       window.__long = [];
       new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: 'longtask', buffered: false });
       window.__x0 = window.__wubl.xruns;
+      window.__playback = { start: performance.now(), observations: [] };
       window.__wubl.launchScene(0);
     });
     const views = ['1', '2', '3', '4'];
     for (let sec = 0; sec < 30; sec++) {
       await page.keyboard.press(views[sec % 4]);
       for (let k = 0; k < 5; k++) {
-        await page.evaluate((v) => { const s = window.__wubl; s.track = v % 8; s.setParam(`poly-${v % 8}`, 'cutoff', 400 + ((v * 97) % 4000)); }, sec * 5 + k);
+        await page.evaluate(editDuringPlayback, sec * 5 + k);
         await page.waitForTimeout(200);
       }
     }
     const load = await page.evaluate(() => ({
-      xruns: window.__wubl.xruns - window.__x0, horizon: window.__wubl.horizon, live: window.__wubl.liveMs, inc: window.__wubl.incPerSec,
+      xruns: window.__wubl.xruns - window.__x0, horizon: window.__wubl.horizon, live: window.__wubl.liveMs, flow: window.__wubl.flowPerSec,
       long: window.__long.length, longMax: Math.round(Math.max(0, ...window.__long)), stopped: window.__wubl.devices.filter((d) => d.status === 'stopped').length,
       peak: Math.max(...window.__wubl.meters.master),
     }));
     check('2/6/9 24 devices (8 × poly→delay→reverb) stream', ok24 && load.stopped === 0, `${load.stopped} stopped`);
-    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, INC ${load.inc}/s`);
+    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, FLOW ${load.flow}/s`);
     check('9 main-thread long tasks (>50 ms) during playback', load.long <= 2, `${load.long} long tasks, max ${load.longMax} ms`);
+    if (load.xruns > 0) {
+      const evidence = await page.evaluate(() => ({
+        samples: window.__playback.observations,
+        recent: window.__wubl.studio.xrunReport(),
+      }));
+      console.log('Playback timing', JSON.stringify(evidence));
+    }
     await page.keyboard.press(' ');
   }
 
@@ -224,7 +246,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 process.exit(failures ? 1 : 0);
 

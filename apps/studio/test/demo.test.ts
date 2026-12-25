@@ -75,6 +75,36 @@ describe('demo song', () => {
     for (const c of t.slots) if (c) for (const n of c.notes) expect(n.tick % S, `${c.name} tick ${n.tick}`).toBe(0);
   });
 
+  function walkApproaches(song: ReturnType<typeof demoProject>) {
+    const walk = song.tracks.flatMap(t => t.slots).find(c => c?.name === 'WALK')!;
+    return walk.notes.filter(n => n.tick % BAR === 14 * S);
+  }
+
+  it('walks into each next bass root from the nearest scale note, including the loop back to bar one', () => {
+    const approaches = walkApproaches(p);
+    expect(approaches).toHaveLength(PROG.A.length);
+    for (const [i, note] of approaches.entries()) {
+      const root = PROG.A[i]!.root;
+      const next = PROG.A[(i + 1) % PROG.A.length]!.root;
+      const direction = Math.sign(root - next);
+      expect(Math.sign(note.pitch - next)).toBe(direction);
+      expect(KEY_PCS).toContain(note.pitch % 12);
+      expect(Math.abs(note.pitch - next)).toBeLessThanOrEqual(2);
+      if (Math.abs(note.pitch - next) === 2) expect(KEY_PCS).not.toContain((next + direction) % 12);
+    }
+  });
+
+  it('lands early on the next root if a pentatonic gap leaves no passing note', () => {
+    // D minor pentatonic has neither B♭ nor B between A and C.
+    const natural = KEY_PCS.splice(0, KEY_PCS.length, 2, 5, 7, 9, 0);
+    try {
+      expect(walkApproaches(demoProject()).map(n => n.pitch)).toEqual([33, 36, 38, 36]);
+    } finally {
+      KEY_PCS.splice(0, KEY_PCS.length, ...natural);
+    }
+    expect(walkApproaches(demoProject())).toEqual(walkApproaches(p));
+  });
+
   it('pitched parts stay in D minor (E♭ only in the bridge, B only over Am9)', () => {
     const pc = (n: Note) => ((n.pitch % 12) + 12) % 12;
     const pitched = p.tracks.filter((t) => t.instrument!.kind !== 'drums' && t.instrument!.kind !== 'dust');

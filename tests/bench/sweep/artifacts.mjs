@@ -48,6 +48,23 @@ function studioHash(root) {
   return root && existsSync(join(root, 'index.html')) ? treeHash(root) : null;
 }
 
+function desktopHostHash(resources) {
+  if (!resources) return null;
+  const app = join(resources, 'app');
+  const host = treeHash(app, 'studio');
+  if (!host) return null;
+  // The host's child processes live beside app/. Keep the historical host
+  // digest for older packages that shipped only the separate audio helper.
+  const extra = [];
+  for (const [bridge, bin] of [['relay.cjs', 'wubl-relay'], ['verification.cjs', 'wubl-verify']]) {
+    const name = process.platform === 'win32' ? bin + '.exe' : bin;
+    const hash = digest(join(resources, name));
+    if (!hash && existsSync(join(app, bridge))) throw Error('Missing packaged helper ' + name);
+    if (hash) extra.push([name, hash]);
+  }
+  return extra.length ? createHash('sha256').update(JSON.stringify([host, ...extra])).digest('hex') : host;
+}
+
 export function artifacts(dist = resolve('apps/studio/dist'), dir = process.env.WUBL_BENCH_DIR) {
   const resources = dir && resolve(dir, process.platform === 'darwin' ? 'wubl.app/Contents/Resources' : 'resources');
   const executable = dir && resolve(dir, process.platform === 'darwin' ? 'wubl.app/Contents/MacOS/wubl' : process.platform === 'win32' ? 'wubl.exe' : 'wubl');
@@ -59,7 +76,7 @@ export function artifacts(dist = resolve('apps/studio/dist'), dir = process.env.
     runtimeSampleFormat:dir ? 'sample-v1' : null,
     buildHash:studioHash(dist),
     nativeBuildHash:studioHash(resources && join(resources, 'app/studio')),
-    desktopHostHash:treeHash(resources && join(resources,'app'), 'studio'),
+    desktopHostHash:desktopHostHash(resources),
     helperHash:digest(resources && join(resources, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio')),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_REPORT_ENTRIES, MAX_REPORT_TEXT, PROTOCOL_VERSION, checkHello, checkReport } from '../src/index.ts';
+import { MAX_REPORT_ENTRIES, MAX_REPORT_TEXT, PROTOCOL_VERSION, checkHello, checkReport, negotiateEncoding } from '../src/index.ts';
 
 const base = {
   type: 'hello',
@@ -11,7 +11,46 @@ const base = {
   encodings: ['f32'],
 };
 
+it('respects shell PCM preference and rejects a connection without a shared encoding', () => {
+  const device = ['i16b64', 'f32'] as const;
+  expect(negotiateEncoding(device)).toBe('f32');
+  expect(negotiateEncoding(device, ['i16b64'])).toBe('i16b64');
+  expect(negotiateEncoding(['f32'], ['i16b64'])).toBeNull();
+  expect(negotiateEncoding(['i16b64'], ['f32'])).toBeNull();
+});
+
 describe('checkHello', () => {
+  it('accepts only a literal span capability and sanitizes transport hints independently', () => {
+    const direct = Object.freeze({ ...base, transport: 'flow', offlineSpans: true });
+    expect(checkHello(direct)).toBe(direct);
+    for (const offlineSpans of [false, null, 1, 'true', {}]) {
+      const hello = Object.freeze({ ...direct, offlineSpans });
+      expect(checkHello(hello)).toEqual({ ...base, transport: 'flow' });
+      expect(hello.offlineSpans).toBe(offlineSpans);
+      expect(checkHello({ ...hello, transport: 'future' })).toEqual(base);
+    }
+    expect(checkHello({ ...direct, transport: 'other' })).toEqual({ ...base, offlineSpans: true });
+  });
+
+  it('accepts direct, adapted and unmarked guests independently of the protocol version', () => {
+    for (const protocol of ['0.1.0', PROTOCOL_VERSION]) {
+      for (const hint of [{}, { transport: 'legacy' }, { transport: 'flow' }]) {
+        const hello = Object.freeze({ ...base, protocol, ...hint });
+        expect(checkHello(hello)).toBe(hello);
+        expect(checkHello({ ...hello, role: 'other' })).toBe('bad role');
+      }
+    }
+  });
+
+  it('ignores unrecognised transport hints and keeps other fields intact', () => {
+    const original = { ...base, extension: { revision: 3 } };
+    for (const transport of ['future', 'FLOW', null, { legacy: true }]) {
+      const hello = Object.freeze({ ...original, transport });
+      expect(checkHello(hello)).toEqual(original);
+      expect(hello.transport).toBe(transport);
+    }
+  });
+
   it('is protocol 0.6 and still accepts 0.1–0.5 devices', () => {
     expect(PROTOCOL_VERSION).toBe('0.6.0');
     for (const v of ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0']) expect(typeof checkHello({ ...base, protocol: v })).toBe('object');

@@ -6,14 +6,14 @@
 // window.
 //
 //   node tests/e2e/arrange.mjs      (expects apps/studio/dist to be built)
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = process.env.WUBL_PORT ?? '4327';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shots = join(root, 'docs/screenshots');
@@ -21,7 +21,6 @@ const BAR = 3840;
 
 try {
   const url = `http://127.0.0.1:${PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
@@ -400,7 +399,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

@@ -17,6 +17,7 @@
 //
 //   node tests/e2e/nostr.mjs      (builds its own `--mode e2e` copy of the studio; WUBL_PORT overrides 4371)
 import { spawn, spawnSync } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -29,6 +30,8 @@ import { npubEncode, nsecEncode } from 'nostr-tools/nip19';
 import * as nip44 from 'nostr-tools/nip44';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
+import { publishingLayers } from './fixtures/publishing-layers.mjs';
+import { publishReserved } from './fixtures/publish-licence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const { WebSocketServer } = createRequire(join(root, 'packages/nostr/package.json'))('ws');
@@ -106,9 +109,9 @@ async function relay(name) {
 }
 
 // ---------------------------------------------------------------- a local Blossom server (BUD-01/02/11)
-// `slow`: read upload bodies at this many bytes per second. `silent`: take the whole upload body and never answer.
-async function blossom(name, owner, { slow = 0, silent = false } = {}) {
-  const b = { name, owners: new Set([owner]), blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0, gets: [], silentPuts: 0, bodyBytes: 0, open: 0 };
+// `silent`: take the whole upload body and never answer.
+async function blossom(name, owner, { silent = false } = {}) {
+  const b = { name, owners: new Set([owner]), blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0, gets: [], bodyBytes: 0, open: 0 };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-SHA-256', 'Access-Control-Expose-Headers': 'X-Reason' };
   const refuse = (res, status, reason) => { b.refused.push(reason); res.writeHead(status, { ...cors, 'X-Reason': reason }); res.end(); };
@@ -123,16 +126,13 @@ async function blossom(name, owner, { slow = 0, silent = false } = {}) {
     }
     if (req.method !== 'PUT' || req.url !== '/upload') return refuse(res, 404, 'not found');
     const chunks = [];
-    if (silent) { b.silentPuts++; req.on('data', (c) => { b.bodyBytes += c.length; }); return; }
-    req.on('data', (c) => {
-      chunks.push(c); b.bodyBytes += c.length;
-      if (slow) { req.pause(); setTimeout(() => req.resume(), Math.ceil(c.length * 1000 / slow)); }
-    });
+    req.on('data', (c) => { chunks.push(c); b.bodyBytes += c.length; });
     b.open++;
     req.on('close', () => { b.open--; });
     req.on('end', () => {
       const bytes = Buffer.concat(chunks), hash = createHash('sha256').update(bytes).digest('hex'), type = req.headers['content-type'] ?? '';
       b.puts.push({ sha: hash, type });
+      if (silent) return;
       // A file that never makes it: the server goes quiet, then drops the connection (the client sees a network error).
       if (b.hang?.({ sha: hash, type })) { b.dropped++; setTimeout(() => req.socket.destroy(), 1000); return; }
       const auth = /^Nostr (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -248,11 +248,8 @@ const hookIn = (dir) => { try { return readdirSync(join(root, 'apps/studio', dir
 const prodHook = hookIn('dist');
 check('the production build has none of the e2e hooks (the e2e build does)', prodHook === false && hookIn(E2E_DIST) === true, prodHook === null ? 'apps/studio/dist missing' : '');
 
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const server = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort', '--bypass-lock', '--outDir', E2E_DIST], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-process.on('exit', () => server.kill());
+const server = await startPreview({ port: PORT, outDir: E2E_DIST });
 const url = `http://127.0.0.1:${PORT}/`;
-for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) break; } catch { /* starting */ } await sleep(150); }
 
 // ---------------------------------------------------------------- the fence: nothing leaves this machine
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
@@ -271,7 +268,7 @@ const watch = (p) => {
 };
 const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { lookupRelays: [], relays: [relayA.url, relayB.url], allowPrivateHints: true } }) });
 
-const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
 // e2e-build overrides (read only when the build runs with --mode e2e): pair on local relay A instead of the public
 // pairing relays, and, when given, a short Blossom stall timeout (production: 30 s).
 const pictureGets = [];
@@ -285,14 +282,7 @@ const newContext = async (dpr = 2, { stallMs = 0 } = {}) => {
   await ctx.addInitScript((o) => { try { localStorage.setItem('wubl:e2e:pairing-relays', JSON.stringify(o.relays)); if (o.stallMs) localStorage.setItem('wubl:e2e:blossom-stall-ms', String(o.stallMs)); } catch { /* sandboxed frames */ } }, { relays: [relayA.url], stallMs });
   return ctx;
 };
-// A small PNG for avatar pictures, and edge energy (sum of neighbour differences) to tell a blurred region from a sharp one.
 const avatarPng = (() => { const p = new PNG({ width: 16, height: 16 }); for (let i = 0; i < p.data.length; i += 4) p.data.set([255, 140, 0, 255], i); return PNG.sync.write(p); })();
-const edges = (buf) => {
-  const p = PNG.sync.read(buf); let sum = 0;
-  const lum = (i) => 0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2];
-  for (let y = 0; y < p.height; y++) for (let x = 1; x < p.width; x++) { const i = (y * p.width + x) * 4; sum += Math.abs(lum(i) - lum(i - 4)); }
-  return sum / (p.width * p.height);
-};
 const shot = async (page, file, opts = {}) => {
   const path = join(SHOTS, file);
   await page.waitForTimeout(250);
@@ -341,6 +331,7 @@ try {
   const ctx = await newContext();
   const page = await ctx.newPage(); watch(page); current = page;
   const ev = (fn, arg) => page.evaluate(fn, arg);
+  const layers = publishingLayers(page, check);
   check('web: the starter song boots (e2e build)', await boot(page));
   await step('sign in on web with a local key', async () => {
     await page.locator('[data-nostr-signin-open]').first().click();
@@ -503,17 +494,11 @@ try {
   let songName = null;
   await step('publish window', async () => {
     songName = await ev(() => window.__wubl.project.name);
-    const header = { x: 0, y: 0, width: 1440, height: 32 };
-    const sharp = edges(await page.screenshot({ clip: header }));
+    const sharp = await layers.headerEdges();
     await page.keyboard.press('Meta+Shift+P');
     await page.locator('[data-nostr-publish-window]').waitFor();
     await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 4);
-    // The header behind the window is blurred: the scrim has a backdrop blur, and the header's edges mostly go.
-    await page.waitForTimeout(300);
-    const blurred = edges(await page.screenshot({ clip: header }));
-    const filter = await page.evaluate(() => { const s = document.querySelector('[data-nostr-publish-window]')?.previousElementSibling; return s ? getComputedStyle(s).backdropFilter : ''; });
-    check('with PUBLISH open the header behind is blurred (scrim backdrop-filter, header edge energy drops)', /blur\(8px\)/.test(filter) && blurred < sharp * 0.5,
-      `${filter}; edges ${sharp.toFixed(2)} → ${blurred.toFixed(2)}`);
+    await layers.publish(sharp);
     // Presets are not named by the song: a user preset row can be unticked while the song stays ticked.
     const plan = await ev(() => window.__wublE2E.planRows());
     const songKey = plan.find((r) => r.kind === 'song')?.key, presetKey = plan.find((r) => r.kind === 'preset')?.key;
@@ -592,13 +577,14 @@ try {
 
   let jobId = null;
   await step('batch signer and progress', async () => {
-    await page.locator('[data-nostr-publish]').click();
+    await publishReserved(page);
     await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
     const asks = await page.locator('[data-nostr-sign-row]').count();
     await page.locator('[data-nostr-sign-row="1"]').click();
     const raw = await page.locator('[data-nostr-raw-event="1"]').innerText({ timeout: 5000 }).catch(() => '');
     check('one batch prompt for the whole job, with a raw event expander', asks >= 4 && /"kind"/.test(raw), `${asks} rows`);
     await shot(page, '10-signer-batch.png');
+    await layers.signer();
     await page.locator('[data-nostr-sign]').click();
     await page.locator('[data-nostr-progress]').waitFor({ timeout: 20000 });
     jobId = await page.locator('[data-nostr-progress]').getAttribute('data-nostr-progress');
@@ -610,6 +596,7 @@ try {
     const reasons = await page.locator('[data-nostr-progress-reasons]').innerText().catch(() => '');
     check('the matrix shows the pow reason', /pow/i.test(reasons), reasons.replace(/\s+/g, ' ').slice(0, 120));
     await shot(page, '11-progress-partial.png');
+    await layers.progress();
     blossomB.hang = null;
     await page.locator('[data-nostr-retry]').click();
     await until(page, () => document.querySelector('[data-nostr-stage]')?.getAttribute('data-nostr-stage') === 'partial' && ![...document.querySelectorAll('[data-nostr-tone]')].some((c) => /pending|busy|work/.test(c.getAttribute('data-nostr-tone'))), null, 30000);
@@ -660,7 +647,7 @@ try {
     await page.keyboard.press('Meta+Shift+P');
     await page.locator('[data-nostr-publish-window]').waitFor();
     await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
-    await page.locator('[data-nostr-publish]').click();
+    await publishReserved(page);
     await page.locator('[data-nostr-later]').click({ timeout: 20000 });
     check('LATER leaves the job waiting for a signature', await until(page, () => !document.querySelector('[data-nostr-signer-prompt]') && /✎/.test(document.querySelector('[data-nostr-queue-chip]')?.textContent ?? ''), null, 10000));
     await page.locator('[data-nostr-hide]').click().catch(() => {});
@@ -741,7 +728,7 @@ try {
     await page.keyboard.press('Meta+Shift+P');
     await page.locator('[data-nostr-publish-window]').waitFor();
     await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
-    await page.locator('[data-nostr-publish]').click();
+    await publishReserved(page);
     await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
     await page.locator('[data-nostr-sign]').click();
     await page.locator('[data-nostr-remote-wait]').waitFor({ timeout: 15000 });
@@ -770,7 +757,7 @@ try {
       await page.keyboard.press('Meta+Shift+P');
       await page.locator('[data-nostr-publish-window]').waitFor();
       await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
-      await page.locator('[data-nostr-publish]').click();
+      await publishReserved(page);
       await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
       await page.locator('[data-nostr-sign]').click();
       await page.locator('[data-nostr-remote-wait]').waitFor({ timeout: 15000 });
@@ -838,6 +825,10 @@ try {
         `${relayA.received.filter(toNak).length} requests to nak, ${relayA.received.filter(fromNak).length} answers`);
       await page.locator('[data-nostr-close]').first().click().catch(() => {});
 
+      // The new key appears before its publishing ledger opens. The previous account had no drafts.
+      // Wait for this account's first plan before editing the preset and counting what it will send.
+      await page.locator('[data-nostr-to-publish]').waitFor({ state: 'attached', timeout: 20000 });
+
       const round = async (label, cutoff, auto) => {
         await ev(([kind, c]) => window.__wublE2E.savePreset({ kind, name: 'NAK', params: { cutoff: c, mix: 0.4 } }), [moduleKind, cutoff]);
         const planned = await ev(() => window.__wublE2E.replan());
@@ -846,7 +837,7 @@ try {
         await page.keyboard.press('Meta+Shift+P');
         await page.locator('[data-nostr-publish-window]').waitFor();
         await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
-        await page.locator('[data-nostr-publish]').click();
+        await publishReserved(page);
         await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
         const signsBase = (log.join('').match(/"method": "sign_event"/g) ?? []).length;
         const reqBase = relayA.received.filter(toNak).length, ansBase = relayA.received.filter(fromNak).length, lostBase = relayA.swallowed.length;
@@ -864,14 +855,15 @@ try {
         const cut = relayA.drop(isNak);
         await sleep(3000);
         if (!auto) await page.locator('[data-nostr-remote-resend]').click();
-        const signedByNak = () => relayA.events.filter((e) => e.pubkey === pk && e.kind === kinds.preset && e.created_at >= t0 && verifyEvent(e));
+        const signedByNak = () => relayA.events.filter((e) => e.pubkey === pk && e.kind === kinds.preset && e.created_at >= t0 && verifyEvent(e)
+          && parseEvent(e).data.preset?.params.cutoff === cutoff);
         for (let i = 0; i < (auto ? 200 : 120) && !signedByNak().length; i++) await sleep(200);
         const cleared = await until(page, () => !document.querySelector('[data-nostr-to-publish]') || document.querySelector('[data-nostr-to-publish]').getAttribute('data-nostr-to-publish') === '0', null, 30000);
         const nakSigns = () => (log.join('').match(/"method": "sign_event"/g) ?? []).length;
         const reqs = relayA.received.filter(toNak).length - reqBase, answers = relayA.received.filter(fromNak).length - ansBase;
         const ev2 = signedByNak()[0];
         check(`nak ${label}: the resent sign_event reaches nak over a new connection, nak signs it and the preset is published under nak's pubkey`,
-          planned >= 1 && cut >= 1 && reqs >= 2 && answers >= 1 && !!ev2 && cleared,
+          planned >= 1 && cut >= 1 && relayA.connections > connsBefore && reqs >= 2 && answers >= 1 && !!ev2 && cleared,
           `planned ${planned}; cut ${cut} studio sockets (nak's kept); reconnects ${relayA.connections - connsBefore}; studio→nak 24133 ${reqs} (1 swallowed); sign_event seen by nak ${nakSigns() - signsBase}; nak→studio 24133 ${answers}; preset ${ev2 ? `${ev2.id.slice(0, 8)} by ${ev2.pubkey.slice(0, 8)}… = nak ${ev2.pubkey === pk}` : 'not on A'}; cleared ${cleared}`);
         relayA.swallow = null;
         if (auto) await ev(() => localStorage.removeItem('wubl:e2e:auto-resend-s'));
@@ -1061,13 +1053,18 @@ try {
   // answers. The e2e build's stall timeout is 3 s (production: 30 s), so the silent server's cells end TIMEOUT.
   await step('upload rate and stall timeout', async () => {
     const uploader = person('uploader');
-    const [slowB, silentB] = await Promise.all([blossom('slow', uploader.pk, { slow: 1.5e6 }), blossom('silent', uploader.pk, { silent: true })]);
+    const [slowB, silentB] = await Promise.all([blossom('slow', uploader.pk), blossom('silent', uploader.pk, { silent: true })]);
     extra.push(slowB, silentB);
     for (const r of relays) seed(r, profile(uploader), writes(uploader, [relayA.url]), uploader.sign({ kind: 10063, tags: [['server', slowB.url], ['server', silentB.url]], content: '' }));
     const up = await newContext(2, { stallMs: 3000 });
     await up.addInitScript((s) => { try { if (!localStorage.getItem(s.key)) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } }, settingsFor(uploader.pk));
     const p3 = await up.newPage(); watch(p3); current = p3;
     try {
+      // Pace the browser's upload. Pausing Node's reads lets loopback buffers swallow the tail before XHR's stall timer.
+      const cdp = await up.newCDPSession(p3);
+      await cdp.send('Network.emulateNetworkConditionsByRule', {
+        matchedNetworkConditions: [{ urlPattern: slowB.url + '/upload', latency: 0, uploadThroughput: 1.5e6, downloadThroughput: -1 }],
+      });
       check('uploads: the studio boots', await boot(p3));
       await p3.locator('[data-nostr-signin-open]').first().click();
       await p3.locator('[data-nostr-adapter="key"]').click();
@@ -1084,7 +1081,17 @@ try {
       await p3.keyboard.press('Meta+Shift+P');
       await p3.locator('[data-nostr-publish-window]').waitFor();
       await until(p3, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 2);
-      await p3.locator('[data-nostr-publish]').click();
+      await p3.locator(`[data-nostr-publish-row="sample:${s.id}"][data-nostr-ticked="true"]`).waitFor({ state: 'attached' });
+      await publishReserved(p3);
+      // The default mix renders and encodes before the job can ask for a signature.
+      const started = Date.now();
+      await p3.waitForFunction(() => {
+        const panel = document.querySelector('[data-nostr-publish-window]');
+        const error = panel?.querySelector('[role="alert"]');
+        if (error) throw new Error(error.textContent);
+        return !panel;
+      }, null, { timeout: 120000 });
+      console.log(`INFO  uploads: job prepared in ${Date.now() - started} ms`);
       await p3.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
       await p3.locator('[data-nostr-sign]').click();
       await p3.locator('[data-nostr-progress]').waitFor({ timeout: 20000 });
@@ -1109,17 +1116,19 @@ try {
       await p3.keyboard.press('Meta+Shift+U');
       const settled = await until(p3, () => ['partial', 'failed', 'published'].includes(document.querySelector('[data-nostr-stage]')?.getAttribute('data-nostr-stage'))
         && ![...document.querySelectorAll('[data-nostr-progress-cell]')].some((c) => /progress|wait/.test(c.getAttribute('data-nostr-tone'))), null, 90000);
-      const host = new URL(silentB.url).host;
-      const cells = await p3.locator('[data-nostr-progress-cell]').evaluateAll((els, h) => els.filter((e) => e.getAttribute('data-nostr-progress-cell').includes(h)).map((e) => e.getAttribute('data-nostr-tone')).filter((t) => t !== 'none'), host);
-      check('uploads: the server that never answers ends TIMEOUT (data-nostr-tone="timeout"), not uploading', settled && silentB.silentPuts >= 1 && cells.length > 0 && cells.every((t) => t === 'timeout'),
-        `${silentB.silentPuts} PUTs held; its cells: ${cells.join(',') || 'none'}; stage ${await p3.locator('[data-nostr-stage]').first().getAttribute('data-nostr-stage').catch(() => '?')}`);
-      check('uploads: the slow server got every file', slowB.blobs.size >= 1 && (await p3.locator('[data-nostr-progress-cell]').evaluateAll((els, h) => els.filter((e) => e.getAttribute('data-nostr-progress-cell').includes(h)).every((e) => e.getAttribute('data-nostr-tone') !== 'timeout'), new URL(slowB.url).host)), `${slowB.blobs.size} files`);
+      const tones = (server) => p3.locator('[data-nostr-progress-cell]').evaluateAll((els, host) => els
+        .filter((e) => new URL(e.dataset.nostrProgressCell).host === host).map((e) => e.dataset.nostrTone).filter((t) => t !== 'none'), new URL(server.url).host);
+      const cells = await tones(silentB), received = await tones(slowB);
+      check('uploads: the server that never answers ends TIMEOUT (data-nostr-tone="timeout"), not uploading', settled && silentB.puts.length >= 1 && cells.length > 0 && cells.every((t) => t === 'timeout'),
+        `${silentB.puts.length} PUTs held; its cells: ${cells.join(',') || 'none'}; stage ${await p3.locator('[data-nostr-stage]').first().getAttribute('data-nostr-stage').catch(() => '?')}`);
+      check('uploads: the slow server got every file', slowB.blobs.size === silentB.puts.length && silentB.puts.every(({ sha }) => slowB.blobs.has(sha))
+        && received.length === cells.length && received.every((t) => t === 'ok'), `${slowB.blobs.size} files; its cells: ${received.join(',') || 'none'}`);
       await shot(p3, '21-upload-timeout.png');
     } finally { await up.close(); }
   });
 } finally {
   await browser.close();
-  server.kill();
+  await server.close();
   for (const x of [relayA, relayB, relayC, relayD, blossomA, blossomB, ...extra]) x.close();
 }
 

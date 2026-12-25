@@ -1,5 +1,5 @@
 import { matchFilter, type ProfilePointer } from 'applesauce-core/helpers';
-import { Observable, Subscription, TimeoutError, from, mergeMap, takeWhile } from 'rxjs';
+import { Observable, Subscription, TimeoutError, finalize, from, mergeMap, takeWhile } from 'rxjs';
 import type { RelayLiveness } from 'applesauce-relay';
 import type { Catalog } from './catalog.ts';
 import { readRelay, type RelayIO, type RelayJob } from './network.ts';
@@ -9,6 +9,7 @@ import { planMigration, type PendingMigration } from './migration.ts';
 import { listRelays, lookupFilters, maxListed, relayPolicy, type Lookup } from './routing.ts';
 import type { NostrSettings } from './settings.ts';
 import { kinds, type Filter } from './wire.ts';
+import { in_window, RequestBudget } from './generated/community.js';
 
 export interface RelayProgress {
   type: 'relay';
@@ -39,23 +40,11 @@ export function scan(session: Session, job: RelayJob, phase: RelayProgress['phas
   return new Observable<Hit | RelayProgress>(output => {
     const { url, filters: request, live } = job;
     let received = 0, rejected = 0;
-    let remaining = session.settings.maxEventsPerRequest;
-    let limited = false, windowStart: number | undefined;
-    // History and each minute of live traffic have independent budgets. Repeated EOSE frames
-    // must not let a relay reset the counter. Charge invalid and duplicate events too.
+    const source = readRelay(session.io, job, session.settings.timeoutMs);
+    const budget = new RequestBudget(session.settings.maxEventsPerRequest);
+    let limited = false;
     const withinBudget = (raw: unknown) => {
-      if (raw === 'EOSE') {
-        if (windowStart === undefined) {
-          windowStart = performance.now();
-          remaining = session.settings.maxEventsPerRequest;
-        }
-        return true;
-      }
-      if (windowStart !== undefined && performance.now() - windowStart >= 60_000) {
-        windowStart = performance.now();
-        remaining = session.settings.maxEventsPerRequest;
-      }
-      limited = remaining-- <= 0;
+      limited = !budget.admit(raw === 'EOSE', live ? performance.now() : 0, session.settings.maxEventsPerRequest);
       return !limited;
     };
     let settled = false;
@@ -65,7 +54,9 @@ export function scan(session: Session, job: RelayJob, phase: RelayProgress['phas
       else session.liveness?.recordSuccess(url);
       output.next({ type: 'relay', phase, relay: url, outcome, received, rejected });
     };
-    return readRelay(session.io, job, session.settings.timeoutMs).pipe(takeWhile(withinBudget)).subscribe({
+    return source.pipe(
+      takeWhile(withinBudget), finalize(() => budget.free()),
+    ).subscribe({
       next(raw) {
         if (raw === 'EOSE') { status('eose'); return; }
         received++;
@@ -80,8 +71,8 @@ export function scan(session: Session, job: RelayJob, phase: RelayProgress['phas
             try { plan = planMigration(raw, session.owner); } catch { return; }
             // Applesauce caches tag indices on its input. The reviewed source itself is frozen.
             const event = { ...plan.original };
-            if (plan.status !== 'current' && request.some(f => matchFilter(f, event) &&
-              (f.until === undefined || event.created_at <= f.until))) {
+            if (plan.status !== 'current' && request.some(f =>
+              in_window(event.created_at, f.since, f.until) && matchFilter(f, event))) {
               try { session.legacy(plan); } catch (error) { output.error(error); }
             }
           }

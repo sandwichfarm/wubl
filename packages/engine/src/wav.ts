@@ -1,62 +1,55 @@
-/**
- * A RIFF `LIST`/`INFO` chunk (RIFF INFO: four-letter fields such as `ICOP`, the copyright notice), each value a
- * NUL-terminated string padded to an even size. UTF-8, which readers that expect ASCII show as-is for ASCII text.
- */
-function infoChunk(fields: Readonly<Record<string, string>>): Uint8Array {
-  const enc = new TextEncoder();
-  const subs = Object.entries(fields).filter(([id, text]) => /^[A-Z0-9]{4}$/.test(id) && text).map(([id, text]) => {
-    const body = enc.encode(text + '\0');
-    const out = new Uint8Array(8 + body.length + (body.length & 1));
-    out.set(enc.encode(id), 0);
-    new DataView(out.buffer).setUint32(4, body.length, true);
-    out.set(body, 8);
-    return out;
-  });
-  if (!subs.length) return new Uint8Array(0);
-  const size = 4 + subs.reduce((n, b) => n + b.length, 0);
-  const out = new Uint8Array(8 + size);
-  out.set(enc.encode('LIST'), 0);
-  new DataView(out.buffer).setUint32(4, size, true);
-  out.set(enc.encode('INFO'), 8);
-  let o = 12;
-  for (const b of subs) { out.set(b, o); o += b.length; }
-  return out;
+import { WavEncoder } from './generated/engine.js';
+
+type Format = 'f32' | 's16';
+type Info = Readonly<Record<string, string>>;
+
+// Cap the encoder's Wasm scratch space independently of song duration. Float32
+// views preserve a caller's byte offset and retain the original backing store.
+const CHUNK = 64 * 1024;
+
+function* samples(pcm: Float32Array) {
+  for (let i = 0; i < pcm.length; i += CHUNK) {
+    yield pcm.subarray(i, i + CHUNK);
+  }
 }
 
-/**
- * Encode interleaved stereo Float32 as a WAV file: 32-bit float (`f32`) or 16-bit PCM with TPDF dither (`s16`).
- * `info` adds a LIST/INFO chunk after the audio (`{ ICOP: 'licence…' }`); readers that don't know it skip it.
- */
-export function encodeWav(pcm: Float32Array, sampleRate: number, format: 'f32' | 's16' = 's16', info?: Readonly<Record<string, string>>): Uint8Array {
-  const channels = 2;
-  const bytesPer = format === 'f32' ? 4 : 2;
-  const dataBytes = pcm.length * bytesPer;
-  const list = info ? infoChunk(info) : new Uint8Array(0);
-  const buf = new ArrayBuffer(44 + dataBytes + list.length);
-  const v = new DataView(buf);
-  const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); v.setUint32(4, 36 + dataBytes + list.length, true); str(8, 'WAVE');
-  str(12, 'fmt '); v.setUint32(16, 16, true);
-  v.setUint16(20, format === 'f32' ? 3 : 1, true);
-  v.setUint16(22, channels, true);
-  v.setUint32(24, sampleRate, true);
-  v.setUint32(28, sampleRate * channels * bytesPer, true);
-  v.setUint16(32, channels * bytesPer, true);
-  v.setUint16(34, bytesPer * 8, true);
-  str(36, 'data'); v.setUint32(40, dataBytes, true);
-  let o = 44;
-  if (format === 'f32') {
-    for (let i = 0; i < pcm.length; i++, o += 4) v.setFloat32(o, pcm[i]!, true);
-  } else {
-    let seed = 22222;
-    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-    for (let i = 0; i < pcm.length; i++, o += 2) {
-      const d = (rnd() - rnd()) / 32768;
-      const x = Math.max(-1, Math.min(1, pcm[i]! + d));
-      v.setInt16(o, Math.round(x * 32767), true);
+/** A render worker can feed the Blob in parts, without concatenating the song twice. */
+export function* wavParts(pcm: Float32Array, sampleRate: number): Generator<ArrayBuffer> {
+  const encoder = new WavEncoder(false);
+  try {
+    const width = encoder.sample_bytes();
+    yield encoder.header(pcm.length, sampleRate).buffer as ArrayBuffer;
+    for (const chunk of samples(pcm)) {
+      const part = new Uint8Array(chunk.length * width);
+      encoder.write_chunk(chunk, part);
+      yield part.buffer;
     }
+  } finally {
+    encoder.free();
   }
-  const out = new Uint8Array(buf);
-  out.set(list, 44 + dataBytes);
-  return out;
+}
+
+/** Stereo float or dithered PCM with an optional UTF-8 RIFF LIST/INFO trailer. */
+export function encodeWav(pcm: Float32Array, sampleRate: number, format: Format = 's16', info?: Info): Uint8Array<ArrayBuffer> {
+  const encoder = new WavEncoder(format === 'f32');
+  try {
+    for (const [id, text] of Object.entries(info ?? {})) {
+      if (text) encoder.add_info(id, text);
+    }
+    const header = encoder.header(pcm.length, sampleRate);
+    const list = encoder.trailer();
+    const width = encoder.sample_bytes();
+    const out = new Uint8Array(header.length + pcm.length * width + list.length);
+    out.set(header);
+    let offset = header.length;
+    for (const chunk of samples(pcm)) {
+      const end = offset + chunk.length * width;
+      encoder.write_chunk(chunk, out.subarray(offset, end));
+      offset = end;
+    }
+    out.set(list, offset);
+    return out;
+  } finally {
+    encoder.free();
+  }
 }

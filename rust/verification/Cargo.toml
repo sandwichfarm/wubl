@@ -1,0 +1,21 @@
+[package]
+name = "wubl-verification"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kehto-nip = { git = "https://github.com/kehto/rust", rev = "ded314923be69dfe4e81d88dde29e83c578ff725" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+wasm-bindgen-futures = "=0.4.80"
+# Use the smaller precomputed tables in kehto-nip's existing dependency on
+# browser builds. This saves 1 MiB from the lazy verifier download.
+secp256k1 = { version = "0.30", default-features = false, features = ["lowmemory"] }

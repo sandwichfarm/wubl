@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeDesktop, playbackClean } from './benchmark.mjs';
-import { startupClean } from './benchmark-assessment.mjs';
+import { summarizeDesktop, playbackClean, startupClean } from './benchmark-assessment.mjs';
 import { redactDiagnostic, redactObject } from './benchmark-privacy.mjs';
 
 const timing={complete:true,samples:10,callbacks:100,overBudgetCallbacks:0,overBudgetWindows:0,observedMaxMicros:350,lowestBudgetMicros:2666,buffers:[128],rates:[48000]};

@@ -21,6 +21,18 @@ function change(a: Float32Array, b: Float32Array): number {
 }
 
 describe(`${definition.name} behaviour`, () => {
+  it('deepens phase modulation with CROSS and returns hard sync to the note as ENV 2 decays', () => {
+    const dry = hold(definition, 'cross', 0, 72);
+    const early = (x: Float32Array) => x.subarray(2048, 10240);
+    const departure = (mode: number) => change(early(dry), early(hold(definition, 'cross', mode, 10)));
+    const light = departure(1);
+    expect(light).toBeGreaterThan(0.01);
+    expect(departure(3)).toBeGreaterThan(light);
+    const sync = hold(definition, 'cross', 6, 72);
+    expect(change(early(dry), early(sync))).toBeGreaterThan(0.1);
+    expect(change(dry.subarray(-4096), sync.subarray(-4096))).toBeLessThan(0.001);
+  });
+
   for (const id of [...T1, ...SHIFT]) {
     it(`${id} audibly changes a held note`, () => {
       const spec = definition.params.find((p) => p.id === id)!;

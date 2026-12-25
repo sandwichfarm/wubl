@@ -8,6 +8,8 @@
  * same track plays its own sample, as before.
  */
 import { SAMPLE_ID, SAMPLE_RATE } from './audio.ts';
+import * as keys from './generated/engine.js';
+import { sampleNumber, sampleZone } from './sample-zone.ts';
 import type { Zone } from '@wubl/protocol';
 
 export interface KeyZone {
@@ -39,8 +41,51 @@ export interface Keymap {
 
 export const MAX_ZONES = 128;
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const clampN = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+// The Rust keymap editor takes packed numeric rows. Sample indices resolve to
+// existing host strings. Invalid rows retain their position for error ordering.
+const WIDTH = 11;
+
+function packZones(zones: readonly unknown[], validate = false): Float64Array {
+  const rows = new Float64Array(zones.length * WIDTH);
+  for (let i = 0; i < zones.length; i++) {
+    const item = zones[i];
+    const pos = i * WIDTH;
+    if (typeof item !== 'object' || item === null) {
+      rows[pos] = -2;
+      continue;
+    }
+    const z = item as Record<string, unknown>;
+    rows[pos] = validate && (typeof z.sample !== 'string' || !SAMPLE_ID.test(z.sample)) ? -1 : i;
+    rows[pos + 1] = sampleNumber(z.frames);
+    rows[pos + 2] = sampleNumber(z.root);
+    rows[pos + 3] = sampleNumber(z.lo);
+    rows[pos + 4] = sampleNumber(z.hi);
+    rows[pos + 5] = sampleNumber(z.start, 0);
+    rows[pos + 6] = sampleNumber(z.tune, 0);
+    rows[pos + 7] = sampleNumber(z.vlo, 0);
+    rows[pos + 8] = sampleNumber(z.vhi, 1);
+    rows[pos + 9] = sampleNumber(z.gain, 0);
+    rows[pos + 10] = z.reverse === true ? 1 : 0;
+  }
+  return rows;
+}
+
+/** Preserve file property order. NaN denotes an omitted optional field. */
+function readZones(rows: Float64Array, sources: readonly { readonly sample: string }[]): KeyZone[] {
+  const zones: KeyZone[] = [];
+  for (let i = 0; i < rows.length; i += WIDTH) {
+    zones.push({
+      sample: sources[rows[i]!]!.sample, frames: rows[i + 1]!, root: rows[i + 2]!, lo: rows[i + 3]!, hi: rows[i + 4]!,
+      ...(!Number.isNaN(rows[i + 5]) ? { start: rows[i + 5]! } : {}),
+      ...(!Number.isNaN(rows[i + 6]) ? { tune: rows[i + 6]! } : {}),
+      ...(!Number.isNaN(rows[i + 7]) ? { vlo: rows[i + 7]! } : {}),
+      ...(!Number.isNaN(rows[i + 8]) ? { vhi: rows[i + 8]! } : {}),
+      ...(!Number.isNaN(rows[i + 9]) ? { gain: rows[i + 9]! } : {}),
+      ...(rows[i + 10] ? { reverse: true } : {}),
+    });
+  }
+  return zones;
+}
 
 /** Validate an untrusted keymap. Returns a reason on failure. */
 export function checkKeymap(k: unknown): string | null {
@@ -48,71 +93,37 @@ export function checkKeymap(k: unknown): string | null {
   const o = k as Record<string, unknown>;
   if (!Array.isArray(o.zones) || o.zones.length > MAX_ZONES) return 'bad keymap zones';
   if (o.rr !== undefined && o.rr !== 'cycle' && o.rr !== 'random') return 'bad keymap rr';
-  for (const z of o.zones as Record<string, unknown>[]) {
-    if (typeof z !== 'object' || z === null) return 'bad keymap zone';
-    if (typeof z.sample !== 'string' || !SAMPLE_ID.test(z.sample)) return 'bad keymap sample';
-    if (!finite(z.root) || !finite(z.lo) || !finite(z.hi) || !finite(z.frames) || z.frames < 1) return 'bad keymap zone range';
-    for (const f of ['start', 'tune', 'vlo', 'vhi', 'gain'] as const) if (z[f] !== undefined && !finite(z[f])) return `bad keymap zone ${f}`;
-  }
-  return null;
+  return keys.check_zones(packZones(o.zones, true)) ?? null;
 }
 
 /** Tidy a checked keymap: ranges clamped and ordered, defaults dropped. */
 export function normalizeKeymap(k: Keymap): Keymap {
-  const zones = k.zones.map((z): KeyZone => {
-    const lo = clampN(Math.round(Math.min(z.lo, z.hi)), 0, 127), hi = clampN(Math.round(Math.max(z.lo, z.hi)), 0, 127);
-    const vlo = clampN(Math.min(z.vlo ?? 0, z.vhi ?? 1), 0, 1), vhi = clampN(Math.max(z.vlo ?? 0, z.vhi ?? 1), 0, 1);
-    return {
-      sample: z.sample, frames: Math.max(1, Math.round(z.frames)), root: clampN(Math.round(z.root), 0, 127), lo, hi,
-      ...(z.start !== undefined && z.start > 0 ? { start: Math.round(z.start) } : {}),
-      ...(z.tune ? { tune: clampN(Math.round(z.tune), -100, 100) } : {}),
-      ...(vlo > 0 ? { vlo: Math.round(vlo * 1000) / 1000 } : {}),
-      ...(vhi < 1 ? { vhi: Math.round(vhi * 1000) / 1000 } : {}),
-      ...(z.gain ? { gain: clampN(z.gain, -70, 24) } : {}),
-      ...(z.reverse === true ? { reverse: true } : {}),
-    };
-  });
+  const zones = readZones(keys.normalize_zones(packZones(k.zones)), k.zones);
   return { zones, ...(k.rr === 'random' ? { rr: 'random' as const } : {}) };
 }
 
 /** Indices of the zones a note plays at a velocity, in keymap order. */
 export function zonesAt(k: Keymap, pitch: number, vel: number): number[] {
-  const out: number[] = [];
-  k.zones.forEach((z, i) => { if (pitch >= z.lo && pitch <= z.hi && vel >= (z.vlo ?? 0) && vel <= (z.vhi ?? 1)) out.push(i); });
-  return out;
+  return Array.from(keys.key_indices(packZones(k.zones), pitch, vel));
 }
 
 /** Round-robin position per set of alternatives. Reset it to make playback repeat exactly. */
 export type RoundRobin = Map<string, number>;
 
-/** A small deterministic hash (for `rr: 'random'`). */
-function mix(a: number, b: number): number {
-  let h = (a * 374761393 + b * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
 /** The zone a note plays through a keymap, or null when no zone covers it. */
 export function keymapZone(k: Keymap, pitch: number, vel: number, rr: RoundRobin, sampleRate = SAMPLE_RATE): Zone | null {
-  const cands = zonesAt(k, pitch, vel);
+  const rows = packZones(k.zones);
+  const cands = keys.key_indices(rows, pitch, vel);
   if (!cands.length) return null;
-  let pick = cands[0]!;
+  let turn = 0;
   if (cands.length > 1) {
     const key = cands.join(',');
-    const n = rr.get(key) ?? 0;
-    rr.set(key, n + 1);
-    pick = k.rr === 'random' ? cands[mix(n, pitch) % cands.length]! : cands[n % cands.length]!;
+    turn = rr.get(key) ?? 0;
+    rr.set(key, turn + 1);
   }
-  const z = k.zones[pick]!;
-  const r = sampleRate / SAMPLE_RATE;
-  return {
-    sample: z.sample,
-    start: Math.round((z.start ?? 0) * r),
-    frames: Math.max(1, Math.round(z.frames * r)),
-    semis: pitch - z.root - (z.tune ?? 0) / 100,
-    gain: Math.pow(10, (z.gain ?? 0) / 20),
-    ...(z.reverse ? { reverse: true } : {}),
-  };
+  const zone = keys.key_zone(rows, cands, pitch, turn, k.rr === 'random', sampleRate);
+  const z = k.zones[zone[0]!]!;
+  return sampleZone(zone, z.sample, z.gain ?? 0, z.reverse);
 }
 
 /** Samples a keymap uses. */
@@ -138,30 +149,18 @@ export interface AutoSample {
  * key each from `base` upward.
  */
 export function autoKeymap(samples: readonly AutoSample[], opts: { layerDb?: number; spread?: number; base?: number; layers?: boolean } = {}): Keymap {
-  const layerDb = opts.layerDb ?? 3, spread = opts.spread ?? 12, base = opts.base ?? 36;
-  const pitched = samples.filter((s) => s.root !== null);
-  const unpitched = samples.filter((s) => s.root === null);
-  const groups = new Map<number, AutoSample[]>();
-  for (const s of pitched) { const g = groups.get(s.root!) ?? []; g.push(s); groups.set(s.root!, g); }
-  const roots = [...groups.keys()].sort((a, b) => a - b);
-  const zones: KeyZone[] = [];
-  roots.forEach((root, i) => {
-    const lo = i === 0 ? Math.max(0, root - spread) : Math.floor((roots[i - 1]! + root) / 2) + 1;
-    const hi = i === roots.length - 1 ? Math.min(127, root + spread) : Math.floor((root + roots[i + 1]!) / 2);
-    const g = [...groups.get(root)!].sort((a, b) => (a.level ?? -999) - (b.level ?? -999) || a.sample.localeCompare(b.sample));
-    // Layers: runs of samples within layerDb of the run's first.
-    const layers: AutoSample[][] = [];
-    for (const s of g) {
-      const last = layers.at(-1);
-      if (last && (opts.layers === false || s.level === null || last[0]!.level === null || s.level - last[0]!.level! <= layerDb)) last.push(s);
-      else layers.push([s]);
-    }
-    layers.forEach((layer, j) => {
-      const vlo = j === 0 ? 0 : Math.round((j / layers.length) * 1000) / 1000;
-      const vhi = j === layers.length - 1 ? 1 : Math.round(((j + 1) / layers.length) * 1000) / 1000 - 0.001;
-      for (const s of layer) zones.push({ sample: s.sample, frames: s.frames, root, lo, hi, ...(s.tune ? { tune: s.tune } : {}), ...(vlo > 0 ? { vlo } : {}), ...(vhi < 1 ? { vhi } : {}) });
-    });
+  const rows = new Float64Array(samples.length * 5);
+  const pitched: number[] = [];
+  samples.forEach((s, i) => {
+    rows[i * 5] = s.frames;
+    rows[i * 5 + 1] = s.root ?? NaN;
+    rows[i * 5 + 2] = s.tune ?? 0;
+    rows[i * 5 + 3] = s.level ?? NaN;
+    if (s.root !== null) pitched.push(i);
   });
-  unpitched.forEach((s, i) => { const key = Math.min(127, base + i); zones.push({ sample: s.sample, frames: s.frames, root: key, lo: key, hi: key }); });
-  return normalizeKeymap({ zones });
+  // Use the host's locale ordering for samples tied in pitch and loudness.
+  pitched.sort((a, b) => samples[a]!.sample.localeCompare(samples[b]!.sample));
+  pitched.forEach((index, rank) => { rows[index * 5 + 4] = rank; });
+  const result = keys.auto_keymap(rows, opts.layerDb ?? 3, opts.spread ?? 12, opts.base ?? 36, opts.layers !== false);
+  return { zones: readZones(result, samples) };
 }

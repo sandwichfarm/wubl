@@ -1,0 +1,29 @@
+[package]
+name = "wubl-relay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+futures-util = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+rustic-applesauce = { git = "https://github.com/hzrd149/rustic-applesauce", rev = "6c7bc2e12895e329dfc52bc705b56fc6570ffd56" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+url = "2"
+wubl-community = { path = "../../../rust/community" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "process"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

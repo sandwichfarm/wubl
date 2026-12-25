@@ -185,11 +185,13 @@ export function describeChange(a: Project, b: Project, name: (d: DeviceRef) => s
   return 'edit';
 }
 
-/** The rows for a history browser. `past` is oldest first; `future` is next-redo last (a stack). */
-export function historyRows(past: readonly Step[], future: readonly Step[]): HistoryRow[] {
-  const rows: HistoryRow[] = past.map((s, i) => ({ index: i, label: s.label, actor: s.actor, at: s.at, state: 'past' }));
-  if (rows.length) rows[rows.length - 1] = { ...rows[rows.length - 1]!, state: 'current' };
-  const f = [...future].reverse();
-  f.forEach((s, j) => rows.push({ index: past.length + j, label: s.label, actor: s.actor, at: s.at, state: 'future' }));
-  return rows;
+type Summary = Pick<Step, 'label' | 'at' | 'actor'>;
+
+/** Read a chronological list with a cursor or the traditional pair of stacks. */
+export function historyRows(past: readonly Summary[], future: readonly Summary[] | number): HistoryRow[] {
+  const count = typeof future === 'number' ? future : past.length;
+  const ordered = typeof future === 'number' ? past : [...past, ...future.toReversed()];
+  return ordered.map(({ label, actor, at }, index) => ({
+    index, label, actor, at, state: index >= count ? 'future' : index === count - 1 ? 'current' : 'past',
+  }));
 }

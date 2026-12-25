@@ -1,16 +1,18 @@
 import { isTrackChain, MASTER_CHAIN, RETURN_A } from '@wubl/engine';
+import {
+  LoadAction, ModuleState, RequestScope, Silence, moduleState, renderLoad, replySilence, requestScope, slowShare,
+} from '@wubl/engine/lifecycle';
 import { BLOCK, SAMPLE_RATE } from './backend.ts';
 import type { DeviceInfo, ModuleHealth, Session, XrunReport } from './sessions.ts';
 
 /** Real time for one block (ms): what every module, the studio and the mixer share to render it. */
 export const BLOCK_MS = (BLOCK / SAMPLE_RATE) * 1000;
 /**
- * One module may average at most this share of a block's real time; longer than SLOW_MS over it and it is stopped.
+ * One module may average at most this share of a block's real time; more than five seconds over it and it is stopped.
  * Deliberately high: the time is wall time (it grows when the machine is busy), and a module this slow cannot play
  * alongside anything else anyway.
  */
-export const SLOW_SHARE = 0.75;
-const SLOW_MS = 5000;
+export const SLOW_SHARE = slowShare();
 /** XRUNs are read over this window (ms). */
 export const XRUN_WINDOW_MS = 3000;
 
@@ -28,26 +30,29 @@ export function sameInfo(d: DeviceInfo, prev: DeviceInfo) {
 
 /** Sink workers time the active chain stage. Only its independent requests count here. */
 export function moduleProblem(s: Session, now: number, limit: number, horizon: number) {
-  if (!s.ready || s.info.status === 'stopped' || s.outstanding === 0) return;
-  if (s.outstanding > (s.sinkOutstanding ?? 0)) {
+  const scope = requestScope(s.ready, s.info.status === 'stopped', s.outstanding, s.sinkOutstanding ?? 0);
+  if (scope === RequestScope.Inactive) return;
+  if (scope === RequestScope.Local) {
     const silentFor = now - s.lastReply;
-    if (silentFor > limit) return `no audio for ${Math.round(silentFor)} ms`;
-    if (silentFor > horizon) s.info.status = 'starved';
+    const silence = replySilence(silentFor, limit, horizon);
+    if (silence === Silence.TimedOut) return `no audio for ${Math.round(silentFor)} ms`;
+    if (silence === Silence.Starved) s.info.status = 'starved';
   }
-  if (s.msAvg > BLOCK_MS * SLOW_SHARE && s.blocks > 32) {
-    s.slowSince ??= now;
-    if (now - s.slowSince > SLOW_MS) return `too slow: ${s.msAvg.toFixed(1)} ms to render each ${BLOCK_MS.toFixed(1)} ms block (more than ${Math.round(SLOW_SHARE * 100)}% of real time)`;
-  } else s.slowSince = null;
+  const elapsed = s.slowSince == null ? undefined : now - s.slowSince;
+  const load = renderLoad(s.msAvg, s.blocks, BLOCK_MS, elapsed);
+  if (load === LoadAction.Start) s.slowSince = now;
+  if (load === LoadAction.Clear) s.slowSince = null;
+  if (load === LoadAction.Stop) return `too slow: ${s.msAvg.toFixed(1)} ms to render each ${BLOCK_MS.toFixed(1)} ms block (more than ${Math.round(SLOW_SHARE * 100)}% of real time)`;
 }
 
-function moduleState(info: DeviceInfo | undefined, session: Session | undefined, ticking: boolean, since: number | null): ModuleHealth['state'] {
-  if (!info) return 'missing';
-  if (info.status === 'stopped') return 'stopped';
-  if (!session?.ready) return 'loading';
-  if (session.blocks > 0 && since !== null && since < 1000) return 'running';
-  // A silent module is only late if the live clock asked it to render.
-  return ticking && session.outstanding > 0 ? 'not answering' : 'idle';
-}
+const stateNames: Record<ModuleState, ModuleHealth['state']> = {
+  [ModuleState.Missing]: 'missing',
+  [ModuleState.Stopped]: 'stopped',
+  [ModuleState.Loading]: 'loading',
+  [ModuleState.Running]: 'running',
+  [ModuleState.NotAnswering]: 'not answering',
+  [ModuleState.Idle]: 'idle',
+};
 
 function moduleIdentity(info?: DeviceInfo) {
   return {
@@ -64,7 +69,8 @@ export function moduleHealth(instanceId: string, s: Session | undefined, f: Devi
   lastWatch: number, restarts: number): ModuleHealth {
   const info = s?.info ?? f, now = performance.now();
   const since = s ? Math.round(now - s.lastBlockAt) : null;
-  const state = moduleState(info, s, now - lastWatch < 1000, since);
+  const state = stateNames[moduleState(!!info, info?.status === 'stopped', !!s?.ready,
+    s && s.blocks > 0 ? since : null, s && s.outstanding > 0 ? now - lastWatch : null)];
   return {
     id: instanceId, ...moduleIdentity(info), state, blocks: s?.blocks ?? 0, last_block_ms: since,
     answering: state === 'idle' || state === 'loading' ? null : state === 'running',

@@ -52,12 +52,12 @@
     ];
   }
 
-  /** Recent projects for FILE › Recent: read when the menu opens. */
-  // A remembered nostr account comes back once the studio is idle; nothing loads when there is none.
+  // Prepare sign-in and restore any remembered account once the studio is idle.
   $effect(() => {
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
     idle(() => { void restoreAccount().catch(() => {}); });
   });
+  /** Recent projects for FILE › Recent: read when the menu opens. */
   let recent = $state<ProjectInfo[]>([]);
   const loadRecent = () => { void library.list().then((l) => { recent = l; }, () => { recent = []; }); };
   const fail = (e: unknown) => store.flash(e instanceof Error ? e.message : String(e));
@@ -258,11 +258,13 @@
   .pname { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
   /* Signed in with nothing to publish, the name and its glyph need ~1826 at 22ch: 14ch until the full header. */
   @media (max-width: 1959px) { .pname { max-width: 14ch; } }
-  /* Measured with the max-content header in headless Chromium (tests/e2e/viewport.mjs checks 1180–2560, signed in and out): full ~1925 signed in with the chip's words; from 1800 ~1775 (signed out, SIGN IN); the first compaction ~1460, the second ~1325; the third (FIND and HISTORY as icons, TAP gone, tighter tabs, transport and chips) ~1165 for the 1180 minimum. Move these together with History.svelte's 1339. */
+  /* Match the HISTORY breakpoint in History.svelte. The narrow tiers start at 1180px and 1340px. */
   @media (max-width: 1799px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
   /* Narrow: the + goes, so +SONG takes no more room than POS. */
   @media (max-width: 1479px) { header :global(.song-in .k)::before { content: none; } }
   @media (max-width: 1479px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  /* Leave 14px for differences in font metrics across platforms without hiding another control. */
+  @media (max-width: 1479px) { .midi, .btn.hot { padding-inline: 4px; } }
   @media (max-width: 1339px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 3px; } header :global(.chip) { padding: 0 3px; } .transport { padding: 4px 2px; } .play, .tb { width: 22px; } }
   nav .rectab.taking { background: var(--pink); color: #000; font-weight: 800; }
   nav .rectab .short { display: none; color: var(--pink); }

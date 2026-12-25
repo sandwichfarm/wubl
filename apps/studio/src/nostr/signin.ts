@@ -7,8 +7,7 @@
  * system keystore holds (nothing to type) or, without a keystore, the one keys passphrase unwraps.
  * In the browser it is a passphrase-sealed ncryptsec, as before.
  */
-import { defineAdapter, planSignIn, probeRelay, type Adapter, type Plan, type Detected, type Sigport, type StorageLike, type View } from '@sigport/core';
-import { signIn } from '@wubl/nostr/sigport';
+import { createSigport, defineAdapter, planSignIn, probeRelay, type Adapter, type Plan, type Detected, type Sigport, type StorageLike, type View } from '@sigport/core';
 import { extension } from '@sigport/core/adapters/extension';
 import { passkey } from '@sigport/core/adapters/passkey';
 import { remote } from '@sigport/core/adapters/remote';
@@ -25,6 +24,8 @@ import type { KeyStore } from '../secrets.ts';
 import type { Vault } from '../agent/vault.ts';
 
 export type { KeyStore };
+// Keep the menu in the same idle import so it can open after disconnecting.
+export { describeRows } from '@sigport/core';
 
 export const NAMESPACE = 'wubl:nostr:sigport';
 export const KEY_ADAPTER = 'key';
@@ -332,7 +333,8 @@ export function rank(desktop: boolean, detected: readonly Detected[]): Plan {
 }
 
 export async function createSession(options: SessionOptions): Promise<Sigport> {
-  return signIn({
+  // The account imports @wubl/nostr/sigport and its signing dependencies once it needs a signer.
+  return createSigport({
     plan: detected => rank(options.desktop, detected),
     adapters: await adaptersFor(options),
     namespace: NAMESPACE, app: { name: 'wubl', url: 'https://wubl.one' },

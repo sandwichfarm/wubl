@@ -1,24 +1,20 @@
 // pnpm build && node tests/e2e/torus.mjs
 // Test the shipped, sandboxed instrument with desktop playback muted.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { previewPort as port, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkSequence } from './torus-sequence.mjs';
 import { chromium } from 'playwright';
 
-const port = process.env.WUBL_PORT ?? '4317';
 const url = `http://127.0.0.1:${port}/`;
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', port, '--strictPort', '--bypass-lock'], { stdio: 'ignore' });
+const server = await startPreview();
 const gpu = process.platform === 'darwin' && !process.env.WUBL_SOFTWARE
   ? ['--enable-gpu', '--use-angle=metal'] : ['--enable-unsafe-swiftshader'];
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio', ...gpu] });
+let browser;
 
 try {
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break;
-    await sleep(100);
-  }
+  browser = await chromium.launch({ headless: true, args: ['--mute-audio', ...gpu] });
   const html = readFileSync(new URL('../../devices/torus/dist/device.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /\b(fetch|WebSocket|EventSource|RTCPeerConnection|XMLHttpRequest|sendBeacon)\s*\(|\/api\/(rtc|ws|popular)/);
 
@@ -150,7 +146,22 @@ try {
     // Simulate undo reaching the Studio before the next block sends the preset's voice echo.
     s.studio.scheduler.param(id, 'voice', s.selectedTrack.instrument.params.voice);
     s.undo();
-    return s.studio.scheduler.params.has(id);
+    // Observe the next public plan without advancing the clock or consuming it
+    // behind the studio's back. Both schedulers have to deliver a real block.
+    const scheduler = s.studio.scheduler;
+    return new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => {
+        delete scheduler.next;
+        reject(new Error('No playback plan after undo'));
+      }, 4000);
+      scheduler.next = (...args) => {
+        clearTimeout(deadline);
+        delete scheduler.next;
+        const plan = scheduler.next(...args);
+        resolve(plan.params.has(id));
+        return plan;
+      };
+    });
   }, id);
   assert.equal(pendingVoice, false, 'undo discards the queued preset voice');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 3);
@@ -180,17 +191,24 @@ try {
   await stage.getByTestId('save-preset-name').fill('Seven lights');
   await stage.getByTestId('save-preset-name').press('Enter');
   await page.waitForFunction(() => window.__wubl.selectedTrack.instrument.state?.includes('Seven lights'));
+  const saved = await page.evaluate(() => JSON.parse(window.__wubl.selectedTrack.instrument.state)
+    .presets.find(p => p.name === 'Seven lights'));
+  assert.deepEqual(saved.eq, edited.eq);
   await stage.getByLabel('Close', { exact: true }).click();
   await page.evaluate((id) => window.__wubl.setParam(id, 'a4', 440), id);
   await stage.waitForFunction(() => window.__torus.getA4Hz() === 440);
   await page.evaluate(() => window.__wubl.undo());
   await stage.waitForFunction(() => window.__torus.getA4Hz() === 444);
   await click('preset-next');
-  await stage.waitForFunction(() => !document.querySelector('[data-testid="preset-current"]').textContent.includes('Aurora Vortex'));
+  // The label changes before the fade installs the new bodies. Confirm the
+  // intervening preset really played before asking for the saved one.
+  await stage.waitForFunction(() => window.__torus.getBodies().length === 1 && window.__torus.getA4Hz() === 432);
+  assert.match(await stage.getByTestId('preset-current').innerText(), /Crystal Drop/i);
+  assert.equal((await snapshot()).eq.midGain, 0);
   await click('info');
   await stage.locator('[data-testid^="custom-preset-custom-"]').first().click();
   await stage.waitForFunction(() => window.__torus.getBodies().length === 7 && window.__torus.getA4Hz() === 444);
-  assert.equal((await snapshot()).eq.midGain, edited.eq.midGain);
+  assert.deepEqual((await snapshot()).eq, edited.eq);
   await page.getByLabel('Close torus', { exact: true }).click();
   await page.waitForFunction(() => window.__wubl.meters.peaks[4] > 0.005);
   await win.click();
@@ -215,6 +233,6 @@ try {
   await page.close();
   await checkSequence(browser, url);
 } finally {
-  await browser.close();
-  server.kill();
+  await browser?.close();
+  await server.close();
 }

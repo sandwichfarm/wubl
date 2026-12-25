@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "run": 51471805127,
+  "revision": "ee24d24deb3e9021d7f5cb81b87d3311b9f5314f",
+  "merge": {
+    "parents": [
+      "7023da45137667b2fc06129a4b33eb51a95f6f21",
+      "ee24d24deb3e9021d7f5cb81b87d3311b9f5314f"
+    ],
+    "sha": "3841068d8ce2825b013d243c1193ddf2198b097a",
+    "tree": "bca6d3fcf70795f2e24cf25cb182ef246fc958bd"
+  },
+  "distributionRun": 51471805152,
+  "ci": {
+    "test": [
+      159062569482,
+      "success"
+    ],
+    "tooling": [
+      159062569693,
+      "success"
+    ],
+    "slop": [
+      159062569847,
+      "success"
+    ],
+    "packages": [
+      159062570773,
+      "success"
+    ],
+    "coverage (rust)": [
+      159066315250,
+      "success"
+    ],
+    "site": [
+      159066315280,
+      "success"
+    ],
+    "coverage (application)": [
+      159066315308,
+      "success"
+    ],
+    "docs": [
+      159066315312,
+      "success"
+    ],
+    "journeys (2)": [
+      159066315357,
+      "failure"
+    ],
+    "journeys (1)": [
+      159066315362,
+      "success"
+    ],
+    "journeys (4)": [
+      159066315460,
+      "success"
+    ],
+    "journeys (3)": [
+      159066315537,
+      "success"
+    ]
+  },
+  "desktop": {
+    "plan": [
+      159062569701,
+      "success"
+    ],
+    "studio": [
+      159062608588,
+      "success"
+    ],
+    "package (linux-x64)": [
+      159067153101,
+      "success"
+    ],
+    "package (windows-x64)": [
+      159067153140,
+      "success"
+    ],
+    "live / image": [
+      159073805738,
+      "success"
+    ],
+    "live / boot (bios)": [
+      159076036999,
+      "success"
+    ],
+    "live / boot (uefi)": [
+      159076037015,
+      "success"
+    ],
+    "attach": [
+      159078970481,
+      "skipped"
+    ]
+  },
+  "journeys": [
+    {
+      "id": 17721909607,
+      "sha": "sha256:f1f1bf317506ffbf30f615bd452d2c5b44e7b07e084785f645aa6e735093f653",
+      "job": 159066315362,
+      "shard": 1,
+      "cases": 17,
+      "failed": []
+    },
+    {
+      "id": 17721717612,
+      "sha": "sha256:059ba389f8d0e8da2f735f554aedbff7a4f53c8c78cc604cf7ede5162edf71dd",
+      "job": 159066315357,
+      "shard": 2,
+      "cases": 17,
+      "failed": [
+        "acceptance"
+      ]
+    },
+    {
+      "id": 17723912073,
+      "sha": "sha256:4740bd63566e0f3d0978fe08797fe8db5e70258611a2680f80dc64cb98c03bc2",
+      "job": 159066315537,
+      "shard": 3,
+      "cases": 17,
+      "failed": []
+    },
+    {
+      "id": 17721833023,
+      "sha": "sha256:c3b73f51eb9e06b6cb8e945b6d7ed4edbcc803e0b8ff136499981c00ef35d4a1",
+      "job": 159066315460,
+      "shard": 4,
+      "cases": 17,
+      "failed": [],
+      "op1": 24
+    }
+  ],
+  "rust": {
+    "head": "3841068d8ce2825b013d243c1193ddf2198b097a",
+    "base": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+    "compiler": "rustc 1.102.0-nightly (781473635 2026-12-17)\nbinary: rustc\ncommit-hash: 78147363537551730187a46a130ed2bc2b08a8bd\ncommit-date: 2026-12-17\nhost: x86_64-unknown-linux-gnu\nrelease: 1.102.0-nightly\nLLVM version: 23.1.8",
+    "toolchain": "nightly-2026-12-18",
+    "allNative": {
+      "lines": {
+        "covered": 9397,
+        "count": 9397
+      },
+      "functions": {
+        "covered": 1351,
+        "count": 1351
+      },
+      "regions": {
+        "covered": 11277,
+        "count": 11277
+      },
+      "branches": {
+        "covered": 2470,
+        "count": 2470
+      }
+    },
+    "primary": {
+      "count": 9742,
+      "covered": 9742,
+      "addedLines": {
+        "count": 8470,
+        "covered": 8470
+      },
+      "native": {
+        "covered": 9075,
+        "count": 9075
+      },
+      "wasm": {
+        "covered": 7650,
+        "count": 7687
+      }
+    },
+    "fixtures": {
+      "count": 7687,
+      "covered": 7687
+    }
+  },
+  "web": {
+    "actions": 540,
+    "quality": 150,
+    "frames": 1286400,
+    "transfers": {
+      "legacy": 0,
+      "flow": 1600
+    },
+    "pcm": "0a84eb30e7045ce3e6f7b24e4ed0ff47feb336105d48572f59b60c2b64dfcd2b",
+    "control": "5f6fd744efb316e75047cf80274aff5f1480e381b51d77972617bd612d4b408e",
+    "legacy": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+  },
+  "app": {
+    "inputs": 721,
+    "digest": "sha256:8761626db1dd244be19ef9abd1c511356686c6d699ce1f261fcdfe1189aee3c0",
+    "lines": {
+      "all": {
+        "covered": 59535,
+        "total": 59535
+      },
+      "changedFiles": {
+        "covered": 15845,
+        "total": 15845
+      },
+      "newFiles": {
+        "covered": 1728,
+        "total": 1728
+      },
+      "changedLines": {
+        "covered": 3806,
+        "total": 3806
+      }
+    },
+    "fail": [],
+    "passed": 57,
+    "unmapped": 0,
+    "compiler": {
+      "files": 615,
+      "lines": {
+        "total": 47223,
+        "covered": 43054,
+        "skipped": 0,
+        "pct": 91.17
+      },
+      "statements": {
+        "total": 70844,
+        "covered": 61833,
+        "skipped": 0,
+        "pct": 87.28
+      },
+      "functions": {
+        "total": 11974,
+        "covered": 10506,
+        "skipped": 0,
+        "pct": 87.74
+      },
+      "branches": {
+        "total": 46464,
+        "covered": 37670,
+        "skipped": 0,
+        "pct": 81.07
+      },
+      "branchesTrue": {
+        "total": 0,
+        "covered": 0,
+        "skipped": 0,
+        "pct": "Unknown"
+      }
+    },
+    "node": "v26.13.1",
+    "browser": "159.0.8154.6"
+  }
+}

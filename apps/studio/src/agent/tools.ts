@@ -48,6 +48,21 @@ function helloOf(store: Store, ref: DeviceRef): Hello | null {
   return store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
 }
 
+// A kind's cached hello may come from quarantine, a previous version or a different instance.
+function moduleTransport(store: Store, ref: DeviceRef) {
+  const live = store.studio.deviceInfo(ref.id);
+  if (live?.kind !== ref.kind || live.status === 'stopped') return 'unknown';
+  return live.hello?.transport ?? 'unknown';
+}
+
+function upgradeHint(store: Store, ref: DeviceRef) {
+  if (moduleTransport(store, ref) !== 'legacy') return;
+  const source = isLocalKind(ref.kind)
+    ? 'Check get_module_source for editable code before offering a Workbench fork.'
+    : 'Ask for editable source and preserve the signed original.';
+  return { transport: 'legacy', upgrade: `Guest compatibility adapter active. ${source} Get explicit consent before rebuilding for FLOW.` };
+}
+
 /** `track` is a chain index: a track 0–31, a return RETURN_A.. or the master chain MASTER_CHAIN. */
 function moduleAt(store: Store, track: number, chain: number): DeviceRef {
   return moduleIn(store.project, track, chain);
@@ -58,6 +73,7 @@ function moduleSummary(store: Store, ref: DeviceRef, chain: number) {
   const hello = helloOf(store, ref);
   return {
     chain, module: ref.kind, title: hello?.name ?? titleOf(store, ref.kind), status: info?.status ?? 'loading',
+    ...upgradeHint(store, ref),
     ...(ref.bypass ? { bypassed: true } : {}),
     ...(chain > 0 && ref.mix !== undefined ? { mix: ref.mix } : {}),
     ...(chain > 0 && ref.ms ? { mode: ref.ms } : {}),
@@ -160,6 +176,7 @@ export const TOOLS: readonly AgentTool[] = [
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       return {
         module: ref.kind, title: h.name, role: h.role,
+        ...upgradeHint(store, ref),
         params: h.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max, value: store.paramValue(ref, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.options ? { options: p.options } : {}) })),
         pages: h.pages.map((pg) => ({ name: pg.name, params: pg.params })),
         ...(h.noteFx?.length ? { note_fx: h.noteFx.map((f) => ({ id: f.id, name: f.name, min: f.min, max: f.max, default: f.default, ...(f.options ? { options: f.options } : {}), ...(f.unit ? { unit: f.unit } : {}) })) } : {}),

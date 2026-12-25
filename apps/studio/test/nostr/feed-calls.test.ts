@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeWav, SAMPLE_RATE } from '@wubl/engine';
 import { comment, file, hash, item, kinds, reaction, track, type ByteProvider, type NostrEvent, type RelayIO, type UnsignedEvent } from '@wubl/nostr';
 import { makeZapReceipt } from 'nostr-tools/nip57';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { social } from '../../src/nostr/social.ts';
 import { feedCalls } from '../../src/nostr/feed-calls.ts';
 import type { FeedList } from '../../src/nostr/feed-read.ts';
@@ -26,7 +26,8 @@ const SONG = `${kinds.song}:${nadia.pk}:tram`, MIX = `${kinds.track}:${nadia.pk}
 const said = joe.sign(comment(joe.pk, mix, 'that bass drop', { position: 72.5 }, now - 5));
 const early = nadia.sign(comment(nadia.pk, mix, 'intro', { position: 3 }, now - 4));
 const liked = nadia.sign(reaction(nadia.pk, mix, '+', undefined, now - 3));
-const stems = nadia.sign(stemsAsset({ projectId: 'tram', songD: 'tram', songHash: 'h', title: 'Late Tram', artist: 'nadia', servers: () => ['https://files.test'] },
+const stems = nadia.sign(stemsAsset({ projectId: 'tram', songD: 'tram', songHash: 'h', title: 'Late Tram', artist: 'nadia',
+  license: 'CC-BY-4.0', servers: () => ['https://files.test'] },
   [{ part: 'drums' }], { song: true, stems: true }).build(nadia.pk, now - 15)[0]!);
 const STEMS = `${kinds.stems}:${nadia.pk}:tram-stems`;
 
@@ -178,12 +179,24 @@ describe('zaps from a FEED card', () => {
     await watching;
     expect(paid).toEqual({ sats: 21 });
 
+    // Both events make claims. Only the matching provider could confirm the invoice above.
+    const context = latest<ItemContext[]>();
+    void feeds.calls.feedContext([SONG], context.set);
+    await until(() => context.box.v?.[0]?.sats === 42, 'both distinct receipt claims');
+    expect(context.box.v?.[0]).toMatchObject({ key: SONG, sats: 42 });
+
     // A dialog closed unpaid stops watching.
     const again = await feeds.calls.zapInvoice(SONG, 5, '', null);
     if (!again.ok) throw new Error(again.text);
     const closed = new AbortController(), stopped = feeds.calls.watchZap(SONG, again, () => { throw new Error('not paid'); }, closed.signal);
     closed.abort();
     await stopped;
+
+    // A failed receipt subscription also ends the watch without confirming payment.
+    const read = vi.spyOn(c, 'discover').mockReturnValueOnce(throwError(() => new Error('relay offline')));
+    const onPaid = vi.fn();
+    try { await feeds.calls.watchZap(SONG, again, onPaid); } finally { read.mockRestore(); }
+    expect(onPaid).not.toHaveBeenCalled();
   });
 
   it('says when the author has no lightning address', async () => {
@@ -195,5 +208,36 @@ describe('zaps from a FEED card', () => {
     void feeds.calls.feed({ source: 'global' }, view.set);
     await until(() => songCard(view.box.v)?.lightning === false, 'the song card');
     expect(await feeds.calls.zapInvoice(SONG, 21, '', null)).toEqual({ ok: false, text: 'nadia has no lightning address' });
+  });
+});
+
+describe('activity and module lookup in FEED', () => {
+  it('refuses to publish if the signer switched accounts after reading the feed', async () => {
+    const w = world(), s = session(joe.pk, w), view = latest<FeedList>();
+    void s.feed({ source: 'global' }, view.set);
+    await until(() => !!songCard(view.box.v), 'the song card');
+    const switched = await s.react(SONG, async e => nadia.sign(e));
+    expect(switched).toMatchObject({ ok: false, text: expect.stringMatching(/another account/) });
+    expect(w.relays.store[HUB]!.filter(e => e.kind === kinds.reaction)).toEqual([liked]);
+  });
+
+  it('fetches a missing comment subject for a single author without adding it to their activity', async () => {
+    const w = world(), s = session(null, w), view = latest<FeedList>();
+    void s.feed({ source: 'global', author: joe.pk }, view.set);
+    await until(() => !!view.box.v?.items[0]?.comment?.root, 'the remote subject');
+    expect(view.box.v?.items).toMatchObject([{ key: said.id, comment: { root: { key: MIX, title: 'Late Tram' } } }]);
+    expect(w.relays.reads.flatMap(r => r.filters)).toContainEqual(
+      expect.objectContaining({ authors: [nadia.pk], kinds: [kinds.track], '#d': ['tram'] }));
+  });
+
+  it('returns a load address only while the matching module card is listed', async () => {
+    const s = session(null, world([nadia.module('echo', 'Echo')])), view = latest<FeedList>();
+    const key = kinds.module + ':' + nadia.pk + ':echo';
+    void s.feed({ source: 'global' }, view.set);
+    await until(() => !!view.box.v?.items.find(i => i.key === key), 'module card');
+    expect(s.feedTarget(key)).toMatchObject({ ok: true, address: expect.stringMatching(/^naddr1/) });
+    expect(s.feedTarget(SONG)).toBeNull();
+    s.closeFeed();
+    expect(s.feedTarget(key)).toBeNull();
   });
 });

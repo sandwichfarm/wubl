@@ -30,6 +30,7 @@ export const params: readonly ParamSpec[] = [
 export const definition: DeviceDefinition = {
   name: 'fx-filter',
   role: 'effect',
+  offlineSpans: true,
   color: '#1FD18A',
   params,
   pages: [

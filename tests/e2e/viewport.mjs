@@ -6,14 +6,14 @@
 // aborted and fail the run. Writes the PR screenshots. Never opens a visible window.
 //
 //   node tests/e2e/viewport.mjs      (expects apps/studio/dist to be built; builds its own e2e copy beside it)
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = process.env.WUBL_PORT ?? '4317';
 const E2E_PORT = process.env.WUBL_E2E_PORT ?? String(Number(PORT) + 10);
 const E2E_DIST = 'node_modules/.e2e-dist';
 let failures = 0;
@@ -26,12 +26,6 @@ check('the e2e build builds', built.status === 0);
 const hookIn = (dir) => readdirSync(join(root, 'apps/studio', dir, 'assets')).some((f) => f.endsWith('.js') && readFileSync(join(root, 'apps/studio', dir, 'assets', f), 'utf8').includes('__wublE2E'));
 check('the production build has no e2e hook (the e2e build does)', !hookIn('dist') && hookIn(E2E_DIST));
 
-// vite itself, not through pnpm, so kill() stops the server; two previews of one project need --bypass-lock.
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const preview = (port, ...more) => spawn(vite, ['preview', '--host', '127.0.0.1', '--port', port, '--strictPort', '--bypass-lock', ...more], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-const server = preview(PORT);
-const e2eServer = preview(E2E_PORT, '--outDir', E2E_DIST);
-
 /** Abort every request that leaves this machine and remember it: the run fails if there is any. */
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
 const offsite = [];
@@ -39,6 +33,108 @@ const fence = async (p) => {
   await p.route(OFFSITE, (r) => { offsite.push(r.request().url()); return r.abort(); });
   await p.routeWebSocket(OFFSITE, (ws) => { offsite.push(ws.url()); ws.close(); });
 };
+
+// Chromium supplies the events, but the two iOS permission prompts need a
+// device boundary. Keep the actual button, sensor listeners and scene live.
+async function motionPrompt(browser, url, watch, scenario) {
+  const page = await browser.newPage({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
+  try {
+    watch(page);
+    await fence(page);
+    await page.addInitScript(({ orientation, motion }) => {
+      const requests = [];
+      window.__motionRequests = requests;
+      const ask = (sensor, answer) => async () => {
+        requests.push({ sensor, gesture: navigator.userActivation.isActive });
+        if (answer === 'reject') throw new DOMException('Permission unavailable', 'NotAllowedError');
+        return answer;
+      };
+      Object.defineProperty(DeviceOrientationEvent, 'requestPermission', { value: ask('orientation', orientation) });
+      if (motion) Object.defineProperty(DeviceMotionEvent, 'requestPermission', { value: ask('motion', motion) });
+    }, scenario);
+    await page.goto(url);
+    const button = page.getByRole('button', { name: 'LET IT FEEL THE TILT' });
+    await button.waitFor();
+    await page.waitForFunction(() => window.__gate?.stats.frames > 0);
+    const before = await page.evaluate(() => window.__motionRequests.length);
+    await button.click();
+    await button.waitFor({ state: 'detached' });
+    const { calls, frame } = await page.evaluate(() => ({ calls: window.__motionRequests, frame: window.__gate.stats.frames }));
+    await page.waitForFunction(last => window.__gate.stats.frames > last, frame);
+    const requested = calls.map(call => call.sensor).join(',');
+    check(scenario.label, before === 0 && calls.every(call => call.gesture) && requested === scenario.expected, JSON.stringify(calls));
+    if (scenario.orientation === 'granted' && scenario.motion !== 'denied') {
+      await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { gamma: -35, beta: 80 })));
+      await page.waitForFunction(() => window.__gate.stats.tilt.x < -0.1 && window.__gate.stats.tilt.y > 0.1);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+const sceneChunk = '**/assets/scene-*.js';
+
+async function outgrowScene(browser, url, watch) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+  const held = Promise.withResolvers();
+  try {
+    watch(page);
+    await fence(page);
+    await page.route(sceneChunk, async route => { await held.promise; await route.continue(); });
+    const [request] = await Promise.all([page.waitForRequest(sceneChunk), page.goto(url, { waitUntil: 'commit' })]);
+    const gate = page.locator('[data-too-small]');
+    await gate.waitFor();
+    await page.setViewportSize({ width: 1180, height: 600 });
+    await gate.waitFor({ state: 'detached' });
+    held.resolve();
+    const response = await request.response();
+    await response?.finished();
+    await page.waitForFunction(() => window.__wubl?.devices.length >= 7);
+    const started = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(!!window.__gate))));
+    check('a late scene download cannot start a second drawing loop after resize', response?.ok() && !started);
+  } finally {
+    held.resolve();
+    await page.close();
+  }
+}
+
+async function withoutScene(browser, url, failure) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+  const errors = [];
+  let missing;
+  try {
+    await fence(page);
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', message => {
+      if (message.type() !== 'error') return;
+      // Only the specific failed resource or context should report an error.
+      if (missing && message.location().url === missing && message.text().includes('ERR_FAILED')) return;
+      if (failure === 'WebGL' && message.text().endsWith('THREE.WebGLRenderer: Error creating WebGL context.')) return;
+      errors.push(message.text());
+    });
+    if (failure === 'download') {
+      await page.route(sceneChunk, route => {
+        missing = route.request().url();
+        return route.abort('failed');
+      });
+    } else await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+        if (kind === 'webgl2') return null;
+        return get.call(this, kind, ...options);
+      };
+    });
+    await page.goto(url);
+    const gate = page.getByRole('dialog');
+    await gate.getByText('wubl.one/app').waitFor();
+    const hidden = await gate.locator('canvas.off').count() === 1 && await gate.locator('canvas').isHidden();
+    const idle = await page.evaluate(() => !window.__gate && !window.__wubl);
+    const cause = failure === 'WebGL' ? 'missing WebGL' : 'failed scene download';
+    check(cause + ' shows the bookmark and hides the canvas', hidden && idle && (failure === 'WebGL' || missing) && !errors.length, errors.join(' · '));
+  } finally {
+    await page.close();
+  }
+}
 
 /** Header widths to check: every 20 px from the minimum to 1800, then 1920 and 2560, and the last pixel of each of the header's tiers. */
 const WIDTHS = [...Array.from({ length: (1800 - 1180) / 20 + 1 }, (_, i) => 1180 + i * 20), 1339, 1479, 1799, 1920, 1959, 1960, 2560].sort((a, b) => a - b);
@@ -87,15 +183,21 @@ const sweep = async (p) => {
   return over;
 };
 
+const server = await startPreview();
+let e2eServer;
 try {
+  e2eServer = await startPreview({ port: E2E_PORT, outDir: E2E_DIST });
   const url = `http://127.0.0.1:${PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
   const watch = (p) => { p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); };
 
   // ---------------------------------------------------------------- a small desktop window
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 }, deviceScaleFactor: 2 });
+  const mixers = [];
+  page.on('request', request => {
+    if (/\/mixer-[^/]+\.wasm$/.test(request.url())) mixers.push(request.url());
+  });
   watch(page);
   await fence(page);
   await page.goto(`${url}?starter`);
@@ -110,6 +212,7 @@ try {
   check('1000 × 640: the "too small" screen, not the studio', g.gate && !g.studio && g.frames === 0, JSON.stringify(g));
   check('on a desktop it says viewport, and shows the size against the minimum', g.title?.includes('viewport') && g.w === '1000 / 1180', `${g.title} · ${g.w}`);
   check('the three.js field is drawing', g.drawn > 10, `${g.drawn} frames`);
+  check('the size gate leaves the Web mixer unloaded', mixers.length === 0, mixers.join(' '));
   const r0 = await page.evaluate(() => window.__gate.stats.ripples);
   await page.mouse.move(300, 500);
   await page.mouse.move(800, 420, { steps: 6 });
@@ -124,6 +227,7 @@ try {
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 }).catch(() => {});
   const grown = await page.evaluate(() => ({ gate: !!document.querySelector('[data-too-small]'), studio: !!window.__wubl, gateRunning: !!document.querySelector('[data-too-small] canvas') }));
   check('growing past the minimum lifts the screen and starts the studio', !grown.gate && grown.studio, JSON.stringify(grown));
+  check('the studio fetches the mixer once after resizing', mixers.length === 1, mixers.join(' '));
 
   // The header fits at every width from the minimum up (signed out, the production build, a long project name).
   await page.evaluate((n) => { window.__wubl.project.name = n; return document.fonts.ready; }, LONG_NAME);
@@ -191,7 +295,6 @@ try {
 
   // ---------------------------------------------------------------- signed in (the e2e build): avatar, DISCOVER and N TO PUBLISH
   const e2eUrl = `http://127.0.0.1:${E2E_PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(e2eUrl)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const signed = await browser.newPage({ viewport: { width: 1440, height: 800 } });
   watch(signed);
   await fence(signed);
@@ -212,6 +315,16 @@ try {
   const zero = await sweep(signed);
   check('signed in, nothing to publish: the header fits at every width', zero.length === 0, zero.slice(0, 4).join(' · '));
 
+  for (const scenario of [
+    { label: 'a tap grants both sensor requests in order', orientation: 'granted', motion: 'granted', expected: 'orientation,motion' },
+    { label: 'tilt works when only orientation needs permission', orientation: 'granted', expected: 'orientation' },
+    { label: 'denying motion dismisses the prompt and keeps the scene alive', orientation: 'granted', motion: 'denied', expected: 'orientation,motion' },
+    { label: 'a rejected orientation request does not trigger a second prompt', orientation: 'reject', motion: 'granted', expected: 'orientation' },
+  ]) await motionPrompt(browser, url, watch, scenario);
+  await outgrowScene(browser, url, watch);
+  await withoutScene(browser, url, 'WebGL');
+  await withoutScene(browser, url, 'download');
+
   check('nothing left this machine (every off-localhost request aborted)', offsite.length === 0, offsite.slice(0, 3).join(' '));
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
@@ -219,8 +332,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
-  e2eServer.kill();
+  await Promise.all([server.close(), e2eServer?.close()]);
 }
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

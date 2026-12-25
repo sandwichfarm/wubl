@@ -26,11 +26,11 @@ import type { CtxMenu, DragView } from './ui/gesture.ts';
 import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
-import { describeChange, historyRows, type HistoryRow, type Step } from './history.ts';
-import { EditSession, recordStep, sessionOf, type EditOptions } from './edit-session.ts';
-import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
+import { describeChange, historyRows, type HistoryRow } from './history.ts';
+import { EditSession, projectHistory, sessionOf, type EditOptions } from './edit-session.ts';
+import { AGENT_MODES, type AgentMode } from './agent/guard.ts';
+import { sameProjectData } from './agent/project-equality.ts';
 import { decisionsNote, MAX_PENDING, touched, tryRevert, type Proposal, type ProposalStatus } from './agent/proposals.ts';
-import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
 import { withContext, withSlotShape, withStrip, resample, SAMPLE_RATE as STORE_RATE, type ProjectContext, type SlotPatch, type StripPatch } from '@wubl/engine';
 import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
@@ -187,7 +187,7 @@ export class Store {
   lockedHorizon = $state<number | null>(null);
   liveMs = $state(0);
   xruns = $state(0);
-  incPerSec = $state(0);
+  flowPerSec = $state(0);
   playing = $state(false);
   /** Started by a clip launch: only GROOVE clips sound and the song is parked at the cue (see `joinSong`). */
   grooveOnly = $state(false);
@@ -217,7 +217,7 @@ export class Store {
   /** Build display rows only when a consumer reads the history. */
   readonly history = $derived.by((): HistoryRow[] => {
     void this.historyVersion;
-    return historyRows(this.undoStack, this.redoStack);
+    return historyRows(this.edits.summaries(), this.edits.past);
   });
   load = $state.raw<LoadState | null>(null);
   loaded = $state.raw<LoadedModule[]>([]);
@@ -273,11 +273,7 @@ export class Store {
   saveState = $state<'saved' | 'pending' | 'off'>('pending');
   /** Settles when startup has identified the current project or storage has failed. */
   projectReady: Promise<void> = Promise.resolve();
-  private undoStack: Step[] = [];
-  private redoStack: Step[] = [];
-  private readonly projectReplacements = new WeakSet<Step>();
-  /** Undo or a jump invalidates edits prepared against an earlier history position. */
-  private historyPosition = 0;
+  private readonly edits: ReturnType<typeof projectHistory>;
   /** What the agent may change (agent/guard.ts): the musician's choice, kept in this browser. */
   agentMode = $state<AgentMode>(AGENT_MODES.find((m) => m === localStorage.getItem('wubl.agentMode')) ?? 'collaborate');
   /** The last render the agent (or the EARS pane) measured: what the EARS pane shows. */
@@ -298,14 +294,13 @@ export class Store {
   decisionCount = $state(0);
   /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
   proposalFocus = $state<number | null>(null);
-  private coalesceKey = '';
   private readonly burst = { inst: '', at: 0, start: 0 };
-  private coalesceAt = 0;
   private taps: number[] = [];
   private recHeld = new Map<string, { slot: number; clip: string; startTick: number; local: number; vel: number }>();
 
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
+    this.edits = projectHistory(this, (a, b) => this.label(a, b));
     this.studio = new Studio(project, frames);
     watchRender(this);
     this.push = new PushConnection(this, BUNDLED_DEVICES, view => { this.pushView = view; });
@@ -388,13 +383,13 @@ export class Store {
     // On the timeline the playhead moves but the clip launch state usually stays put. Publishing a new array
     // each frame wakes every cell in the open editor (7,200 for a 15-bar roll) on the audio dispatch thread.
     const prev = this.tracks;
-    const len = this.project.tracks.length;
+    const current = this.project.tracks;
+    const len = current.length;
     let tracks = prev.length === len ? undefined : prev.slice(0, len);
     for (let i = 0; i < len; i++) {
-      const t = this.project.tracks[i]!;
       const st = s.trackAt(i, f);
-      const clip = st.slot !== null ? t.slots[st.slot] : null;
-      const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
+      const clip = st.slot !== null ? current[i]!.slots[st.slot] : null;
+      const progress = clip && tick !== null ? (((tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
       const v = prev[i];
       if (v && v.slot === st.slot && v.startTick === st.startTick && v.queued === st.queued
         && v.progress === progress && v.source === st.source && v.back === st.back) continue;
@@ -756,36 +751,14 @@ export class Store {
    */
   edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean; label?: string } = {}): void {
     const txn = sessionOf(this);
-    txn?.checkPosition(this.historyPosition);
+    if (txn) this.edits.checkPosition(txn.writer);
     // A/B is temporary. Establish the real history base before applying a lasting edit.
     if (this.audition && opts.history !== false) this.endAudition();
     const prev = this.project;
-    const next = fn(prev);
-    if (next === prev) return;
-    if (txn?.actor === 'agent') {
-      const why = guardViolation(prev, next, { mode: this.agentMode, scope: this.agentScope });
-      if (why) throw new ToolError(why);
-    }
-    if (opts.history !== false) this.recordEdit(next, opts);
+    const next = this.edits.commit(fn(prev), opts, txn?.writer, txn?.label, prev);
+    if (!next) return;
+    if (opts.history !== false) this.syncHistory();
     this.apply(next, opts.devices || devicesChanged(prev, next));
-  }
-
-  /** A transaction merges only with its own latest step. A gesture lasts until release. */
-  private recordEdit(next: Project, opts: { coalesce?: string; label?: string }): void {
-    const txn = sessionOf(this);
-    const now = performance.now();
-    const last = this.undoStack.at(-1);
-    const key = txn ? '' : opts.coalesce ?? '';
-    const merge = txn ? !txn.closed && txn.step === last
-      : key && key === this.coalesceKey && (now - this.coalesceAt < 800 || key.startsWith('gesture:'));
-    const mergeInto = merge ? last : undefined;
-    const before = mergeInto?.before ?? this.project;
-    const label = txn?.label ?? opts.label ?? this.label(before, next);
-    recordStep(this.undoStack, this.redoStack, { before, after: next, label, mergeInto, session: txn });
-    this.coalesceKey = key;
-    this.coalesceAt = now;
-    this.redoStack = [];
-    this.syncHistory();
   }
 
   private label(a: Project, b: Project): string {
@@ -793,28 +766,26 @@ export class Store {
   }
 
   private syncHistory(): void {
-    this.undoCount = this.undoStack.length;
-    this.redoCount = this.redoStack.length;
+    this.undoCount = this.edits.past;
+    this.redoCount = this.edits.future;
     this.historyVersion = {};
   }
 
   /** Only edits through the callback's handle join this call. The UI keeps its own store. */
   async transact<T>(fn: (writer: Store) => T | Promise<T>, opts: EditOptions = {}): Promise<T> {
     const parent = sessionOf(this);
-    if (parent && !parent.closed) return await fn(this);
-    const call = new EditSession(this, opts, this.historyPosition);
+    if (parent && !parent.writer.closed) return await fn(this);
+    const call = new EditSession(this, opts, this.edits);
     try {
       return await fn(call.handle);
     } catch (error) {
-      if (!opts.atomic || !call.step) throw error;
-      const result = call.rollback(this.undoStack, this.redoStack, error);
-      this.undoStack = result.undo;
-      this.redoStack = result.redo;
+      if (!opts.atomic || call.writer.label === undefined) throw error;
+      const result = call.rollback(error);
       if (this.project !== result.project) this.settle(this.project, result.project);
       this.syncHistory();
       throw result.error;
     } finally {
-      call.closed = true;
+      call.writer.close();
     }
   }
 
@@ -857,8 +828,7 @@ export class Store {
     if (this.project !== prev) {
       this.epoch++;
       this.recHeld.clear();
-      const step = this.undoStack.at(-1);
-      if (step) this.projectReplacements.add(step);
+      this.edits.markReplacement();
     }
     this.studio.scheduler.setBpm(p.bpm);
     this.track = 0; this.scene = 0; this.deviceSlot = 0; this.page = 0;
@@ -891,8 +861,8 @@ export class Store {
     return { refused };
   }
 
-  undo(): void { this.goto(this.undoStack.length - 1); }
-  redo(): void { this.goto(this.undoStack.length + 1); }
+  undo(): void { this.goto(this.edits.past - 1); }
+  redo(): void { this.goto(this.edits.past + 1); }
 
   /**
    * Jump to a point in history: `n` steps applied (0 = before the first remembered step). Every step between
@@ -900,37 +870,20 @@ export class Store {
    */
   goto(n: number): void {
     this.endAudition();
-    const total = this.undoStack.length + this.redoStack.length;
-    const to = Math.max(0, Math.min(total, Math.round(n)));
-    if (to === this.undoStack.length) return;
     const prev = this.project;
-    const keep = { undo: [...this.undoStack], redo: [...this.redoStack] };
-    while (this.undoStack.length > to) this.redoStack.push(this.undoStack.pop()!);
-    while (this.undoStack.length < to) this.undoStack.push(this.redoStack.pop()!);
-    const p = this.undoStack.length ? this.undoStack[this.undoStack.length - 1]!.after : this.redoStack[this.redoStack.length - 1]!.before;
-    // An agent's undo is an edit like any other: it may not reach what is locked or outside its mode.
-    const txn = sessionOf(this);
-    if (txn?.actor === 'agent') {
-      const why = guardViolation(prev, p, { mode: this.agentMode, scope: this.agentScope });
-      if (why) { this.undoStack = keep.undo; this.redoStack = keep.redo; throw new ToolError(`that undo would ${why.replace(/^the /, 'change what ')}`); }
-    }
-    txn?.moved(prev, p);
-    this.historyPosition++;
-    const moved = to < keep.undo.length ? keep.undo.slice(to) : keep.redo.slice(-(to - keep.undo.length));
-    if (moved.some((step) => this.projectReplacements.has(step))) {
+    const p = this.edits.goto(n, sessionOf(this)?.writer);
+    if (!p) return;
+    if (this.edits.crossedReplacement) {
       this.epoch++;
       this.recHeld.clear();
     }
-    this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();
   }
 
   /** Every project the undo and redo history holds (their samples count as in use). */
   historyProjects(): Project[] {
-    const out = new Set<Project>();
-    for (const st of [...this.undoStack, ...this.redoStack]) { out.add(st.before); out.add(st.after); }
-    return [...out];
+    return this.edits.projects();
   }
 
   /** Replace the whole project (a variant) as one step, as undo does: the modules hear every param that changed. */
@@ -943,9 +896,9 @@ export class Store {
   /** Name the open transaction's undo step (a batch's label). Outside a transaction it does nothing. */
   labelStep(label: string): void {
     const txn = sessionOf(this);
-    if (!txn || txn.closed) return;
+    if (!txn || txn.writer.closed) return;
     txn.label = label;
-    if (txn.step) { txn.step.label = label; this.syncHistory(); }
+    if (this.edits.relabel(txn.writer, label)) this.syncHistory();
   }
 
   // ---------------------------------------------------------------- proposals (COLLABORATE mode)
@@ -972,11 +925,11 @@ export class Store {
     const txn = sessionOf(this);
     if (!txn || this.agentMode !== 'collaborate') return null;
     const after = this.project;
-    const before = txn.before(after, this.undoStack);
+    const before = txn.before();
     if (before === after) return null;
     const { tracks, parts } = touched(before, after);
-    if (!tracks.length && !parts.length && JSON.stringify(before) === JSON.stringify(after)) return null;
-    const label = txn.step?.label ?? tool;
+    if (!tracks.length && !parts.length && sameProjectData(before, after)) return null;
+    const label = txn.writer.label ?? tool;
     const p: Proposal = { id: ++this.proposalSeq, tool, input, label, before, after, tracks, parts, status: 'pending' };
     this.proposals = [...this.proposals.slice(-99), p];
     return p;
@@ -1103,7 +1056,7 @@ export class Store {
   isLocked(id: string | null | undefined): boolean { return !!id && (this.project.context?.locks ?? []).includes(id); }
 
   /** Forget the history (a fresh session); the project stays. */
-  clearHistory(): void { this.historyPosition++; this.undoStack = []; this.redoStack = []; this.coalesceKey = ''; this.syncHistory(); }
+  clearHistory(): void { this.edits.clear(); this.syncHistory(); }
 
   private settle(prev: Project, p: Project): void {
     this.apply(p, devicesChanged(prev, p));
@@ -1550,7 +1503,7 @@ export class Store {
   }
 
   /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
-  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string } | null> {
+  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string; dTag?: string } | null> {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     if (bundled) return { address: kind, html: bundled.html, title: bundled.title, hash: bundled.hash };
     if (isLocalKind(kind)) {
@@ -1558,7 +1511,7 @@ export class Store {
       return m ? { address: kind, html: m.html, title: m.title, hash: kind.slice(LOCAL_PREFIX.length) } : null;
     }
     if (isNappletAddress(kind)) {
-      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash }; } catch { return null; }
+      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash, dTag: r.dTag }; } catch { return null; }
     }
     return null;
   }

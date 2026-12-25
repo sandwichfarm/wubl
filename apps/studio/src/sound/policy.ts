@@ -89,14 +89,21 @@ export type Decision =
   | { readonly allow: true; readonly approval: { readonly reason: string; readonly unknownCost: boolean } }
   | { readonly allow: false; readonly reason: string };
 
+/** Check before an estimate too. A server can receive the entire reference WAV in either request. */
+export function providerRefusal(s: SoundSettings, provider: string, caps: SoundCapabilities | null, sendsAudio: boolean): string | null {
+  if (!s.enabled[provider]) return `provider ${provider} is not enabled (SAMPLES › GENERATE › PROVIDERS)`;
+  if (caps?.execution === 'local') return null;
+  if (s.local_only) return 'the musician allows local generation only';
+  if (!s.allow_remote) return 'remote generation is off: the musician can allow it in SAMPLES › GENERATE › PROVIDERS';
+  if (sendsAudio && !s.allow_audio_sharing) return 'sending audio to a remote provider is not allowed: refine by prompt instead, or ask the musician to allow audio sharing';
+  return null;
+}
+
 /** Whether a commission may go ahead now, must wait for the musician, or is refused (with why). */
 export function decide(s: SoundSettings, a: Ask): Decision {
   if (a.actor === 'agent' && a.mode === 'suggest') return { allow: false, reason: 'SUGGEST mode: draft the brief and estimate it (sound estimate); the musician commissions it or changes the mode' };
-  if (!s.enabled[a.provider]) return { allow: false, reason: `provider ${a.provider} is not enabled (SAMPLES › GENERATE › PROVIDERS)` };
-  const remote = a.caps.execution === 'remote';
-  if (remote && s.local_only) return { allow: false, reason: 'the musician allows local generation only' };
-  if (remote && !s.allow_remote) return { allow: false, reason: 'remote generation is off: the musician can allow it in SAMPLES › GENERATE › PROVIDERS' };
-  if (remote && a.sendsAudio && !s.allow_audio_sharing) return { allow: false, reason: 'sending audio to a remote provider is not allowed: refine by prompt instead, or ask the musician to allow audio sharing' };
+  const refusal = providerRefusal(s, a.provider, a.caps, a.sendsAudio);
+  if (refusal) return { allow: false, reason: refusal };
   if (s.require_known_licence && a.caps.licence.commercial_use === 'unknown') return { allow: false, reason: 'the musician requires a known licence, and this provider\'s is unknown' };
   if (a.count > s.max_candidates) return { allow: false, reason: `${a.count} sounds: the limit is ${s.max_candidates} per request (a multisample counts every zone; the musician sets the limit)` };
   if (a.seconds > s.max_duration_seconds) return { allow: false, reason: `${a.seconds.toFixed(1)} s: the limit is ${s.max_duration_seconds} s per sound` };

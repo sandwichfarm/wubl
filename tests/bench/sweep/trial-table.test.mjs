@@ -24,3 +24,16 @@ test('quotes punctuation and handles spreadsheet labels as plain text',()=>{
   assert.equal(text.trimEnd().split('\n').length,2);
   assert.throws(()=>trialTable([]),/observation/);
 });
+
+test('separates fresh process readiness, Play latency and callback deadlines', () => {
+  const text = trialTable([{
+    ready16Ms: 234.5, firstPlan: { toPlanMs: 4.25 },
+    nativeTiming: { startup: { overBudgetCallbacks: 1 }, steady: { overBudgetCallbacks: 2 }, drain: { overBudgetCallbacks: 3 } },
+  }, {}]);
+  const [header, current, legacy] = text.trimEnd().split('\n').map(line => line.split(','));
+  const expected = { ready16Ms: 234.5, playToPlanMs: 4.25, startupOverBudget: 1, overBudget: 2, drainOverBudget: 3 };
+  for (const [key, value] of Object.entries(expected)) {
+    assert.equal(current[header.indexOf(key)], String(value));
+    assert.equal(legacy[header.indexOf(key)], '');
+  }
+});

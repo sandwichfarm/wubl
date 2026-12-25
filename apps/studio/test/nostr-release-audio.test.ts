@@ -1,5 +1,5 @@
 import './nostr/no-network.ts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { emptyProject, encodeWav } from '@wubl/engine';
 import { parseEvent, type UnsignedEvent } from '@wubl/nostr';
@@ -7,6 +7,8 @@ import { orderAssets, type Asset } from '../src/nostr/assets.ts';
 import { mixAsset, onServers, partNames, stemsAsset, type MadeFile, type ReleaseInput } from '../src/nostr/release-assets.ts';
 import { mixKey, stemsKey } from '../src/nostr/release-keys.ts';
 import { encodeMp3, mixFiles, peaksOf, readWav16 } from '../src/nostr/mix-encode.ts';
+import { remote } from '../src/nostr/port.ts';
+import type { MixApi } from '../src/nostr/mix.worker.ts';
 import { readWaveform } from '../src/nostr/preview-hints.ts';
 import { coverLayout } from '../src/nostr/cover.ts';
 import { planAudio, prepareAudio, type ReleaseAudio } from '../src/nostr/release-plan.ts';
@@ -87,6 +89,27 @@ it('orders the song, then its stems, then the mix that names both', () => {
   expect(orderAssets([a('m', 'mix'), a('s', 'stems'), a('song', 'song'), a('x', 'sample')]).map(x => x.key)).toEqual(['x', 'song', 's', 'm']);
 });
 
+it('keeps the mix worker usable after a WAV with no data chunk', async () => {
+  const { port1, port2 } = new MessageChannel();
+  const channel = remote<MixApi>(port2);
+  vi.stubGlobal('self', port1);
+  try {
+    await import('../src/nostr/mix.worker.ts');
+    const wav = encodeWav(tone(0.01), 48000);
+    await expect(channel.api.mixFiles(wav.slice(0, 36), false)).rejects.toThrow(/no audio/);
+    const mix = await channel.api.mixFiles(wav, false);
+    expect(mix.wavSha).toBe(sha(wav));
+    expect(mix.seconds).toBeCloseTo(0.01, 5);
+    expect(await channel.api.sha256Hex(wav)).toBe(mix.wavSha);
+    expect(mix.wave).toEqual((await mixFiles(wav, false)).wave);
+  } finally {
+    channel.close('test finished');
+    port1.close();
+    port2.close();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('encoding', () => {
   it('reads the export’s WAV and encodes an MP3 every player opens', async () => {
     const wav = encodeWav(tone(1), 48000, 's16');
@@ -151,7 +174,7 @@ describe('publish session', () => {
     for (const f of [...mix.files, ...stems.files]) expect(await store.get(f.sha256)).toBeDefined();
     const [t] = mix.build(owner);
     // The song is neither ticked nor out, so the track does not name it; the stems go in the same job, so it names them.
-    expect(t!.tags.filter(x => x[3] === 'source').map(x => x[1].split(':')[0])).toEqual(['33573']);
+    expect(t!.tags.filter(x => x[3] === 'source').map(x => x[1]?.split(':')[0])).toEqual(['33573']);
     expect(t!.tags).toContainEqual(['artist', 'Sandwich']);
     // The rendered mix carries its waveform, so a feed draws it before Play.
     const peaks = readWaveform(t!.tags, mix.files[0]!.sha256);

@@ -1,9 +1,8 @@
 import { emptyArrangement, hasRegions, meterMap, returnsOf, Scheduler } from '@wubl/engine';
 import { BLOCK, SAMPLE_RATE } from '../audio/backend.ts';
-import { editHandle } from '../edit-session.ts';
+import { editHandle, projectHistory } from '../edit-session.ts';
 import type { Store } from '../state.svelte.ts';
 import { bindProject, ToolError, type AgentTool } from './args.ts';
-import { guardViolation } from './guard.ts';
 import { startsRender } from './live-tools.ts';
 import { bindReturns } from './routing.ts';
 
@@ -39,12 +38,17 @@ function refuseRender(): never {
 /** Even a simple project edit can send a parameter or a panic straight to the scheduler. */
 function draftStudio(store: Store) {
   const values = new Map<PropertyKey, unknown>();
-  values.set('scheduler', new Scheduler(store.project, SAMPLE_RATE, BLOCK));
+  // Diagnostics need no playback plan. Capture the score now so a later
+  // scheduler request still sees this draft's starting revision.
+  const initial = store.project;
   values.set('resume', async () => {});
   values.set('enableLive', async () => true);
   for (const key of ['renderBuffers', 'exportWav', 'exportStems']) values.set(key, refuseRender);
   return new Proxy(store.studio, {
-    get: (target, key) => values.has(key) ? values.get(key) : Reflect.get(target, key),
+    get(target, key) {
+      if (key === 'scheduler' && !values.has(key)) values.set(key, new Scheduler(initial, SAMPLE_RATE, BLOCK));
+      return values.has(key) ? values.get(key) : Reflect.get(target, key);
+    },
     set(_target, key, value) { values.set(key, value); return true; },
   });
 }
@@ -52,6 +56,8 @@ function draftStudio(store: Store) {
 /** Store methods still validate their inputs. Their immutable project and selection stay here. */
 function draftStore(store: Store): Store {
   const studio = draftStudio(store);
+  const edits = projectHistory(store);
+  const writer = edits.begin(true);
   let track = store.track;
   const draft: Store = editHandle(store, {
     studio, project: store.project, scene: store.scene, bus: store.bus, region: store.region,
@@ -73,9 +79,7 @@ function draftStore(store: Store): Store {
     flash(message) { draft.status = message; },
     swapProject(fn) { draft.edit(fn); },
     edit(fn) {
-      const next = fn(draft.project);
-      const reason = guardViolation(draft.project, next, { mode: store.agentMode, scope: store.agentScope });
-      if (reason) throw new ToolError(reason);
+      const next = edits.commit(fn(draft.project), { history: false }, writer) ?? draft.project;
       draft.project = next;
       studio.scheduler.project = next;
     },

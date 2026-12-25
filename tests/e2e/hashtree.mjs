@@ -1,6 +1,6 @@
 // Headless check of big, unlisted and resumed songs against one in-process relay and two in-process Blossom servers.
 // Every request to them and to the app's own server is recorded; anything off 127.0.0.1 is aborted and fails the run.
-// A 200-file song publishes and opens byte-identical; an upload and a download cut midway and reloaded go on without
+// A 200-file song reopens with its signed credit and all other bytes intact. An upload and a download cut midway go on without
 // repeating a finished part (counted per hash at the servers); an unlisted song opens signed out with its link, and no
 // request holds its key, title, file names or plaintext hashes (the same search finds them for a public song); links
 // with no key or a wrong key, missing and tampered parts, a hostile tree and a newer version are refused with the open
@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import { naddrEncode, nsecEncode } from 'nostr-tools/nip19';
+import { publishReserved, RESERVED, reservedWav } from './fixtures/publish-licence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const { WebSocketServer } = createRequire(join(root, 'packages/nostr/package.json'))('ws');
@@ -195,13 +196,30 @@ async function saved(page) {
 const same = (a, b) => { const k = Object.keys(a).sort(); return k.join() === Object.keys(b).sort().join() && k.every((p) => sha(a[p]) === sha(b[p])); };
 const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((p) => !a[p] || !b[p] || sha(a[p]) !== sha(b[p])).slice(0, 4).join(', ') || `${Object.keys(a).length} files identical`;
 
+/** A public song opened by another account gains the signed origin. Older songs default to all rights reserved. */
+function checkPublicFiles(source, got, song, pubkey, license) {
+  const project = JSON.parse(strFromU8(source['project.json']));
+  const tag = (key) => song.tags.find(([name]) => name === key)?.[1];
+  check('the signed song names the original author, project and licence', verifyEvent(song) && song.pubkey === pubkey && tag('d')
+    && tag('title') === project.name && tag('license') === license && project.meta.license === license);
+  const origin = { address: `33572:${pubkey}:${tag('d')}`, pubkey, ...(license ? { license } : {}), title: project.name };
+  project.meta = { ...project.meta, license: license ?? RESERVED, origin };
+  const expected = { ...source, 'project.json': strToU8(JSON.stringify(project, null, 1)) };
+  if (!license) {
+    for (const path of Object.keys(source)) if (path.endsWith('.wav')) expected[path] = reservedWav(source[path]);
+  }
+  check('the credit and licence are exact and every other byte is unchanged', same(expected, got), diff(expected, got));
+}
+
 async function openPublish(page, unlisted = false) {
   await page.keyboard.press('Meta+Shift+p');
   await page.locator('[data-nostr-publish-rows] [data-nostr-publish-row]').first().waitFor({ timeout: 60000 });
   if (unlisted) await page.locator('[data-nostr-unlisted]').first().click();
 }
 async function send(page) {
-  await page.locator('[data-nostr-publish]').click({ timeout: 30000 });
+  // --capture runs a historical build that predates the licence prompt.
+  if (capture) await page.locator('[data-nostr-publish]').click({ timeout: 30000 });
+  else await publishReserved(page);
   await approve(page);
 }
 async function approve(page) {
@@ -269,7 +287,7 @@ try {
     await boot(r.page); await signIn(r.page, you);
     const opened = await discoverOpen(r.page, big);
     check('another account opens it from DISCOVER', opened.ok, opened.note);
-    if (opened.ok) { const got = await saved(r.page); check('every file is byte-identical', same(bigFiles, got), diff(bigFiles, got)); }
+    if (opened.ok) checkPublicFiles(bigFiles, await saved(r.page), song, me.pk, RESERVED);
 
     // ------------------------------------------------------------ a small public song with a long recording
     const small = 'Long Take', smallPath = await songFile(a.page, small, 3, 700_000);
@@ -299,11 +317,11 @@ try {
       crypto.subtle.encrypt = async (...args) => { if (!failed) { failed = true; throw new Error('The browser ran out of storage'); } await gate; return real(...args); };
     });
     const go = a.page.locator('[data-nostr-publish]'), puts0 = both.map((b) => b.puts.length);
-    await go.click();
+    await publishReserved(a.page);
     check('a song that can’t be encrypted says why and sends nothing', await a.page.getByRole('alert').filter({ hasText: 'ran out of storage' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && both.every((b, i) => b.puts.length === puts0[i]));
     await shot(a.page, '46-publish-error.png');
     for (const b of both) b.left.PUT = 70;
-    await go.click();
+    await publishReserved(a.page);
     check('the button says ENCRYPTING while it encrypts', await wait(async () => (await go.innerText()).includes('ENCRYPTING'), 15000));
     check('the old error is gone on the second try', !(await a.page.getByRole('alert').filter({ hasText: 'ran out of storage' }).count()));
     await shot(a.page, '45-encrypting.png');
@@ -440,12 +458,16 @@ try {
     // Its author's server list is signed, so its blobs are answered at the address they were published to.
     const oldBlobs = new Map(old.blobs.map((b) => Buffer.from(b, 'base64')).map((b) => [sha(b), b]));
     const reader = await profile(you);
-    for (const [, at] of old.events.find((e) => e.kind === 10063).tags) await reader.ctx.route(`${at}/**`, (r) => {
+    const servers = old.events.find((e) => e.kind === 10063);
+    for (const [, at] of servers.tags) await reader.ctx.route(`${at}/**`, (r) => {
       const b = oldBlobs.get(new URL(r.request().url()).pathname.slice(1)); return r.fulfill({ status: b ? 200 : 404, headers: { 'Access-Control-Allow-Origin': '*' }, body: b ?? '' });
     }); await boot(reader.page); await signIn(reader.page, you);
     const was = await discoverOpen(reader.page, 'Before Trees');
     check('a song published before trees still opens', was.ok, was.note);
-    if (was.ok) { const f = await saved(reader.page); check('and is byte-identical', Object.entries(old.files).every(([p, h]) => f[p] && sha(f[p]) === h)); }
+    if (was.ok) {
+      const source = Object.fromEntries(Object.entries(old.files).map(([name, hash]) => [name, oldBlobs.get(hash)]));
+      checkPublicFiles(source, await saved(reader.page), old.events.find((e) => e.kind === 33572), servers.pubkey);
+    }
     if (process.env.WUBL_OLD_DIST) {
       const past = await appServer(normalize(process.env.WUBL_OLD_DIST)), p = await profile(you);
       await boot(p.page, past); await signIn(p.page, you);

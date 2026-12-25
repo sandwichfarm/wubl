@@ -77,7 +77,8 @@ export class NostrClient {
     const filters = [{ kinds: [33572], authors: [at.pubkey], '#d': [at.identifier], limit: 1 }];
     const { events } = await this.readRaw(hinted.length ? hinted : usable(this.settings.relays), filters, signal,
       e => e.pubkey === at.pubkey && readUnlisted(e).d === at.identifier);
-    return events.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
+    return events.reduce<NostrEvent | undefined>((best, event) =>
+      !best || newest(event, best) < 0 ? event : best, undefined);
   }
 
   /**
@@ -91,7 +92,7 @@ export class NostrClient {
     const filters = at.kinds.map(kind => ({ kinds: [kind], authors: [at.pubkey], limit: at.limit ?? 1 }));
     const r = await this.readRaw(relayPolicy(this.settings)(at.relays), filters, signal, e => e.pubkey === at.pubkey && at.kinds.includes(e.kind));
     const seen = new Set<string>();
-    const events = r.events.filter(e => !seen.has(e.id) && !!seen.add(e.id)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
+    const events = r.events.filter(e => !seen.has(e.id) && !!seen.add(e.id)).sort(newest);
     return { events, answered: r.answered, on: r.on };
   }
 

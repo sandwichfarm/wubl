@@ -21,28 +21,58 @@ export function readSetup(state: string) {
   }
 }
 
-/** Reconcile stage edits with scheduled encoder changes once per animation frame.
- * Keep the last observations separate: the shell echoes a drag slightly later. */
+// A drag may keep sending edits while audio is suspended. If it outlasts
+// this history, let the host take over instead of guessing at older values.
+const MAX_PENDING = 256;
+
+/** Listen to each scheduled value before the next animation frame. A drag
+ * from A to B and back to A can produce all three events in one render. */
 export function bindControls(api: SurfaceApi, apply: (id: string, value: number) => void) {
   const local: Record<string, number> = {};
   const remote: Record<string, number> = {};
-  return (values: Record<string, number>, restoring: boolean) => {
+  // An empty queue means the last event confirmed the last edit. Null marks
+  // a host override, even when undo returned to the previous displayed value.
+  const pending = new Map<string, number[] | null>();
+
+  function receive(id: string, value: number) {
+    const edits = pending.get(id);
+    if (!edits) return;
+    if (edits[0] === value) edits.shift();
+    else pending.set(id, null);
+  }
+
+  function send(id: string, value: number) {
+    const edits = pending.get(id) ?? [];
+    if (edits.length === MAX_PENDING) edits.shift();
+    edits.push(value);
+    pending.set(id, edits);
+    api.setParam(id, value);
+  }
+
+  function sync(values: Record<string, number>, restoring: boolean) {
+    if (restoring) pending.clear();
     const params = api.view().params;
     for (const [id, value] of Object.entries(values)) {
       const host = params[id];
       if (host === undefined) continue;
       const edit = !restoring && id in local && local[id] !== value;
-      const changed = restoring || remote[id] !== host;
+      const edits = pending.get(id);
+      const confirmed = edits?.length === 0;
+      const changed = restoring || edits === null || remote[id] !== host;
+      if (confirmed || edits === null) pending.delete(id);
       remote[id] = host;
       local[id] = value;
       if (value === host) continue;
-      if (edit) api.setParam(id, value);
-      else if (changed) {
-        // An applied host value is already accounted for, even when the
-        // next render delivers undo or another automation point immediately.
+      // Reassert a quick return to the old value once the intervening
+      // write arrives. Leave earlier echoes alone while more are in flight.
+      if (edit || confirmed) {
+        send(id, value);
+      } else if (changed && !edits) {
         local[id] = host;
         apply(id, host);
       }
     }
-  };
+  }
+
+  return { receive, sync };
 }

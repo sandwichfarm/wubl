@@ -1,7 +1,7 @@
-import workletUrl from '@wubl/worklet/mixer?worker&url';
 import captureUrl from '@wubl/worklet/capture?worker&url';
 
 import type { OutputInfo, SoundDevices } from './output.ts';
+import { connectMixer } from './worklet.ts';
 
 export const SAMPLE_RATE = 48000;
 export const BLOCK = 512;
@@ -73,16 +73,29 @@ class WebAudio {
   private nodes: AudioNode[] = [];
   private captureLoaded = false;
 
-  get running() { return this.ctx.state === 'running'; }
+  get running() { return !!this.node && this.ctx.state === 'running'; }
   get latency() { return this.ctx.outputLatency || this.ctx.baseLatency || 0; }
   position() { return Math.max(0, Math.round((this.ctx.currentTime - (this.ctx.outputLatency || 0)) * SAMPLE_RATE)); }
 
   async start(receive: Listener) {
-    await this.ctx.audioWorklet.addModule(workletUrl);
-    const node = new AudioWorkletNode(this.ctx, 'wubl-mixer', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-    node.connect(this.ctx.destination);
-    node.port.onmessage = e => receive(e.data);
-    this.node = node;
+    try {
+      let expiredThrough = -1;
+      this.node = await connectMixer(this.ctx, event => {
+        if (event.t === 'error') this.node = undefined;
+        if (event.t === 'clock') {
+          // A paused renderer can receive seconds of ordered clocks before a
+          // guest gets to reply. Beyond the live job retention window, let the
+          // planner resume at the latest full block on the worklet's own clock.
+          const now = this.ctx.currentTime * SAMPLE_RATE;
+          if (now - event.frame > SAMPLE_RATE) expiredThrough = now - BLOCK;
+          if (event.frame <= expiredThrough) return;
+        }
+        receive(event);
+      });
+    } catch (error) {
+      receive({ t: 'error', message: String(error) });
+      return;
+    }
     this.say = output => receive({ t: 'output', output });
     await this.setOutput(this.output);
     // The chosen output was unplugged or is back; and a device change can leave the context stopped.

@@ -3,6 +3,7 @@ import { facetsOf, type Marker } from './metadata.ts';
 import { address, check, distinct, isHash, isUInt, itemKinds, kinds, limit, tags, type Filter } from './wire.ts';
 import type { ParsedEvent } from './parse.ts';
 import type { Role } from './items.ts';
+import { in_window, private_kind } from './generated/community.js';
 
 export interface Query {
   filters: Filter[];
@@ -139,7 +140,7 @@ export function byCoordinate(key: string): Query {
   const { pubkey, kind, identifier } = address(key);
   const filter: Filter = { authors: [pubkey], kinds: [kind], limit: 1 };
   if (isAddressableKind(kind)) filter['#d'] = [identifier];
-  return { filters: [filter], accept: p => p.key === key, private: kind === kinds.preferences || kind === kinds.draft };
+  return { filters: [filter], accept: p => p.key === key, private: private_kind(kind) };
 }
 export function byPointer(pointer: string): Query {
   const text = pointer.replace(/^nostr:(?:\/\/)?/i, '');
@@ -148,7 +149,7 @@ export function byPointer(pointer: string): Query {
   const e = decodeEventPointer(text);
   check(e && isHash(e.id), 'Invalid NIP-19 pointer');
   return { filters: [{ ids: [e.id], ...(e.author ? { authors: [e.author] } : {}), ...(e.kind !== undefined ? { kinds: [e.kind] } : {}) }],
-    hints: e.relays, private: e.kind === kinds.preferences || e.kind === kinds.draft };
+    hints: e.relays, private: private_kind(e.kind ?? -1) };
 }
 
 export function availabilityFor(target: ParsedEvent, reader?: string): Query {
@@ -211,9 +212,10 @@ export function validateFilters(filters: Filter[]) {
 }
 
 /** Preserve an explicit until=0, which v7 treats as absent. Search semantics belong to each relay or cache. */
-export function structuralFilter(filter: Filter) {
+export function structuralFilter({ since, until, ...filter }: Filter) {
   const match = compileFilter(filter);
-  return filter.until === 0 ? (event: ParsedEvent['event']) => event.created_at === 0 && match(event) : match;
+  if (since === undefined && until === undefined) return match;
+  return (event: ParsedEvent['event']) => in_window(event.created_at, since, until) && match(event);
 }
 
 export function matcher(query: Query) {

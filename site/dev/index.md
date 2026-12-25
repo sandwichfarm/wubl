@@ -1,11 +1,11 @@
 ---
 layout: home
 title: wubl for developers
-description: Build a module that plays on wubl's clock. The device protocol over NAP-INC, JSON Schemas, the device SDK, the wubl CLI, conformance, publishing and the agent tools.
+description: Build a module that plays on wubl's clock. The device protocol over NAP-FLOW, JSON Schemas, the device SDK, the wubl CLI, conformance, publishing and the agent tools.
 hero:
   name: wubl for developers
   text: Build a module that plays on wubl's clock.
-  tagline: A module is a NIP-5D napplet. It renders PCM blocks a horizon ahead and answers the shell over a NAP-INC channel. This site specifies that protocol and documents the tools that check and publish modules.
+  tagline: A module is a NIP-5D napplet. It renders PCM blocks a horizon ahead and answers the shell using NAP-FLOW. This site specifies that protocol and documents the tools that check and publish modules.
   actions:
     - theme: brand
       text: Your first module →

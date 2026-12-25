@@ -107,7 +107,7 @@ export interface RunOptions {
 }
 ```
 
-`runDevice` (`packages/device/src/runtime.ts`) calls `connectToWubl` from `@wubl/sdk`, accepts the first channel a shell opens and closes any other, sends `hello`, and routes every payload to `createDeviceCore`. It also disables the frame's context menu and drag-start. With `definition.surface` and `opts.surface` it builds a root element of that size and calls `surface` once; see [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Outside a wubl shell it shows the notice described in [Outside wubl](/tooling/outside-wubl).
+`runDevice` (`packages/device/src/runtime.ts`) calls `connectToWubl` from `@wubl/sdk`, accepts the first matching FLOW handle and closes any extra one. It signals `hello` with `transport: "flow"` and routes controls and validated render pulls to `createDeviceCore`. It replies to each pull with the matching block. It also disables the frame's context menu and drag-start. With `definition.surface` and `opts.surface` it builds a root element of that size and calls `surface` once; see [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Outside a wubl shell it shows the notice described in [Outside wubl](/tooling/outside-wubl).
 
 ## DSP building blocks
 

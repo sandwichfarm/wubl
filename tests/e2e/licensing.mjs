@@ -8,7 +8,8 @@
 // Screenshots (WUBL_SHOTS=1): docs/licensing/*.png at 1440 × 900, DPR 2.
 //
 //   node tests/e2e/licensing.mjs      (builds its own `--mode e2e` copy of the studio; WUBL_PORT overrides 4398)
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -28,7 +29,6 @@ const DEBUG = process.env.WUBL_DEBUG_SHOTS; // a folder for a screenshot of each
 const ARR = 'LicenseRef-All-Rights-Reserved';
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 // ---------------------------------------------------------------- a local relay (NIP-01: REQ EVENT CLOSE, OK, EOSE)
@@ -88,11 +88,8 @@ relayA.events.push(
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const built = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'build', '--mode', 'e2e', '--outDir', E2E_DIST, '--emptyOutDir', '--logLevel', 'error'], { cwd: root, stdio: 'inherit' });
 check('the e2e build builds', built.status === 0);
-const vite = join(root, 'apps/studio/node_modules/.bin/vite');
-const preview = spawn(vite, ['preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort', '--bypass-lock', '--outDir', E2E_DIST], { cwd: join(root, 'apps/studio'), stdio: 'ignore' });
-process.on('exit', () => preview.kill());
+const preview = await startPreview({ port: PORT, outDir: E2E_DIST });
 const url = `http://127.0.0.1:${PORT}/`;
-for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) break; } catch { /* starting */ } await sleep(150); }
 
 // ---------------------------------------------------------------- the fence: nothing leaves this machine
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/;
@@ -327,7 +324,7 @@ try {
 } finally {
   await browser.close();
   relayA.close(); server.close();
-  preview.kill();
+  await preview.close();
 }
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { kinds } from '@wubl/nostr';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { encodeWav } from '@wubl/engine';
+import { file, hash, item, kinds } from '@wubl/nostr';
+import { Blossom } from '../../src/nostr/blossom.ts';
 import { expose, remote, transferViews, type Port, type Remote } from '../../src/nostr/port.ts';
 import { social, type DetailView, type FeedPatch, type Social } from '../../src/nostr/social.ts';
 import { sessionBlossom } from '../../src/nostr/social-client.ts';
@@ -50,10 +52,10 @@ describe('port', () => {
   });
 });
 
-describe('a Nostr session across a worker boundary', () => {
-  const me = person('me'), alice = person('alice'), coord = `${kinds.module}:${alice.pk}:wobble`;
-  const session = (s: Social) => { closers.push(() => s.close()); return over(s); };
+const me = person('me'), alice = person('alice'), coord = `${kinds.module}:${alice.pk}:wobble`;
+const session = (s: Social) => { closers.push(() => s.close()); return over(s); };
 
+describe('a Nostr session across a worker boundary', () => {
   it('sends every row once, then only what changed, and the detail with nothing left to look up', async () => {
     const relays = fakeRelays({ [HUB]: [me.follows([alice]), alice.writes([OUT_A]), alice.profile()],
       [OUT_A]: [alice.module('wobble', 'Wobble'), alice.preset('warm', coord, { depth: 2 })] });
@@ -99,5 +101,73 @@ describe('a Nostr session across a worker boundary', () => {
     expect((await b.upload('https://b.test', file, 'x', 'audio/wav', {})).ok).toBe(true);
     expect(seen).toEqual([1000, 1000, 500]);
     expect(got).toEqual(file);
+  });
+});
+
+describe('verified file transfers and publication over the session channel', () => {
+  it('resolves a filtered pack and sends its verified sample back to the studio', async () => {
+    const pcm = Float32Array.of(0.25, -0.5, 0.75, -1), bytes = encodeWav(pcm, 48000, 'f32');
+    const wav = file(bytes, { m: 'audio/wav', path: 'clap.wav', pcm: hash(new Uint8Array(pcm.buffer)) });
+    const sampleKey = kinds.sample + ':' + alice.pk + ':clap', presetKey = kinds.preset + ':' + alice.pk + ':warm';
+    const sample = alice.sign(item(alice.pk, { type: 'sample', d: 'clap', subtype: 'one-shot', title: 'Clap',
+      files: [wav], locators: [{ transport: 'blossom', uri: 'https://files.test' }] }, now));
+    const pack = alice.sign(item(alice.pk, { type: 'pack', d: 'kit', subtype: 'mixed', title: 'Kit',
+      members: [coord, presetKey, sampleKey] }, now));
+    const relays = fakeRelays({ [OUT_A]: [pack, sample, alice.module('wobble', 'Wobble'), alice.preset('warm', coord, { depth: 2 })] });
+    const s = session(social({ owner: me.pk, io: relays.io, paceMs: 1, settings: { relays: [HUB], lookupRelays: [] },
+      providers: { blossom: loc => loc.x === wav.x ? bytes : undefined } }));
+    await s.configure({ relays: [OUT_A] });
+    const patches: FeedPatch[] = [];
+    const reading = s.discover({ source: 'global', kind: 'everything', facets: [], text: '' }, p => { patches.push(p); });
+    await until(() => patches.at(-1)?.order.length === 4, 'configured relay');
+    await s.kind('packs');
+    await until(() => patches.at(-1)?.order.length === 1, 'pack only');
+    const members = await s.members(kinds.pack + ':' + alice.pk + ':kit');
+    expect(members).toMatchObject([
+      { key: coord, act: 'module', target: { ok: true } },
+      { key: presetKey, act: 'preset', use: { params: { depth: 2 } } },
+      { key: sampleKey, act: 'sample' },
+    ]);
+    const entry = await s.entry(sampleKey);
+    expect((await s.files(entry, [wav.x], {})).get(wav.x)?.bytes).toEqual(bytes);
+    expect(await s.audio(entry, wav.x, {})).toEqual(pcm);
+    const putSample = vi.fn(async () => ({ ok: true as const, id: 'sha256:' + wav.pcm }));
+    expect(await s.open(sampleKey, { putSample })).toMatchObject({ ok: true });
+    expect(putSample).toHaveBeenCalledExactlyOnceWith(pcm, 'Clap');
+    await s.closeDiscover();
+    await reading;
+  });
+
+  it('keeps link and publication failures structured across the channel', async () => {
+    const s = session(social({ owner: me.pk, io: fakeRelays().io, settings: { relays: [HUB], lookupRelays: [] } }));
+    const openSong = vi.fn(async () => 'opened');
+    expect(await s.openUnlisted('bad address', { openSong })).toMatchObject({ ok: false, fault: 'invalid' });
+    expect(openSong).not.toHaveBeenCalled();
+    await expect(s.publish(alice.profile(), [OUT_A])).rejects.toThrow(/another account/);
+    const event = me.profile();
+    expect(await s.publish(event, [OUT_A])).toMatchObject([
+      { relay: OUT_A, id: event.id, status: 'rejected', message: 'read-only fake' },
+    ]);
+  });
+
+  it('consumes assembled file parts once and discards a cancelled upload', async () => {
+    const server = 'https://files.test', bytes = Uint8Array.of(1, 2, 3, 4), sha = hash(bytes);
+    const has = vi.spyOn(Blossom.prototype, 'has').mockResolvedValue(false);
+    const upload = vi.spyOn(Blossom.prototype, 'upload').mockResolvedValue({ ok: true,
+      descriptor: { url: server + '/' + sha, sha256: sha, size: bytes.length } });
+    try {
+      const s = session(social({ owner: null, io: fakeRelays().io }));
+      expect(await s.hasBlob(server, sha)).toBe(false);
+      expect(has).toHaveBeenCalledWith(server, sha, undefined);
+      await s.part('send', 4, 2, bytes.slice(2));
+      await s.part('cancel', 4, 0, bytes);
+      await s.part('send', 4, 0, bytes.slice(0, 2));
+      await s.drop('cancel');
+      const send = (id: string) => s.upload(server, id, sha, 'audio/wav', {});
+      expect(await send('send')).toMatchObject({ ok: true, descriptor: { sha256: sha } });
+      await expect(send('send')).rejects.toThrow(/did not arrive/);
+      await expect(send('cancel')).rejects.toThrow(/did not arrive/);
+      expect(upload).toHaveBeenCalledExactlyOnceWith(server, bytes, sha, 'audio/wav', {}, undefined, undefined);
+    } finally { has.mockRestore(); upload.mockRestore(); }
   });
 });

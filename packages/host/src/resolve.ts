@@ -8,7 +8,7 @@
  * keep a copy (a song file bundles it). `verifyDevice` checks such a copy fully offline: the event must be the
  * one the address names, signed by its author, and every blob must match the manifest's hashes.
  */
-import { resolveNapplet } from '@kehto/nip/5d';
+import { verifyPublication } from './verification.ts';
 import { nip19, verifyEvent, type Event as NostrEvent, type Filter } from 'nostr-tools';
 
 export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.band'];
@@ -18,6 +18,8 @@ export interface ResolvedDevice {
   readonly title: string;
   readonly html: string;
   readonly hash: string;
+  /** Verified named identifier, empty for snapshots and root publications. */
+  readonly dTag: string;
   /** The signed manifest event the bytes were verified against. */
   readonly event: NostrEvent;
   /** Every blob the manifest named, by sha256 (lowercase hex), as verified. */
@@ -43,17 +45,14 @@ function decodeAddress(address: string): nip19.DecodedNaddr | nip19.DecodedNeven
   throw new Error('not an address (naddr1… or nevent1…)');
 }
 
-function filterFor(address: string): { filter: Filter; relays: string[] } {
+function filterFor(address: string): { filter: Filter; relays?: string[] } {
   const decoded = decodeAddress(address);
   if (decoded.type === 'naddr') {
     const d = decoded.data;
-    return { filter: { kinds: [d.kind], authors: [d.pubkey], '#d': [d.identifier], limit: 1 }, relays: d.relays ?? [] };
+    return { filter: { kinds: [d.kind], authors: [d.pubkey], '#d': [d.identifier], limit: 1 }, relays: d.relays };
   }
-  if (decoded.type === 'nevent') {
-    const d = decoded.data;
-    return { filter: { ids: [d.id], limit: 1 }, relays: d.relays ?? [] };
-  }
-  throw new Error('not an address (naddr1… or nevent1…)');
+  const d = decoded.data;
+  return { filter: { ids: [d.id], limit: 1 }, relays: d.relays };
 }
 
 /**
@@ -74,7 +73,7 @@ function plainEvent(raw: unknown): NostrEvent {
 /**
  * Throw unless `event` is the one `address` names: for an naddr its kind, author and `d` identifier; for an
  * nevent its id, and its author and kind when the nevent carries them. The signature is checked separately
- * (resolveNapplet), and it covers the id, so a matching id means these very bytes.
+ * and covers the id, so a matching id means these very bytes.
  */
 export function assertEventMatches(address: string, event: Pick<NostrEvent, 'id' | 'pubkey' | 'kind' | 'tags'>): void {
   const decoded = decodeAddress(address);
@@ -94,13 +93,12 @@ export function assertEventMatches(address: string, event: Pick<NostrEvent, 'id'
 async function verified(address: string, event: NostrEvent, getBlob: (sha256: string, servers: readonly string[]) => Promise<Uint8Array>): Promise<ResolvedDevice> {
   assertEventMatches(address, event);
   const blobs = new Map<string, Uint8Array>();
-  const resolved = await resolveNapplet({
-    event: event as never,
-    fetchBlob: async (sha, servers) => { const b = await getBlob(sha, servers); blobs.set(sha, b); return b; },
+  const artifact = await verifyPublication(event, async (hash, servers) => {
+    const bytes = await getBlob(hash, servers);
+    blobs.set(hash, bytes);
+    return bytes;
   });
-  // resolveNapplet throws on any blob that does not match its hash, so what was recorded is what it verified.
-  const title = (resolved.manifest as { title?: string }).title || resolved.dTag || 'device';
-  return { address: address.trim(), title, html: resolved.indexHtml, hash: resolved.artifactHash, event, blobs };
+  return { address: address.trim(), ...artifact, event, blobs };
 }
 
 /** Ask several relays at once; resolve with the newest event that `accept`s (a relay's other answers are ignored). */
@@ -163,7 +161,9 @@ export async function resolveDevice(address: string, opts: { relays?: readonly s
   const accept = (raw: unknown): NostrEvent | null => {
     try { const ev = plainEvent(raw); assertEventMatches(address, ev); return verifyEvent(ev) ? ev : null; } catch { return null; }
   };
-  const event = await fetchEvent(filter, [...new Set([...relays, ...(opts.relays ?? DEFAULT_RELAYS)])], opts.timeoutMs ?? 8000, accept);
+  const candidates = new Set(relays);
+  for (const relay of opts.relays ?? DEFAULT_RELAYS) candidates.add(relay);
+  const event = await fetchEvent(filter, [...candidates], opts.timeoutMs ?? 8000, accept);
   return verified(address, plainEvent(event), fetchBlob);
 }
 
@@ -177,6 +177,7 @@ export async function verifyDevice(address: string, copy: DeviceCopy): Promise<R
   return verified(address, event, async (sha) => {
     const b = copy.blobs.get(sha);
     if (!b) throw new Error(`blob ${sha.slice(0, 12)}… is not in the copy`);
-    return b;
+    // A caller can still hold and mutate the source view during async verification.
+    return new Uint8Array(b);
   });
 }

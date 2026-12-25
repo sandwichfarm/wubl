@@ -16,18 +16,16 @@
 //  7. the browser (no bridge) is as before: a passphrase.
 //
 //   WUBL_PORT=4393 node tests/e2e/keystore.mjs     (expects apps/studio/dist to be built; WUBL_SHOTS: where screenshots go)
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = process.env.WUBL_PORT ?? '4393';
 const shotDir = process.env.WUBL_SHOTS ?? join(tmpdir(), 'wubl-keystore-shots');
 mkdirSync(shotDir, { recursive: true });
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -133,7 +131,6 @@ async function openAccount(p) {
 const closeSignIn = (p) => p.locator('[data-nostr-close]').click({ timeout: 3000 }).catch(() => p.keyboard.press('Escape'));
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   browser = await chromium.launch({ headless: true, args: ['--headless=new'] });
 
   // ======== 1. A new install on a computer with a keystore
@@ -320,7 +317,8 @@ try {
     await shot(p, '08-keystore-lost-the-key.png', panel(p));
     await p.locator('[data-vault-keystore] [data-reset]').click();
     await p.locator('[data-reset-yes]').click();
-    await p.waitForFunction(() => !document.querySelector('[data-keystore-unavailable]'), null, { timeout: 10000 });
+    // Leaving KEYS clears the warning before the replacement vault is open.
+    await p.waitForFunction(() => !!document.querySelector('[data-keystore]') && !document.querySelector('[data-keystore-unavailable]'), null, { timeout: 10000 });
     check('RESET KEYS: a new vault, the connection kept without its key', !!pc.kept && (await status(p)) === 'NO KEY', await status(p));
     await ctx.close();
   }
@@ -366,7 +364,7 @@ try {
   check('the run finished', false, String(e?.stack ?? e).slice(0, 600));
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 console.log(`screenshots: ${shotDir}`);

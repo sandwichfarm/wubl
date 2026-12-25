@@ -31,8 +31,9 @@ const paid = (): SoundProvider => ({
 function studio(over: Partial<SoundSettings> = {}) {
   let settings: SoundSettings = { ...DEFAULT_SETTINGS, enabled: { paid: true }, ...over };
   const provider = paid();
+  const now = vi.fn(() => 1_000_000);
   const d: Deps = {
-    providers: () => [provider], settings: () => settings, mode: () => 'collaborate', project: () => 'p', now: () => 1_000_000,
+    providers: () => [provider], settings: () => settings, mode: () => 'collaborate', project: () => 'p', now,
     decode: async () => new Float32Array(16), store: async () => ({ ok: true, id: 'sha256:1' }), measure: async () => null,
     drop: async () => true, adopt: async (_c, cand) => ({ ok: true, id: cand.sample! }), persist: () => {}, notify: () => {}, sleep: async () => {},
   };
@@ -45,7 +46,7 @@ function studio(over: Partial<SoundSettings> = {}) {
     reveal(id: string) { this.focus = id; },
   };
   const store = { sound, setLayout: layout } as unknown as Store;
-  return { store, jobs, provider, sound, layout };
+  return { store, jobs, provider, sound, layout, now };
 }
 const brief = () => normaliseBrief({ type: 'percussion', description: 'a dry clap', name: 'dry clap', candidates: 1 });
 
@@ -120,6 +121,32 @@ describe('chat actions: sound approval', () => {
     expect(t.view(store, ref).state).toBe('settled');
     await jobs.idle();
     expect(provider.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the approved provider failure on its card and cannot charge a second time', async () => {
+    const { store, jobs, provider } = studio();
+    vi.spyOn(provider, 'status').mockResolvedValue({ state: 'failed', completed: 0, requested: 1, error: 'model unavailable' });
+    const { commission } = await jobs.commission(brief(), { actor: 'agent', provider: 'paid' });
+    const ref = soundApprovalRef(commission)!, type = actionType(ref.type)!;
+    await type.press(store, ref, 'approve');
+    await jobs.idle();
+    expect(type.view(store, ref)).toMatchObject({
+      state: 'settled', tone: 'bad', outcome: expect.stringMatching(/APPROVED.*FAILED.*model unavailable/), buttons: [],
+    });
+    await type.press(store, ref, 'approve');
+    expect(provider.submit).toHaveBeenCalledOnce();
+  });
+
+  it('retires a ready card when the unused sample reaches its retention limit', async () => {
+    const { store, jobs, now } = studio({ keep_days: 1 });
+    const { commission } = await jobs.commission(brief(), { actor: 'agent', provider: 'paid' });
+    const ref = soundApprovalRef(commission)!, type = actionType(ref.type)!;
+    await type.press(store, ref, 'approve');
+    await jobs.idle();
+    expect(commission.status).toBe('ready');
+    now.mockReturnValue(commission.created + 86_400_000);
+    expect(await jobs.cleanup(() => 64)).toEqual({ dropped: 1, freed: 64 });
+    expect(type.view(store, ref)).toMatchObject({ state: 'settled', outcome: 'EXPIRED', tone: 'warn', buttons: [] });
   });
 
   it('a card whose commission is gone, or is another with the same id, is inert', async () => {

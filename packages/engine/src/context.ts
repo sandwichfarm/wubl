@@ -5,7 +5,9 @@
  * a musician can read and edit every word of it. All of it is optional: older files have none.
  */
 import type { Project } from './project.ts';
-import { MAX_OBJECTIVES, normalizeObjective, type Objective } from './objectives.ts';
+import type { Objective } from './objectives.ts';
+import { normalize_brief, normalize_context, normalize_targets } from './generated/engine.js';
+import { snapshotReader } from './project-snapshot.ts';
 
 /** The musical brief. Every field is free text the musician (or an agent, asked to) writes. */
 export interface Brief {
@@ -110,101 +112,17 @@ export const MAX_NOTES = 500;
 export const MAX_VARIANTS = 12;
 export const LOCK_WORDS = ['tempo', 'arrangement', 'brief', 'info'] as const;
 
-const strs = (v: unknown, max = 40, len = 200): string[] | undefined =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, max).map((x) => x.slice(0, len)) : undefined;
-const text = (v: unknown, len = 4000): string | undefined => (typeof v === 'string' && v.trim() ? v.slice(0, len) : undefined);
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-
-function clean<T extends object>(o: T): T {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))) as T;
-}
-
-function normalizeRange(v: unknown): TargetRange | undefined {
-  if (!v || typeof v !== 'object') return undefined;
-  const o = v as Record<string, unknown>;
-  let min = finite(o.min) ? o.min : undefined, max = finite(o.max) ? o.max : undefined;
-  if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
-  return min === undefined && max === undefined ? undefined : clean<TargetRange>({ min, max });
-}
-
 export function normalizeTargets(t: unknown): Targets | undefined {
-  if (!t || typeof t !== 'object') return undefined;
-  const o = t as Record<string, unknown>;
-  const out: Record<string, unknown> = { profile: text(o.profile, 40), from: text(o.from, 200) };
-  for (const k of TARGET_KEYS) out[k] = normalizeRange(o[k]);
-  const c = clean(out) as Targets;
-  return Object.keys(c).length ? c : undefined;
+  return normalize_targets(t);
 }
 
 export function normalizeBrief(b: unknown): Brief | undefined {
-  if (!b || typeof b !== 'object') return undefined;
-  const o = b as Record<string, unknown>;
-  const production = o.production && typeof o.production === 'object'
-    ? Object.fromEntries(Object.entries(o.production as Record<string, unknown>).filter(([, v]) => typeof v === 'string').slice(0, 20).map(([k, v]) => [k.slice(0, 40), (v as string).slice(0, 200)]))
-    : undefined;
-  const out = clean<Brief>({
-    title: text(o.title, 120), genre: strs(o.genre, 8, 60), key: text(o.key, 40), bpm: finite(o.bpm) ? Math.min(300, Math.max(20, o.bpm)) : undefined,
-    mood: strs(o.mood, 12, 60), production: production && Object.keys(production).length ? production : undefined,
-    constraints: strs(o.constraints, 40, 300), references: strs(o.references, 20, 400), text: text(o.text),
-    targets: normalizeTargets(o.targets),
-  });
-  return Object.keys(out).length ? out : undefined;
-}
-
-function normalizeNote(n: unknown): ContextNote | null {
-  if (!n || typeof n !== 'object') return null;
-  const o = n as Record<string, unknown>;
-  const t = text(o.text, 2000);
-  if (!t || typeof o.id !== 'string') return null;
-  return clean<ContextNote>({
-    id: o.id, at: finite(o.at) ? o.at : 0, by: o.by === 'agent' ? 'agent' : 'you',
-    kind: o.kind === 'decision' || o.kind === 'preference' ? o.kind : 'note', text: t, why: text(o.why, 2000), about: text(o.about, 120),
-  });
-}
-
-function normalizeSection(s: unknown): Section | null {
-  if (!s || typeof s !== 'object') return null;
-  const o = s as Record<string, unknown>;
-  const name = text(o.name, 40);
-  if (!name || typeof o.id !== 'string' || !finite(o.startTick) || !finite(o.lengthTicks) || o.startTick < 0 || o.lengthTicks <= 0) return null;
-  return clean<Section>({
-    id: o.id, name, startTick: Math.round(o.startTick), lengthTicks: Math.round(o.lengthTicks),
-    energy: finite(o.energy) ? Math.min(1, Math.max(0, o.energy)) : undefined, description: text(o.description, 400),
-  });
+  return normalize_brief(b);
 }
 
 /** Fill in and drop malformed parts of a context; undefined when nothing is left. `checkVariant` validates a saved project. */
 export function normalizeContext(c: unknown, checkVariant: (p: unknown) => Project | null): ProjectContext | undefined {
-  if (!c || typeof c !== 'object') return undefined;
-  const o = c as Record<string, unknown>;
-  const roles = o.roles && typeof o.roles === 'object'
-    ? Object.fromEntries(Object.entries(o.roles as Record<string, unknown>).filter(([, v]) => typeof v === 'string' && v.trim()).slice(0, 64).map(([k, v]) => [k, (v as string).slice(0, 40)]))
-    : undefined;
-  const motifs = Array.isArray(o.motifs)
-    ? o.motifs.flatMap((m: Record<string, unknown> | null) => (m && typeof m === 'object' && text(m.name, 40) && typeof m.track === 'string'
-      ? [clean<Motif>({ name: text(m.name, 40)!, track: m.track, clip: typeof m.clip === 'string' ? m.clip : undefined, description: text(m.description, 400) })] : [])).slice(0, 32)
-    : undefined;
-  const variants = Array.isArray(o.variants)
-    ? o.variants.flatMap((v: Record<string, unknown> | null) => {
-      if (!v || typeof v !== 'object' || typeof v.id !== 'string' || !text(v.name, 40)) return [];
-      const p = checkVariant(v.project);
-      if (!p) return [];
-      const { context: _drop, ...project } = p;
-      return [clean<Variant>({ id: v.id, name: text(v.name, 40)!, at: finite(v.at) ? v.at : 0, by: v.by === 'agent' ? 'agent' : 'you', note: text(v.note, 400), project: project as Project })];
-    }).slice(0, MAX_VARIANTS)
-    : undefined;
-  const sections = Array.isArray(o.sections) ? o.sections.map(normalizeSection).filter((s): s is Section => !!s).sort((a, b) => a.startTick - b.startTick).slice(0, 64) : undefined;
-  const out = clean<ProjectContext>({
-    brief: normalizeBrief(o.brief),
-    roles: roles && Object.keys(roles).length ? roles : undefined,
-    notes: Array.isArray(o.notes) ? o.notes.map(normalizeNote).filter((n): n is ContextNote => !!n).slice(-MAX_NOTES) : undefined,
-    sections,
-    motifs,
-    locks: strs(o.locks, 256, 200),
-    variants,
-    objectives: Array.isArray(o.objectives) ? o.objectives.map((x) => normalizeObjective(x, checkVariant)).filter((x): x is Objective => !!x).slice(-MAX_OBJECTIVES) : undefined,
-  });
-  return Object.keys(out).length ? out : undefined;
+  return normalize_context(c, snapshotReader(checkVariant));
 }
 
 /** The project's context, or an empty one. */
@@ -212,7 +130,8 @@ export const contextOf = (p: Project): ProjectContext => p.context ?? {};
 
 /** A copy of `p` with its context changed by `fn` (dropped when empty). */
 export function withContext(p: Project, fn: (c: ProjectContext) => ProjectContext): Project {
-  const next = clean<ProjectContext>({ ...fn(contextOf(p)) });
+  const fields = Object.entries({ ...fn(contextOf(p)) });
+  const next: ProjectContext = Object.fromEntries(fields.filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0)));
   const { context: _old, ...rest } = p;
   return Object.keys(next).length ? { ...rest, context: next } : rest;
 }

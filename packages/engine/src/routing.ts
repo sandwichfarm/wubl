@@ -16,8 +16,8 @@
  * playback.
  */
 import { mixDevice, sendParam, type Arrangement } from './arrangement.ts';
-import { dbToGain, MASTER_RING, mixInto, mixRamp, RING_RETURNS, RING_TRACKS, RINGS, routingGains, type RoutingGains } from './mix.ts';
-import { DelayBank } from './strip.ts';
+import { dbToGain, MASTER_RING, mixInto, RING_RETURNS, RING_TRACKS, RINGS, routingGains, type RoutingGains } from './mix.ts';
+import { BusGraph, GroupTree, Layout } from './generated/engine.js';
 import { BUS_FX, emptyReturns, MAX_RETURNS, RETURN_NAMES, stripFields, TRACK_FX, type Bus, type DeviceRef, type Project, type Send, type Track } from './project.ts';
 
 export const RETURN_A = RING_TRACKS;
@@ -82,14 +82,36 @@ export function allChains(p: Project, opts: { frozen?: boolean } = {}): { readon
   return out;
 }
 
-/** Where a module is: its chain and slot (0 = instrument, 1.. = effects). */
-export function findModule(p: Project, id: string): { readonly chain: number; readonly slot: number; readonly ref: DeviceRef } | null {
-  for (const c of allChains(p, { frozen: true })) {
-    if (c.instrument?.id === id) return { chain: c.chain, slot: 0, ref: c.instrument };
-    const k = c.effects.findIndex((e) => e.id === id);
-    if (k >= 0) return { chain: c.chain, slot: k + 1, ref: c.effects[k]! };
+interface ModulePosition { readonly chain: number; readonly slot: number; readonly ref: DeviceRef }
+
+function findEffect(effects: readonly DeviceRef[], chain: number, id: string): ModulePosition | null {
+  for (let i = 0; i < effects.length; i++) {
+    const ref = effects[i]!;
+    if (ref.id === id) return { chain, slot: i + 1, ref };
   }
   return null;
+}
+
+/**
+ * Locate a module for edits or a parameter-lock read. Scan the live references
+ * directly in chain order so a mutable import's first matching ID still wins.
+ */
+export function findModule(p: Project, id: string): ModulePosition | null {
+  for (let chain = 0; chain < p.tracks.length; chain++) {
+    const { instrument, effects } = p.tracks[chain]!;
+    if (instrument?.id === id) return { chain, slot: 0, ref: instrument };
+    const effect = findEffect(effects, chain, id);
+    if (effect) return effect;
+  }
+  // Missing legacy returns have no effects. Avoid constructing empty buses.
+  const buses = p.returns;
+  if (buses) {
+    for (let r = 0; r < buses.length && r < MAX_RETURNS; r++) {
+      const effect = findEffect(buses[r]!.effects, RETURN_A + r, id);
+      if (effect) return effect;
+    }
+  }
+  return p.masterEffects ? findEffect(p.masterEffects, MASTER_CHAIN, id) : null;
 }
 
 /** A project with module `id` (wherever it is) changed by `fn`. */
@@ -177,50 +199,47 @@ export function withSlotShape(p: Project, id: string, patch: SlotPatch): Project
 
 // ---------------------------------------------------------------- output routing
 
-/** The ring a track's strip goes to: its group's track index, or the master. Invalid outputs go to the master. */
-export function outputOf(p: Project, i: number): number {
-  const t = p.tracks[i];
-  if (!t?.output) return MASTER_CHAIN;
-  const j = p.tracks.findIndex((g) => g.id === t.output);
-  if (j < 0 || j === i || !p.tracks[j]!.group) return MASTER_CHAIN;
-  // A loop (only possible in a hand-edited file before normalising) goes to the master.
-  for (let k = j, guard = 0; guard <= p.tracks.length; guard++) {
-    const o = p.tracks[k]!.output;
-    if (!o) return j;
-    k = p.tracks.findIndex((g) => g.id === o);
-    if (k < 0) return j;
-    if (k === i) return MASTER_CHAIN;
-  }
-  return MASTER_CHAIN;
+// Project tracks and plans are immutable snapshots. Keep their native topology
+// local to this realm, so the public plan remains structured-cloneable.
+const trees = new WeakMap<readonly Track[], GroupTree>();
+const layouts = new WeakMap<MixPlan, Layout>();
+
+function tree({ tracks }: Project): GroupTree {
+  const cached = trees.get(tracks);
+  if (cached) return cached;
+  const ids = new Map<string, number>();
+  tracks.forEach(({ id }, i) => { if (!ids.has(id)) ids.set(id, i); });
+  const raw = Int16Array.from(tracks, (t) => t.output ? ids.get(t.output) ?? -1 : -1);
+  const groups = Uint8Array.from(tracks, (t) => Number(!!t.group));
+  const result = new GroupTree(raw, groups);
+  trees.set(tracks, result);
+  return result;
 }
 
-/** The groups track `i` could go to: every group except itself and the groups inside it. */
+function layout(plan: MixPlan): Layout {
+  const cached = layouts.get(plan);
+  if (cached) return cached;
+  const result = new Layout(plan.out, plan.direct, Uint8Array.from(plan.groups), Uint8Array.from(plan.returns, Number), plan.masterRing);
+  layouts.set(plan, result);
+  return result;
+}
+
+/** Invalid outputs, including cycles, go to the master. */
+export function outputOf(p: Project, i: number): number { return tree(p).output(i); }
+
+/** The groups track `i` could go to, in project order. */
 export function outputChoices(p: Project, i: number): { readonly id: string; readonly index: number; readonly name: string }[] {
-  const t = p.tracks[i];
-  if (!t) return [];
-  const inside = (g: number) => {
-    for (let k = g, guard = 0; guard <= p.tracks.length; guard++) {
-      if (k === i) return true;
-      const o = outputOf(p, k);
-      if (o === MASTER_CHAIN) return false;
-      k = o;
-    }
-    return true;
-  };
-  return p.tracks.flatMap((g, index) => (g.group && index !== i && !inside(index) ? [{ id: g.id, index, name: g.name }] : []));
+  return Array.from(tree(p).choices(i), (index) => {
+    const { id, name } = p.tracks[index]!;
+    return { id, index, name };
+  });
 }
 
 /** How deep track `i` sits: 0 goes to the master, 1 is in a group, 2 in a group inside a group… */
-export function depthOf(p: Project, i: number): number {
-  let d = 0;
-  for (let k = outputOf(p, i); k !== MASTER_CHAIN && d <= p.tracks.length; k = outputOf(p, k)) d++;
-  return d;
-}
+export function depthOf(p: Project, i: number): number { return tree(p).depth(i); }
 
 /** The tracks (and groups) whose strips go straight into group `g`. */
-export function childrenOf(p: Project, g: number): number[] {
-  return p.tracks.flatMap((_, i) => (i !== g && outputOf(p, i) === g ? [i] : []));
-}
+export function childrenOf(p: Project, g: number): number[] { return Array.from(tree(p).children(g)); }
 
 // ---------------------------------------------------------------- gains and the plan
 
@@ -245,9 +264,10 @@ export function automatedStrips(arr: Arrangement | undefined): Set<string> {
  */
 export function projectGains(p: Project, auto?: MixAuto): RoutingGains {
   const rets = returnsOf(p);
-  const v = (id: string, param: string, base: number) => (auto?.size ? auto.get(mixAutoKey(id, param)) ?? base : base);
+  const v = (id: string, param: string, base: number) => auto?.get(mixAutoKey(id, param)) ?? base;
+  const outputs = tree(p).outputs();
   const tracks = p.tracks.map((t, i) => {
-    const out = outputOf(p, i);
+    const out = outputs[i]!;
     const parent = out === MASTER_CHAIN ? -1 : out;
     const muted = t.mute || !!t.instrument?.bypass;
     if (!auto?.size) return { ...t, mute: muted, parent };
@@ -284,32 +304,39 @@ export interface MixPlan {
   readonly busy: boolean;
 }
 
-export function mixPlan(p: Project): MixPlan {
-  const n = p.tracks.length;
-  const out = new Int16Array(RING_TRACKS).fill(MASTER_CHAIN);
-  for (let i = 0; i < n; i++) out[i] = outputOf(p, i);
-  const rets = returnsOf(p);
-  const masterFx = (p.masterEffects ?? []).some((e) => !e.bypass);
-  const auto = automatedStrips(p.arrangement);
-  const sendAuto = new Set<string>();
-  for (const l of p.arrangement?.automation ?? []) if (l.device.startsWith('mix:') && l.param.startsWith('send:') && l.points.length) sendAuto.add(l.param.slice(5));
-  const direct = new Uint8Array(RINGS);
-  let masterRing = masterFx;
-  for (let i = 0; i < n; i++) {
-    const d = !masterFx && out[i] === MASTER_CHAIN && !auto.has(p.tracks[i]!.id);
-    direct[i] = d ? 1 : 0;
-    if (!d && out[i] === MASTER_CHAIN) masterRing = true;
-  }
-  const returns = rets.map((b, r) => b.effects.some((e) => !e.bypass) || sendAuto.has(b.id) || p.tracks.some((t) => sendOf(t, r) !== null));
-  rets.forEach((b, r) => {
-    const d = !masterFx && !auto.has(b.id);
-    direct[RETURN_A + r] = d ? 1 : 0;
-    if (!d && returns[r]) masterRing = true;
+/** Compact return mask per strip. An automated edge participates in delay
+ * compensation even at a point in the song where its gain is zero. */
+function sendMasks(p: Project, buses: readonly Bus[], automation?: ReadonlySet<string>): Uint8Array {
+  return Uint8Array.from(p.tracks, (track) => {
+    let mask = 0;
+    for (let r = 0; r < buses.length; r++) {
+      if (sendOf(track, r) || automation?.has(mixAutoKey(track.id, sendParam(buses[r]!.id)))) mask |= 1 << r;
+    }
+    return mask;
   });
-  direct[MASTER_CHAIN] = 1;
-  const groups = p.tracks.flatMap((t, i) => (t.group ? [i] : [])).sort((a, b) => depthOf(p, b) - depthOf(p, a) || a - b);
-  const busy = masterRing || groups.length > 0 || returns.some(Boolean);
-  return { out, direct, groups, returns, masterFx, masterRing, busy };
+}
+
+function sendLanes(p: Project) {
+  return p.arrangement?.automation?.filter((l) => l.device.startsWith('mix:') && l.param.startsWith('send:') && l.points.length) ?? [];
+}
+
+export function mixPlan(p: Project): MixPlan {
+  const buses = returnsOf(p);
+  const auto = automatedStrips(p.arrangement);
+  const automated = new Uint8Array(RINGS);
+  p.tracks.forEach((t, i) => { automated[i] = Number(auto.has(t.id)); });
+  buses.forEach((b, r) => { automated[RETURN_A + r] = Number(auto.has(b.id)); });
+  const sendAuto = new Set(sendLanes(p).map((l) => l.param.slice(5)));
+  const tails = Uint8Array.from(buses, (b) => Number(sendAuto.has(b.id) || b.effects.some((e) => !e.bypass)));
+  const masterFx = (p.masterEffects ?? []).some((e) => !e.bypass);
+  const groups = tree(p);
+  const native = groups.plan(automated, sendMasks(p, buses), tails, masterFx);
+  const plan = {
+    out: groups.outputs(), direct: native.direct(), groups: Array.from(native.groups()),
+    returns: Array.from(native.returns(), Boolean), masterFx, masterRing: native.master_ring(), busy: native.busy(),
+  };
+  layouts.set(plan, native);
+  return plan;
 }
 
 /**
@@ -366,185 +393,85 @@ export function mixLatency(p: Project, chainLatency: (chain: number) => number):
     if (v > 0) some = true;
   }
   if (!some) return NO_LATENCY;
-  const n = p.tracks.length;
-  const A = new Int32Array(RINGS);
-  const out = new Int32Array(RINGS);
-  const sends = new Int32Array(RING_TRACKS * RING_RETURNS);
-  const done = (x: number) => A[x]! + C[x]!;
-  // Groups, deepest first: a group's children (tracks or deeper groups) are known before it.
-  const groups = p.tracks.flatMap((t, i) => (t.group ? [i] : [])).sort((a, b) => depthOf(p, b) - depthOf(p, a) || a - b);
-  for (const g of groups) {
-    const kids = childrenOf(p, g);
-    A[g] = kids.reduce((m, k) => Math.max(m, done(k)), 0);
-    for (const k of kids) out[k] = A[g]! - done(k);
-  }
-  // Returns: their senders (a send that is on, or automated).
-  const rets = returnsOf(p);
-  const sendAuto = new Set<string>();
-  for (const l of p.arrangement?.automation ?? []) if (l.device.startsWith('mix:') && l.param.startsWith('send:') && l.points.length) sendAuto.add(`${l.device.slice(4)}\u0000${l.param.slice(5)}`);
-  rets.forEach((b, r) => {
-    const senders = p.tracks.flatMap((t, i) => (sendOf(t, r) !== null || sendAuto.has(`${t.id}\u0000${b.id}`) ? [i] : []));
-    const ring = RETURN_A + r;
-    A[ring] = senders.reduce((m, k) => Math.max(m, done(k)), 0);
-    for (const k of senders) sends[k * RING_RETURNS + r] = A[ring]! - done(k);
-  });
-  // The master: every strip that goes to it, and the returns.
-  const toMaster = [...Array.from({ length: n }, (_, i) => i).filter((i) => outputOf(p, i) === MASTER_CHAIN), ...rets.map((_, r) => RETURN_A + r)];
-  const total = toMaster.reduce((m, k) => Math.max(m, done(k)), 0);
-  A[MASTER_CHAIN] = total;
-  for (const k of toMaster) out[k] = total - done(k);
-  const any = out.some((v) => v > 0) || sends.some((v) => v > 0);
-  return { chain: C, arrival: A, out, sends, total, any };
+  const buses = returnsOf(p);
+  const auto = new Set(sendLanes(p).map((l) => mixAutoKey(l.device.slice(4), l.param)));
+  const latency = tree(p).latency(C, sendMasks(p, buses, auto), buses.length);
+  try {
+    return { chain: C, arrival: latency.arrival(), out: latency.out(), sends: latency.sends(), total: latency.total(), any: latency.any() };
+  } finally { latency.free(); }
 }
 
 // ---------------------------------------------------------------- the graph
 
-interface Entry {
-  readonly frames: number;
-  readonly g0: RoutingGains;
-  readonly g1: RoutingGains;
-  readonly plan: MixPlan;
-  /** Chain outputs in (null: failed), by ring. */
-  readonly pcm: (Float32Array | null | undefined)[];
-  /** Per consumer ring: the producer rings still awaited. */
-  readonly waits: Map<number, Set<number>>;
-  /** Per consumer ring: its producers, in ring order. */
-  readonly feeds: Map<number, number[]>;
-  /** Rings that will deliver a chain output this block and have not yet. */
-  readonly pending: Set<number>;
-  /** Track rings that render from devices (or a freeze) this block. */
-  readonly sources: Set<number>;
-  /** Latency compensation for this block. */
-  readonly lat: MixLatency;
-}
+const NO_RAMP = new Float32Array();
+const NO_DELAYS = new Int32Array();
 
 /**
- * Collects each block's chain outputs and makes the bus inputs: a group's is
- * its children through their faders, a return's the sends' sum, and the
- * master ring's whatever goes to the master but is not summed by the mixer.
- * A source that fails counts as silence. Pure: the shell runs each input
- * through that bus's chain and hands its output back with `done`.
+ * Bus scheduling, snapshots and delay lines stay in the graph. The host
+ * dispatches one bus at a time so synchronous replies may re-enter `done`.
  */
 export class MixGraph {
-  private readonly entries = new Map<number, Entry>();
-  /** Latency compensation: one delay line per delayed edge. */
-  private readonly delays = new DelayBank();
+  private readonly graph = new BusGraph();
 
   constructor(private readonly out: {
-    /** Bus `chain` (a group, a return or the master chain)'s input for block `t0`, to run through its chain. */
     readonly start: (chain: number, t0: number, pcm: Float32Array) => void;
   }) {}
 
-  /**
-   * Start block `t0`. `sources`: the track rings that will deliver. `g0`/`g1`:
-   * the gains at the start and the end of the block (equal unless a strip is
-   * automated). Nothing is opened when no strip is summed in the shell.
-   */
   open(t0: number, frames: number, sources: readonly number[], plan: MixPlan, g0: RoutingGains, g1: RoutingGains = g0, lat: MixLatency = NO_LATENCY): void {
     if (!plan.busy) return;
-    const consumers: number[] = [...plan.groups];
-    plan.returns.forEach((live, r) => { if (live) consumers.push(RETURN_A + r); });
-    if (plan.masterRing) consumers.push(MASTER_CHAIN);
-    const feeds = new Map<number, number[]>(consumers.map((c) => [c, []]));
-    const producers = [...sources, ...consumers.filter((c) => c !== MASTER_CHAIN)].sort((a, b) => a - b);
-    for (const p of producers) {
-      if (isTrackChain(p)) {
-        const to = plan.out[p]!;
-        if (to !== MASTER_CHAIN) feeds.get(to)?.push(p);
-        else if (!plan.direct[p] && plan.masterRing) feeds.get(MASTER_CHAIN)!.push(p);
-        plan.returns.forEach((live, r) => {
-          if (live && (g0.sends[p * RING_RETURNS + r]! > 0 || g1.sends[p * RING_RETURNS + r]! > 0)) feeds.get(RETURN_A + r)!.push(p);
-        });
-      } else if (isReturn(p) && !plan.direct[p] && plan.masterRing) {
-        feeds.get(MASTER_CHAIN)!.push(p);
-      }
+    const id = this.graph.begin(t0, frames, sources.slice(), layout(plan));
+    if (lat.any || lat.delayKeys) {
+      this.graph.align(id, lat.delayKeys?.slice() ?? [], lat.any ? lat.out : NO_DELAYS, lat.any ? lat.sends : NO_DELAYS);
     }
-    for (const list of feeds.values()) list.sort((a, b) => a - b);
-    const e: Entry = { frames, g0, g1, plan, pcm: [], waits: new Map([...feeds].map(([c, list]) => [c, new Set(list)])), feeds, pending: new Set([...sources, ...consumers]), sources: new Set(sources), lat };
-    this.entries.set(t0, e);
-    // Buses with nothing to wait for start now (a group of empty tracks, a return with only a tail). `start` may
-    // answer at once (a bus with no running stage), which can fire a later consumer before this loop gets to it:
-    // a consumer with no entry left has fired already.
-    for (const c of consumers) if (e.waits.get(c)?.size === 0) this.fire(t0, e, c);
+    this.start(t0, RINGS, this.graph.schedule(id, g0.rings, g0.sends, g0 === g1 ? NO_RAMP : g1.rings, g0 === g1 ? NO_RAMP : g1.sends));
   }
 
-  /** Whether block `t0` wants ring `i`'s chain output. */
-  wants(i: number, t0: number): boolean { return this.entries.get(t0)?.pending.has(i) ?? false; }
+  wants(i: number, t0: number): boolean { return this.graph.wants(i, t0); }
 
-  /** Ring `i`'s chain output for `t0` (null: it failed, use silence). */
-  done(i: number, t0: number, pcm: Float32Array | null, transferAfter = false): void {
-    const e = this.entries.get(t0);
-    if (!e || !e.pending.delete(i)) return;
-    e.pcm[i] = pcm;
-    for (const [c, w] of e.waits) {
-      if (!w.delete(i)) continue;
-      if (w.size === 0) this.fire(t0, e, c);
-    }
-    // A caller handing the buffer to the mixer may detach it on return. A sum that fired synchronously
-    // has finished reading. Only copy if a later consumer is still waiting for a different source.
-    if (transferAfter && pcm) {
-      for (const c of e.waits.keys()) {
-        if (e.feeds.get(c)!.includes(i)) { e.pcm[i] = pcm.slice(); break; }
-      }
-    }
-    if (e.pending.size === 0) this.entries.delete(t0);
+  /** Rust owns any samples needed by deferred sums before the host transfers the original. */
+  done(i: number, t0: number, pcm: Float32Array | null, _transferAfter = false): void {
+    this.start(t0, i, this.graph.done(i, t0, pcm));
   }
 
-  /** A track whose device stopped: blocks waiting for it go on with silence. */
+  /** A stopped source contributes silence to each affected block. */
   failTrack(i: number, keys?: readonly number[]): void {
-    const key = keys?.[i] ?? i;
-    for (const [t0, e] of [...this.entries]) {
-      if (this.entries.get(t0) !== e) continue;
-      const source = keys ? [...e.sources].find((ring) => (e.lat.delayKeys?.[ring] ?? ring) === key) : i;
-      if (source !== undefined && e.sources.has(source)) this.done(source, t0, null);
+    const failures = this.graph.failures(i, keys ? keys[i] ?? i : undefined);
+    for (let k = 0; k < failures.length; k += 3) {
+      const source = failures[k + 2]!;
+      this.start(failures[k]!, source, this.graph.fail(failures[k + 1]!, source));
     }
   }
 
-  /** Forget blocks that start before `frame` (too late to be heard). */
-  dropBefore(frame: number): void {
-    for (const t0 of this.entries.keys()) if (t0 < frame) this.entries.delete(t0);
-  }
+  dropBefore(frame: number): void { this.graph.drop_before(frame); }
+  clear(): void { this.graph.clear(); }
+  get size(): number { return this.graph.size(); }
 
-  clear(): void { this.entries.clear(); this.delays.clear(); }
-
-  /**
-   * A strip the mixer sums itself (a direct ring): its block delayed by its edge to the master (`lat.out`), so it
-   * lines up with the rest of the mix. `pcm` itself when there is no delay. The exporter goes through here too.
-   */
+  /** Direct strips keep their source identity when no delay applies. */
   delayDirect(ring: number, t0: number, pcm: Float32Array, frames: number, lat: MixLatency): Float32Array {
     if (!lat.any) return pcm;
-    return this.delays.process(`${lat.delayKeys?.[ring] ?? ring}>out`, t0, pcm, frames, lat.out[ring]!) ?? pcm;
+    const key = lat.delayKeys?.[ring] ?? ring;
+    const delay = lat.out[ring]!;
+    if (delay > 0) return this.graph.delay_direct(key, t0, pcm, frames, delay);
+    this.graph.forget_direct(key);
+    return pcm;
   }
 
-  get size(): number { return this.entries.size; }
-
-  /** Sum consumer `c`'s producers (in ring order) and start its chain. */
-  private fire(t0: number, e: Entry, c: number): void {
-    e.waits.delete(c);
-    const input = new Float32Array(e.frames * 2);
-    const { g0, g1, lat } = e;
-    for (const p of e.feeds.get(c)!) {
-      let pcm = e.pcm[p] ?? null;
-      // Latency compensation: this edge's delay (the line keeps time through a failed block, as silence).
-      if (lat.any) pcm = this.delays.process(`${lat.delayKeys?.[p] ?? p}>${lat.delayKeys?.[c] ?? c}`, t0, pcm, e.frames, isReturn(c) ? lat.sends[p * RING_RETURNS + (c - RETURN_A)]! : lat.out[p]!);
-      if (!pcm) continue;
-      if (isReturn(c)) {
-        const k = p * RING_RETURNS + (c - RETURN_A);
-        mixRamp(input, 0, pcm, 0, e.frames, g0.sends[k]!, g0.sends[k]!, g1.sends[k]!, g1.sends[k]!);
-      } else {
-        mixRamp(input, 0, pcm, 0, e.frames, g0.rings[p * 2]!, g0.rings[p * 2 + 1]!, g1.rings[p * 2]!, g1.rings[p * 2 + 1]!);
-      }
+  private start(t0: number, source: number, pcm: Float32Array | undefined): void {
+    while (pcm) {
+      const id = this.graph.generation();
+      this.out.start(this.graph.bus(), t0, pcm);
+      pcm = this.graph.next(id, source);
     }
-    this.out.start(c, t0, input);
   }
 }
 
 /**
  * The full mix of one block the way the mixer plays it: the direct rings
- * through their faders, then the master ring at unity, in ring order. Used by
- * the exporter, so a render matches playback.
+ * through their faders, then the master ring at unity, in ring order. The
+ * exporter invokes the same mixer math on its resident Rust buffers.
  */
 export function mixDirect(dst: Float32Array, dstOff: number, rings: readonly (Float32Array | undefined)[], frames: number, direct: Uint8Array, gains: Float32Array): void {
+  // Views can overlap dst. The signal kernel must see each preceding write.
   for (let r = 0; r < RINGS; r++) {
     const pcm = rings[r];
     if (!pcm || !direct[r]) continue;

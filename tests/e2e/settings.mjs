@@ -4,17 +4,18 @@
 //
 //   node scripts/build-devices.mjs && pnpm --filter @wubl/studio build
 //   WUBL_PORT=4396 node tests/e2e/settings.mjs        (WUBL_SHOTS=1 writes docs/settings/*.png)
-import { spawn } from 'node:child_process';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { legacyAgentStorage } from './fixtures/legacy-agent.mjs';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const root = process.env.WUBL_ROOT ? resolve(process.env.WUBL_ROOT) : here;
 const shots = process.env.WUBL_SHOTS === '1';
 const PORT = process.env.WUBL_PORT ?? '4396';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT, root: join(root, 'apps/studio') });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shotDir = join(here, 'docs/settings');
@@ -45,10 +46,11 @@ function reply(body) {
 }
 
 try {
-  for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   // The minimum viewport (viewport.ts): the window has to fit there.
-  const context = await browser.newContext({ viewport: { width: 1180, height: 600 }, deviceScaleFactor: 2, acceptDownloads: true });
+  // A preference people already have, in today's key: it must still be read.
+  const storageState = legacyAgentStorage(PORT, [{ name: 'wubl.agent.team', value: JSON.stringify({ max: 6, mode: 'own' }) }]);
+  const context = await browser.newContext({ viewport: { width: 1180, height: 600 }, deviceScaleFactor: 2, acceptDownloads: true, storageState });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -58,10 +60,6 @@ try {
     await route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'request-id': 'req_stub' }, body: JSON.stringify(reply(JSON.parse(req.postData()))) });
   });
   await page.goto(`http://127.0.0.1:${PORT}/?starter`);
-  await page.evaluate(() => new Promise((done) => { localStorage.clear(); const q = indexedDB.deleteDatabase('wubl'); q.onsuccess = q.onerror = () => done(); setTimeout(done, 5000); }));
-  // A preference people already have, in today's key: it must still be read.
-  await page.evaluate(() => { localStorage.setItem('wubl.agent.team', JSON.stringify({ max: 6, mode: 'own' })); localStorage.setItem('wubl.agent', JSON.stringify({ apiKey: 'sk-ant-test', model: 'claude-opus-5-5', effort: 'medium', baseURL: 'https://stub.wubl.test' })); });
-  await page.reload();
   await page.mouse.click(600, 300);
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 30000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -74,7 +72,8 @@ try {
   check('⚙ opens SETTINGS', await win.isVisible());
   const box = await win.boundingBox();
   check('the window fits the 1180×600 minimum', box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1180 && box.y + box.height <= 600, JSON.stringify(box));
-  check('sections in order', (await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.dataset.settingsSection))).join(',') === 'audio,keys,layout,agent,connect,sound');
+  const sections = await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.dataset.settingsSection));
+  check('sections in order', sections.join(',') === 'audio,keys,layout,agent,connect,sharing,sound', sections.join(', '));
   await page.keyboard.press('Escape');
   check('ESC closes it', !(await win.isVisible()));
   await page.keyboard.press('Meta+,');
@@ -184,7 +183,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
 process.exit(failures ? 1 : 0);

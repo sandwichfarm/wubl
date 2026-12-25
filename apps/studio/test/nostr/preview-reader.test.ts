@@ -415,3 +415,24 @@ describe('cancellable worker scheduling', () => {
     expect(starts).toHaveLength(1);
   });
 });
+
+it('evicts the least recently played sample after the 64-file cache fills', async () => {
+  const files = new Map<string, Uint8Array>();
+  const events = Array.from({ length: 65 }, (_, i) => {
+    const data = Float32Array.of(i / 128, -i / 128);
+    const bytes = encodeWav(data, SAMPLE_RATE, 'f32');
+    const f = file(bytes, { m: 'audio/wav', path: 'tick.wav', pcm: hash(new Uint8Array(data.buffer)) });
+    files.set(f.x, bytes);
+    return signed(sound('tick-' + i, f));
+  });
+  const get = vi.fn<ByteProvider>(loc => files.get(loc.x));
+  const { s, id } = await world(events, get);
+  const play = (i: number) => s.previewAudio(...id(events[i]!));
+  for (let i = 0; i < 64; i++) await play(i);
+  await play(0);
+  await play(64);
+  await play(0);
+  expect(get).toHaveBeenCalledTimes(65);
+  expect(await play(1)).toEqual(Float32Array.of(1 / 128, -1 / 128));
+  expect(get).toHaveBeenCalledTimes(66);
+});

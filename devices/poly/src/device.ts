@@ -55,7 +55,11 @@ class Voice {
   /** Semitones per control tick while gliding. */
   step = 0;
   ctl = 0;
-  pitch = NaN; hz = 0;
+  pitch = NaN;
+  unison = false;
+  private cutoff = NaN;
+  private octaves = NaN;
+  private resonance = NaN;
   /** Phase increments in cycles per sample, fixed until the next control tick. */
   cycles1 = 0; cycles1b = 0; cycles2 = 0; cycles2b = 0; subCycles = 0;
   readonly o1 = new Osc(); readonly o1b = new Osc(); readonly o2 = new Osc(); readonly o2b = new Osc(); readonly so = new Osc();
@@ -70,11 +74,27 @@ class Voice {
     this.pan = (i % 2 === 0 ? -1 : 1) * (0.35 + 0.65 * ((i >> 1) / 3));
   }
   active(): boolean { return this.amp.active; }
+
+  // Reset only clears filter integrators. The coefficients remain valid
+  // across a quiet voice, a new note or a panic until these inputs change.
+  tuneFilters(p: Patch): void {
+    const env = this.fenv.value * p.envamt * (0.5 + 0.5 * this.vel) * ENV_OCTAVES;
+    const key = (p.keytrk * (this.cur - 60)) / 12;
+    const shift = env + key + 2 * this.slide;
+    if (shift === this.octaves && p.cutoff === this.cutoff && p.res === this.resonance) return;
+    this.octaves = shift;
+    this.cutoff = p.cutoff;
+    this.resonance = p.res;
+    const fc = p.cutoff * Math.pow(2, shift);
+    this.fl.set(fc, p.res);
+    this.fr.set(fc, p.res);
+  }
 }
 
 export const definition: DeviceDefinition = {
   name: 'poly',
   role: 'instrument',
+  offlineSpans: true,
   color: '#3D7BFF',
   surface: { w: 760, h: 240 },
   params,
@@ -98,6 +118,8 @@ export const definition: DeviceDefinition = {
     // multiply/divide order at each control tick, including bends and glides.
     let tune1 = 1, tune2 = 1, unisonRatio = 1;
     const retune = () => {
+      // A patch change takes effect on each voice's own next control tick.
+      for (const v of voices) v.pitch = NaN;
       const det = p.detune / 1200;
       tune1 = Math.pow(2, -det / 2);
       tune2 = Math.pow(2, p.tune2 / 12 + det / 2);
@@ -117,17 +139,20 @@ export const definition: DeviceDefinition = {
       v.slide += (v.targetSlide - v.slide) * slew;
       v.pressure += (v.targetPressure - v.pressure) * slew;
       const pitch = v.cur + v.bend;
-      if (v.pitch !== pitch) { v.pitch = pitch; v.hz = midiToHz(pitch); }
-      // Apply unison detune in Hz before dividing by the sample rate.
-      const hz1 = v.hz * tune1, hz2 = v.hz * tune2;
-      v.cycles1 = hz1 / sr;
-      v.cycles2 = hz2 / sr;
-      if (p.unison) { v.cycles1b = hz1 * unisonRatio / sr; v.cycles2b = hz2 / unisonRatio / sr; }
-      v.subCycles = v.hz * 0.5 / sr;
-      const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
-      const key = (p.keytrk * (v.cur - 60)) / 12;
-      const fc = p.cutoff * Math.pow(2, env + key + 2 * v.slide);
-      v.fl.set(fc, p.res); v.fr.set(fc, p.res);
+      if (v.pitch !== pitch || v.unison !== p.unison) {
+        v.pitch = pitch;
+        v.unison = p.unison;
+        const hz = midiToHz(pitch);
+        const hz1 = hz * tune1, hz2 = hz * tune2;
+        v.cycles1 = hz1 / sr;
+        v.cycles2 = hz2 / sr;
+        if (p.unison) {
+          v.cycles1b = hz1 * unisonRatio / sr;
+          v.cycles2b = hz2 / unisonRatio / sr;
+        }
+        v.subCycles = hz * 0.5 / sr;
+      }
+      v.tuneFilters(p);
     };
 
     const setEnv = (key: 'attack' | 'decay' | 'sustain' | 'release', which: 'amp' | 'fenv', value: number): void => {

@@ -2,7 +2,7 @@ import './nostr/no-network.ts';
 import { describe, expect, it } from 'vitest';
 import { cleanLicense, emptyProject, normalizeMeta, SAMPLE_RATE, encodeWav } from '@wubl/engine';
 import { validateUnsigned, type UnsignedEvent } from '@wubl/nostr';
-import { ALL_RIGHTS_RESERVED, ccTerms, copyrightNotice, licenseId, licenseOf, sampleLicense, SHORTLIST, termsLine } from '../src/licenses/catalogue.ts';
+import { ALL_RIGHTS_RESERVED, ccTerms, copyrightNotice, licenseId, licenseMatches, licenseOf, sampleLicense, SHORTLIST, termsLine } from '../src/licenses/catalogue.ts';
 import { originRule, restrictive } from '../src/licenses/rules.ts';
 import { everyLicense, searchLicenses } from '../src/licenses/spdx.ts';
 import { licensedWav } from '../src/licenses/wav.ts';
@@ -19,6 +19,16 @@ const THEM = 'b'.repeat(64);
 const SONG = `33572:${THEM}:tram`;
 
 describe('licence catalogue', () => {
+  it('distinguishes a custom URL from a long-tail SPDX id and matches older sample labels', () => {
+    const url = 'https://example.test/terms/loops';
+    expect(licenseOf(url)).toMatchObject({ short: 'custom licence', url });
+    expect(licenseOf('Zlib')).toMatchObject({ short: 'Zlib', url: 'https://spdx.org/licenses/Zlib.html' });
+    expect(licenseMatches(' CC-BY ', 'cc-by-4.0')).toBe(true);
+    expect(licenseMatches('cc-by-nc', 'CC-BY-4.0')).toBe(false);
+    expect(licenseMatches('own', 'royalty-free')).toBe(false);
+    expect(licenseMatches(undefined, 'unknown')).toBe(false);
+  });
+
   it('opens with copyright, then the Creative Commons music uses, public domain near the top', () => {
     const ids = SHORTLIST.map((l) => l.id);
     expect(ids[0]).toBe(ALL_RIGHTS_RESERVED);

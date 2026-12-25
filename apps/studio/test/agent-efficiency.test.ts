@@ -87,6 +87,7 @@ describe('usage', () => {
     expect(t.cost).toBeCloseTo(0.03);
     expect(total([u(5, 5)]).cost).toBeUndefined();
     expect(line(t)).toBe('↑2.5k ↓30 · $0.030');
+    expect(line(total([u(1000, 10, .997), u(1500, 20, .04)]))).toBe('↑2.5k ↓30 · $1.04');
   });
   it('formats', () => {
     expect([999, 1234, 56789, 1_250_000].map(tokens)).toEqual(['999', '1.2k', '57k', '1.25M']);

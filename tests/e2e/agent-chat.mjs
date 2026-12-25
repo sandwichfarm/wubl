@@ -4,7 +4,7 @@
 //
 //   node tests/e2e/agent-chat.mjs            (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 node tests/e2e/agent-chat.mjs   also writes docs/agent-chat/*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1';
 const shotDir = join(root, 'docs/agent-chat');
 if (shots) mkdirSync(shotDir, { recursive: true });
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -54,7 +53,6 @@ async function turn(text) {
 const finished = () => page.waitForFunction(() => !document.querySelector('[data-working]') && document.querySelector('[data-agent] .go:not(.stop)'), null, { timeout: 60000 });
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
 
   for (const [w, h] of [[1440, 900], [1180, 600]]) {
@@ -185,7 +183,7 @@ try {
   console.log('FAIL ', e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

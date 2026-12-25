@@ -19,7 +19,7 @@ describe(definition.name, () => {
 });
 ```
 
-There are two layers. `checkDevice` runs the conformance suite on a `DeviceDefinition` in Node, in milliseconds: the inner loop. [`wubl check`](/reference/cli#wubl-check) runs the same suite on the built HTML file over a real NAP-INC channel in headless Chromium, plus upstream napplet-conformance: the gate.
+Use `checkDevice` in Node for a fast check of a `DeviceDefinition`. Then run [`wubl check`](/reference/cli#wubl-check) in headless Chromium to test the built HTML against the FLOW harness and upstream napplet-conformance.
 
 ## @wubl/device/conformance
 
@@ -93,7 +93,9 @@ pnpm wubl check dist/device.html       # a built file, no build step
 
 `wubl check` (`packages/cli/src/main.ts`) builds `dist/device.html` unless `--no-build` is given, then calls `runConformance` from `@wubl/conformance` (`packages/conformance/src/run.ts`). The standalone binary `wubl-conformance <module.html | dir>` runs the same report; it exits 0 when conformant, 1 when not, and 2 on a usage or runtime error.
 
-**Pass 1, wubl protocol over NAP-INC** (`packages/conformance/src/page.ts`). The page mounts the file in frames with a fake NAP-INC runtime, opens the channel by hand, and requires a `hello` within 5 s and a valid hello. It then boots a pool of fresh instances and runs `runChecks` over them, so the table above applies to the shipped artifact, with the budget measured in Chromium. Last, it mounts the file with no runtime and checks that the outside-wubl notice appears: a warning, not a failure.
+**Pass 1 checks the device protocol over NAP-FLOW.** The conformance page mounts the file in fresh frames and supplies a synchronous, in-page implementation of the Web binding (`packages/conformance/src/page.ts`). It expects a valid `hello` within 5 seconds and runs `runChecks` on a pool of instances. Controls use signals and renders use timed pulls with matching block replies. The browser measures the budget. A separate mount without any runtime checks the outside-wubl notice and warns if absent.
+
+Read `module.transport` in the JSON report. The SDK sends `"flow"` directly. The guest adapter stamps `"legacy"` when an older module uses its compatibility API. An omitted marker gives no evidence either way. See [versioning](/protocol/versioning#identifying-the-binding).
 
 **Pass 2, napplet conformance, upstream and unchanged** (`@napplet/conformance-cli`): the sandbox without same-origin, boot after the injected `window.napplet`, no forbidden globals, well-formed envelopes, no navigation. Manifest checks are skipped until a manifest exists.
 

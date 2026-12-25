@@ -15,17 +15,17 @@ export function encodePcm(pcm: Float32Array, enc: Encoding): Pcm;
 export function decodePcm(pcm: unknown, frames: number): Float32Array | null;
 ```
 
-PCM appears in three fields: `block.pcm` (device → shell), and `render.input` and `render.sidechain` (shell → device). All three use the encoding fixed by `configure.encoding`, and all three are interleaved stereo, `frames × 2` samples, left first.
+The negotiated encoding covers `block.pcm` (device → shell) and `render.input` and `render.sidechain` (shell → device). Each holds interleaved stereo, `frames × 2` samples, left first. A `sample.load` signal always carries a `Float32Array` regardless of the negotiated block encoding.
 
 ## f32
 
-A `Float32Array` of length `frames × 2`, sent as the payload value itself. It relies on the NAP-INC runtime delivering payloads by structured clone, which keeps typed arrays intact. On kehto it is bit-exact and the cheapest encoding (`docs/01-architecture.md`, §0 and D3). It is the encoding the studio picks whenever the device offers it.
+The studio prefers `f32` when offered. Each PCM field contains a `Float32Array` with `frames × 2` elements. The experimental binding preserves these typed arrays across the private port using the rules in [Web transfer draft #166](https://github.com/napplet/naps/pull/166). That draft closed without merging. Wubl transfers the samples without JSON encoding.
 
-The SDK sends a copy of its render buffer (`scratch.slice()`), so the buffer can be reused for the next block.
+The default send clones the value, so the sender can reuse its scratch storage. The SDK allocates an exclusive `f32` buffer per output block and passes `{ transfer: [pcm.buffer] }` to `handle.reply`. A successful transfer detaches the entire buffer, including any views sharing it. Transfer only buffers you own exclusively. Omit the option for shared or reusable storage.
 
 ## i16b64
 
-A base64 string of little-endian signed 16-bit samples, `frames × 2` of them (`frames × 4` bytes before base64). It exists for runtimes that do not preserve typed arrays across the channel: NAP-INC itself types the payload as any JSON-compatible value, so typed-array survival is runtime behaviour, not contract.
+Older modules can negotiate `i16b64`, a base64 string of little-endian signed 16-bit samples, `frames × 2` of them (`frames × 4` bytes before base64). The same FLOW binding carries this string.
 
 ```ts
 // encode (encodePcm): clamp, then scale by 32767
@@ -51,5 +51,5 @@ The order of `hello.encodings` therefore does not change the outcome in this she
 ## Which to offer
 
 - Offer both (the SDK default). The shell picks `f32` where it can.
-- Offer only `i16b64` if your runtime cannot send a `Float32Array` through NAP-INC.
-- Offer only `f32` if you need values beyond ±1 to survive the trip; the shell still clips at the master output.
+- Keep `i16b64` for compatibility with modules that encode signed 16-bit samples.
+- Offer only `f32` if you need values beyond ±1 to survive the trip. The shell still clips at the master output.

@@ -17,6 +17,7 @@ import {
   type Zone,
   MAX_REPORT_ENTRIES,
 } from '@wubl/protocol';
+import { acceptsSpans, renderSpan } from './offline-spans.ts';
 
 /** What the core needs of a report collector: a `ReportCollector` (or a `PlayerModel`'s `.report`) is one. */
 export interface ReportSource {
@@ -91,6 +92,8 @@ export interface DeviceProcessor {
 }
 
 export interface DeviceDefinition {
+  /** Opt into contiguous offline calls with separate, fixed-size input and output views. */
+  readonly offlineSpans?: boolean;
   readonly name: string;
   readonly role: Role;
   readonly params: readonly ParamSpec[];
@@ -164,20 +167,11 @@ function renderBuffers(ownership: OutputOwnership) {
   };
 }
 
-/** A receiver owns each block by default. Only a transport that takes its own
- * snapshot before send returns may borrow the render buffer. */
-export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0,
-  output: OutputOwnership = 'owned'): DeviceCore {
-  let proc: DeviceProcessor | null = null;
-  let encoding: Encoding = 'f32';
-  let sampleRate = 48000;
-  const values: Record<string, number> = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
-  const activity = new Map<number, number>();
-  const outputBuffer = renderBuffers(output);
-
-  const hello: Hello = {
+function deviceHello(def: DeviceDefinition): Hello {
+  return {
     type: 'hello',
     protocol: PROTOCOL_VERSION,
+    ...(acceptsSpans(def) ? { offlineSpans: true as const } : {}),
     name: def.name,
     role: def.role,
     params: def.params,
@@ -194,6 +188,21 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.reports === true ? { reports: true as const } : {}),
     ...(def.presets && def.presets.length > 0 ? { presets: def.presets } : {}),
   };
+}
+
+/** A receiver owns each block by default. Only a transport that takes its own
+ * snapshot before send returns may borrow the render buffer. */
+export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0,
+  output: OutputOwnership = 'owned'): DeviceCore {
+  let proc: DeviceProcessor | null = null;
+  let encoding: Encoding = 'f32';
+  let sampleRate = 48000;
+  let blockFrames = 512;
+  const values: Record<string, number> = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
+  const activity = new Map<number, number>();
+  const outputBuffer = renderBuffers(output);
+
+  const hello = deviceHello(def);
   /** Samples by id (protocol 0.4). Kept across reconfigures. */
   const samples = new Map<string, Float32Array>();
   /** At most this many frames across all samples (about 256 MB of stereo f32). */
@@ -230,6 +239,11 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const ctx = { sampleRate, frame:t0, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
     const c0 = clock();
+    if (m.offlineBlockFrames !== undefined && hello.offlineSpans) {
+      renderSpan(proc, m, out, ctx, { blockFrames, encoding, effect: def.role === 'effect' });
+      send({ type: 'block', t0, frames, pcm: out, ms: clock() - c0 });
+      return;
+    }
     // Protocol 0.6: only a device that declared reports has its collector stamped and drained.
     const rc = def.reports === true ? proc.reports ?? null : null;
     for (const e of events) {
@@ -270,7 +284,8 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
             sampleRate = Number(m.sampleRate) || 48000;
             encoding = m.encoding === 'i16b64' ? 'i16b64' : 'f32';
             proc?.dispose?.();
-            proc = def.create({ sampleRate, blockFrames: Number(m.blockFrames) || 512, samples });
+            blockFrames = Number(m.blockFrames) || 512;
+            proc = def.create({ sampleRate, blockFrames, samples });
             for (const p of def.params) proc.param?.(p.id, values[p.id]!);
             send({ type: 'ready' });
             break;

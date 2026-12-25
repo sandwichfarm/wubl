@@ -49,6 +49,7 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
+      - uses: ./.github/actions/rust-web
       - run: pnpm install --frozen-lockfile
       - name: Type-check
         run: pnpm type-check
@@ -56,6 +57,8 @@ jobs:
         run: pnpm test
       - name: Build (modules, the studio, the homepage; composed into dist-site)
         run: pnpm build:site
+      - name: Confirm the build contains the Rust studio assets
+        run: test -n "$(find dist-site/app/assets -type f -name '*.wasm' -print -quit)"
       - id: deploy
         uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
         with:
@@ -66,11 +69,17 @@ jobs:
         run: |
           home_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist-site/index.html | head -1)
           app_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist-site/app/index.html | head -1)
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             home=$(curl -fsSL "$SITE_URL/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
             app=$(curl -fsSL "$SITE_URL/app/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
             if [ "$home" = "$home_local" ] && [ "$app" = "$app_local" ]; then
               curl -fsS -o /dev/null "$SITE_URL/app/$app_local" || { echo "::error::$SITE_URL/app/$app_local does not load"; exit 1; }
+              for asset in dist-site/app/assets/*.wasm; do
+                file=${asset#dist-site/}
+                mime=$(curl --fail --silent --show-error --retry 4 --output "$RUNNER_TEMP/check.wasm" --write-out '%{content_type}' "$SITE_URL/$file")
+                test "${mime%%;*}" = application/wasm
+                cmp "$asset" "$RUNNER_TEMP/check.wasm"
+              done
               echo "live: $SITE_URL serves $home and /app/ serves $app (deploy ${{ steps.deploy.outputs.deploy-id }})"; exit 0
             fi
             sleep 10

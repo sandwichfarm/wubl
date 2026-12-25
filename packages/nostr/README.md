@@ -1,22 +1,27 @@
 # @wubl/nostr
 
-A private TypeScript package for [the WUBL sharing schemas](../../site/dev/nostr/index.md).
+A private Rust and TypeScript package for [the WUBL sharing schemas](../../site/dev/nostr/index.md).
 It has no studio, renderer, host or engine imports. Importing the package, constructing
 a client, building an event and reviewing it are all independent of publishing.
 
-The protocol code uses Applesauce v7, RxJS, nostr-tools and a shared SQLite schema.
+The [community crate](../../rust/community) checks event sizes and timestamps, decides
+which revisions and deletions win, applies private relay policy, budgets subscriptions
+and selects outboxes. The worker runs these rules locally as WebAssembly. The native
+relay transport also checks publication kinds and envelope sizes with the same crate.
+TypeScript copies untrusted wire fields into plain objects for signature checks
+and uses Applesauce v7, RxJS, nostr-tools and a shared SQLite schema.
 The same client runs in a browser and in a Node host. A browser build imports
 `@wubl/nostr/web` for sql.js WASM. A native Node host imports `@wubl/nostr/native`
 for `node:sqlite`. Sign-in lives behind a separate `@wubl/nostr/sigport` import.
 
 ```mermaid
 flowchart TB
-    Settings["Account settings"] --> Planner["Outbox planner"]
+    Settings["Account settings"] --> Planner["Rust outbox selection"]
     Settings --> Signing["Review and signer"]
     Commands["Builder or migration"] --> Signing
     Signing <--> Sigport["Sigport"]
     Signing -->|verified signature| Publish["Explicit publish"]
-    Planner --> Pool["Applesauce relay pool"]
+    Planner --> Pool["RelayIO"]
     Publish --> Pool
     Pool -->|events| Verify["Envelope, filter and schema checks"]
     Verify --> Store["Verified catalogue"]
@@ -70,8 +75,10 @@ the client to end ongoing work. Live feeds stay open past EOSE while relays rema
 - `global` is the default. `following` uses the owner's contacts. `network` adds a second
   hop. `curated` joins configured `authors`, individual `crates` and the WUBL crates
   of `curators`. Combine sources for their union. An empty selection produces no results.
-- `maxRelays` limits connections, not people. Applesauce's `selectOptimalRelays` picks the
-  relays that cover the most authors. When a relay answers, fails, or sends nothing for ten
+- `maxRelays` limits simultaneous connections. Rust selects the relays covering the most
+  authors, breaking ties in favor of open relays and then the first remaining mention.
+  Parity tests compare the selections against Applesauce v7's `selectOptimalRelays`.
+  When a relay answers, fails, or sends nothing for ten
   seconds, its slot goes to the best group for the authors not reached yet, until each one has
   been read on two of their relays or has none left. A live feed stays on the first group and
   goes round the others again every `cycleMs` (one minute). Pass `coverage` to follow progress.
@@ -247,17 +254,30 @@ replacement remains a separate decision.
 
 ## Verification
 
-Run from the repository root with Node 26 and a frozen pnpm install.
+Run from the repository root with Node 26, a frozen pnpm install, Rust's
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` matching the version in
+[`rust/Cargo.lock`](../../rust/Cargo.lock). Each package command builds just
+`wubl-community` before using its generated bindings. Run `build:community` directly
+when importing the package from an unbundled script in a clean checkout.
 
 ```sh
+pnpm --filter @wubl/nostr build:community
 pnpm --filter @wubl/nostr type-check
 pnpm --filter @wubl/nostr test:coverage
 pnpm --filter @wubl/nostr test:browser
 pnpm --filter @wubl/nostr bench --relay
+cargo llvm-cov --manifest-path rust/Cargo.toml -p wubl-community --summary-only
 ```
 
-The browser smoke test uses Playwright Chromium, a temporary IndexedDB and a guest
-signer. The benchmark checks 500 signed clips and 400 matches on memory, native and
+Vitest requires 100% statement, branch, function and line coverage of the
+TypeScript sources and exercises the compiled module. The
+generated bindings in `src/generated/` are build output. The Rust coverage command
+uses `cargo-llvm-cov` and `llvm-tools-preview` to measure the source of the module.
+
+The browser smoke test runs classic and ES module builds in separate Chromium
+contexts. Each uses a temporary IndexedDB and a guest signer. Playwright serves
+every asset locally and verifies that only SQLite needs a separate Wasm request.
+The benchmark checks 500 signed clips and 400 matches on memory, native and
 WASM SQLite. The optional relay leg uses two loopback WebSockets, one silent, and
 40 duplicate frames. The benchmark reports signature verifier startup separately.
 Storage timings exclude opening the database and loading SQLite WASM.

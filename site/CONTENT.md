@@ -18,7 +18,7 @@ Both suites share one theme (`site/shared`): the wubl black ground, Space Grotes
 
 **Tone:** second person, present tense and short sentences. Lead with what the reader is about to do. Name keys and on-screen labels exactly as the studio shows them (`SPACE`, `FILE → New project`, `LOAD`). Be friendly without being chatty: no exclamation marks and no "simply" or "just".
 
-**Words:** an instrument or effect is a **module**. Never write "napplet", "NIP-5D", "NAP-INC", "kehto" or "kernl" in the guide; the check fails the build if you do. Use "studio" for the app, and "track", "clip", "scene", "region", "timeline" and "encoder" as the studio uses them.
+**Words** · An instrument or effect is a **module**. Keep implementation names including "napplet", "NIP-5D", "NAP-FLOW", "kehto" and "kernl" out of the guide. The check rejects these names. Use "studio" for the app, and "track", "clip", "scene", "region", "timeline" and "encoder" as the studio uses them.
 
 **Shape (Diátaxis):**
 - **Start:** a tutorial that takes the reader from nothing to a result, with numbered steps. Each tutorial says how long it takes and what the reader will have at the end.
@@ -32,7 +32,7 @@ Both suites share one theme (`site/shared`): the wubl black ground, Space Grotes
 
 **Tone:** precise, neutral and dense. State contracts with MUST, SHOULD and MAY when they are normative. Show types, message shapes and commands before prose about them. Name the source file that defines each thing.
 
-**Words:** "module" is the product word, and "device" is the code word (`@wubl/device`, `DeviceDefinition`, `runDevice`). "napplet", NIP-5D and NAP-INC are fine here, because they are the implementation.
+**Words** · "Module" is the product word and "device" is the code word (`@wubl/device`, `DeviceDefinition`, `runDevice`). Use NIP-5D Web projection and NAP-FLOW for the implementation. Teach `runDevice` first and the direct `window.napplet.flow` binding for custom runtimes.
 
 **Shape:**
 - **Start:** build, check and publish a first module.

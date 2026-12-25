@@ -5,6 +5,7 @@ import {
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { Nostr } from 'nostr-wasm';
+import { check_clock, check_header, Clock, fits_envelope, fits_without_encoding, Header } from './generated/community.js';
 
 export type { NostrEvent, UnsignedEvent, Filter } from 'applesauce-core/helpers';
 export const kinds = {
@@ -85,11 +86,12 @@ export function unsigned(pubkey: string, kind: number, tags: string[][], content
 export function copyUnsigned(raw: unknown): UnsignedEvent {
   check(isRecord(raw), 'Expected an event');
   const { pubkey, kind, created_at, content, tags: input } = raw;
-  check(isHash(pubkey) && isUInt(kind) && kind <= 65535 && isUInt(created_at)
-    && typeof content === 'string' && content.length < limit.event
-    && !/[\uD800-\uDFFF]/u.test(content) && Array.isArray(input), 'Malformed event');
+  check(isHash(pubkey) && typeof kind === 'number' && typeof created_at === 'number'
+    && typeof content === 'string' && Array.isArray(input), 'Malformed event');
+  const header = check_header(kind, created_at, content.length, input.length);
+  check(header !== Header.Malformed && !/[\uD800-\uDFFF]/u.test(content), 'Malformed event');
+  check(header !== Header.TooManyTags, 'Too many tags');
   let budget = limit.event - content.length;
-  check(input.length <= budget / 4, 'Too many tags');
   const copied: string[][] = [];
   for (const t of input) {
     check(Array.isArray(t) && t.length > 0 && t.length <= budget / 2, 'Malformed tag');
@@ -101,14 +103,29 @@ export function copyUnsigned(raw: unknown): UnsignedEvent {
     copied.push(parts);
   }
   const event = { pubkey, kind, tags: copied, content, created_at };
-  check(utf8(JSON.stringify({ ...event, id: '0'.repeat(64), sig: '0'.repeat(128) })).length < limit.event, 'Event exceeds 64 KiB');
+  if (!fits_without_encoding(limit.event - budget, copied.length)) {
+    const signed = JSON.stringify({ ...event, id: '0'.repeat(64), sig: '0'.repeat(128) });
+    check(fits_envelope(utf8(signed).length), 'Event exceeds 64 KiB');
+  }
   return event;
 }
 
+const clockErrors = {
+  [Clock.Future]: 'Event is too far in the future',
+  [Clock.StaleAuthentication]: 'Stale authentication',
+  [Clock.ExpectedOneExpiration]: 'Expected one expiration',
+  [Clock.InvalidExpiration]: 'Invalid expiration',
+  [Clock.Expired]: 'Expired event',
+};
+
 export function checkTime(e: UnsignedEvent, now: number): void {
-  check(e.created_at <= now + 600, 'Event is too far in the future');
-  if (e.kind === kinds.auth) check(e.created_at >= now - 600, 'Stale authentication');
-  if (tags(e, 'expiration').length) check(uint(one(e, 'expiration'), 'expiration') > now, 'Expired event');
+  let expires: string | undefined;
+  for (const tag of e.tags) if (tag[0] === 'expiration') {
+    if (expires !== undefined) { expires = ''; break; }
+    expires = tag[1]?.trim() ? tag[1] : '';
+  }
+  const verdict = check_clock(e.kind, e.created_at, now, expires);
+  if (verdict !== Clock.Valid) throw new InvalidEvent(clockErrors[verdict]);
 }
 
 let accelerator: Nostr | undefined;

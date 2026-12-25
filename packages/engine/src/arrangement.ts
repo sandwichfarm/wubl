@@ -1,6 +1,7 @@
 import { normalizeMeter, validMeter, type MeterPoint } from './meter.ts';
 import { checkClip, normalizeClip, DEFAULT_TRACKS, MAX_TRACKS, newId, SCENES, type Clip } from './project.ts';
-import { MAX_BPM, MIN_BPM, type TempoPoint } from './tempo.ts';
+import type { TempoPoint } from './tempo.ts';
+import { check_arrangement, edit_lane, import_lane, normalize_automation, normalize_tempo, normalize_timeline } from './generated/engine.js';
 
 /**
  * A clip placed on the timeline. It plays the clip in slot `slot` of its own
@@ -83,19 +84,33 @@ export function newRegion(slot: number, startTick: number, lengthTicks: number, 
  * sorted by start. A region with the same id is replaced.
  */
 export function placeRegion(lane: readonly Region[], r: Region): Region[] {
-  const a = r.startTick;
-  const b = regionEnd(r);
-  const out: Region[] = [];
-  for (const x of lane) {
-    if (x.id === r.id) continue;
-    const xa = x.startTick;
-    const xb = regionEnd(x);
-    if (xb <= a || xa >= b) { out.push(x); continue; }
-    if (xa < a) out.push({ ...x, lengthTicks: a - xa });
-    if (xb > b) out.push({ ...x, id: xa < a ? newId('rgn') : x.id, startTick: b, lengthTicks: xb - b, offsetTicks: x.offsetTicks + (b - xa) });
+  if (!lane.length) return [r];
+  const rows = new Float64Array((lane.length + 1) * 4);
+  for (let i = 0; i <= lane.length; i++) {
+    const x = i === lane.length ? r : lane[i]!;
+    rows[i * 4] = Number(x.id === r.id);
+    rows[i * 4 + 1] = x.startTick;
+    rows[i * 4 + 2] = x.lengthTicks;
+    rows[i * 4 + 3] = x.offsetTicks;
   }
-  out.push(r);
-  out.sort((p, q) => p.startTick - q.startTick);
+  const plan = edit_lane(rows);
+  const out: Region[] = [];
+  let i = 0;
+  while (i < plan.length) {
+    const code = plan[i++]!;
+    if (code >= 0) {
+      out.push(code === lane.length ? r : lane[code]!);
+      continue;
+    }
+    const x = lane[plan[i++]!]!;
+    const startTick = plan[i++]!, lengthTicks = plan[i++]!, offsetTicks = plan[i++]!;
+    if (startTick === x.startTick) {
+      out.push({ ...x, lengthTicks });
+    } else {
+      const id = code === -2 ? newId('rgn') : x.id;
+      out.push({ ...x, id, startTick, lengthTicks, offsetTicks });
+    }
+  }
   return out;
 }
 
@@ -110,22 +125,65 @@ export function hasRegions(arr: Arrangement | undefined): boolean {
   return !!arr && arr.lanes.some((l) => l.length > 0);
 }
 
-const int = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min;
+// Scan for host-owned clips in one pass, without transferring note data.
+function validInlineClips(lane: readonly Region[]): boolean {
+  for (const r of lane) {
+    const clip = r?.clip;
+    if (clip !== undefined && (clip?.audio !== undefined || checkClip(clip) !== null)) return false;
+  }
+  return true;
+}
 
 /** Validate an untrusted arrangement: returns a reason on failure, else null. */
 export function checkArrangement(a: unknown): string | null {
   if (a === undefined) return null;
-  if (typeof a !== 'object' || a === null) return 'bad arrangement';
-  const o = a as Record<string, unknown>;
-  if (!Array.isArray(o.lanes) || o.lanes.length > MAX_TRACKS) return 'bad lanes';
-  for (const lane of o.lanes) {
-    if (!Array.isArray(lane)) return 'bad lane';
-    for (const r of lane) if (r?.clip !== undefined && (r.clip?.audio !== undefined || checkClip(r.clip))) return 'bad timeline clip';
+  return check_arrangement(a, MAX_TRACKS, validInlineClips, (m: MeterPoint[]) => m.every(validMeter)) ?? null;
+}
+
+// A typed buffer must not coerce strings, booleans or null into valid song data.
+const numeric = (v: unknown) => typeof v === 'number' ? v : NaN;
+
+/** Intern ids for the lifetime of this import and keep clips in the host. */
+function importLane(raw: readonly Region[]): Region[] {
+  if (!raw.length) return [];
+  const names = [''];
+  const ids = new Map<string, number>();
+  const intern = (name: string) => {
+    const known = ids.get(name);
+    if (known !== undefined) return known;
+    const id = names.push(name) - 1;
+    ids.set(name, id);
+    return id;
+  };
+  const rows = new Float64Array(raw.length * 6);
+  for (let i = 0; i < raw.length; i++) {
+    const r = raw[i];
+    const j = i * 6;
+    if (!r || typeof r !== 'object') continue;
+    rows[j] = typeof r.id === 'string' && r.id ? intern(r.id) : 0;
+    rows[j + 1] = numeric(r.startTick);
+    rows[j + 2] = numeric(r.lengthTicks);
+    rows[j + 3] = numeric(r.offsetTicks);
+    rows[j + 4] = numeric(r.slot);
+    rows[j + 5] = Number(r.clip !== undefined);
   }
-  if (o.meter !== undefined && (!Array.isArray(o.meter) || o.meter.length > 10_000 || !o.meter.every(validMeter))) return 'bad meter';
-  if (o.tempo !== undefined && !Array.isArray(o.tempo)) return 'bad tempo';
-  if (o.automation !== undefined && !Array.isArray(o.automation)) return 'bad automation';
-  return null;
+  const clips = new Map<number, Clip>();
+  const readClip = (index: number) => {
+    const clip = raw[index]!.clip;
+    if (!clip || clip.audio || checkClip(clip) !== null) return false;
+    clips.set(index, normalizeClip(clip));
+    return true;
+  };
+  const plan = import_lane(rows, SCENES, () => intern(newId('rgn')), readClip);
+  const lane: Region[] = [];
+  for (let i = 0; i < plan.length; i += 5) {
+    const source = plan[i]!, clip = clips.get(source);
+    lane.push({
+      ...(clip ? { clip } : {}), id: names[plan[i + 1]!]!, slot: raw[source]!.slot,
+      startTick: plan[i + 2]!, lengthTicks: plan[i + 3]!, offsetTicks: plan[i + 4]!,
+    });
+  }
+  return lane;
 }
 
 /**
@@ -134,66 +192,63 @@ export function checkArrangement(a: unknown): string | null {
  */
 export function normalizeArrangement(a: Arrangement | undefined, tracks = a?.lanes?.length ?? DEFAULT_TRACKS): Arrangement | undefined {
   if (!a) return undefined;
-  const lanes = Array.from({ length: tracks }, (_, i) => {
-    let lane: Region[] = [];
-    const raw = (a.lanes?.[i] ?? []) as Region[];
-    for (const r of raw) {
-      if (!r || typeof r !== 'object') continue;
-      if (!int(r.slot, 0) || r.slot >= SCENES || !int(r.startTick, 0) || !int(r.lengthTicks, 1)) continue;
-      const clip = r.clip && !r.clip.audio && checkClip(r.clip) === null ? normalizeClip(r.clip) : undefined;
-      if (r.clip !== undefined && !clip) continue;
-      const reg: Region = { ...(clip ? { clip } : {}), id: typeof r.id === 'string' && r.id ? r.id : newId('rgn'), slot: r.slot, startTick: r.startTick, lengthTicks: r.lengthTicks, offsetTicks: int(r.offsetTicks, 0) ? r.offsetTicks : 0 };
-      lane = placeRegion(lane, reg);
-    }
-    return lane;
-  });
-  const l = a.loop as Partial<Loop> | undefined;
-  const loop: Loop = l && int(l.startTick, 0) && int(l.endTick, 1) && l.endTick > l.startTick
-    ? { startTick: l.startTick, endTick: l.endTick, on: l.on === true }
-    : emptyArrangement().loop;
-  const markers = (Array.isArray(a.markers) ? a.markers : [])
-    .filter((m) => m && int(m.tick, 0) && typeof m.name === 'string')
-    .map((m) => ({ tick: m.tick, name: m.name.slice(0, 16) }))
-    .sort((x, y) => x.tick - y.tick);
+  const lanes = Array.from({ length: tracks }, (_, i) => importLane(a.lanes?.[i] ?? []));
+  const { loop, markers }: Pick<Arrangement, 'loop' | 'markers'> = normalize_timeline(a);
   const tempo = normalizeTempo(a.tempo);
   const automation = normalizeAutomation(a.automation);
   const meter = normalizeMeter(a.meter);
   return { lanes, loop, markers, ...(meter.length ? { meter } : {}), ...(tempo.length ? { tempo } : {}), ...(automation.length ? { automation } : {}) };
 }
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-
-/** Sort by tick, keeping the last entry for a tick. */
-function uniqueByTick<T extends { tick: number }>(xs: T[]): T[] {
-  const m = new Map<number, T>();
-  for (const x of xs) m.set(x.tick, x);
-  return [...m.values()].sort((p, q) => p.tick - q.tick);
-}
-
 /** Drop malformed tempo points, clamp bpm, sort, last wins on a tick. */
 export function normalizeTempo(t: unknown): TempoPoint[] {
   if (!Array.isArray(t)) return [];
-  const pts: TempoPoint[] = [];
-  for (const p of t as Partial<TempoPoint>[]) {
-    if (!p || typeof p !== 'object' || !int(p.tick, 0) || !finite(p.bpm)) continue;
-    const bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, p.bpm));
-    pts.push(int(p.ramp, 1) ? { tick: p.tick, bpm, ramp: p.ramp } : { tick: p.tick, bpm });
+  const rows = new Float64Array(t.length * 3);
+  for (let i = 0; i < t.length; i++) {
+    const p: Partial<TempoPoint> | null = t[i];
+    if (!p || typeof p !== 'object') { rows[i * 3] = NaN; continue; }
+    rows[i * 3] = numeric(p.tick);
+    rows[i * 3 + 1] = numeric(p.bpm);
+    rows[i * 3 + 2] = numeric(p.ramp);
   }
-  return uniqueByTick(pts);
+  const plan = normalize_tempo(rows);
+  const out: TempoPoint[] = [];
+  for (let i = 0; i < plan.length; i += 3) {
+    const tick = plan[i]!, bpm = plan[i + 1]!, ramp = plan[i + 2]!;
+    out.push(ramp ? { tick, bpm, ramp } : { tick, bpm });
+  }
+  return out;
 }
 
-/** Drop malformed lanes and points, sort points, last wins on a tick and on a (device, param). Lanes without points go. */
+/** Transfer automation as [device+param handle, point count, tick, value, ...] per lane. */
 export function normalizeAutomation(a: unknown): AutoLane[] {
   if (!Array.isArray(a)) return [];
-  const lanes = new Map<string, AutoLane>();
-  for (const l of a as Partial<AutoLane>[]) {
-    if (!l || typeof l !== 'object' || typeof l.device !== 'string' || !l.device || typeof l.param !== 'string' || !l.param) continue;
-    const points = uniqueByTick((Array.isArray(l.points) ? l.points : [])
-      .filter((p) => p && typeof p === 'object' && int(p.tick, 0) && finite(p.value))
-      .map((p) => ({ tick: p.tick, value: p.value })));
-    const key = `${l.device}\u0000${l.param}`;
-    lanes.delete(key);
-    if (points.length) lanes.set(key, { device: l.device, param: l.param, points });
+  const keys = new Map<string, number>();
+  const labels: Pick<AutoLane, 'device' | 'param'>[] = [];
+  const rows: number[] = [];
+  for (const lane of a as Partial<AutoLane>[]) {
+    if (!lane || typeof lane !== 'object') continue;
+    const { device, param, points } = lane;
+    if (typeof device !== 'string' || !device || typeof param !== 'string' || !param) continue;
+    const key = `${device}\u0000${param}`;
+    const id = keys.get(key) ?? keys.size;
+    keys.set(key, id);
+    labels.push({ device, param });
+    const data: readonly AutoPoint[] = Array.isArray(points) ? points : [];
+    rows.push(id, data.length);
+    for (const p of data) {
+      if (!p || typeof p !== 'object') rows.push(NaN, NaN);
+      else rows.push(numeric(p.tick), numeric(p.value));
+    }
   }
-  return [...lanes.values()];
+  const plan = normalize_automation(rows);
+  const out: AutoLane[] = [];
+  let i = 0;
+  while (i < plan.length) {
+    const source = plan[i++]!, count = plan[i++]!;
+    const points: AutoPoint[] = [];
+    for (let j = 0; j < count; j++) points.push({ tick: plan[i++]!, value: plan[i++]! });
+    out.push({ ...labels[source]!, points });
+  }
+  return out;
 }

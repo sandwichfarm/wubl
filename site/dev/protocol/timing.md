@@ -25,7 +25,15 @@ Every time in the protocol is an absolute sample frame on the shell's clock (`Re
 
 ## Blocks
 
-`configure.blockFrames` fixes the block size. The studio uses 512 frames at 48000 Hz (`BLOCK`, `SAMPLE_RATE` in `apps/studio/src/audio/backend.ts`) and stops a device whose `block.frames` differs. The SDK refuses (sends no block for) a render with `frames` that is not an integer from 1 to 8192.
+`configure.blockFrames` fixes the processor block size. The studio uses 512 frames at 48000 Hz (`BLOCK`, `SAMPLE_RATE` in `apps/studio/src/audio/backend.ts`). A reply MUST match the requested interval. The SDK accepts only integral lengths from 1 to 8192 frames.
+
+### Grouped offline pulls
+
+The studio can group two to eight consecutive, event-free offline blocks in a single FLOW pull. It checks the bundled artifact hash, the direct FLOW binding and `hello.offlineSpans: true`. Live requests, older modules, sidechains, sample players and devices that produce reports keep their usual block size.
+
+The grouped request specifies `offlineBlockFrames: 512`. Its `frames` covers the entire interval, with the same tempo and playback state throughout. An effect gets one contiguous stereo Float32 input. The processor MUST run once per 512 frames in order, at offset zero, with the corresponding input and output views and the absolute frame of that block. It MUST return one Float32 result for the full interval. This keeps envelope, filter and noise state identical to separate requests.
+
+Without that marker the SDK follows ordinary render semantics. Each group consumes one FLOW credit. The studio validates every sample before passing individual blocks to the next stage.
 
 ## The horizon
 

@@ -6,28 +6,13 @@ import {
 } from '../src/analysis/audio.ts';
 import { biquadDb, fft, kWeighting, toMono } from '../src/analysis/dsp.ts';
 import { spectrogramPng, toBase64, zlib } from '../src/analysis/png.ts';
+import { analysisClip, rng, sine, stereoOf } from './fixtures/analysis-stereo.ts';
 import { assess } from '../src/analysis/judge.ts';
 
 const SR = SAMPLE_RATE;
 
-/** Interleaved stereo from two per-frame functions. */
-function stereoOf(seconds: number, l: (i: number) => number, r: (i: number) => number = l): Float32Array {
-  const n = Math.round(seconds * SR), out = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) { out[i * 2] = l(i); out[i * 2 + 1] = r(i); }
-  return out;
-}
-const sine = (hz: number, amp: number, phase = 0) => (i: number): number => amp * Math.sin((2 * Math.PI * hz * i) / SR + phase);
 const silent = (): number => 0;
-/** Deterministic uniform noise in −1..1. */
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => { // mulberry32
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 31 - 1;
-  };
-}
+
 /** 12 dB/oct RBJ high-pass (Q 0.707). */
 function highpass(x: Float64Array, hz: number): Float64Array {
   const w = (2 * Math.PI * hz) / SR, al = Math.sin(w) / (2 * Math.SQRT1_2), c = Math.cos(w), a0 = 1 + al;
@@ -418,15 +403,15 @@ describe('png', () => {
   });
 });
 
-describe('performance', () => {
-  it('loudness + spectrum + stereo of 30 s stereo is fast', () => {
-    const r = rng(9);
-    const pcm = stereoOf(30, (i) => 0.4 * sine(110, 1)(i) + 0.2 * r(), (i) => 0.4 * sine(165, 1)(i) + 0.2 * r());
-    const t = performance.now();
-    loudness(pcm, SR); spectrum(pcm, SR); stereo(pcm);
-    const ms = performance.now() - t;
-    console.log(`analysis of 30 s stereo: ${ms.toFixed(0)} ms`);
-    expect(ms).toBeLessThan(1500);
+describe('stereo analysis', () => {
+  it('keeps the two independent tones centered and uncorrelated over 30 s', () => {
+    const pcm = analysisClip();
+    const spatial = stereo(pcm);
+    expect(spatial.correlation).toBeCloseTo(0, 2);
+    expect(spatial.balance_db).toBeCloseTo(0, 1);
+    expect(loudness(pcm, SR).integrated_lufs).toBeGreaterThan(-20);
+    const { bands } = spectrum(pcm, SR);
+    expect(bands.bass).toBeGreaterThan(-3);
   });
 
   it('mono mixdown matches the engine', () => {

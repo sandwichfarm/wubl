@@ -1,0 +1,1400 @@
+diff --git a/dist/chunk-6GXT2BL2.js b/dist/chunk-6GXT2BL2.js
+index 05c70ea..4970002 100644
+--- a/dist/chunk-6GXT2BL2.js
++++ b/dist/chunk-6GXT2BL2.js
+@@ -353,10 +353,18 @@ function adaptHooks(shellHooks, deps) {
+ var registry = /* @__PURE__ */ new Map();
+ var spentWindows = /* @__PURE__ */ new WeakSet();
+ var claimedPorts = /* @__PURE__ */ new WeakSet();
++var retirements = /* @__PURE__ */ new WeakMap();
++function watchPortRetirement(port, retire) {
++  retirements.set(port, retire);
++}
+ function isClaimedPort(port) {
+   return claimedPorts.has(port);
+ }
+ var nextRegistrationId = 0;
++function matchesPortBinding(win, windowId, registrationId, port) {
++  const entry = registry.get(win);
++  return entry !== void 0 && entry.windowId === windowId && entry.registrationId === registrationId && entry.port === port;
++}
+ function entryFor(windowId) {
+   for (const entry of registry.values()) {
+     if (entry.windowId === windowId) return entry;
+@@ -366,10 +374,33 @@ function entryFor(windowId) {
+ function closePort(entry) {
+   const port = entry.port;
+   if (!port) return;
++  const retire = retirements.get(port);
++  retirements.delete(port);
++  try {
++    retire?.();
++  } catch {
++  }
+   entry.port = void 0;
+   port.onmessage = null;
+   port.close();
+ }
++function assertFreshWindow(win) {
++  if (spentWindows.has(win)) {
++    throw new Error("NIP-5D: cannot re-bind a napplet identity to an existing iframe; create a fresh iframe");
++  }
++}
++function snapshotPermissionPrincipal(principal) {
++  if (!principal) return void 0;
++  const kind = principal.kind;
++  const artifactHash = principal.artifactHash;
++  return kind === "verified" ? Object.freeze({ kind, manifestKey: principal.manifestKey, artifactHash }) : Object.freeze({ kind, target: principal.target, artifactHash });
++}
++function snapshotIdentity(identity) {
++  const dTag = identity?.dTag;
++  const aggregateHash = identity?.aggregateHash;
++  const permissionPrincipal = snapshotPermissionPrincipal(identity?.permissionPrincipal);
++  return { dTag, aggregateHash, ...permissionPrincipal ? { permissionPrincipal } : {} };
++}
+ var originRegistry = {
+   /**
+    * Register a window reference with a windowId and optional identity metadata.
+@@ -381,9 +412,9 @@ var originRegistry = {
+    *   bound to one document; hosts must create a fresh iframe instead.
+    */
+   register(win, windowId, identity) {
+-    if (spentWindows.has(win)) {
+-      throw new Error("NIP-5D: cannot re-bind a napplet identity to an existing iframe; create a fresh iframe");
+-    }
++    assertFreshWindow(win);
++    const snapshot = snapshotIdentity(identity);
++    assertFreshWindow(win);
+     for (const [registeredWin, entry] of registry.entries()) {
+       if (registeredWin === win || entry.windowId === windowId) {
+         closePort(entry);
+@@ -391,11 +422,12 @@ var originRegistry = {
+         registry.delete(registeredWin);
+       }
+     }
++    assertFreshWindow(win);
+     registry.set(win, {
+       windowId,
+-      dTag: identity?.dTag,
+-      aggregateHash: identity?.aggregateHash,
+-      ...identity?.permissionPrincipal ? { permissionPrincipal: Object.freeze({ ...identity.permissionPrincipal }) } : {},
++      dTag: snapshot.dTag,
++      aggregateHash: snapshot.aggregateHash,
++      ...snapshot.permissionPrincipal ? { permissionPrincipal: snapshot.permissionPrincipal } : {},
+       registrationId: ++nextRegistrationId
+     });
+   },
+@@ -410,6 +442,7 @@ var originRegistry = {
+         closePort(entry);
+         spentWindows.add(win);
+         registry.delete(win);
++        return;
+       }
+     }
+   },
+@@ -901,7 +934,8 @@ var SERVICE_ONLY_DOMAINS = [
+   "count",
+   "fs",
+   "gamepad",
+-  "llm"
++  "llm",
++  "flow"
+ ];
+ function buildShellCapabilities(hooks) {
+   const disabled = new Set(hooks.capabilities?.disabledDomains ?? []);
+@@ -1036,6 +1070,29 @@ function hasNestedContext(win) {
+   }
+ }
+
++// src/flow-port.ts
++function flowPort(port, isCurrent) {
++  return {
++    supportsTransfer: true,
++    isCurrent,
++    post(message, transfer) {
++      if (transfer?.length) port.postMessage(message, [...transfer]);
++      else port.postMessage(message);
++    }
++  };
++}
++function notifyBound(hooks, windowId, environment) {
++  if (!hooks.onNappletBound) return;
++  const snapshot = Object.freeze({
++    capabilities: Object.freeze({ domains: Object.freeze([...environment.capabilities.domains]) }),
++    services: Object.freeze([...environment.services])
++  });
++  try {
++    hooks.onNappletBound(windowId, snapshot);
++  } catch {
++  }
++}
++
+ // src/shell-ready.ts
+ function createShellReadyState() {
+   const initSent = /* @__PURE__ */ new WeakMap();
+@@ -1061,24 +1118,28 @@ function handleShellReady({
+   state,
+   sourceRegistrationId,
+   sourceWindow,
+-  windowId
++  windowId,
++  isCurrent
+ }) {
+   if (state.initSent.get(sourceWindow) === sourceRegistrationId) {
+     return;
+   }
+-  const environment = registerSourceSession({ hooks, origin, runtime, state, sourceRegistrationId, sourceWindow, windowId });
+-  if (!environment?.capabilities.domains.includes("shell")) return;
++  const environment = registerSourceSession({ hooks, origin, runtime, state, sourceRegistrationId, sourceWindow, windowId, isCurrent });
++  if (!environment?.capabilities.domains.includes("shell") || isCurrent && !isCurrent()) return;
+   postShellInit(windowId, environment);
+   state.initSent.set(sourceWindow, sourceRegistrationId);
+ }
+ function registerSourceSession(options) {
+-  const { hooks, origin, runtime, state, sourceRegistrationId, sourceWindow, windowId } = options;
++  const { hooks, origin, runtime, state, sourceRegistrationId, sourceWindow, windowId, isCurrent } = options;
+   const identity = resolveNip5dIdentity(hooks, windowId, sourceWindow, runtime.sessionRegistry.getEntryByWindowId(windowId));
+-  if (!identity) return null;
+-  registerNip5dSessionIfNeeded({ origin, runtime, state, sourceRegistrationId, windowId, identity });
++  if (!identity || isCurrent && !isCurrent()) return null;
++  if (state.sessionRegistration.get(windowId) !== sourceRegistrationId) state.environments.delete(windowId);
+   const existing = state.environments.get(windowId);
+   const environment = originRegistry.getEnvironment(sourceWindow) ?? existing ?? resolveShellEnvironment(hooks, identity);
++  if (isCurrent && !isCurrent()) return null;
++  registerNip5dSessionIfNeeded({ origin, runtime, state, sourceRegistrationId, windowId, identity });
+   state.environments.set(windowId, environment);
++  if (!existing) notifyBound(hooks, windowId, environment);
+   return environment;
+ }
+ function registerNip5dSessionIfNeeded({
+@@ -1222,6 +1283,11 @@ function closeTransferredPorts(event) {
+     }
+   }
+ }
++function retireFlowAttachments(event) {
++  if (event.ports?.length && typeof event.data?.type === "string" && event.data.type.startsWith("flow.")) {
++    closeTransferredPorts(event);
++  }
++}
+ function rejectWindowMessage(event, alreadyBound) {
+   const failure = helloFailure(event, alreadyBound);
+   if (failure) closeTransferredPorts(event);
+@@ -1254,7 +1320,9 @@ function createFrameObserver(observed, revokeNapplet) {
+     }
+     const win = originRegistry.getIframeWindow(windowId);
+     if (win) observed.set(win, frame);
+-    return observeNappletFrame(frame, windowId, observation, (reason) => revokeNapplet(windowId, reason));
++    return observeNappletFrame(frame, windowId, observation, (reason) => {
++      if (!win || originRegistry.getIframeWindow(windowId) === win) revokeNapplet(windowId, reason);
++    });
+   };
+ }
+ function observeNappletFrame(frame, windowId, observation, revoke2) {
+@@ -1277,7 +1345,8 @@ function sessionContext({ hooks, runtime, state }, windowId, binding) {
+     state,
+     sourceRegistrationId: binding.registrationId,
+     sourceWindow: binding.sourceWindow,
+-    windowId
++    windowId,
++    isCurrent: () => matchesPortBinding(binding.sourceWindow, windowId, binding.registrationId, binding.port)
+   };
+ }
+ function windowMessageHandler(hooks, currentBinding, revokeNapplet, bindPort) {
+@@ -1307,7 +1376,7 @@ function createNip5dTransport(options) {
+   const observed = /* @__PURE__ */ new WeakMap();
+   function currentBinding(windowId) {
+     const binding = bindings.get(windowId);
+-    if (binding && originRegistry.getPort(windowId) !== binding.port) {
++    if (binding && !matchesPortBinding(binding.sourceWindow, windowId, binding.registrationId, binding.port)) {
+       binding.port.onmessage = null;
+       bindings.delete(windowId);
+       return void 0;
+@@ -1341,6 +1410,7 @@ function createNip5dTransport(options) {
+       hooks.onNappletMessage?.(windowId, envelope);
+     } catch {
+     }
++    if (currentBinding(windowId) !== binding) return;
+     const context = sessionContext(options, windowId, binding);
+     if (!registerSourceSession(context)) return;
+     if (envelope.type === "shell.ready") {
+@@ -1389,8 +1459,10 @@ function createNip5dTransport(options) {
+       deferred: []
+     };
+     bindings.set(windowId, binding);
++    watchPortRetirement(port, () => runtime.revokeFlows(windowId));
+     const isCurrent = () => currentBinding(windowId) === binding;
+     port.onmessage = (portEvent) => {
++      retireFlowAttachments(portEvent);
+       if (!isCurrent()) return;
+       if (hasNestedContext(binding.sourceWindow)) revokeNapplet(windowId, "nested-context");
+       else dispatchEnvelope2(windowId, binding, portEvent.data);
+@@ -1875,6 +1947,95 @@ async function loadRuntimeWorkerSetup(url, context) {
+   return await module.setupRuntimeWorker(context);
+ }
+
++// src/flow-worker.ts
++import { inspectFlowPayload } from "@kehto/runtime";
++var FlowWorker = class {
++  constructor(target, fault) {
++    this.target = target;
++    this.fault = fault;
++  }
++  target;
++  fault;
++  pending = /* @__PURE__ */ new Map();
++  end(flowId, reason, pullId) {
++    if (pullId !== void 0) this.fault(flowId, reason, pullId);
++    else {
++      this.pending.delete(flowId);
++      this.fault(flowId, reason);
++    }
++  }
++  move(flowId, payload, send, pullId) {
++    const verdict = inspectFlowPayload(payload, void 0, (_size, buffers) => {
++      send(buffers ? Array.from(buffers) : void 0);
++    });
++    if (verdict !== "ok") this.end(flowId, verdict, pullId);
++  }
++  toProcessor(message) {
++    const { type, flowId } = message;
++    if (!this.target.isCurrent()) return;
++    if (type !== "flow.closed" && !this.target.isAllowed()) {
++      this.end(flowId, "revoked");
++      return;
++    }
++    const send = (transfer) => {
++      if (this.target.post(message, transfer) === false) this.end(flowId, "failed");
++    };
++    try {
++      if (type === "flow.opened") this.pending.set(flowId, /* @__PURE__ */ new Set());
++      if (type === "flow.closed") this.pending.delete(flowId);
++      if (type === "flow.pull") this.pending.get(flowId)?.add(message.id);
++      if (type === "flow.cancel") this.pending.get(flowId)?.delete(message.pullId);
++      if ("payload" in message) this.move(flowId, message.payload, send);
++      else send();
++    } catch {
++      this.end(flowId, "failed");
++    }
++  }
++  toController(envelope, send) {
++    const message = envelope;
++    const { type, flowId, id } = message;
++    if (typeof flowId !== "string" || !this.target.isCurrent()) return;
++    const pending = this.pending.get(flowId);
++    if (!pending) return;
++    if (!this.target.isAllowed()) {
++      this.end(flowId, "revoked");
++      return;
++    }
++    try {
++      if (type === "flow.close") {
++        this.pending.delete(flowId);
++        send({ type, flowId });
++        return;
++      }
++      if (type === "flow.pull.result") {
++        if (typeof id !== "string" || !id) return this.end(flowId, "invalid");
++        if (!pending.delete(id)) return;
++        if (Object.hasOwn(message, "error")) {
++          if (Object.hasOwn(message, "payload") || typeof message.error !== "string") return this.end(flowId, "invalid", id);
++          if (message.error.length > 65536) return this.end(flowId, "overloaded", id);
++          send({ type, flowId, id, error: message.error });
++          return;
++        }
++      } else if (type !== "flow.signal") {
++        if (type === "flow.pull" || type === "flow.opened" || type === "flow.cancel" || type === "flow.closed") {
++          this.end(flowId, "invalid");
++        }
++        return;
++      }
++      const payload = message.payload;
++      const data = type === "flow.signal" ? { type, flowId, payload } : { type, flowId, id, payload };
++      this.move(
++        flowId,
++        payload,
++        (stores) => send(data, stores),
++        type === "flow.pull.result" ? id : void 0
++      );
++    } catch {
++      this.end(flowId, "failed");
++    }
++  }
++};
++
+ // src/runtime-worker-core.ts
+ function noteActivity(state, windowId) {
+   state.activity.add(windowId);
+@@ -1959,6 +2120,7 @@ function bind(state, windowId, port, registration) {
+   state.bindings.set(windowId, binding);
+   registerSession(state, windowId, registration);
+   port.onmessage = (event) => {
++    retireFlowAttachments(event);
+     if (state.bindings.get(windowId) !== binding) return;
+     const started = performance.now();
+     state.messages += 1;
+@@ -1972,11 +2134,25 @@ function bind(state, windowId, port, registration) {
+   port.addEventListener("close", onFailure);
+   port.addEventListener("messageerror", onFailure);
+   port.start();
+-  state.post({ t: "bound", windowId });
++  const flow = state.sends.contexts.get("flow")?.bindFlowTarget?.(windowId);
++  if (flow?.isCurrent() && flow.isAllowed()) {
++    binding.flow = new FlowWorker(flow, (flowId, reason, pullId) => {
++      state.post({ t: "flow-fault", windowId, registrationId: registration.registrationId, flowId, reason, pullId });
++    });
++  }
++  binding.awaitingConfirmation = Boolean(state.setup.onNappletBound);
++  state.post({
++    t: "bound",
++    windowId,
++    registrationId: registration.registrationId,
++    flowGranted: Boolean(binding.flow),
++    confirm: binding.awaitingConfirmation
++  });
+ }
+ function revoke(state, windowId) {
+   const binding = state.bindings.get(windowId);
+   if (binding) {
++    state.runtime?.revokeFlows(windowId);
+     state.bindings.delete(windowId);
+     binding.port.onmessage = null;
+     try {
+@@ -2042,6 +2218,14 @@ function handleControl(state, message) {
+     case "revoke":
+       revoke(state, message.windowId);
+       return;
++    case "confirm-bind": {
++      const binding = state.bindings.get(message.windowId);
++      if (binding?.awaitingConfirmation && binding.registration.registrationId === message.registrationId) {
++        binding.awaitingConfirmation = false;
++        notifyBound(state.setup, message.windowId, binding.registration.environment);
++      }
++      return;
++    }
+     case "state":
+       state.mirror.snapshot = { ...state.mirror.snapshot, ...message.patch };
+       return;
+@@ -2057,6 +2241,11 @@ function handleControl(state, message) {
+     case "svc-push":
+       state.sends.push(message.name, message.windowId, message.message);
+       return;
++    case "flow": {
++      const binding = state.bindings.get(message.windowId);
++      if (binding?.registration.registrationId === message.registrationId) binding.flow?.toProcessor(message.message);
++      return;
++    }
+     case "consent-handler":
+       registerConsent(state);
+       return;
+@@ -2100,10 +2289,11 @@ function missingMainOnlyHooks(init, setup) {
+   if (init.mainOnly.filterNappletMessage && !setup.filterNappletMessage) missing.push("filterNappletMessage");
+   return missing;
+ }
+-async function initialize(state, init) {
++async function initialize(state, init, setup) {
+   state.policy = init.policy;
+   state.mirror.snapshot = init.snapshot;
+-  state.setup = await loadRuntimeWorkerSetup(init.setupModule, {
++  const configure = setup ?? ((context) => loadRuntimeWorkerSetup(init.setupModule, context));
++  state.setup = await configure({
+     callHost: (name, ...args) => state.rpc.call(`host:${name}`, args),
+     notifyHost: (name, ...args) => state.rpc.notify(`host:${name}`, args),
+     releaseDeferred: (windowId) => releaseDeferred(state, windowId),
+@@ -2135,10 +2325,17 @@ async function initialize(state, init) {
+     return;
+   }
+   const placedHandlers = Object.fromEntries(Array.from(state.placed, ([name, service]) => [name, service.handler]));
++  const postService = (outgoing) => {
++    if (outgoing.t !== "svc" || outgoing.name !== "flow" || outgoing.op !== "message") return state.post(outgoing);
++    const flow = state.bindings.get(outgoing.windowId)?.flow;
++    if (outgoing.message) flow?.toController(outgoing.message, (message, transfer) => {
++      state.post({ ...outgoing, message }, transfer);
++    });
++  };
+   const adapter = {
+     ...createWorkerShellAdapter(state.rpc, state.mirror),
+     // A worker-placed service wins over a setup-module service of the same name.
+-    services: { ...createServiceProxies(init.services, state.post, state.sends), ...state.setup.services, ...placedHandlers },
++    services: { ...createServiceProxies(init.services, postService, state.sends), ...state.setup.services, ...placedHandlers },
+     ...state.setup.permissions ? { permissions: state.setup.permissions } : {},
+     ...state.setup.legacyFirewall ? { legacyFirewall: state.setup.legacyFirewall } : {}
+   };
+@@ -2158,12 +2355,16 @@ async function initialize(state, init) {
+   });
+   state.runtime = createRuntime({
+     ...runtimeHooks,
+-    isDomainAllowed: (windowId, domain) => state.environments.get(windowId)?.capabilities.domains.includes(domain) ?? false
++    isDomainAllowed: (windowId, domain) => state.environments.get(windowId)?.capabilities.domains.includes(domain) ?? false,
++    captureFlowTransport(windowId) {
++      const current = state.bindings.get(windowId);
++      return current ? flowPort(current.port, () => state.bindings.get(windowId) === current) : null;
++    }
+   });
+   state.post({ t: "ready" });
+ }
+-function startRuntimeWorker(link) {
+-  const post = (message) => link.postMessage(message);
++function startRuntimeWorker(link, setup) {
++  const post = (message, transfer) => link.postMessage(message, transfer);
+   const state = {
+     post,
+     bindings: /* @__PURE__ */ new Map(),
+@@ -2190,7 +2391,7 @@ function startRuntimeWorker(link) {
+     if (state.rpc.receive(message)) return;
+     queue = queue.then(() => {
+       const started = performance.now();
+-      if (message.t === "init") return initialize(state, message);
++      if (message.t === "init") return initialize(state, message, setup);
+       handleControl(state, message);
+       state.busyMs += performance.now() - started;
+       return void 0;
+@@ -2218,6 +2419,7 @@ function createServiceSends() {
+ export {
+   randomUUID,
+   adaptHooks,
++  watchPortRetirement,
+   isClaimedPort,
+   originRegistry,
+   sessionRegistry,
+@@ -2225,6 +2427,8 @@ export {
+   aclStore,
+   manifestCache,
+   audioManager,
++  flowPort,
++  notifyBound,
+   bindShellServiceRouting,
+   buildShellCapabilities,
+   resolveShellEnvironment,
+@@ -2253,5 +2457,4 @@ export {
+   createFrameObserver,
+   createNip5dTransport,
+   startRuntimeWorker
+-};
+-//# sourceMappingURL=chunk-6GXT2BL2.js.map
+\ No newline at end of file
++};
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 1e1a05f..f564ee7 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,5 +1,5 @@
+ import { PermissionPrincipal, Capability, PermissionAdapter, LegacyFirewallAdapter, FirewallEvent, ServiceRegistry, RuntimeConfigOverrides, ConsentRequest, Runtime, ServiceDescriptor, RelayOperationPlan, ServiceHandler, PermissionRequirement, SessionEntry, PermissionAdmission, PermissionRules, ApprovalPrompt, ApprovalAnswer, PermissionStorageFailure, RuntimePermissions, PermissionGrant, PendingUpdate, RuntimeAdapter } from '@kehto/runtime';
+-export { ALL_CAPABILITIES, AclChecker, ApprovalAnswer, ApprovalCancellation, ApprovalFailure, ApprovalPrompt, ApprovalSignal, Capability, ConsentRequest, EnforceConfig, EnforceResult, FirewallEvent, IdentityResolver, NapEnforceConfig, NapMessage, NappKeyEntry, PendingUpdate, PermissionAdapter, PermissionAdmission, PermissionAdmissionRequest, PermissionPersistence, PermissionPrincipal, PermissionRateEvent, PermissionStorageFailure, RuntimePermissions, ServiceDescriptor, ServiceHandler, ServiceRegistry, SessionEntry, TemporalDecision, TemporalObservation, TemporalPolicy, createEnforceGate, createNapEnforceGate, formatDenialReason } from '@kehto/runtime';
++export { ALL_CAPABILITIES, AclChecker, ApprovalAnswer, ApprovalCancellation, ApprovalFailure, ApprovalPrompt, ApprovalSignal, Capability, ConsentRequest, EnforceConfig, EnforceResult, FirewallEvent, FlowCancelReason, FlowCloseReason, FlowDescriptor, FlowObserver, FlowOpenOptions, FlowResult, FlowService, FlowServiceOptions, FlowTransferOptions, FlowValue, HostFlowHandle, IdentityResolver, NapEnforceConfig, NapMessage, NappKeyEntry, PendingUpdate, PermissionAdapter, PermissionAdmission, PermissionAdmissionRequest, PermissionPersistence, PermissionPrincipal, PermissionRateEvent, PermissionStorageFailure, RuntimePermissions, ServiceDescriptor, ServiceHandler, ServiceRegistry, SessionEntry, TemporalDecision, TemporalObservation, TemporalPolicy, createEnforceGate, createFlowService, createNapEnforceGate, formatDenialReason } from '@kehto/runtime';
+ import { NappletMessage, NostrEvent, NostrFilter } from '@napplet/core';
+ export { NappletMessage, NostrEvent, NostrFilter, TOPICS, TopicKey, TopicValue } from '@napplet/core';
+ import { Theme } from '@napplet/nap/theme/types';
+@@ -550,6 +550,13 @@ interface ShellAdapter {
+      * (the FEED-02 / hyprgate#21 class of "a napplet's messages vanish" bug).
+      */
+     onUnroutedMessage?: (info: UnroutedMessageInfo) => void;
++    /**
++     * Called once after a verified port and its frozen environment are ready,
++     * independently of NAP-SHELL. Check the granted domains before opening a flow.
++     * @param windowId - Authenticated host registration.
++     * @param environment - The immutable environment for this registration.
++     */
++    onNappletBound?: (windowId: string, environment: ShellEnvironment) => void;
+     /**
+      * Called once when the shell revokes a NIP-5D napplet binding: a second
+      * `napplet.hello`, any other window-level message, an invalid hello, a
+@@ -1408,6 +1415,8 @@ interface RuntimeWorkerSetupContext {
+ }
+ /** The worker-native parts a setup module returns. Every member is optional. */
+ interface RuntimeWorkerSetup {
++    /** Run after the worker owns a verified port and its immutable environment. */
++    readonly onNappletBound?: ShellAdapter['onNappletBound'];
+     /** Services that run in the worker. They win over a host service of the same name. */
+     readonly services?: ServiceRegistry;
+     /** Required in worker placement when the host's `ShellAdapter` has `permissions`. */
+@@ -1456,6 +1465,7 @@ declare const RUNTIME_WORKER_OBSERVER_WARNING_ID = "KEHTO_RUNTIME_WORKER_OBSERVE
+  * they carry: a port queues its messages until it is started.
+  *
+  * @param link - The worker's global scope, or a `MessagePort` in tests
++ * @param setup - Bundled worker setup. When provided, no setup module is imported.
+  * @returns Stops listening on the link
+  * @example
+  * ```ts
+@@ -1463,7 +1473,7 @@ declare const RUNTIME_WORKER_OBSERVER_WARNING_ID = "KEHTO_RUNTIME_WORKER_OBSERVE
+  * startRuntimeWorker(self);
+  * ```
+  */
+-declare function startRuntimeWorker(link: LinkEndpoint): () => void;
++declare function startRuntimeWorker(link: LinkEndpoint, setup?: RuntimeWorkerSetupFunction): () => void;
+
+ /**
+  * Kehto compatibility layers a shell can keep or drop per napplet.
+diff --git a/dist/index.js b/dist/index.js
+index a3a6b88..ab96057 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -15,6 +15,7 @@ import {
+   createNip5dTransport,
+   createShellReadyState,
+   denyNappletReferrer,
++  flowPort,
+   getShellDomainState,
+   hasNappletFramePolicy,
+   hasNappletReferrerPolicy,
+@@ -24,6 +25,7 @@ import {
+   isClaimedPort,
+   manifestCache,
+   nappKeyRegistry,
++  notifyBound,
+   originRegistry,
+   randomUUID,
+   rejectWindowMessage,
+@@ -35,7 +37,8 @@ import {
+   resolveShellEnvironment,
+   sessionRegistry,
+   startRuntimeWorker,
+-  warnWithoutRevocationHook
++  warnWithoutRevocationHook,
++  watchPortRetirement
+ } from "./chunk-6GXT2BL2.js";
+ import {
+   SERVICE_WORKER_CAPABILITY_WARNING_ID,
+@@ -346,9 +349,10 @@ function createRuntimeWorkerHost(hooks, options, events, placed = { names: [] })
+       }
+     }
+   }
+-  const services = hooks.services ?? {};
++  const services = { ...hooks.services };
+   function serviceContext(name) {
+     return {
++      ...name === "flow" ? { bindFlowTarget: events.captureFlow } : {},
+       resolveDTag: (windowId) => events.boundWindows().get(windowId),
+       listWindowIds: () => Object.freeze(Array.from(events.boundWindows().keys())),
+       // The worker holds the ACL. Deliveries are checked there, on `send` and `sendToEligibleNapplet`.
+@@ -486,6 +490,13 @@ function createRuntimeWorkerHost(hooks, options, events, placed = { names: [] })
+       statsWaiters.clear();
+     },
+     destroy() {
++      if (!alive) return;
++      const flow = services.flow;
++      delete services.flow;
++      try {
++        flow?.onUnregistered?.();
++      } catch {
++      }
+       post({ t: "destroy" });
+       setTimeout(() => this.terminate(), policy.revokeDeadlineMs);
+     }
+@@ -509,57 +520,141 @@ function registrationFor(hooks, windowId, sourceWindow, origin) {
+     })
+   };
+ }
++function createFramePorts(context) {
++  const { hooks, frames, failed, host, revokeNapplet, retire, pushFocus } = context;
++  function captureFlow(windowId) {
++    const binding = frames.get(windowId);
++    if (!binding?.flowGranted || binding.revoking) return null;
++    const { registrationId } = binding.registration;
++    const isCurrent = () => !failed() && frames.get(windowId) === binding && binding.flowGranted;
++    return {
++      supportsTransfer: true,
++      isCurrent,
++      isAllowed: () => binding.flowGranted && !binding.revoking,
++      onFault(flowId, close) {
++        const callbacks = binding.flowFaults ??= /* @__PURE__ */ new Map();
++        callbacks.set(flowId, close);
++        return () => callbacks.delete(flowId);
++      },
++      post(message, transfer) {
++        if (!isCurrent() || binding.revoking && message.type !== "flow.closed") return false;
++        host.post({ t: "flow", windowId, registrationId, message }, transfer?.length ? [...transfer] : void 0);
++      }
++    };
++  }
++  function bindPort(windowId, sourceWindow, origin, port) {
++    if (failed() || !originRegistry.bindPort(windowId, port)) {
++      if (!isClaimedPort(port)) port.close();
++      revokeNapplet(windowId, failed() ? "runtime-worker-failed" : "second-hello");
++      return;
++    }
++    const registration = registrationFor(hooks, windowId, sourceWindow, origin);
++    if (!registration) return;
++    const bind = () => {
++      const binding = { sourceWindow, registration, bound: false, flowGranted: false };
++      frames.set(windowId, binding);
++      watchPortRetirement(port, () => retire(windowId, binding));
++      host.post({ t: "bind", windowId, port, registration }, [port]);
++      pushFocus(windowId);
++    };
++    const retiring = frames.get(windowId)?.revoking;
++    if (retiring) retiring.replacement = { port, bind };
++    else bind();
++  }
++  function handleMessage(event) {
++    const sourceWindow = event.source;
++    if (!sourceWindow) {
++      reportUnrouted(hooks, event, "no-source-window");
++      return;
++    }
++    const windowId = originRegistry.getWindowId(sourceWindow);
++    if (!windowId) {
++      reportUnrouted(hooks, event, "unregistered-window");
++      return;
++    }
++    const bound = Boolean(originRegistry.getPort(windowId));
++    const failure = rejectWindowMessage(event, bound);
++    if (failure) revokeNapplet(windowId, failure);
++    else if (hasNestedContext(sourceWindow)) {
++      closeTransferredPorts(event);
++      revokeNapplet(windowId, "nested-context");
++    } else bindPort(windowId, sourceWindow, event.origin, event.ports[0]);
++  }
++  return { handleMessage, captureFlow };
++}
++function finish(hooks, windowId, reason, frame) {
++  warnWithoutRevocationHook(hooks);
++  try {
++    if (!originRegistry.getIframeWindow(windowId)) {
++      hooks.onNappletRevoked?.({ windowId, reason, detail: REVOCATION_DETAIL[reason] });
++    }
++  } catch {
++  } finally {
++    if (reason !== "host" && frame?.isConnected) frame.remove();
++  }
++}
++function closeFramePorts(frames) {
++  for (const [windowId, binding] of frames) {
++    frames.delete(windowId);
++    if (binding.revoking) clearTimeout(binding.revoking.timer);
++    const next = binding.revoking?.replacement;
++    if (originRegistry.getIframeWindow(windowId) === binding.sourceWindow || next && originRegistry.getPort(windowId) === next.port) originRegistry.unregister(windowId);
++  }
++}
+ function createWorkerTransport(hooks, options, placed) {
+   const frames = /* @__PURE__ */ new Map();
+   const observed = /* @__PURE__ */ new WeakMap();
+   let failed = false;
+-  function finish(windowId, reason, frame) {
+-    warnWithoutRevocationHook(hooks);
+-    try {
+-      hooks.onNappletRevoked?.({ windowId, reason, detail: REVOCATION_DETAIL[reason] });
+-    } catch {
+-    } finally {
+-      if (reason !== "host" && frame?.isConnected) frame.remove();
+-    }
+-  }
++  let destroyed = false;
+   function failWorker() {
+     if (failed) return;
+     failed = true;
+     host.terminate();
+     for (const [windowId, binding] of Array.from(frames)) {
+-      frames.delete(windowId);
+       if (binding.revoking) {
+-        clearTimeout(binding.revoking.timer);
+-        finish(windowId, binding.revoking.reason, binding.revoking.frame);
++        onRevoked(windowId);
+         continue;
+       }
++      frames.delete(windowId);
+       const frame = observed.get(binding.sourceWindow);
+-      originRegistry.unregister(windowId);
+-      finish(windowId, "runtime-worker-failed", frame);
++      if (originRegistry.getIframeWindow(windowId) === binding.sourceWindow) originRegistry.unregister(windowId);
++      finish(hooks, windowId, "runtime-worker-failed", frame);
++    }
++  }
++  function retire(windowId, binding, reason) {
++    if (binding.revoking || failed || frames.get(windowId) !== binding) return;
++    binding.revoking = { reason, timer: setTimeout(failWorker, host.policy.revokeDeadlineMs) };
++    try {
++      if (binding.flowGranted) hooks.services?.flow?.onWindowDestroyed?.(windowId);
++    } finally {
++      binding.flowGranted = false;
++      host.post({ t: "revoke", windowId, reason: reason ?? "host" });
+     }
+   }
+   function revokeNapplet(windowId, reason = "host") {
++    if (destroyed) return;
++    const source = originRegistry.getIframeWindow(windowId);
++    if (!source) return;
+     const binding = frames.get(windowId);
+-    const registered = originRegistry.getIframeWindow(windowId);
+-    if (binding?.revoking) return;
+-    if (!binding && !registered) return;
+-    const frame = registered && observed.get(registered) || binding && observed.get(binding.sourceWindow) || void 0;
+-    originRegistry.unregister(windowId);
+-    if (!binding || failed) {
+-      frames.delete(windowId);
+-      finish(windowId, reason, frame);
+-      return;
++    const transferred = binding?.sourceWindow === source && !failed;
++    try {
++      if (transferred) retire(windowId, binding, reason);
++    } finally {
++      if (originRegistry.getIframeWindow(windowId) === source) originRegistry.unregister(windowId);
+     }
+-    const timer = setTimeout(failWorker, host.policy.revokeDeadlineMs);
+-    binding.revoking = { reason, frame, timer };
+-    host.post({ t: "revoke", windowId, reason });
++    if (!transferred) finish(hooks, windowId, reason, observed.get(source));
+   }
+   function onRevoked(windowId) {
+     const binding = frames.get(windowId);
+     if (!binding?.revoking) return;
+-    clearTimeout(binding.revoking.timer);
++    const { reason, timer, replacement } = binding.revoking;
++    clearTimeout(timer);
+     frames.delete(windowId);
+-    finish(windowId, binding.revoking.reason, binding.revoking.frame);
++    if (reason) finish(hooks, windowId, reason, observed.get(binding.sourceWindow));
++    if (replacement && originRegistry.getPort(windowId) === replacement.port) {
++      if (failed) revokeNapplet(windowId, "runtime-worker-failed");
++      else replacement.bind();
++    }
+   }
+   function checkFrame(windowId) {
+     const binding = frames.get(windowId);
+@@ -579,14 +674,28 @@ function createWorkerTransport(hooks, options, placed) {
+     switch (message.t) {
+       case "bound": {
+         const binding = frames.get(message.windowId);
+-        if (binding) binding.bound = true;
++        if (binding && !binding.revoking && !binding.bound && binding.registration.registrationId === message.registrationId) {
++          binding.bound = true;
++          binding.flowGranted = message.flowGranted === true;
++          notifyBound(hooks, message.windowId, binding.registration.environment);
++          if (message.confirm && !binding.revoking && frames.get(message.windowId) === binding) {
++            host.post({ t: "confirm-bind", windowId: message.windowId, registrationId: message.registrationId });
++          }
++        }
+         return;
+       }
+       case "revoked":
+         onRevoked(message.windowId);
+         return;
++      case "flow-fault": {
++        const binding = frames.get(message.windowId);
++        if (binding?.registration.registrationId === message.registrationId) {
++          binding.flowFaults?.get(message.flowId)?.(message.reason, message.pullId);
++        }
++        return;
++      }
+       case "revoke-request":
+-        revokeNapplet(message.windowId, message.reason);
++        if (!frames.get(message.windowId)?.revoking) revokeNapplet(message.windowId, message.reason);
+         return;
+       case "activity":
+         for (const windowId of message.windowIds) if (checkFrame(windowId)) pushFocus(windowId);
+@@ -597,62 +706,43 @@ function createWorkerTransport(hooks, options, placed) {
+       default:
+     }
+   }
++  const ports = createFramePorts({
++    hooks,
++    frames,
++    failed: () => failed,
++    revokeNapplet,
++    retire,
++    pushFocus,
++    host: { post: (message, transfer) => host.post(message, transfer) }
++  });
+   const host = createRuntimeWorkerHost(hooks, options, {
+     onWorkerMessage,
+     onWorkerFailed: (detail) => {
+       console.warn(`[KEHTO_RUNTIME_WORKER_FAILED] ${detail}. Every napplet bound to it is revoked with reason runtime-worker-failed.`);
+       failWorker();
+     },
+-    boundWindows: () => new Map(Array.from(frames).filter(([, b]) => b.bound && !b.revoking).map(([id, b]) => [id, b.dTag]))
++    boundWindows: () => new Map(Array.from(frames).filter(([, b]) => b.bound && !b.revoking).map(([id, b]) => [id, b.registration.dTag])),
++    captureFlow: ports.captureFlow
+   }, placed);
+-  function bindPort(windowId, sourceWindow, origin, port) {
+-    if (failed || !originRegistry.bindPort(windowId, port)) {
+-      if (!isClaimedPort(port)) port.close();
+-      revokeNapplet(windowId, failed ? "runtime-worker-failed" : "second-hello");
+-      return;
+-    }
+-    const registration = registrationFor(hooks, windowId, sourceWindow, origin);
+-    if (!registration) return;
+-    frames.set(windowId, { sourceWindow, dTag: registration.dTag, bound: false });
+-    host.post({ t: "bind", windowId, port, registration }, [port]);
+-    pushFocus(windowId);
+-  }
+-  function handleMessage(event) {
+-    const sourceWindow = event.source;
+-    if (!sourceWindow) {
+-      reportUnrouted(hooks, event, "no-source-window");
+-      return;
+-    }
+-    const windowId = originRegistry.getWindowId(sourceWindow);
+-    if (!windowId) {
+-      reportUnrouted(hooks, event, "unregistered-window");
+-      return;
+-    }
+-    const bound = Boolean(frames.has(windowId) || originRegistry.getPort(windowId));
+-    const failure = rejectWindowMessage(event, bound);
+-    if (failure) revokeNapplet(windowId, failure);
+-    else if (hasNestedContext(sourceWindow)) {
+-      closeTransferredPorts(event);
+-      revokeNapplet(windowId, "nested-context");
+-    } else bindPort(windowId, sourceWindow, event.origin, event.ports[0]);
+-  }
+   const frameObserver = createFrameObserver(observed, revokeNapplet);
+   return {
+     host,
+-    handleMessage,
++    handleMessage(event) {
++      if (!destroyed) ports.handleMessage(event);
++    },
+     revokeNapplet,
+     // Deferral lives with the filter in the worker; the setup module releases it there.
+     releaseDeferred: () => 0,
+     observeFrame: frameObserver,
+     boundWindowIds: () => Array.from(frames).filter(([, b]) => b.bound).map(([id]) => id),
+     destroy() {
+-      for (const windowId of Array.from(frames.keys())) {
+-        const binding = frames.get(windowId);
+-        if (binding?.revoking) clearTimeout(binding.revoking.timer);
+-        if (binding) originRegistry.unregister(windowId);
++      if (destroyed) return;
++      destroyed = true;
++      try {
++        host.destroy();
++      } finally {
++        closeFramePorts(frames);
+       }
+-      frames.clear();
+-      host.destroy();
+     }
+   };
+ }
+@@ -728,7 +818,14 @@ function createShellBridge(hooks, options = {}) {
+   });
+   const runtime = createRuntime({
+     ...runtimeHooks,
+-    isDomainAllowed: shellReadyState.isDomainAllowed
++    isDomainAllowed: shellReadyState.isDomainAllowed,
++    captureFlowTransport(windowId) {
++      const source = originRegistry.getIframeWindow(windowId);
++      const port = originRegistry.getPort(windowId);
++      if (!source || !port) return null;
++      const registration = originRegistry.getRegistrationId(source);
++      return flowPort(port, () => originRegistry.getRegistrationId(source) === registration);
++    }
+   });
+   function publishToEligibleNapplets(envelope, domain, capability) {
+     for (const entry of runtime.sessionRegistry.getAllEntries()) {
+@@ -786,6 +883,9 @@ function denyNappletControllerAccess(frame) {
+   frame.setAttribute("allow", [...remaining, ...CONTROLLER_FEATURES.map((feature) => `${feature} 'none'`)].join("; "));
+ }
+
++// src/index.ts
++import { createFlowService } from "@kehto/runtime";
++
+ // src/intent-uri.ts
+ function createIntentUriNormalizer() {
+   const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+@@ -961,6 +1061,51 @@ function createIntentUriNormalizer() {
+ }
+ var normalizeIntentUri = createIntentUriNormalizer();
+
++// src/flow-binding.ts
++var FLOW_BINDING_SOURCE = '((post, schedule) => (function bindFlow(post, schedule, parts) {\n  const queue = { bytes: 0 };\n  const opened = parts.events(queue);\n  const live = /* @__PURE__ */ new Map();\n  const known = Map.prototype.has.bind(live);\n  let disposed = false;\n  function requestClose(flowId) {\n    try {\n      post({ type: "flow.close", flowId });\n    } catch {\n    }\n  }\n  const session = { post, parts, queue, opened, live, requestClose };\n  function consume(message) {\n    if (disposed || !message || typeof message !== "object" || Array.isArray(message)) return;\n    const envelope = message;\n    const { flowId, format, capacity, ticksPerSecond } = envelope;\n    if (!parts.text(flowId)) return;\n    const flow = live.get(flowId);\n    if (flow) return parts.deliver(flow, envelope);\n    if (envelope.type !== "flow.opened") return;\n    if (!parts.text(format) || !parts.positive(capacity) || !parts.positive(ticksPerSecond) || live.size >= 256 || capacity > 1024) {\n      requestClose(flowId);\n      return;\n    }\n    parts.open(session, { flowId, format, capacity, ticksPerSecond });\n  }\n  function overload(id, reason, request = reason === void 0) {\n    if (disposed) return;\n    const flow = live.get(id);\n    if (flow) flow.finish(reason ?? "overloaded", request);\n    else if (request) requestClose(id);\n  }\n  const tasks = schedule && parts.defer(schedule, consume, overload, known);\n  function receive(message) {\n    if (disposed) return;\n    if (tasks) tasks.receive(message);\n    else consume(message);\n  }\n  function dispose(reason = "revoked") {\n    if (disposed) return;\n    disposed = true;\n    const endings = tasks?.queuedTerminals();\n    tasks?.reset();\n    opened.end();\n    for (const [flowId, flow] of live) flow.finish(endings?.[flowId] ?? reason, false);\n  }\n  return { api: Object.freeze({ onOpened: opened.subscribe }), receive, dispose };\n})(post, schedule, {inspect:(function inspectFlowPayload(value, transfer, onBytes) {\n  const maxBytes = 256 * 1024 * 1024;\n  const maxNodes = 65536;\n  let bytes = 0;\n  let remaining = maxNodes;\n  let overloaded = false;\n  let ancestors;\n  let firstStore;\n  let stores;\n  function charge(count) {\n    bytes += count;\n    if (bytes > maxBytes) overloaded = true;\n    return !overloaded;\n  }\n  function text2(s, overhead = 2) {\n    let size = overhead + s.length;\n    if (size > maxBytes - bytes) return charge(size);\n    for (let i = 0; i < s.length; i++) {\n      const c = s.charCodeAt(i);\n      if (c === 34 || c === 92) size++;\n      else if (c < 32) size += c === 8 || c === 9 || c === 10 || c === 12 || c === 13 ? 1 : 5;\n      else if (c >= 55296 && c <= 57343) {\n        const next = s.charCodeAt(i + 1);\n        if (c < 56320 && next >= 56320 && next <= 57343) {\n          size += 2;\n          i++;\n        } else size += 5;\n      } else if (c >= 128) size += c < 2048 ? 1 : 2;\n    }\n    return charge(size);\n  }\n  function binary(item) {\n    const buffer = ArrayBuffer.isView(item) ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "buffer").get.call(item) : item;\n    if (firstStore && (firstStore === buffer || stores?.has(buffer))) return true;\n    const size = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get.call(buffer);\n    if (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "resizable")?.get?.call(buffer)) return false;\n    if (size === 0) new Uint8Array(buffer, 0, 0);\n    if (!firstStore) firstStore = buffer;\n    else (stores ??= (/* @__PURE__ */ new Set()).add(firstStore)).add(buffer);\n    return charge(size);\n  }\n  function fields(item, depth) {\n    const list = Array.isArray(item);\n    const keys = Reflect.ownKeys(item);\n    if (list && (keys.pop() !== "length" || item.length !== keys.length)) return false;\n    if (keys.length > remaining) {\n      overloaded = true;\n      return false;\n    }\n    if (!charge(2 + Math.max(0, keys.length - 1))) return false;\n    for (let i = 0; i < keys.length; i++) {\n      const key = keys[i];\n      if (typeof key !== "string") return false;\n      if (list ? key !== String(i) : !text2(key, 3)) return false;\n      const field = Object.getOwnPropertyDescriptor(item, key);\n      if (!field?.enumerable || !Object.hasOwn(field, "value") || !visit(field.value, depth + 1)) return false;\n    }\n    return true;\n  }\n  function visit(item, depth) {\n    if (--remaining < 0 || depth > 32) {\n      overloaded = true;\n      return false;\n    }\n    if (item === null) return charge(4);\n    if (typeof item === "boolean") return charge(item ? 4 : 5);\n    if (typeof item === "string") return text2(item);\n    if (typeof item === "number") return Number.isFinite(item) && charge(String(item).length);\n    if (typeof item !== "object") return false;\n    if (ArrayBuffer.isView(item)) return binary(item);\n    const prototype = Object.getPrototypeOf(item);\n    if (!Array.isArray(item) && prototype !== Object.prototype && prototype !== null) {\n      const ctor = Object.getOwnPropertyDescriptor(prototype, "constructor")?.value;\n      if (Object.getPrototypeOf(prototype) !== null || typeof ctor !== "function" || Function.prototype.toString.call(ctor) !== Function.prototype.toString.call(Object)) return binary(item);\n    }\n    if (depth === 0) return fields(item, depth);\n    if (item === value) return false;\n    const path = ancestors ??= /* @__PURE__ */ Object.create(null);\n    for (let i = 1; i < depth; i++) {\n      if (item === path[i]) return false;\n    }\n    path[depth] = item;\n    return fields(item, depth);\n  }\n  function validTransfer(list) {\n    if (!Array.isArray(list)) return false;\n    const length = list.length;\n    if (length === 0) return true;\n    if (!stores) return length === 1 && firstStore !== void 0 && list[0] === firstStore;\n    if (!Number.isSafeInteger(length) || length < 0 || length > stores.size) return false;\n    if (length === 1) return stores.has(list[0]);\n    const listed = /* @__PURE__ */ new Set();\n    for (let i = 0; i < length; i++) {\n      const store = list[i];\n      if (!stores.has(store) || listed.has(store)) return false;\n      listed.add(store);\n    }\n    return true;\n  }\n  try {\n    if (!visit(value, 0)) return overloaded ? "overloaded" : "invalid";\n    if (transfer !== void 0 && !validTransfer(transfer)) return "invalid";\n    if (onBytes && firstStore && !stores) stores = (/* @__PURE__ */ new Set()).add(firstStore);\n  } catch {\n    return "invalid";\n  }\n  onBytes?.(bytes, stores);\n  return "ok";\n}),events:(function events(queue) {\n  const pending = [];\n  const listeners = /* @__PURE__ */ new Set();\n  let ended = false;\n  function notify(listener, value) {\n    try {\n      listener(value);\n    } catch (error) {\n      globalThis.reportError?.(error);\n    }\n  }\n  function remove(index) {\n    const [item] = pending.splice(index, 1);\n    queue.bytes -= item.bytes;\n    return item.value;\n  }\n  function subscribe(listener) {\n    if (!ended) {\n      listeners.add(listener);\n      while (pending.length && listeners.has(listener)) notify(listener, remove(0));\n    }\n    return () => {\n      listeners.delete(listener);\n    };\n  }\n  function emit(value, bytes) {\n    if (listeners.size === 0) {\n      if (pending.length >= 1024 || queue.bytes + bytes > 256 * 1024 * 1024) return false;\n      pending.push({ value, bytes });\n      queue.bytes += bytes;\n    } else if (listeners.size === 1) {\n      for (const listener of listeners) {\n        notify(listener, value);\n        break;\n      }\n    } else {\n      const current = Array.from(listeners);\n      for (const listener of current) if (listeners.has(listener)) notify(listener, value);\n    }\n    return true;\n  }\n  function forget(match) {\n    const index = pending.findIndex((item) => match(item.value));\n    if (index < 0) return false;\n    remove(index);\n    return true;\n  }\n  function end() {\n    ended = true;\n    for (const item of pending) queue.bytes -= item.bytes;\n    pending.length = 0;\n    listeners.clear();\n  }\n  return { subscribe, emit, forget, end, notify };\n}),open:(function open(session, descriptor) {\n  const { flowId, format, capacity, ticksPerSecond } = descriptor;\n  const { opened, live, queue, parts } = session;\n  const closed = parts.events(queue);\n  const flow = {\n    session,\n    capacity,\n    pending: /* @__PURE__ */ new Set(),\n    pulls: parts.events(queue),\n    cancellations: parts.events(queue),\n    signals: parts.events(queue),\n    charge: 0,\n    count(bytes) {\n      flow.charge = bytes;\n    },\n    finish(reason, request) {\n      if (flow.terminal) return false;\n      flow.terminal = reason;\n      live.delete(flowId);\n      opened.forget((item) => item === handle);\n      flow.pending.clear();\n      flow.pulls.end();\n      flow.cancellations.end();\n      flow.signals.end();\n      if (request) session.requestClose(flowId);\n      closed.emit(reason, 0);\n      closed.end();\n      return true;\n    }\n  };\n  const handle = Object.freeze({\n    flowId,\n    format,\n    ticksPerSecond,\n    capacity,\n    onPull: flow.pulls.subscribe,\n    onCancel: flow.cancellations.subscribe,\n    onSignal: flow.signals.subscribe,\n    onClosed(listener) {\n      if (!flow.terminal) return closed.subscribe(listener);\n      closed.notify(listener, flow.terminal);\n      return () => void 0;\n    },\n    reply: (id, payload, options) => parts.send(flow, { type: "flow.pull.result", flowId, id, payload }, options),\n    fail: (id, error) => parts.text(error) && parts.send(flow, { type: "flow.pull.result", flowId, id, error }),\n    signal: (payload, options) => parts.send(flow, { type: "flow.signal", flowId, payload }, options),\n    close: () => flow.finish("closed", true)\n  });\n  live.set(flowId, flow);\n  if (!opened.emit(handle, 0)) flow.finish("overloaded", true);\n}),deliver:(function deliver(flow, message) {\n  const { pending, capacity, pulls, cancellations, signals, count, finish } = flow;\n  const { text: text2, positive: positive2, inspect } = flow.session.parts;\n  switch (message.type) {\n    case "flow.pull": {\n      const { id, start, length, payload } = message;\n      if (!text2(id) || pending.has(id) || typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || !positive2(length) || !Number.isSafeInteger(start + length) || pending.size >= capacity) {\n        finish("invalid", true);\n        return;\n      }\n      const verdict = inspect(payload, void 0, count);\n      if (verdict !== "ok") {\n        finish(verdict, true);\n        return;\n      }\n      pending.add(id);\n      if (!pulls.emit({ id, start, length, payload }, flow.charge)) finish("overloaded", true);\n      return;\n    }\n    case "flow.cancel": {\n      const { pullId, reason } = message;\n      if (!text2(pullId) || reason !== "cancelled" && reason !== "expired") {\n        finish("invalid", true);\n      } else if (pending.delete(pullId) && !pulls.forget((item) => item.id === pullId)) {\n        if (!cancellations.emit({ pullId, reason }, 0)) finish("overloaded", true);\n      }\n      return;\n    }\n    case "flow.signal": {\n      const verdict = inspect(message.payload, void 0, count);\n      if (verdict !== "ok") finish(verdict, true);\n      else if (!signals.emit(message.payload, flow.charge)) finish("overloaded", true);\n      return;\n    }\n    case "flow.closed": {\n      const { reason } = message;\n      if (reason === "closed" || reason === "revoked" || reason === "invalid" || reason === "overloaded" || reason === "failed") finish(reason, false);\n      else finish("invalid", true);\n      return;\n    }\n    case "flow.opened":\n    case "flow.pull.result":\n    case "flow.close":\n      finish("invalid", true);\n  }\n}),send:(function send(flow, message, options) {\n  const { session, pending } = flow;\n  if (flow.terminal) return false;\n  const result = message.type === "flow.pull.result";\n  if (result && !pending.has(message.id)) return false;\n  let transfer;\n  if ("payload" in message) {\n    const list = options?.transfer;\n    if (list !== void 0) {\n      if (!Array.isArray(list) || list.length > 65536) throw new TypeError("Invalid flow transfer list");\n      transfer = [];\n      for (let i = 0; i < list.length; i++) transfer.push(list[i]);\n    }\n    const verdict = session.parts.inspect(message.payload, transfer);\n    if (verdict === "invalid") throw new TypeError("Invalid flow payload or transfer");\n    if (verdict === "overloaded") throw new RangeError("Flow payload exceeds the local limit");\n  }\n  if (flow.terminal || result && !pending.delete(message.id)) return false;\n  try {\n    if (session.post(message, transfer) !== false) return true;\n  } catch (error) {\n    if (error instanceof Error && error.name === "DataCloneError") {\n      if (!flow.terminal && result) pending.add(message.id);\n      throw error;\n    }\n    flow.finish("failed", true);\n    return false;\n  }\n  if (!flow.terminal && result) pending.add(message.id);\n  return false;\n}),defer:(function defer(schedule, consume, overload, known) {\n  let head;\n  let tail;\n  let count = 0;\n  let closed = 0;\n  let excess = 0;\n  const create = Object.create;\n  let terminals = create(null);\n  let requests = create(null);\n  let overflow = create(null);\n  const own = Object.getOwnPropertyDescriptor;\n  function closeReason(message) {\n    const reason = own(message, "reason")?.value;\n    return reason === "closed" || reason === "revoked" || reason === "invalid" || reason === "overloaded" || reason === "failed" ? reason : void 0;\n  }\n  function queuedOpening(flowId) {\n    let item = head;\n    while (item) {\n      const { message } = item;\n      if (message && typeof message === "object" && own(message, "flowId")?.value === flowId && own(message, "type")?.value === "flow.opened") return true;\n      item = item.next;\n    }\n    return false;\n  }\n  function queuedTerminals() {\n    const retained = create(null);\n    let item = head;\n    while (item) {\n      const { message } = item;\n      if (message && typeof message === "object" && typeof own(message, "flowId")?.value === "string" && own(message, "type")?.value === "flow.closed") {\n        const reason = closeReason(message);\n        const flowId = own(message, "flowId").value;\n        if (reason && retained[flowId] === void 0) retained[flowId] = reason;\n      }\n      item = item.next;\n    }\n    for (const flowId of Object.keys(terminals)) {\n      if (retained[flowId] === void 0 && !requests[flowId]) retained[flowId] = terminals[flowId];\n    }\n    return retained;\n  }\n  function drain() {\n    const terminal = terminals;\n    const requested = requests;\n    const rejected = overflow;\n    let item = head;\n    reset();\n    while (item) {\n      const { message } = item;\n      if (message && typeof message === "object") {\n        const { flowId, type } = message;\n        if (typeof flowId !== "string" || terminal[flowId] === void 0 || type === "flow.opened") consume(message);\n      }\n      item = item.next;\n    }\n    for (const id of Object.keys(terminal)) overload(id, terminal[id], requested[id] === true);\n    for (const id of Object.keys(rejected)) overload(id);\n  }\n  function reset() {\n    head = tail = void 0;\n    count = closed = excess = 0;\n    terminals = create(null);\n    requests = create(null);\n    overflow = create(null);\n  }\n  function receive(message) {\n    if (!message || typeof message !== "object") return;\n    const type = own(message, "type")?.value;\n    if (type !== "flow.opened" && type !== "flow.pull" && type !== "flow.cancel" && type !== "flow.signal" && type !== "flow.closed" && type !== "flow.close" && type !== "flow.pull.result") return;\n    if (count >= 1024) {\n      const id = own(message, "flowId")?.value;\n      if (typeof id !== "string" || id.length === 0) return;\n      const reason = type === "flow.closed" ? closeReason(message) : void 0;\n      if (terminals[id] !== void 0) {\n        if (reason && requests[id]) {\n          terminals[id] = reason;\n          delete requests[id];\n        }\n      } else if (overflow[id] !== void 0) {\n        if (reason) {\n          delete overflow[id];\n          excess--;\n        }\n      } else if (closed < 256 && (known(id) || queuedOpening(id))) {\n        terminals[id] = reason ?? "overloaded";\n        if (!reason) requests[id] = true;\n        closed++;\n      } else if (type === "flow.opened" && excess < 256) {\n        overflow[id] = true;\n        excess++;\n      }\n      return;\n    }\n    const item = { message, next: void 0 };\n    if (tail) tail.next = item;\n    else head = item;\n    tail = item;\n    if (++count === 1) schedule(drain);\n  }\n  return { receive, reset, queuedTerminals };\n}),positive:(function positive(value) {\n  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;\n}),text:(function text(value) {\n  return typeof value === "string" && value.length > 0;\n})}))\n';
++
++// src/flow-installer.ts
++function installFlow(create) {
++  return (target, port) => {
++    let active = true;
++    const post = port.postMessage.bind(port);
++    const timer = target.setTimeout.bind(target);
++    const scheduler = target.scheduler;
++    const task = scheduler?.postTask.bind(scheduler);
++    const priority = Object.freeze({ __proto__: null, priority: "user-blocking" });
++    const defer = task ? (callback) => {
++      void task(callback, priority);
++    } : (callback) => {
++      timer(callback, 0);
++    };
++    const schedule = (callback) => defer(() => {
++      if (active) callback();
++    });
++    const binding = create((message, transfer) => {
++      if (!active) return false;
++      if (transfer?.length) post(message, transfer);
++      else post(message);
++      return true;
++    }, schedule);
++    const data = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get;
++    const read2 = Function.prototype.call.bind(data);
++    port.addEventListener("message", (event) => {
++      if (active) binding.receive(read2(event));
++    });
++    const dispose = (reason) => () => {
++      if (!active) return;
++      active = false;
++      defer(() => binding.dispose(reason));
++    };
++    port.addEventListener("messageerror", dispose("failed"), { once: true });
++    port.addEventListener("close", dispose("revoked"), { once: true });
++    return binding.api;
++  };
++}
++function renderFlowInstaller() {
++  return `(${installFlow.toString()})(${FLOW_BINDING_SOURCE})`;
++}
++
+ // src/napplet-realm-lock.ts
+ function renderNappletRealmLock(experimental) {
+   const parts = [
+@@ -1239,7 +1384,8 @@ function scriptJson(value) {
+ function renderNappletNamespacePrelude(options) {
+   const domains = uniqueBareDomains(options.domains);
+   const frameLock = renderNappletRealmLock(options.experimental);
+-  return `<script data-kehto-nip5d-injection>(${nappletNamespacePrelude.toString()})(${scriptJson(domains)}, (${createIntentUriNormalizer.toString()})(), ${frameLock}, ${scriptJson({ intentOverInc: options.compat?.intentOverInc !== false })});</script>`;
++  const flow = domains.includes("flow") ? `, ${renderFlowInstaller()}` : "";
++  return `<script data-kehto-nip5d-injection>(${nappletNamespacePrelude.toString()})(${scriptJson(domains)}, (${createIntentUriNormalizer.toString()})(), ${frameLock}, ${scriptJson({ intentOverInc: options.compat?.intentOverInc !== false })}${flow});</script>`;
+ }
+ function injectNappletNamespacePrelude(html, options) {
+   const prelude = renderNappletNamespacePrelude(options);
+@@ -1255,7 +1401,7 @@ function injectNappletNamespacePrelude(html, options) {
+   }
+   return `${prelude}${html}`;
+ }
+-function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat) {
++function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat, installFlow2) {
+   const target = window;
+   const allowed = new Set(domains);
+   const requestTimeoutMs = 3e4;
+@@ -1457,6 +1603,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+       return Object.freeze(strings);
+     }
+     function supports(domain) {
++      if (legacyAlias && domain === "inc") return false;
+       return typeof domain === "string" && !!target.napplet && Object.prototype.hasOwnProperty.call(target.napplet, domain);
+     }
+     const shell2 = {
+@@ -2824,6 +2971,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+     };
+   }
+   const intentDelivery = allowed.has("intent") ? makeIntentDelivery() : void 0;
++  const flow = installFlow2?.(target, port);
+   const shell = allowed.has("shell") ? makeShell() : void 0;
+   let gamepad;
+   let inc;
+@@ -2849,13 +2997,14 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+   }
+   let media;
+   function isProtectedDomain(domain) {
+-    return domain === "media" || domain === "gamepad" || domain === "shell" || domain === "inc" || domain === "identity" || domain === "theme" || domain === "intent";
++    return domain === "media" || domain === "gamepad" || domain === "shell" || domain === "inc" || domain === "flow" || domain === "identity" || domain === "theme" || domain === "intent";
+   }
+   function makeDomain(domain, existing) {
+     if (domain === "media") return media ??= makeMedia();
+     if (domain === "gamepad") return gamepad ??= makeGamepad();
+     if (domain === "shell") return shell;
+     if (domain === "inc") return makeProtectedInc(existing);
++    if (domain === "flow") return flow;
+     if (domain === "identity") return makeProtectedIdentity();
+     if (domain === "theme") return makeProtectedTheme();
+     if (domain === "intent") return makeProtectedIntent();
+@@ -2903,14 +3052,316 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+         return {};
+     }
+   }
++  const legacyAlias = flow && !allowed.has("inc");
++  let legacy;
++  function olderGuest() {
++    // packages/protocol/src/flow.ts
++    var WUBL_FLOW = { format: "wubl.device", ticksPerSecond: 48e3, capacity: 256 };
++    function arrayFields(source, seen) {
++      let copy;
++      for (let i = 0; i < source.length; i++) {
++        const next = visit(source[i], seen);
++        if (next !== source[i]) (copy ??= source.slice())[i] = next;
++      }
++      return copy ?? source;
++    }
++    function objectFields(source, seen) {
++      const proto = Object.getPrototypeOf(source);
++      if (proto !== null && proto !== Object.prototype) throw new TypeError("Expected a device payload record");
++      let copy;
++      for (const key in source) {
++        if (!Object.hasOwn(source, key)) continue;
++        const field = source[key];
++        if (field === void 0) {
++          copy ??= { ...source };
++          delete copy[key];
++        } else {
++          const next = visit(field, seen);
++          if (next !== field) (copy ??= { ...source })[key] = next;
++        }
++      }
++      return copy ?? source;
++    }
++    function fields(value, seen) {
++      return Array.isArray(value) ? arrayFields(value, seen) : objectFields(value, seen);
++    }
++    function visit(value, seen) {
++      if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) return value;
++      if (value instanceof ArrayBuffer) return value;
++      if (ArrayBuffer.isView(value) && "BYTES_PER_ELEMENT" in value) return value;
++      if (typeof value !== "object") throw new TypeError("Expected a device payload value");
++      if (!seen) return fields(value, { root: value, first: void 0, firstResult: null, rest: void 0 });
++      const prior = value === seen.first ? seen.firstResult : seen.rest?.get(value);
++      if (value === seen.root || prior === null) throw new TypeError("Cyclic device payload");
++      if (prior !== void 0) return prior;
++      if (!seen.first) {
++        seen.first = value;
++        seen.firstResult = fields(value, seen);
++        return seen.firstResult;
++      }
++      const rest = seen.rest ??= /* @__PURE__ */ new Map();
++      rest.set(value, null);
++      const result = fields(value, seen);
++      rest.set(value, result);
++      return result;
++    }
++    function flowPayload(message) {
++      return visit(message);
++    }
++
++    // packages/protocol/src/index.ts
++    function fromB64(s) {
++      if ("fromBase64" in Uint8Array && typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(s);
++      const bin = atob(s);
++      const out = new Uint8Array(bin.length);
++      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
++      return out;
++    }
++    function decodePcm(pcm, frames) {
++      const want = frames * 2;
++      if (pcm instanceof Float32Array) return pcm.length === want ? pcm : null;
++      if (typeof pcm !== "string") return null;
++      let bytes;
++      try {
++        bytes = fromB64(pcm);
++      } catch {
++        return null;
++      }
++      if (bytes.byteLength !== want * 2) return null;
++      const i16 = new Int16Array(bytes.buffer, bytes.byteOffset, want);
++      const out = new Float32Array(want);
++      for (let i = 0; i < want; i++) out[i] = i16[i] / 32767;
++      return out;
++    }
++
++    // packages/sdk/src/flow.ts
++    function acceptsDevice(handle) {
++      return handle.format === WUBL_FLOW.format && handle.ticksPerSecond === WUBL_FLOW.ticksPerSecond && handle.capacity === WUBL_FLOW.capacity;
++    }
++    function isRenderPull({ start, length, payload }) {
++      return Number.isSafeInteger(start) && start >= 0 && Number.isInteger(length) && length > 0 && length <= 8192 && Number.isSafeInteger(start + length) && typeof payload === "object" && payload !== null && "type" in payload && payload.type === "render" && payload.t0 === start && payload.frames === length;
++    }
++
++    // packages/sdk/src/legacy.ts
++    function retainedBytes(value) {
++      if (typeof value === "string") return 2 * value.length;
++      if (value === null || typeof value !== "object") return 8;
++      if (value instanceof ArrayBuffer) return value.byteLength;
++      if (ArrayBuffer.isView(value)) return value.buffer.byteLength;
++      let bytes = 16;
++      for (const [key, field] of Object.entries(value)) bytes += 16 + 2 * key.length + retainedBytes(field);
++      return bytes;
++    }
++    var RenderQueue = class {
++      pending = [];
++      waiting = [];
++      flow;
++      options;
++      deliver;
++      cancelled = 0;
++      bytes = 0;
++      scheduled = false;
++      constructor(flow, options, deliver) {
++        this.flow = flow;
++        this.options = options;
++        this.deliver = deliver;
++        flow.onCancel(({ pullId }) => this.cancel(pullId));
++      }
++      clear() {
++        this.pending.length = this.waiting.length = 0;
++        this.cancelled = this.bytes = 0;
++      }
++      fail(id, reason) {
++        if (!this.flow.fail(id, reason)) this.flow.close();
++      }
++      cancel(id) {
++        const index = this.waiting.findIndex((item) => item.pull?.id === id);
++        if (index >= 0) {
++          this.remove(index);
++          this.resume();
++          return;
++        }
++        const slot = this.pending.findIndex((item) => item.id === id);
++        if (slot < 0) return;
++        const { start, length } = this.pending[slot];
++        this.pending[slot] = { start, length };
++        if (++this.cancelled > this.flow.capacity) this.flow.close();
++      }
++      index(start, length) {
++        for (let i = this.pending.length - 1; i >= 0; i--) {
++          const item = this.pending[i];
++          if (item.start === start && item.length === length) return i;
++        }
++        return -1;
++      }
++      hold(payload, pull) {
++        const bytes = retainedBytes(payload);
++        if (this.waiting.length >= this.flow.capacity || this.bytes + bytes > 256 * 1024 * 1024) {
++          this.flow.close();
++          return;
++        }
++        this.waiting.push({ payload, pull, bytes });
++        this.bytes += bytes;
++      }
++      remove(index) {
++        const item = this.waiting.splice(index, 1)[0];
++        this.bytes -= item.bytes;
++        return item;
++      }
++      resume() {
++        if (!this.waiting.length || this.scheduled) return;
++        this.scheduled = true;
++        queueMicrotask(() => {
++          this.scheduled = false;
++          this.drain(false);
++        });
++      }
++      drain(reset) {
++        while (this.waiting.length) {
++          const { pull } = this.waiting[0];
++          if (!reset && pull && this.index(pull.start, pull.length) >= 0) return;
++          const item = this.remove(0);
++          try {
++            if (!pull) this.deliver(item.payload);
++            else if (reset) this.fail(pull.id, "Device reconfigured before render");
++            else this.dispatch(pull);
++          } catch (error) {
++            globalThis.reportError?.(error);
++          }
++        }
++      }
++      signal = (value) => {
++        if (value && typeof value === "object" && "type" in value) {
++          if (value.type === "render") return;
++          if (value.type === "configure") this.drain(true);
++        }
++        if (this.waiting.length) this.hold(value);
++        else this.deliver(value);
++      };
++      render = (pull) => {
++        if (!isRenderPull(pull)) return this.fail(pull.id, "Invalid render interval");
++        if (this.waiting.length || this.index(pull.start, pull.length) >= 0) this.hold(pull.payload, pull);
++        else this.dispatch(pull);
++      };
++      dispatch(pull) {
++        if (this.pending.length - this.cancelled >= this.flow.capacity) {
++          return this.fail(pull.id, "Device render capacity exceeded");
++        }
++        this.pending.push(pull);
++        try {
++          this.deliver(pull.payload);
++        } catch (error) {
++          if (this.pending.includes(pull)) {
++            this.cancel(pull.id);
++            this.fail(pull.id, "Device render handler threw");
++          }
++          throw error;
++        }
++        if (this.pending.length) {
++          const slot = this.pending.lastIndexOf(pull);
++          if (slot >= 0) this.pending[slot] = { start: pull.start, length: pull.length, id: pull.id };
++        }
++      }
++      violation(message) {
++        if (this.options.onViolation) this.options.onViolation(message);
++        else this.flow.signal({ type: "fault", message });
++      }
++      block(value) {
++        const index = this.index(value.t0, value.frames);
++        const entry = this.pending[index];
++        if (!entry) return this.violation("Unexpected or duplicate block");
++        if (!decodePcm(value.pcm, entry.length)) return this.violation("Invalid device block");
++        if (entry.id) {
++          if (!this.flow.reply(entry.id, flowPayload(value))) return;
++        } else this.cancelled--;
++        if (index === this.pending.length - 1) this.pending.pop();
++        else this.pending.splice(index, 1);
++        this.resume();
++      }
++    };
++    function legacyChannel(flow, options = {}) {
++      const id = flow.flowId;
++      const peer = "shell";
++      const listeners = /* @__PURE__ */ new Set();
++      let closed = false;
++      const renders = new RenderQueue(flow, options, deliver);
++      flow.onClosed(() => {
++        closed = true;
++        renders.clear();
++        listeners.clear();
++      });
++      function deliver(payload) {
++        const event = { channelId: id, sender: peer, payload };
++        for (const listener of listeners) listener(event);
++      }
++      function emit(message) {
++        if (closed) return;
++        if (message && typeof message === "object" && "type" in message && message.type === "block") {
++          renders.block(message);
++          return;
++        }
++        const value = flowPayload(message);
++        if (value !== null && typeof value === "object" && "type" in value && value.type === "hello") {
++          if (flow.signal({ ...value, transport: "legacy" })) options.onLegacyHello?.();
++          return;
++        }
++        flow.signal(value);
++      }
++      let listening = false;
++      return {
++        id,
++        peer,
++        emit,
++        on(listener) {
++          if (!closed) listeners.add(listener);
++          if (!listening && !closed) {
++            listening = true;
++            flow.onSignal(renders.signal);
++            flow.onPull(renders.render);
++          }
++          return { close() {
++            listeners.delete(listener);
++          } };
++        },
++        onClosed(listener) {
++          return { close: flow.onClosed((reason) => listener({ channelId: id, reason })) };
++        },
++        close() {
++          flow.close();
++        }
++      };
++    }
++    function legacyDeviceApi(flow, options = {}) {
++      return {
++        channel: {
++          onOpened(listener) {
++            const close = flow.onOpened((handle) => {
++              if (!acceptsDevice(handle)) {
++                handle.close();
++                return;
++              }
++              listener(legacyChannel(handle, options));
++            });
++            return { close };
++          }
++        }
++      };
++    }
++    return legacyDeviceApi;
++  }
+   function guardNappletNamespace(namespace) {
++    if (legacyAlias) Object.defineProperty(namespace, "inc", {
++      get() { return legacy ??= olderGuest()(flow); }
++    });
+     return new Proxy(namespace, {
+       set(obj, prop, value) {
++        if (legacyAlias && prop === "inc") return false;
+         if (typeof prop !== "string" || !allowed.has(prop)) return true;
+         obj[prop] = makeDomain(prop, value);
+         return true;
+       },
+       defineProperty(obj, prop, descriptor) {
++        if (legacyAlias && prop === "inc") return Reflect.defineProperty(obj, prop, descriptor);
+         if (typeof prop !== "string" || !allowed.has(prop)) return true;
+         if (isProtectedDomain(prop)) {
+           return Reflect.defineProperty(obj, prop, {
+@@ -3619,7 +4070,7 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+         target.addEventListener(type, listener);
+         listeners.push(() => target.removeEventListener(type, listener));
+       };
+-      const finish = (result) => {
++      const finish2 = (result) => {
+         if (settled) return;
+         settled = true;
+         finishActive = void 0;
+@@ -3630,15 +4081,15 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+         }
+         resolve(result);
+       };
+-      finishActive = finish;
+-      const onAbort = () => finish(CANCELLED);
++      finishActive = finish2;
++      const onAbort = () => finish2(CANCELLED);
+       request.signal.addEventListener("abort", onAbort, { once: true });
+       listeners.push(() => request.signal.removeEventListener("abort", onAbort));
+-      listen(deny, "click", (event) => finish({ answer: { effect: "deny", lifetime: "once" }, asRule: view.ruleBox.checked, userGesture: event.isTrusted }));
++      listen(deny, "click", (event) => finish2({ answer: { effect: "deny", lifetime: "once" }, asRule: view.ruleBox.checked, userGesture: event.isTrusted }));
+       listen(allow, "click", (event) => {
+         const asRule = view.ruleBox.checked;
+         const lifetime = asRule && request.allowLifetimes.includes("session") ? "session" : selected;
+-        if (lifetime) finish({ answer: { effect: "allow", lifetime }, asRule, userGesture: event.isTrusted });
++        if (lifetime) finish2({ answer: { effect: "allow", lifetime }, asRule, userGesture: event.isTrusted });
+       });
+       for (const choice of choices) listen(choice, "click", () => {
+         selected = choice.value;
+@@ -3647,16 +4098,16 @@ function createBrowserApprovalPrompt(document, labelForPrincipal, offersRule = (
+       listen(view.ruleBox, "change", mark);
+       listen(dialog, "cancel", (event) => {
+         event.preventDefault();
+-        finish(CANCELLED);
++        finish2(CANCELLED);
+       });
+       listen(dialog, "close", () => {
+-        if (!dialog.open) finish(CANCELLED);
++        if (!dialog.open) finish2(CANCELLED);
+       });
+       try {
+         dialog.showModal();
+         deny.focus();
+       } catch {
+-        finish(CANCELLED);
++        finish2(CANCELLED);
+       }
+     });
+   }
+@@ -4265,6 +4716,7 @@ export {
+   classifyBrowserRemoteSources,
+   createBrowserApprovalUi,
+   createEnforceGate,
++  createFlowService,
+   createIdentityProxy,
+   createKeysProxy,
+   createMediaProxy,
+@@ -4304,4 +4756,26 @@ export {
+   startRuntimeWorker,
+   startServiceWorker
+ };
+-//# sourceMappingURL=index.js.map
+\ No newline at end of file
++/*!
++MIT License
++
++Copyright (c) 2026 napplet contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
++*/
+\ No newline at end of file

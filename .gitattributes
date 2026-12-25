@@ -1,0 +1,4 @@
+# The generated guest sources are verified byte for byte against the upstream pins.
+packages/shim/src/generated/**/*.ts text eol=lf
+# Match the SHA-256 digests in pnpm-lock.yaml on every platform.
+patches/@kehto__*.patch text eol=lf

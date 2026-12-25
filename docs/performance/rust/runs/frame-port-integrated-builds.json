@@ -1,0 +1,63 @@
+{
+  "pin": "653292c9bab2073ea863dced443a77f5357cbb91",
+  "candidate": "candidate",
+  "config": {
+    "counts": [
+      1,
+      16,
+      64,
+      128
+    ],
+    "timeoutMs": 30000,
+    "pairs": 8,
+    "sync": 65536,
+    "burst": 6144,
+    "paced": 96
+  },
+  "smoke": false,
+  "node": "v26.14.0",
+  "playwright": "1.59.1",
+  "browser": "147.0.7727.15",
+  "os": [
+    "darwin",
+    "arm64",
+    "24.6.0"
+  ],
+  "cpu": "Apple M4 Max",
+  "cores": 16,
+  "ramGiB": 48,
+  "esbuild": "0.27.7",
+  "driver": "61733a7e8b36d27874a5f3a87e304ec925998ca24e33a4ed8014809896f50433",
+  "runner": "013260617972dfc20f5c08b4f5828594ac97c8b491fc0c5afa021fe0329ceb4e",
+  "patch": "fda7b13091c4bc595871889112e15f4eeb826bf7de778d6a0ddf3f3fc4010541",
+  "builds": {
+    "base": {
+      "sha": "8c11d5125fc9fb73c089e1777fe5a919ddbc65e2c27b07400b6e7d409607f0aa",
+      "inputs": {
+        "flow-port.ts": "83c2ce7a42eeb6fbbb3dc734faba0c33e7b0563e6c07de2643e5e47fc5f6e7ed",
+        "frame-policy.ts": "2ab2ddeb13643f2ed56a393a16567c51071faac5077c2a9ffbf908d7c4d56625",
+        "napplet-url-privacy.ts": "93a45ba4a8c93edce3513d464f87f441ac281322c0e2274298a1d42c4f154749",
+        "random-uuid.ts": "7b8437e06002c7d0ed1dc729036566ed81302410b77097f1d807cfa1202fcafb",
+        "shell-init.ts": "130391aa7477495da538df6c2b9bcc97929eba128665ade427563cae6b21189f",
+        "nested-context-tripwire.ts": "b9157a9e0c05067304470d937b0d4c546362c75364836b0ccf6cce8dccaf543f",
+        "nip5d-transport.ts": "3c8a05650155c3669636ae04f95b085ef2587a75353e7acb43a947cd36f192ae",
+        "shell-ready.ts": "5c273dfc02d16a4127ec627ec1cb11816cde4768080fb311980f1294f00623d5",
+        "origin-registry.ts": "15c2daa398e79033ac38f9fefeff71d69e8eb5793f54606552caef8aeaf1daef"
+      }
+    },
+    "candidate": {
+      "sha": "305921f53edca37265d16d5cf2e0a9c7833ff4b0c3a10db230fd8f522e02a63c",
+      "inputs": {
+        "flow-port.ts": "83c2ce7a42eeb6fbbb3dc734faba0c33e7b0563e6c07de2643e5e47fc5f6e7ed",
+        "frame-policy.ts": "2ab2ddeb13643f2ed56a393a16567c51071faac5077c2a9ffbf908d7c4d56625",
+        "napplet-url-privacy.ts": "93a45ba4a8c93edce3513d464f87f441ac281322c0e2274298a1d42c4f154749",
+        "random-uuid.ts": "7b8437e06002c7d0ed1dc729036566ed81302410b77097f1d807cfa1202fcafb",
+        "shell-init.ts": "130391aa7477495da538df6c2b9bcc97929eba128665ade427563cae6b21189f",
+        "nested-context-tripwire.ts": "b9157a9e0c05067304470d937b0d4c546362c75364836b0ccf6cce8dccaf543f",
+        "nip5d-transport.ts": "a4bd022acde1911d2fe28c1ff8ec70d085e3c905e0992103ec12734121efd69c",
+        "shell-ready.ts": "46b40cbf85383cfa9ff41558333d96507dc01606502996ee6df35f39c94588dd",
+        "origin-registry.ts": "b38a65784ebc30b9deff2f908fe1e04f4c583e3353770322d8c875a5b2cb6404"
+      }
+    }
+  }
+}

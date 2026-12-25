@@ -49,6 +49,7 @@ function standIn(p: Project, hello: Hello | null = HELLO) {
     moduleBytes: async () => ({ address: 'sha256:reporter', html: '', title: 'REPORTER', hash: 'reporter' }),
     studio: {
       helloOfKind: () => hello ?? undefined,
+      deviceInfo: () => undefined,
       reports: new PerformanceLog(),
       benchDriver: async () => { const d = await codeOpener(CODE)(); return { ...d, close: () => { closed++; } }; },
     },

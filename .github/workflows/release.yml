@@ -61,6 +61,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - uses: ./.github/actions/rust-web
       - run: pnpm install --frozen-lockfile
       - name: Versions agree
         run: node scripts/release/check.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -210,7 +211,7 @@ jobs:
       release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
 
   # The live image is built from the linux-x64 archive on the release, so it follows linux. On a
-  # dry run it is built from the release matching apps/desktop's version and attaches nothing.
+  # dry run it uses this run's Linux artifact and attaches nothing.
   live:
     needs: [verify, linux]
     if: ${{ !cancelled() && needs.verify.result == 'success' && needs.linux.result == 'success' }}
@@ -221,3 +222,4 @@ jobs:
     uses: ./.github/workflows/iso.yml
     with:
       release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
+      branch_bundle: ${{ needs.verify.outputs.publish != 'true' }}

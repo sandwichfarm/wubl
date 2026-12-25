@@ -5,15 +5,12 @@
 // and every agent audio tool through a stub WebMCP, the same path tests/e2e/agent.mjs uses.
 //
 //   node tests/e2e/audio.mjs      (expects apps/studio/dist to be built; WUBL_PORT overrides 4341)
-import { spawn } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = process.env.WUBL_PORT ?? '4341';
 const BASE = `http://127.0.0.1:${PORT}`;
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview({ port: PORT });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -28,7 +25,6 @@ function wav(seconds = 2, rate = 44100, hits = 4) {
 }
 
 try {
-  for (let i = 0; i < 300; i++) { try { if ((await fetch(`${BASE}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({
     headless: true,
     args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
@@ -241,7 +237,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

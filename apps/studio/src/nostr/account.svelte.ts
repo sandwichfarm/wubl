@@ -124,7 +124,7 @@ function methodOf(type: string | undefined): Method {
 }
 
 async function sync(s: Sigport, st: SigportState) {
-  const { describeRows } = await import('@sigport/core');
+  const { describeRows } = await import('./signin.ts');
   const rows = st.plan ? describeRows(s, st) : { shown: [], others: [] };
   account.rows = [...rows.shown];
   account.others = [...rows.others];
@@ -186,7 +186,7 @@ export function loadAccount(): Promise<Sigport> {
   })();
 }
 
-/** Restore a remembered account at startup without loading anything when there is none. */
+/** Prepare the menu at idle. Only a remembered account needs a session here. */
 export async function restoreAccount() {
   const { hasStoredSession } = await import('./signin.ts');
   if (hasStoredSession(localStorage)) await loadAccount();

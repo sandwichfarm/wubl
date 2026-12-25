@@ -7,6 +7,7 @@ import { orderAssets } from './assets.ts';
 import type { BlossomClient } from './blossom.ts';
 import { outcomeOf, type Ledger, type LedgerRecord, type RelayStatus, type ServerStatus } from './ledger.ts';
 import { isRateLimited, Pacer } from './pacer.ts';
+import { signingBudget } from './signing-budget.ts';
 import { formatRate, realClock, store, type Clock, type KV, type Readable } from './store.ts';
 
 /** The parts of `Signing` the queue uses. */
@@ -27,6 +28,9 @@ export interface BatchRequest {
   permit?: { hashes: string[]; servers: string[]; seconds: number };
 }
 export type BatchDecision = 'sign' | 'later' | 'cancel';
+/** ONE BY ONE starts the signing run with no batch approval. */
+export type BatchResponse = BatchDecision | 'one-by-one';
+type BatchApproval = { events: Set<string>; hashes: Set<string> };
 
 export interface Targets {
   relays: string[];
@@ -54,8 +58,10 @@ export interface QueueDeps {
    * starts sending (not when it is queued), once per job, so lists that load after PUBLISH still count.
    */
   targets: (signal?: AbortSignal) => Targets | Promise<Targets>;
-  /** One approval for the whole job. */
-  prompt: (request: BatchRequest) => BatchDecision | Promise<BatchDecision>;
+  /** Choose batch approval or individual reviews, defer, or cancel the job. */
+  prompt: (request: BatchRequest) => BatchResponse | Promise<BatchResponse>;
+  /** True while audio is playing or being recorded. */
+  busy?: () => boolean;
   /** Bytes for a file after a reload, when the original loader is gone. */
   loadFile?: (sha: string, from?: JobFile['from']) => Promise<Uint8Array | undefined>;
   clock?: Clock;
@@ -153,7 +159,7 @@ const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 3
 
 /**
  * Publish engine. Framework-free; the UI subscribes to `QueueState`.
- * Order per job: one batch approval → sign everything → upload files → send parts → send the song → send its mix and stems → ledger.
+ * Order per job: approval and signing → upload files → send parts → send the song → send its mix and stems → ledger.
  */
 export class PublishQueue implements Readable<QueueState> {
   private readonly deps: QueueDeps;
@@ -164,8 +170,7 @@ export class PublishQueue implements Readable<QueueState> {
   private readonly running = new Map<string, Promise<void>>();
   private readonly aborts = new Map<string, AbortController>();
   private readonly loaders = new Map<string, () => Promise<Uint8Array>>();
-  private readonly approvedEvents = new Set<string>();
-  private readonly approvedHashes = new Set<string>();
+  private readonly approvals = new WeakMap<AbortSignal, BatchApproval>();
   private readonly wakers = new Set<() => void>();
   private readonly renewing = new Map<string, Promise<boolean>>();
   private paused = false;
@@ -240,20 +245,19 @@ export class PublishQueue implements Readable<QueueState> {
   flush() { return this.saving; }
 
   /**
-   * Wrap the UI's per-event review. Requests that match an entry approved in a batch go straight to the
-   * signer; anything else is shown to the user as usual.
+   * Only a SIGN ALL attempt may spend that batch's approval. Two jobs can contain the same event or
+   * file, so match the attempt's signal as well as the template or permit hashes.
    */
   review(fallback: Review): Review {
     return (request: ReviewRequest, signal?: AbortSignal): ReviewDecision | Promise<ReviewDecision> => {
       const e = request.event;
-      if (e && request.pubkey === this.deps.owner) {
+      const approval = signal && this.approvals.get(signal);
+      if (approval && e && request.pubkey === this.deps.owner) {
+        this.approvals.delete(signal);
         if (e.kind === 24242) {
           const hashes = e.tags.filter(t => t[0] === 'x').map(t => t[1]!);
-          if (hashes.length && hashes.every(h => this.approvedHashes.has(h))) return { approved: true };
-        } else {
-          const hash = templateHash(e);
-          if (this.approvedEvents.delete(hash)) return { approved: true };
-        }
+          if (hashes.length && hashes.every(h => approval.hashes.has(h))) return { approved: true };
+        } else if (approval.events.has(templateHash(e))) return { approved: true };
       }
       return fallback(request, signal);
     };
@@ -349,6 +353,25 @@ export class PublishQueue implements Readable<QueueState> {
 
   private wake() { for (const w of [...this.wakers]) { this.wakers.delete(w); w(); } }
 
+  /** RESEND replaces only the current attempt, carrying the same approval. STOP aborts the whole job. */
+  private async requestSignature(id: string, signal: AbortSignal, approval: BatchApproval | null,
+    request: (signal: AbortSignal) => Promise<NostrEvent>): Promise<NostrEvent> {
+    for (;;) {
+      signal.throwIfAborted();
+      const attempt = new AbortController();
+      const pending = AbortSignal.any([signal, attempt.signal]);
+      this.attempts.set(id, attempt);
+      if (approval) this.approvals.set(pending, approval);
+      try { return await request(pending); }
+      catch (error) {
+        if (!attempt.signal.aborted || signal.aborted) throw error;
+      } finally {
+        this.approvals.delete(pending);
+        if (this.attempts.get(id) === attempt) this.attempts.delete(id);
+      }
+    }
+  }
+
   private async signAll(job: Job, signal: AbortSignal, prompt: boolean): Promise<boolean> {
     const request = this.batch(job);
     if (!request.entries.length && !request.permit) return true;
@@ -366,27 +389,15 @@ export class PublishQueue implements Readable<QueueState> {
       return false;
     }
     this.change(job, j => { j.stage = 'signing'; j.error = undefined; });
-    const approved = request.entries.map(e => templateHash(e.template));
-    for (const h of approved) this.approvedEvents.add(h);
-    for (const h of request.permit?.hashes ?? []) this.approvedHashes.add(h);
+    const yieldToAudio = signingBudget(this.deps.busy);
+    const approval = decision === 'sign' ? {
+      events: new Set(request.entries.map(e => templateHash(e.template))), hashes: new Set(request.permit?.hashes),
+    } : null;
     try {
-      // RESEND aborts only the request in flight and asks again; STOP aborts the job. The upload permit is a signature
-      // request too (it goes first when there are files), so a lost permit request is resent like an event's.
-      const ask = async <T>(request: (signal: AbortSignal) => Promise<T>, again?: () => void): Promise<T> => {
-        for (;;) {
-          const attempt = new AbortController();
-          this.attempts.set(job.id, attempt);
-          try { return await request(AbortSignal.any([signal, attempt.signal])); }
-          catch (error) {
-            if (!attempt.signal.aborted || signal.aborted) throw error;
-            again?.();
-          }
-          finally { if (this.attempts.get(job.id) === attempt) this.attempts.delete(job.id); }
-        }
-      };
       const hashes = request.permit?.hashes ?? [];
       for (let i = 0; i < hashes.length; i += 100) {
-        const permit = await ask(s => signing.uploadPermit(hashes.slice(i, i + 100),
+        await yieldToAudio();
+        const permit = await this.requestSignature(job.id, signal, approval, s => signing.uploadPermit(hashes.slice(i, i + 100),
           { server: request.permit!.servers, expiration: this.nowSeconds() + permitSeconds(this.pendingUploads(job)), signal: s }));
         signal.throwIfAborted();
         if (permit.pubkey !== job.owner) throw new Error('Signer belongs to another account');
@@ -395,12 +406,8 @@ export class PublishQueue implements Readable<QueueState> {
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
-        // A resent request asks again for the same template (same event id).
-        const signed = await ask(s => signing.sign(entry.template, { signal: s }), () => {
-          // The batch approval covered this event and was spent on the first request: the same event is asked again.
-          const h = templateHash(entry.template);
-          if (approved.includes(h)) this.approvedEvents.add(h);
-        });
+        await yieldToAudio();
+        const signed = await this.requestSignature(job.id, signal, approval, s => signing.sign(entry.template, { signal: s }));
         // A signer may answer after STOP: drop that signature.
         signal.throwIfAborted();
         if (signed.pubkey !== job.owner) throw new Error('Signer belongs to another account');
@@ -411,9 +418,6 @@ export class PublishQueue implements Readable<QueueState> {
       if (signal.aborted) throw error;
       this.change(job, j => { j.stage = 'needs-signature'; j.error = error instanceof Error ? error.message : String(error); });
       return false;
-    } finally {
-      for (const h of approved) this.approvedEvents.delete(h);
-      for (const h of request.permit?.hashes ?? []) this.approvedHashes.delete(h);
     }
     return true;
   }

@@ -42,6 +42,8 @@ function resources(r) {
 
 export function metrics(r) {
   return {
+    ready16Ms:r.ready16Ms, playToPlanMs:r.firstPlan?.toPlanMs,
+    startupOverBudget:r.nativeTiming?.startup?.overBudgetCallbacks, drainOverBudget:r.nativeTiming?.drain?.overBudgetCallbacks,
     startupXruns:r.startupXruns, xruns:r.xruns, affectedSeconds:r.badSeconds, drainXruns:r.drain?.xruns,
     missingModuleReplies:r.missingModuleReplies, lateModuleReplies:r.lateModuleReplies, latePcm:r.latePcmReplies,
     skipped:r.skipped, lost:r.lost,

@@ -154,6 +154,7 @@ async function measure(page, pid, lock, secs, output) {
     const s = window.__wubl, st = s.studio;
     window.__clockProof.mark('steady');
     window.__wublNativeTiming?.steady();
+    window.__wublRouterMeter?.begin();
     const x0 = st.xruns, lost0 = st.lostBlocks, f0 = st.audibleFrame, t0 = performance.now();
     const native0 = st.audio?.diagnostics && {...st.audio.diagnostics};
     const startupCounts = (start,native,route) => ({
@@ -193,6 +194,7 @@ async function measure(page, pid, lock, secs, output) {
     }
     cancelAnimationFrame(raf);
     const elapsed = performance.now() - t0;
+    const routerTiming = window.__wublRouterMeter?.finish();
     window.__clockProof.mark('drain');
     window.__wublNativeTiming?.drain();
     window.__wublProbe.pause();
@@ -204,7 +206,7 @@ async function measure(page, pid, lock, secs, output) {
     const nativeEnd = st.audio?.diagnostics;
     const native = native0 && nativeEnd ? { callbacks: nativeEnd.callbacks - native0.callbacks, late: nativeEnd.late - native0.late,
       lost: nativeEnd.lost - native0.lost, dropped: nativeEnd.dropped - native0.dropped, buffer: nativeEnd.buffer } : null;
-    return { elapsed, native, startup, startupXruns: startup.xruns,
+    return { elapsed, native, startup, startupXruns: startup.xruns, routerTiming,
       schedulerSkipped: skip0 === undefined ? null : st.skippedBlocks - skip0, audioSec: (st.audibleFrame - f0) / 48000, xruns: st.xruns - x0, badSeconds: bad.size,
       uiDelay: stats(uiDelay), rafGaps: stats(rafGaps), displayFps: [...fps], frames, heapBytes: stats(heap),
       adaptiveQuality: st.performanceReport?.adaptiveQuality ?? false, reduced, liveLatencyMs: st.liveLatencyMs,
@@ -249,6 +251,7 @@ async function measure(page, pid, lock, secs, output) {
   await page.evaluate(() => window.__wubl.togglePlay());
   await page.waitForTimeout(500);
   r.cpu = cpuDelta(a, b);
+  if (r.routerTiming) r.experiment = { ...experiment, PROFILE: '1' };
   r.rssMiB = b.rss;
   if (pendingProfile) r.profile = await pendingProfile;
   return r;
@@ -262,10 +265,20 @@ async function buildReady(page, built, N) {
   } catch (e) { return String(e).slice(0, 500); }
 }
 
+// Read the page's resource timings once, before building the test song.
+// Browser integration tests separately prove which exports actually ran.
+function openedStudio() {
+  window.__wubl.setMaster(-40);
+  return performance.getEntriesByType('resource')
+    .filter(r => /\.wasm(?:[?#]|$)/.test(r.name))
+    .map(r => ({ path: new URL(r.name).pathname, bytes: r.decodedBodySize, ms: r.duration }));
+}
+
 for (const N of Ns) for (const mode of modes) {
   const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM ?? 'local', trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, throttleScope, trackLimit, layout, secs, ...buildIds,
     at: new Date().toISOString(), channel: process.env.TARGET === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell' };
   let run;
+  const launchAt = performance.now();
   try {
     if (!buildHash) throw Error('A built studio DIST is required');
     if (process.env.TARGET === 'desktop' && (!helperHash || nativeBuildHash !== buildHash)) {
@@ -281,7 +294,8 @@ for (const N of Ns) for (const mode of modes) {
   identity.driver = run.info?.driver ?? 'muted-web';
   try {
     await ready(page, 16);
-    await page.evaluate(() => { window.__wubl.setMaster(-40); });
+    identity.ready16Ms = performance.now() - launchAt;
+    identity.wasmResources = await page.evaluate(openedStudio);
     const built = await deadline(paired ? reference(page, N) : build(page, N), timeout, 'Build');
     identity.layoutHash = await layoutHash(page);
     const readyErr = await buildReady(page, built, N);

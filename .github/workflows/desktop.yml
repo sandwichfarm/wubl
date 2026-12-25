@@ -48,6 +48,7 @@ jobs:
       contents: write
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
+      matrix: ${{ steps.plan.outputs.matrix }}
       ref: ${{ steps.plan.outputs.ref }}
       key: ${{ steps.plan.outputs.key }}
     steps:
@@ -90,6 +91,12 @@ jobs:
           targets=$(jq -cn --arg list "$want" '$list | [splits("\\s+") | select(length > 0)] | unique')
           {
             echo "targets=$targets"
+            # The PR's Linux package has its own job so Live can use it immediately.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo "matrix=$(jq -c '. - ["linux-x64"]' <<<"$targets")"
+            else
+              echo "matrix=$targets"
+            fi
             echo "ref=$ref"
             # Separate artifacts from calls in the same run.
             echo "key=$SHA-$(jq -r 'join("+")' <<<"$targets")"
@@ -100,7 +107,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     outputs:
       digest: ${{ steps.bundle.outputs.digest }}
       wav: ${{ steps.bundle.outputs.wav }}
@@ -115,6 +122,9 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Release backfills can check out a tag from before the Rust engine.
+      - if: hashFiles('rust/Cargo.toml') != ''
+        uses: ./.github/actions/rust-web
       - run: pnpm type-check
       - run: pnpm test
       - run: pnpm build
@@ -144,14 +154,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+        target: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'windows-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 60
-    env:
+    env: &desktop-toolchain
       RUSTUP_TOOLCHAIN: 1.99.1
-    steps:
+    steps: &package-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          fetch-depth: 2
           ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
@@ -185,7 +196,22 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked --release
-      - run: node --test apps/desktop/test/host.test.cjs apps/desktop/test/mcp.test.cjs apps/desktop/test/chatgpt.test.cjs apps/desktop/test/keystore.test.cjs
+      - name: Check and compile native relay and publication services
+        if: hashFiles('rust/Cargo.toml') != ''
+        shell: bash
+        run: |
+          for manifest in apps/desktop/social/Cargo.toml rust/Cargo.toml; do
+            cargo fmt --manifest-path "$manifest" --all --check
+            cargo clippy --manifest-path "$manifest" --workspace --locked --all-targets -- -D warnings
+            cargo test --manifest-path "$manifest" --workspace --locked
+          done
+          pnpm build:native
+          node tests/bench/sweep/native-mixer.mjs --check
+      - name: Exercise desktop host adapters
+        shell: bash
+        run: |
+          shopt -s nullglob
+          node --test apps/desktop/test/*.test.cjs apps/desktop/test/*.test.mjs
       - run: node apps/desktop/package.mjs
       - name: Install and reinstall the packaged app
         if: github.event_name == 'pull_request'
@@ -216,6 +242,9 @@ jobs:
             DEBUG=pw:browser xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/smoke.mjs --test-clock --unpacked
             # A release tag from before the device settings has no such test.
             test ! -f apps/desktop/test/devices.mjs || xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/devices.mjs --unpacked
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              xvfb-run -a node scripts/coverage/web.mjs --desktop-only --unpacked --require-full --base=HEAD^1
+            fi
           else
             node apps/desktop/test/smoke.mjs --test-clock --unpacked
             test ! -f apps/desktop/test/devices.mjs || node apps/desktop/test/devices.mjs --unpacked
@@ -224,8 +253,25 @@ jobs:
               node apps/desktop/test/push.mjs --unpacked
             fi
           fi
+          for probe in relay-smoke verification-smoke; do
+            script="apps/desktop/test/$probe.mjs"
+            if [ -f "$script" ]; then
+              if [ "$RUNNER_OS" = Linux ]; then
+                xvfb-run -a node "$script" --unpacked
+              else
+                node "$script" --unpacked
+              fi
+            fi
+          done
           node -e "require('node:assert').equal(require('./test-results/native/desktop/smoke.json').export.sha, process.env.EXPECTED_WAV)"
           node apps/desktop/archive.mjs --manifest --unpacked
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always() && runner.os == 'Linux' && github.event_name == 'pull_request'
+        with:
+          name: desktop-coverage
+          path: test-results/coverage/desktop/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: wubl-${{ matrix.target }}-${{ github.sha }}
@@ -241,6 +287,27 @@ jobs:
             test-results/native/desktop/
             test-results/native/push/
           retention-days: 7
+
+  # A queued or failed build on another system cannot delay a PR's boot checks.
+  package-linux:
+    name: package (${{ matrix.target }})
+    needs: [plan, studio]
+    if: github.event_name == 'pull_request'
+    strategy:
+      matrix:
+        target: [linux-x64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: *desktop-toolchain
+    steps: *package-steps
+
+  # The verifier requires this run's Linux artifact and fails if it is absent.
+  live:
+    needs: [studio, package-linux]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.studio.result == 'success' }}
+    uses: ./.github/workflows/iso-verify.yml
+    with:
+      branch_bundle: true
 
   # Attach what passed to the release: each archive with its .sha256 and manifest, a build
   # provenance attestation, and SHA256SUMS rebuilt from every .sha256 on the release (so archives

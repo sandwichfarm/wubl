@@ -1,10 +1,10 @@
 # wubl desktop
 
-The website and the desktop apps load the same Svelte build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. The desktop sound engine is a Rust executable. The website continues to use Web Audio and needs no desktop dependencies.
+The website and the desktop apps load the same Svelte and Rust/Wasm build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. Desktop runs separate Rust executables for audio and MIDI, publication verification and relay connections. The website uses Web Audio and the browser's own workers. It needs no desktop dependencies.
 
 ## Run locally
 
-Use Node 26, pnpm 10.24.0, Rust with Cargo (CI uses 1.99.1), and the build tools for the target system. Start in the repository root.
+Install the [studio build tools](../rust.md#build-requirements), including LLVM, the WebAssembly target and the locked wasm-bindgen CLI. Add the native tools for the target system and start in the repository root.
 
 | Target | Build prerequisites | Application after packaging |
 | --- | --- | --- |
@@ -20,9 +20,11 @@ pnpm desktop:build
 pnpm desktop
 ```
 
-The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
+The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles all three native binaries and packages them for the current host. Rebuild after changing the studio or a native binary. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
 
 Run `pnpm desktop:install` to install an existing build from `dist`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling.
+
+The installer checks the staged audio, relay and verification executables before moving an existing installation. A missing, empty or non-executable helper stops the upgrade. Rebuild the desktop package if that happens. You can upgrade an older installation that predates those helpers.
 
 | Platform | Install location | Launcher |
 | --- | --- | --- |
@@ -52,10 +54,11 @@ profile wubl "/opt/wubl/wubl" flags=(unconfined) {
 
 ## Where the boundary sits
 
-- [Studio](../../apps/studio/src/audio/studio.ts) keeps one project, scheduler, export path, Kehto host, NAP-INC routing and device watchdog. The [backend adapter](../../apps/studio/src/audio/backend.ts) owns clock and capture access. The desktop path creates no Web Audio playback graph.
+- [Studio](../../apps/studio/src/audio/studio.ts) keeps one project, scheduler, export path, Kehto host, NAP-FLOW routing and device watchdog. The [backend adapter](../../apps/studio/src/audio/backend.ts) owns clock and capture access. The desktop path creates no Web Audio playback graph.
 - [Electron](../../apps/desktop/main.cjs) serves packaged assets from a loopback-only origin. The [preload](../../apps/desktop/preload.cjs) exposes a fixed audio API only in the main frame. Main checks the calling window, frame and URL. The [bridge](../../apps/desktop/bridge.cjs) validates commands and passes typed messages over private pipes. No audio control endpoint is served over HTTP.
 - [Rust](../../apps/desktop/audio/src/mixer.rs) advances the sample clock, computes aligned render deadlines and the restart position, adjusts lookahead, and mixes tagged track blocks, gain, clicks and meters. CPAL callbacks use preallocated sample storage and bounded queues. Control threads do serialization and I/O. Midir timestamps MIDI notes. Native capture supplies stereo blocks to the common live FIFO.
-- The TypeScript planner expands each requested window into the same clip, automation, recording and scene events used in the browser. Napplets still synthesize in sandboxed frames. Long renderer stalls can exhaust queued audio. The engine plays silence in the gap and preserves the next block's timestamp. The XRUN indicator counts affected **track quanta** of 128 project frames. A single stall can count many times.
+- The [Rust planner](../../rust/planner/src/lib.rs) runs in the studio's Wasm instance on both platforms. It expands each requested window into clip, automation, recording and scene events. Napplets still synthesize in sandboxed frames. Long renderer stalls can exhaust queued audio. The engine plays silence in the gap and preserves the next block's timestamp. The XRUN indicator counts affected **track quanta** of 128 project frames. A single stall can count many times.
+- The trusted renderer hands separate message ports to the [relay helper](../../apps/desktop/relay.cjs) and [publication verifier](../../apps/desktop/verification.cjs). Neither shares the audio command pipe. The account worker closes the relay session when signing out. The verifier requests each signed blob from the host, including when a song opens offline.
 
 ## Verification
 
@@ -64,20 +67,26 @@ Run the following after building. The smoke tests create disposable profiles, la
 ```sh
 pnpm type-check
 pnpm test
+pnpm test:rust
+pnpm test:parity
 pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json
 cargo test --locked --manifest-path apps/desktop/audio/Cargo.toml
-node --test apps/desktop/test/host.test.cjs
+cargo test --locked --manifest-path apps/desktop/social/Cargo.toml
+node --test "apps/desktop/test/*.test.cjs" "apps/desktop/test/*.test.mjs"
 pnpm exec playwright install chromium
 node apps/desktop/test/smoke.mjs --web
 node apps/desktop/test/smoke.mjs --test-clock
-node apps/desktop/test/smoke.mjs
+node apps/desktop/test/relay-smoke.mjs
+node apps/desktop/test/verification-smoke.mjs
 ```
 
-The last command uses real hardware and plays audio. The test clock exercises the same mixer and bridge without requiring an endpoint. Run `pnpm test:e2e` for the full web suite, including a live network fixture. See [measurements and reproduction](benchmarks.md) for the comparison.
+The test clock exercises the same mixer and bridge without requiring an endpoint. Removing `--test-clock` from the desktop smoke test uses real hardware and plays audio. Run `pnpm test:e2e` for the full web suite, including a live network fixture. See [measurements and reproduction](benchmarks.md) for the comparison.
 
 ## CI and distribution
 
-[Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The first job builds and tests the web studio, hashes the compressed output and passes it to all three native runners. Each packages a host-specific binary, checks the studio tree after archive extraction, runs the app with the test clock, and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
+[Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The Studio job builds the web app, tests it and passes the compressed output and its digest to all three native runners. Each packages the audio, relay and verification binaries for its host, checks the Studio tree and binaries after archive extraction, runs the app with the test clock and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
+
+On a PR the Linux job runs the same packaging steps independently. [Live verification](../../.github/workflows/iso-verify.yml) can build the image from that job's archive as soon as Linux finishes. A missing Linux archive fails verification.
 
 Use manual dispatch on the reviewed revision to make test candidates. Linux uses a tarball, macOS and Windows use ZIP. [The release workflow](../../.github/workflows/release.yml) attaches Linux and Windows builds. The owner separately approves the [macOS release](../releasing.md#macos-release) for a specific tag and commit. Each archive has a checksum, manifest and attestation, and the release lists the checksums in `SHA256SUMS`. The macOS application has an ad hoc signature, and none of the builds are publisher-signed or notarized, so they ship as previews: the release notes and the README say how to check the checksum and open an unsigned app. Before signed distribution, sign the helper and GUI, notarize on macOS, and test hardware I/O and first launch on clean systems. To roll back a candidate, retrieve or rebuild the previous revision, preserve the profile, and check a copy of the saved project with it.
 

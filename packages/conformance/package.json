@@ -2,7 +2,7 @@
   "name": "@wubl/conformance",
   "version": "0.31.0",
   "private": true,
-  "description": "Conformance for wubl modules: upstream napplet-conformance (NIP-5D, sandbox) plus wubl's device protocol checks over NAP-INC, in headless Chromium.",
+  "description": "Conformance for wubl modules: upstream napplet-conformance (NIP-5D, sandbox) plus wubl's device protocol checks over NAP-FLOW, in headless Chromium.",
   "type": "module",
   "bin": { "wubl-conformance": "./bin/wubl-conformance.mjs" },
   "exports": { ".": "./src/index.ts" },

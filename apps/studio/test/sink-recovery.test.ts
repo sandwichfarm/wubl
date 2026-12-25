@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { RINGS } from '@wubl/engine';
+import type { ChainReply } from '@wubl/host';
 import { Studio } from '../src/audio/studio.ts';
 import { LoadGovernor } from '../src/audio/load.ts';
 
@@ -9,18 +10,17 @@ interface TestSession {
   lastReply: number; blocks: number; lastBlockAt: number; msAvg: number; msPeak: number;
   slowSince: number | null; handle: { instanceId: string };
 }
-interface TestReply { ms: (number | null)[]; pcm?: Float32Array; error?: string; stage?: number }
 interface TestJob { owner?: TestSession; track: number; t0: number; frames: number; bpm: number; playing: boolean; direct: boolean; fxEvents: unknown[][]; lat: { out: number[] }; effects?: { id: string; kind?: string; bypass?: boolean }[]; stage?: number }
 interface StudioHarness {
   audio: { native?: boolean; running?: boolean; start?: (receive: (message: unknown) => void) => Promise<void>; send?: (message: unknown) => void };
   sinkWorker: boolean; dsp?: undefined; pushGains: () => void;
   devices: Map<string, TestSession>; jobs: Map<number, TestJob>; sessionAt: (_track: number, slot: number) => TestSession | undefined;
-  levelTaps: Set<unknown>; nextStage: (_job: TestJob) => TestSession | undefined; chainDone: () => void; incCount: number;
+  levelTaps: Set<unknown>; nextStage: (_job: TestJob) => TestSession | undefined; chainDone: () => void; flowCount: number;
   listeners: Set<() => void>; governor: LoadGovernor; exporting: boolean;
-  host: { sendChain: (_stages: unknown, _block: unknown, done: (reply: TestReply) => void, _open?: unknown, onSlow?: (stage: number) => void) => boolean };
+  host: { sendChain: (_stages: unknown, _block: unknown, done: (reply: ChainReply) => void, _open?: unknown, onSlow?: (stage: number) => void) => boolean };
   canRender: (_session: TestSession) => boolean; drainMixerRoute: () => void; stopDevice: (session: TestSession, reason: string) => void;
   plan: { busy: boolean }; inputTracks: Set<number>; directOwners: Map<number, unknown>; mounting: Map<string, unknown>;
-  routedFailures: number; lostBlocks: number;
+  routedFailures: number; lostBlocks: number; retireChain: (job: TestJob) => void;
   onBlock: (session: TestSession, message: Record<string, unknown>) => void;
   routeChain: (session: TestSession, track: { effects: { id: string; kind: string; bypass?: boolean; ms?: 'mid' | 'side'; mix?: number }[] }, job: TestJob, notes: readonly unknown[]) => boolean;
   start: () => Promise<void>; recalibrate: () => void; horizonLock: number | null; readonly performanceReport: { calibration: string };
@@ -38,7 +38,7 @@ it('does not credit stale or duplicate blocks toward a later outstanding render'
   studio.devices = new Map([['instrument',s]]);
   studio.jobs = new Map(); studio.sessionAt = () => s;
   studio.levelTaps = new Set(); studio.nextStage = () => undefined;
-  studio.chainDone = vi.fn(); studio.incCount = 0;
+  studio.chainDone = vi.fn(); studio.flowCount = 0;
   s.outstanding = 1;
   const block = {t0:512,frames:512,pcm:new Float32Array(1024),ms:1};
   studio.onBlock(s, block);
@@ -63,7 +63,7 @@ it('routes zero-latency shaped inserts with their own events and skips bypassed 
   studio.sessionAt = (_track, slot) => slot === 1 ? first : slot === 3 ? last : undefined;
   studio.canRender = () => true; studio.drainMixerRoute = vi.fn();
   studio.levelTaps = new Set(); studio.plan = { busy:false }; studio.inputTracks = new Set();
-  studio.mounting = new Map(); studio.incCount = 0;
+  studio.mounting = new Map(); studio.flowCount = 0;
   const track = { effects:[{id:'first',kind:'first',ms:'mid' as const,mix:0.4},
     {id:'bypass',kind:'bypass',bypass:true}, {id:'last',kind:'last',ms:'side' as const}] };
   const event = { type:'param', id:'gain', value:0.5 };
@@ -140,10 +140,10 @@ it('publishes calibration completion when audio is stopped', () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
-it('targets the bad or stalled sink stage instead of innocent chain peers', () => {
+function activeChain() {
   const studio: StudioHarness = Object.create(Studio.prototype);
   const inst = session('instrument',0), fx = session('effect',1);
-  let finish: (reply: TestReply) => void = () => {};
+  let finish: (reply: ChainReply) => void = () => {};
   let slow: (stage: number) => void = () => {};
   studio.devices = new Map([['instrument',inst],['effect',fx]]);
   studio.host = {sendChain: (_stages:unknown,_block:unknown,done:typeof finish,_open?:unknown,onSlow?:typeof slow) => { finish=done; slow=onSlow ?? (() => {}); return true; }};
@@ -151,16 +151,54 @@ it('targets the bad or stalled sink stage instead of innocent chain peers', () =
   studio.canRender = () => true; studio.drainMixerRoute = vi.fn(); studio.stopDevice = vi.fn();
   studio.levelTaps = new Set(); studio.plan = {busy:false}; studio.inputTracks = new Set();
   studio.directOwners = new Map(); studio.mounting = new Map(); studio.sinkWorker = true;
-  studio.routedFailures = 0; studio.lostBlocks = 0; studio.incCount = 0;
+  studio.routedFailures = 0; studio.lostBlocks = 0; studio.flowCount = 0; studio.retireChain = vi.fn();
   const track = {effects:[{id:'effect',kind:'effect'}]};
   const job = {track:0,t0:512,frames:512,bpm:120,playing:true,direct:false,fxEvents:[[]],lat:{out:[0]}};
   expect(studio.routeChain(inst,track,job,[])).toBe(true);
   expect(inst.outstanding).toBe(1); expect(fx.outstanding).toBe(1);
+  return { studio, inst, fx, job, finish, slow };
+}
+
+it('targets only the stalled sink stage', () => {
+  const { studio, fx, slow } = activeChain();
   slow(1);
-  expect(studio.stopDevice).toHaveBeenCalledWith(fx, expect.stringContaining('active sink stage'));
-  studio.stopDevice.mockClear();
-  finish({ms:[null],error:'invalid block reply',stage:1});
-  expect(studio.stopDevice).toHaveBeenCalledWith(fx,'malformed block');
+  expect(studio.stopDevice).toHaveBeenCalledExactlyOnceWith(fx, expect.stringContaining('active sink stage'));
+});
+
+it.each([
+  [1, 'invalid block reply', 'malformed block'],
+  [1, 'processor declined', 'device fault: processor declined'],
+  [1, 'cancelled', 'device fault: cancelled'],
+  [0, 'chain timed out', 'device fault: chain timed out'],
+] as const)('isolates a failure at sink stage %i with message "%s"', (stage, error, reason) => {
+  const { studio, inst, fx, finish } = activeChain();
+  finish({ms:stage ? [null] : [], error, stage});
+  expect(studio.stopDevice).toHaveBeenCalledExactlyOnceWith(stage ? fx : inst, reason);
+  expect(studio.retireChain).not.toHaveBeenCalled();
+  expect(studio.routedFailures).toBe(1); expect(studio.lostBlocks).toBe(1);
   expect(inst.outstanding).toBe(0); expect(fx.outstanding).toBe(0);
   expect(inst.sinkOutstanding).toBe(0); expect(fx.sinkOutstanding).toBe(0);
 });
+
+it('retires an edited chain without recording a fault or losing a block', () => {
+  const { studio, job, finish } = activeChain();
+  finish({ms:[], error:'cancelled'});
+  expect(studio.retireChain).toHaveBeenCalledExactlyOnceWith(job);
+  expect(studio.stopDevice).not.toHaveBeenCalled();
+  expect(studio.routedFailures).toBe(0); expect(studio.lostBlocks).toBe(0);
+});
+
+it.each([
+  { error:'chain timed out' },
+  { error:'send failed: unavailable' },
+  { error:'channel unavailable or block already in flight' },
+  { error:'processor declined', stage:1, deliveryFailed:true },
+] as const)(
+  'counts a chain error without blaming any processor ($error)', failure => {
+    const { studio, finish } = activeChain();
+    finish({ms:[], ...failure});
+    expect(studio.stopDevice).not.toHaveBeenCalled();
+    expect(studio.retireChain).not.toHaveBeenCalled();
+    expect(studio.routedFailures).toBe(1); expect(studio.lostBlocks).toBe(1);
+  },
+);

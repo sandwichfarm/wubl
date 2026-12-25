@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeBrief, type Brief } from '@wubl/engine';
+import { assessmentOut } from '../src/analysis/render-readings.ts';
 import type { Loudness, Spectrum, Stereo } from '../src/analysis/audio.ts';
 import { assess, durationReliability, groupShare, intentOf, profileForGenres, readingLines, targetsFrom } from '../src/analysis/judge.ts';
 
@@ -92,11 +93,65 @@ describe('a deliberately dark, sub-heavy production', () => {
     expect(tilt.confidence).toBeLessThanOrEqual(0.7);
   });
 
+  it('reports both sides when warmth is wanted but murkiness is a concern', () => {
+    const b = brief({ mood: ['warm'], constraints: ['avoid murky'] });
+    const a = assess({ spectrum: DARK_SUB, seconds: 30, brief: b });
+    const tilt = a.readings.find((r) => r.about.includes('tilt'))!;
+    expect(tilt).toMatchObject({ stance: 'outside', basis: 'brief: dark, within limits' });
+    expect(assessmentOut(a)).toMatchObject({ brief_intent: { wants: ['dark'], avoids: ['dark'] } });
+    expect(tilt.text).toMatch(/asks for it .*"warm".*warns against too much .*"murky".*your call/);
+  });
+
   it('when the brief warns against darkness, the reading says so', () => {
     const a = assess({ spectrum: DARK_SUB, seconds: 30, brief: brief({ genre: ['pop'], constraints: ['Not too dark'] }) });
     const tilt = a.readings.find((r) => r.about.includes('tilt'))!;
     expect(tilt.stance).toBe('warned');
     expect(tilt.text).toMatch(/warns against this \("dark"\)/);
+  });
+});
+
+describe('midrange balance without an overall tilt', () => {
+  it.each([
+    { low_mid: -3.5, mid: -15, lowReading: 'muddy or boxy', midReading: 'scooped' },
+    { low_mid: -17, mid: -3.4, lowReading: 'thin', midReading: 'forward' },
+  ])('reads the two regions independently at $low_mid and $mid dB', ({ low_mid, mid, lowReading, midReading }) => {
+    const spectrum = SP({ sub: -11, bass: -6, low_mid, mid, high_mid: -10, presence: -13, air: -14 }, -4.5);
+    const { readings } = assess({ spectrum, seconds: 30 });
+    expect(readings.find((r) => r.about.includes('low_mid'))?.text).toContain(lowReading);
+    expect(readings.find((r) => r.about.includes('mid'))?.text).toContain(midReading);
+  });
+});
+
+describe('delivery checks for a retained render', () => {
+  it('reports an overall bright tilt once and skips incidental overlap', () => {
+    const spectrum = SP({ sub: -17, bass: -13, low_mid: -14, mid: -3, high_mid: -7, presence: -10, air: -10 }, -1);
+    const masking = [{ a: 'lead', b: 'pad', band: 'mid', severity: 0.2, segments: [0] }];
+    const a = assess({ spectrum, masking, seconds: 30 });
+    expect(a.readings.find(r => r.about.includes('tilt'))?.text).toContain('brighter than usual');
+    expect(a.readings.find(r => r.about.includes('low'))?.text).toContain('less than usual');
+    expect(a.readings.some(r => r.about.includes('mid') || r.about.includes('masking'))).toBe(false);
+  });
+
+  it('counts a borderline premaster reading without presenting it as advice', () => {
+    const a = assess({ loudness: L({ integrated_lufs: -18.1 }), seconds: 90 });
+    expect(a.readings).toContainEqual(expect.objectContaining({ about: ['lufs'], stance: 'outside' }));
+    expect(assessmentOut(a)).toMatchObject({ unsure: 1, readings: [] });
+  });
+
+  it('respects a custom headroom ceiling and still flags phase risk when width is wanted', () => {
+    const loudness = L({ true_peak_dbtp: -1.5 });
+    const stereo = ST({ correlation: -0.2, width: 1.5, mono_loss_db: -4 });
+    const spec = brief({ mood: ['wide'], targets: { true_peak: { max: -2 } } });
+    const a = assess({ loudness, stereo, seconds: 30, brief: spec });
+    expect(a.readings.find(r => r.about.includes('true_peak'))).toMatchObject({ stance: 'technical', confidence: 0.9 });
+    expect(a.readings.find(r => r.about.includes('correlation'))?.text).toContain('costs mono playback');
+    const without = assess({ loudness, stereo, seconds: 30 });
+    expect(without.readings.some(r => r.about.includes('true_peak'))).toBe(false);
+    expect(without.readings.find(r => r.about.includes('correlation'))?.text).toMatch(/check it in mono$/);
+    const nearLimit = assess({ loudness: L({ true_peak_dbtp: -0.5 }), seconds: 30 });
+    expect(nearLimit.readings.find(r => r.about.includes('true_peak'))).toMatchObject({
+      basis: 'technical (common delivery limit)', confidence: 0.6,
+    });
   });
 });
 

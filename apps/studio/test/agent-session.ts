@@ -12,6 +12,7 @@ vi.mock('../src/audio/studio.ts', async (original) => ({
     syncDevices = vi.fn();
     holdFrozen = vi.fn();
     renderBuffers = vi.fn();
+    deviceInfo = vi.fn();
     chainLatency = () => 0;
     subscribe = vi.fn();
   },

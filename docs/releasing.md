@@ -16,6 +16,12 @@ The `@wubl` scope on npm is taken, so npm gets `@wubl.one`. The workspace keeps 
 
 Not published: `engine`, `worklet`, `host`, `op1`, the apps, `site` and `devices/*`.
 
+## Rolling back a distribution
+
+Retain the complete previous static build, desktop archives and Live image with their checksums. A release bundles [Rust libraries and their bindings](rust.md). Replacing a single Wasm file or helper can break its callers. Restore the complete static directory together and keep assets referenced by open sessions available while those clients reload.
+
+On desktop, quit the application, back up the profile and restore the previous application bundle. For Live, restore the previous verified image to a spare drive and use a copy of the data volume. Test the saved song and account profile on copies before changing the user's only installation. [Profile parity](../tests/parity/upgrade.md) describes the upgrade and downgrade checks.
+
 ## Changesets
 
 Versions and changelogs come from [changesets](https://github.com/changesets/changesets). With a change people will notice, add one:
@@ -81,7 +87,7 @@ A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag 
 
 **Retrying.** Both registries skip a version that is already published, the GitHub release step updates an existing release, and each automatic desktop build replaces its own files, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. For a missing desktop archive alone, use the backfill above. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
 
-**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): verify, the three desktop builds and the live image run (the image from the published release matching `apps/desktop`'s version, so it fails for a version not released yet); publishing, the GitHub release and attaching are skipped. The notes it would publish are in verify's run summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
+**Checking without releasing.** Run `release.yml` by hand on a branch or with *dry run* ticked. It verifies the source, builds all three desktop packages and uses the Linux archive from that same run to boot wubl live. This works before the version has a public release. The workflow skips publishing, creating a release and attaching artifacts. The notes it would publish are in the verification summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
 
 **Pushing a tag by hand** (`git tag v0.2.0 && git push origin v0.2.0`) still starts `release.yml`, for the first release below or a version set without changesets.
 

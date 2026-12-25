@@ -204,6 +204,36 @@ describe('delegation', () => {
     expect(seen[1]).toEqual(['get_session', 'clip']);
   });
 
+  it.each([
+    ['read', 'read', 'clip', 'unavailable'],
+    ['read', 'own', 'clip', 'unavailable'],
+    ['own', 'own', 'delegate', 'unavailable'],
+    ['own', 'read', 'clip', 'read-only'],
+  ] as const)('checks the %s team tool list and the current %s setting before running %s', async (start, current, name, reason) => {
+    const members = membersOf([conn({ model: 'm1', roles: { sub: true } })], caps, sound);
+    let mode: 'own' | 'read' = start;
+    const h = { ...host(members), team: () => ({ max: 1, mode }) };
+    let step = 0;
+    vi.stubGlobal('fetch', async () => {
+      mode = current;
+      const calls = ['get_session', name].map((tool, i) => ({
+        id: 'tool' + i, type: 'function', function: { name: tool, arguments: '{}' },
+      }));
+      const reply = step++ === 0
+        ? { message: { content: null, tool_calls: calls }, finish_reason: 'tool_calls' }
+        : { message: { content: 'done' }, finish_reason: 'stop' };
+      return Response.json({ choices: [reply] });
+    });
+    const run = new DelegateRun(store, h, [{ member: members[0]!, task: 'inspect', tracks: [] }]);
+    await run.run();
+    expect(log.map(entry => entry.name)).toEqual(['get_session']);
+    expect(run.offers).toEqual([]);
+    expect(run.subs[0]!.state).toBe('done');
+    expect(run.subs[0]!.conv!.entries).toContainEqual(expect.objectContaining({
+      kind: 'tool', name, done: true, error: expect.stringContaining(reason),
+    }));
+  });
+
   it('the tool answers with the team, refuses unknown members, and returns every task\'s outcome', async () => {
     const members = membersOf([conn({ model: 'm1', roles: { sub: true } })], caps, sound);
     setDelegateHost(host(members));

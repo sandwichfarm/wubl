@@ -85,10 +85,16 @@ The apps are not signed by a publisher or notarized yet. On macOS, move `wubl.ap
 
 ## Run it from source
 
+Use Node 26, pnpm 10.24.0, Rust and a Clang build that targets WebAssembly. See the [toolchain and platform notes](docs/rust.md#build-requirements) for Linux, macOS and Windows. Building a module with the published SDK still works with JavaScript alone.
+
 ```bash
-pnpm install
-pnpm dev            # builds the modules, then serves http://localhost:4317
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+pnpm install --frozen-lockfile
+pnpm dev            # builds Rust and the modules, then serves http://localhost:4317
 ```
+
+Run `pnpm build` for the self-contained studio in `apps/studio/dist`. A static host can serve it at the root or a subdirectory. Serve `.wasm` as `application/wasm`. The browser does the work locally.
 
 For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
@@ -98,21 +104,23 @@ Open **MIDI → PUSH 1 / 2 / 3** to [play with Ableton Push](site/guide/guides/a
 
 ```bash
 pnpm test           # engine timing, protocol, SDK and every module's conformance
+pnpm test:rust      # native Rust tests and lint for both targets
+pnpm test:parity    # event traces, edits, routing, PCM and WAV fixtures
 pnpm type-check
 pnpm slop           # what your change adds, held to AGENTS.md; also runs before each push
 pnpm test:push      # all three Push models, sampler, MIDI ports and displays in Chromium
-pnpm test:e2e       # headless Chromium: real module frames, real routing, real worklet
+pnpm test:e2e       # headless studio journeys and static hosting checks
 pnpm test:tooling   # conformance on built modules + a dry-run deploy
 pnpm wubl check acid
 ```
 
 ## How it works
 
-The audio callback supplies the sample clock: an AudioWorklet on the web, Rust on desktop. The scheduler turns clips into events stamped with absolute sample frames and sends each module one `render` per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each module renders in its own sandboxed frame and answers with one PCM block over its channel. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
+The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. During playback the host requests one `render` per 512-frame block. Its adaptive lead starts at 40 ms and can range from 20 to 150 ms. Each module runs in a sandboxed NIP-5D Web frame. It answers each [NAP-FLOW pull](site/dev/protocol/index.md#transport) with one PCM block for that interval. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
 
 ## Build a module
 
-Modules are small: a `DeviceDefinition` object that `runDevice` runs, built from the DSP blocks in `@wubl/device`. Start from [skills/build-device](skills/build-device), whose template passes conformance, then check it with the `wubl` CLI:
+Build a `DeviceDefinition` with the DSP blocks in `@wubl/device` and call `runDevice`. The studio supplies the binding, so modules work offline without a signer or network access. The [device template](skills/build-device) and [direct Web example](site/dev/protocol/index.md#implementing-a-device-without-the-sdk) both run through `wubl check`.
 
 ```bash
 npm install -g @wubl.one/cli
@@ -126,7 +134,7 @@ The module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`,
 ```
 apps/
   desktop/     Electron shell, loopback server and native Rust audio, capture and MIDI
-  studio/      the studio UI (Svelte 5) and audio adapters; the agent lives in src/agent
+  studio/      the studio UI (Svelte 5), audio adapters and the agent in src/agent
   web/         the wubl.one homepage
 devices/       the 50 first-party modules
 docs/          design notes, feature write-ups and screenshots
@@ -134,11 +142,12 @@ iso/           the bootable live image
 packages/
   cli/ conformance/ cvm/ sdk/ shim/   module tooling and the `wubl` CLI
   device/      the module SDK: DSP building blocks and the conformance harness
-  engine/      musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV
-  host/        mounts sandboxed modules, opens their channels and resolves them by address
+  engine/      browser bindings for time, transport, editing, mixing and WAV export
+  host/        mounts sandboxed modules, opens device flows and resolves modules by address
   op1/         the OP-1 modules' shared layer: screens, synth voices, effect mix, meter
   protocol/    the module protocol, versioned and validated
   worklet/     the browser AudioWorklet mixer and sample clock
+rust/          shared engine crates, WebAssembly bindings and native libraries
 site/          docs.wubl.one (see site/CONTENT.md)
 skills/        how to build a module for wubl, plus a template
 ```

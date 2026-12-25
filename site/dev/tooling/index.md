@@ -16,7 +16,7 @@ pnpm wubl skills
 pnpm wubl doctor
 ```
 
-wubl's tools for module authors are thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). wubl adds its device protocol, brand and defaults; signing, Blossom, relays, NIP-5D boot and sandbox checks stay upstream's. Nothing is forked: upstream fixes arrive with a version bump. The summary is `docs/tooling.md`, and every command's help text is on the [CLI reference](/reference/cli).
+wubl's tools for module authors build on [napplet/napplet](https://github.com/napplet/napplet) (MIT). wubl supplies the device protocol, authoring defaults and checks for the finished artifact. Upstream tooling handles publishing and the NIP-5D sandbox checks. See `docs/tooling.md` and the [CLI reference](/reference/cli).
 
 These packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (see [Packages](/tooling/packages)); `npm install -g @wubl.one/cli` gives the `wubl` command. Inside the repository the CLI runs as `pnpm wubl <command>` (`packages/cli/bin/wubl.mjs`).
 
@@ -25,9 +25,9 @@ These packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (see [
 | wubl | Wraps | Adds |
 |---|---|---|
 | `wubl` CLI (`packages/cli`) | the `napplet` CLI, at or above the version pinned as `NAPPLET_CLI` in `packages/cli/src/napplet.ts` (shown in the [CLI help](/reference/cli)) | `new` from the wubl template, `build` to one file, `check` with both passes, `deploy` that always tags `#wubl`, `make` through a CVM, wubl's terminal style |
-| `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli`, run unchanged | the device protocol suite over NAP-INC against the built file, the outside-wubl notice check, one report |
-| `@wubl/sdk` | `@napplet/nap/{inc,theme,resource}/sdk` | only the three NAP domains a module needs, `connectToWubl` and the notice |
-| `@wubl/shim` | `@napplet/nap/{inc,theme,resource}/shim` and the NIP-5D boundary | `installWublRuntime`: upstream's `window.napplet` with only those three domains |
+| `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli`, run unchanged | the device protocol suite over NAP-FLOW against the built file, the outside-wubl notice check, one report |
+| `@wubl/sdk` | the injected `window.napplet.flow` binding and `@napplet/nap/{theme,resource}/sdk` | `connectToWubl`, FLOW types, the outside-wubl notice and the guest compatibility adapter |
+| `@wubl/shim` | the pinned FLOW binding, theme and resource handlers from `napplet/web` | a standalone `window.napplet` limited to the requested subset of these domains |
 | skills (`skills/wubl-*`, `skills/build-device`) | `napplet/web` skills | `wubl-module`, `build-wubl-device`, `wubl-check`, `wubl-deploy`; reuses `napplet-icon` |
 | `@wubl/cvm` | napplet/cvm over ContextVM | the device contract around the idea, a sha256 check on the result, wubl conformance on it |
 
@@ -42,7 +42,7 @@ These packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (see [
 | [`wubl make`](/reference/cli#wubl-make) `"<idea>"` | `make.ts` | sends the idea to a napplet CVM, fetches and verifies the module, runs conformance |
 | [`wubl skills`](/reference/cli#wubl-skills) `[add] [-g]` | `skills.ts` | lists wubl's agent skills; `add` installs them with `npx skills add` (`-g` for global) |
 | `wubl doctor` | `main.ts` | checks Node 24+, the repository, the napplet CLI, napplet-conformance and headless Chromium |
-| `wubl about` | `main.ts` | what wubl wraps, the NAPs a module gets, and credits |
+| `wubl about` | `main.ts` | what wubl wraps, supported SDK domains and credits |
 
 `--no-color` turns colour off for any command; `NO_COLOR` and non-TTY output do too (`packages/sdk/src/term.ts`).
 
@@ -61,23 +61,27 @@ pnpm wubl make "a detuned supersaw pad with slow attack" --cvm cvm.json --max 20
 
 `--cvm` (or `$WUBL_CVM`) names a JSON file with the service's `relayUrl` and `servicePubkey`. The client identity is a key kept at `~/.config/wubl/cvm-client.key` (mode 0600) unless `--key-file` is given. The account must already be funded; `--max` caps the spend in sats. The verified file is written to `devices/<id>/dist/device.html` (or `--out`) with a `package.json` recording the CVM session, artifact id and sha256, and an `IDEA.md`; then conformance runs on it. `wubl deploy` ships a generated module's file as is, without rebuilding.
 
-## The NAPs a module gets
+## SDK domains and studio permissions
 
-From `WUBL_NAPS` in `packages/sdk/src/domains.ts`:
+The studio grants each module only `flow`. Signals and clocked pulls travel locally on the frame's private NIP-5D Web binding. This path works offline without signer, network, relay or persistent storage access. The experimental binding depends on [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging.
 
-| NAP | For | Stage |
+The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) specifies JSON objects for the whole message. In a `flow.pull.result`, `type`, `flowId` and `id` are strings. A `Float32Array` inside `payload` still puts the complete message outside JSON. Binary replies need a shell that supports the [experimental FLOW binding](https://github.com/napplet/naps/pull/170). That proposal closed without merging.
+
+The SDK's `WUBL_NAPS` table in `packages/sdk/src/domains.ts` also covers domains that a standalone host can expose.
+
+| NAP | Purpose | Stage |
 |---|---|---|
-| NAP-INC | the device protocol's channel | merged |
-| NAP-THEME | following the studio's colours | merged |
-| NAP-RESOURCE | remote samples, reserved; the studio does not use it yet | draft |
-
-Everything else a napplet can do (relays, signing, storage, outbox) is absent on purpose. If a module seems to need it, that is a spec gap to raise, not something to add.
+| NAP-FLOW | control signals, render pulls and block replies | [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) |
+| NAP-THEME | host colours | merged |
+| NAP-RESOURCE | sample resources, reserved for future use | draft |
 
 ## @wubl/sdk and @wubl/shim
 
-`@wubl/sdk` (`packages/sdk/src/index.ts`) re-exports `incOnChannelOpened`, `incOpenChannel`, `incEmit`, `incOn`, `themeGet`, `themeOnChanged` and the `resource*` functions from upstream, plus `connectToWubl`, the notice functions, `BRAND`, `LINKS` and `WUBL_TOPIC`. `@wubl/device` uses it; most module authors never import it.
+Module authors usually call [`runDevice`](/sdk/) from `@wubl/device`. A custom runtime can use [`connectToWubl`](/tooling/outside-wubl) and the `FlowHandle` type from `@wubl/sdk`, or implement the [direct API](/protocol/#implementing-a-device-without-the-sdk). The host supplies `window.napplet.flow`. A module needs no prerelease runtime dependency.
 
-`@wubl/shim` (`packages/shim/src/index.ts`) is the runtime side: `installWublRuntime({ domains })` installs `window.napplet` with only `inc`, `theme` and `resource`, built from upstream's per-domain shims, and `@wubl/shim/prelude` exposes it as the global `WublShim.install` for inlining ahead of a module's script. The studio does not use it: `@wubl/host` mounts modules with kehto's own prelude (`prepareNappletSrcdoc` from `@kehto/shell`, called in `packages/host/src/index.ts`).
+Existing published device scripts can keep using their inbound callback. The guest adapter also accepts `onChannel` and `incOnChannelOpened` in rebuilt source. To upgrade, use `onFlow`, handle controls through `onSignal` and match every block to its pull ID. The peer and topic operations `incOpenChannel`, `incEmit` and `incOn` are no longer SDK exports.
+
+`@wubl/shim` provides `installWublRuntime({ domains })` for a standalone host. It installs the requested subset of `flow`, `theme` and `resource` before the guest script runs. The studio uses Kehto's own prelude and grants `flow`. Its guest adapter supports [older builds](/protocol/versioning#identifying-the-binding) on this same binding.
 
 ## Agent skills
 

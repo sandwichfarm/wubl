@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { holdReplies, prepareReplyHold } from './fixtures/flow.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1' ? process.env.WUBL_SHOT_DIR ?? join(root, 'docs/screenshots') : null;
@@ -23,6 +24,7 @@ try {
   const url = `${previewOrigin}/`;
   browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });
+  await page.addInitScript(prepareReplyHold);
   const errors = [], downloads = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('download', (d) => downloads.push(d));
@@ -81,19 +83,22 @@ try {
   // ---- a module goes quiet, then answers
   const mute = () => ev(() => {
     const s = window.__wubl.studio, d = [...s.devices.values()].find((x) => x.info.slot === 0 && x.info.track === 0);
-    const send = d.handle.send, kept = [];
-    d.handle.send = (m) => { if (m.type === 'render') kept.push(m); else send.call(d.handle, m); };
-    window.__answer = () => { d.handle.send = send; for (const m of kept) send.call(d.handle, m); };
+    const send = d.handle.send;
+    d.handle.send = (m) => { if (m.type !== 'render') send.call(d.handle, m); };
   });
   await start();
   await partway();
-  await mute();
+  const instance = await ev(() => window.__wubl.devices.find(d => d.slot === 0 && d.track === 0).instanceId);
+  const resume = await holdReplies(page, instance);
   await page.waitForSelector('[data-export-waiting]', { timeout: 30000 });
   const note = await page.locator('[data-export-waiting]').innerText();
   check('a module gone quiet holds the export and is named', /on track 1 stopped answering at \d+:\d\d of \d+:\d\d/.test(note), note);
   check('held, not failed and not saved', (await ev(() => window.__wubl.studio.exporting)) && downloads.length === 2);
   await shot('waiting');
-  await ev(() => window.__answer());
+  // Cross the live timeout even if the UI displayed its warning a tick early.
+  await page.waitForTimeout(1000);
+  const held = await resume();
+  check('the guest held actual FLOW replies beyond the live deadline', held.ms >= 5000 && held.count > 0, JSON.stringify(held));
   await stage('done');
   check('once it answers the export goes on, byte for byte the same', (await saved(3)) && (await sha(downloads[2])) === plain);
   await close();

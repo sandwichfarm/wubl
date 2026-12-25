@@ -1,3 +1,5 @@
+import { clean_license, clean_tag, normalize_meta } from './generated/engine.js';
+
 /**
  * What the musician says about a song: who made it, its tags, a few words about it, and when it was first made.
  * Saved in the song (`Project.meta`), so it travels inside .wubl files. The title is `Project.name`, not a field
@@ -32,53 +34,15 @@ export const META_LIMITS = { authors: 12, author: 60, tags: 24, tag: 32, about: 
 /** The fields a musician (or an agent) writes; `created` is set once by the studio. */
 export const META_FIELDS = ['authors', 'tags', 'about', 'license'] as const;
 
-const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
 /** A tag as stored: lower case, one line, no leading '#'. */
-export const cleanTag = (s: string): string => oneLine(s).replace(/^#+/, '').toLowerCase().slice(0, META_LIMITS.tag);
+export const cleanTag = (s: string): string => clean_tag(s);
 
-function list(v: unknown, max: number, clean: (s: string) => string): string[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const out: string[] = [];
-  for (const x of v) {
-    if (typeof x !== 'string') continue;
-    const c = clean(x);
-    if (c && !out.some((y) => y.toLowerCase() === c.toLowerCase())) out.push(c);
-    if (out.length >= max) break;
-  }
-  return out.length ? out : undefined;
-}
-
-const LICENSE = /^[A-Za-z0-9][A-Za-z0-9.+-]{0,79}$/;
 /** A licence as stored: an SPDX-style id or an https URL; undefined when it is neither. */
 export function cleanLicense(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const s = v.trim();
-  if (LICENSE.test(s)) return s;
-  return /^https:\/\/[^\s]{4,200}$/.test(s) ? s : undefined;
-}
-
-function cleanOrigin(v: unknown): SongOrigin | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const o = v as Record<string, unknown>;
-  if (typeof o.address !== 'string' || !/^\d+:[0-9a-f]{64}:[a-z0-9-]{1,64}$/.test(o.address)) return undefined;
-  if (typeof o.pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(o.pubkey)) return undefined;
-  const license = cleanLicense(o.license);
-  const title = typeof o.title === 'string' && o.title.trim() ? oneLine(o.title).slice(0, 80) : undefined;
-  return { address: o.address, pubkey: o.pubkey, ...(license ? { license } : {}), ...(title ? { title } : {}) };
+  return clean_license(v);
 }
 
 /** Tidy untrusted meta; undefined when nothing is left. */
 export function normalizeMeta(v: unknown): ProjectMeta | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const o = v as Record<string, unknown>;
-  const authors = list(o.authors, META_LIMITS.authors, (s) => oneLine(s).slice(0, META_LIMITS.author));
-  const tags = list(o.tags, META_LIMITS.tags, cleanTag);
-  const about = typeof o.about === 'string' && o.about.trim() ? o.about.trim().slice(0, META_LIMITS.about) : undefined;
-  const created = typeof o.created === 'number' && Number.isFinite(o.created) && o.created > 0 ? Math.round(o.created) : undefined;
-  const license = cleanLicense(o.license);
-  const origin = cleanOrigin(o.origin);
-  const m: ProjectMeta = { ...(authors ? { authors } : {}), ...(tags ? { tags } : {}), ...(about ? { about } : {}), ...(created ? { created } : {}),
-    ...(license ? { license } : {}), ...(origin ? { origin } : {}) };
-  return Object.keys(m).length ? m : undefined;
+  return normalize_meta(v);
 }

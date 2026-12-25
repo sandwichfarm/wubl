@@ -10,7 +10,7 @@ describe('NostrClient.authored', () => {
     const old = note(alice, 'old', now - 50), fresh = note(alice, 'fresh', now), article = note(alice, '# hi', now - 10, 30023);
     const relay = fakeRelay({ [hub]: [old, fresh, article, note(bob, 'not hers', now + 5)], [remote]: [fresh] });
     const read = relay.io.read;
-    relay.io.read = (url, filters, live) => url === 'wss://down.example/' ? throwError(() => new Error('down')) : read(url, filters, live);
+    relay.io.read = (url, ...args) => url === 'wss://down.example/' ? throwError(() => new Error('down')) : read(url, ...args);
     const client = new NostrClient({ io: relay.io, settings: { relays: [hub] } });
     const r = await client.authored({ pubkey: alice.pk, kinds: [1, 30023], relays: [hub, remote, 'wss://down.example/'], limit: 5 });
     expect(r.events.map(e => e.content)).toEqual(['fresh', '# hi', 'old']);

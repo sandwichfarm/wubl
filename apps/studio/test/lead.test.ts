@@ -42,3 +42,24 @@ it('rejects stale partial history when the clock stalls or the horizon changes',
   expect(policy.update({...sample,now:6000},512/48)).toBeNull();
   expect(policy.update({...sample,now:11000,horizon:30},512/48)).toBeNull();
 });
+
+it('keeps the pressure cooldown measurable across capture changes, stalls and resets', () => {
+  const policy = new HorizonPolicy();
+  const advise = (now: number, overrides: Partial<HorizonSample> = {}) =>
+    policy.update({ ...sample, now, near:true, ...overrides }, 512 / 48);
+  for (const now of [0, 250, 500]) expect(advise(now, { liveSidechain:true })).toBeNull();
+  expect(policy.retryAfter).toBe(-Infinity);
+  expect(advise(750)).toBeNull();
+  expect(advise(999)).toBeNull();
+  expect(advise(1000)).toBe(50);
+  expect(policy.retryAfter).toBe(31000);
+  policy.reset();
+  expect(advise(1250, { missed:true })).toBeNull();
+  expect(policy.retryAfter).toBe(31250);
+  expect(advise(1500, { age:81 })).toBeNull();
+  expect(advise(1750)).toBeNull();
+  expect(advise(2499)).toBeNull();
+  expect(advise(2500)).toBe(50);
+  expect(advise(2750, { horizon:150 })).toBeNull();
+  expect(advise(3000, { horizon:150 })).toBeNull();
+});
