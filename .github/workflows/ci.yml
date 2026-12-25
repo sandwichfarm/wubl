@@ -98,6 +98,7 @@ jobs:
       - uses: ./.github/actions/studio-fixture
         with:
           sha256: ${{ needs.test.outputs.digest }}
+      - uses: ./.github/actions/rust-web
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Start a silent 48 kHz audio device for browser playback
         run: &browser-audio |

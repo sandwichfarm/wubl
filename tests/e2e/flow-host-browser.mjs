@@ -4,6 +4,7 @@ import { BUNDLED_DEVICE_PINS } from '../../apps/studio/src/generated/device-pins
 import { LEGACY_DEVICES } from '../../apps/studio/src/generated/legacy-devices.ts';
 import { BUNDLED_WASM, BUNDLED_WASM_PINS } from '../../apps/studio/src/generated/wasm-devices.ts';
 import { FLOW_INSTRUMENT } from '../../apps/studio/src/agent/flow-instrument.ts';
+import { exerciseSampleProof } from './flow-host-samples.mjs';
 
 const paths = ['iframe', 'wasm', 'napplet'];
 const clock = { t0: 48000, frames: 512, bpm: 120, playing: true };
@@ -50,8 +51,8 @@ async function admission(context) {
   }
 }
 
-async function attach(context, id, path) {
-  const { source, hash, applicationPin } = await artifact(id, path);
+async function attach(context, id, path, fixture) {
+  const { source, hash, applicationPin } = fixture ?? await artifact(id, path);
   const title = id + '-' + path;
   const protocol = path === 'napplet' ? 'napplet' : 'flow';
   const handle = await context.host.mount(title, source, { title, protocol, hash, applicationPin });
@@ -71,6 +72,7 @@ async function attach(context, id, path) {
     }
     if (value.type === 'ready') waiting.resolve();
     if (value.type === 'block') waiting.resolve(value.pcm);
+    if (value.type === 'state') waiting.resolve(value);
     if (value.type === 'fault') waiting.reject(new Error(title + ' ' + value.message));
   });
   await deadline(waiting.promise, title + ' ready');
@@ -78,6 +80,11 @@ async function attach(context, id, path) {
   if (hello.surface) check(handle.surface?.isConnected, title + ' missing surface');
   return {
     handle, hello,
+    snapshot(id) {
+      waiting = Promise.withResolvers();
+      handle.send({ type: 'state.get', id });
+      return deadline(waiting.promise, title + ' state');
+    },
     render(extra) {
       waiting = Promise.withResolvers();
       handle.send({ type: 'render', ...clock, events: [], ...extra }, true);
@@ -129,6 +136,7 @@ async function sample(context) {
   const missing = await sampler.render({ t0, events: [{ ...zone, t: t0 }, { ...strike, t: t0 }] });
   check(missing.every(x => x === 0), 'stale sample replayed');
   sampler.handle.close();
+  return { pcm, zone, strike, played };
 }
 
 async function direct(context) {
@@ -220,7 +228,8 @@ window.flowHostTest = async mode => {
   try {
     check(host.runtimePlacement === (mode === 'combined' ? 'worker' : 'main'), 'unexpected runtime fallback');
     await admission(context);
-    await sample(context);
+    const reference = await sample(context);
+    await exerciseSampleProof(context, reference, { attach, clock, check, checkBlock });
     await direct(context);
     if (mode === 'main') await registry(context);
     else {
