@@ -1,7 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BUNDLED_DEVICE_PINS } from '../../../apps/studio/src/generated/device-pins.ts';
-import { catalogChanges, checkPin, compareCatalog } from './bindings.mjs';
+import { catalogChanges, checkPin, commonResult, compareCatalog } from './bindings.mjs';
+
+test('normalizing legacy tool results refuses unapproved source or transport changes', () => {
+  const name = 'get_module_source one';
+  const source = { code: 'unchanged', format: 'javascript', fork_only: false };
+  assert.deepEqual(commonResult(name, source), { code: source.code });
+  assert.throws(() => commonResult(name, { ...source, fork_only: true }), assert.AssertionError);
+  assert.throws(() => commonResult(name, { ...source, format: 'flow' }), assert.AssertionError);
+  const local = { module: 'sha256:' + 'd'.repeat(64), transport: 'flow', binding: 'flow' };
+  assert.throws(() => commonResult('describe_module one', local), assert.AssertionError);
+  assert.equal(commonResult('inspect', source), source);
+  assert.equal(commonResult('get_module_source two', null), null);
+});
+
+test('project comparison preserves the saved pins while counting only the shared shape', () => {
+  const track = { kind: 'acid', label: 'Säge' };
+  const json = { tracks: [{ ...track, pin: { hash: BUNDLED_DEVICE_PINS.acid } }] };
+  const saved = { json, bytes: Buffer.byteLength(JSON.stringify(json, null, 1)) };
+  const common = commonResult('project.save', saved);
+  assert.equal(common.bytes, Buffer.byteLength(JSON.stringify({ tracks: [track] }, null, 1)));
+  assert.equal(common.json.tracks[0].pin.hash, BUNDLED_DEVICE_PINS.acid);
+  assert.ok(common.bytes < saved.bytes);
+});
 
 const names = ['test_module', 'profile_module'];
 const format = { type: 'string', enum: ['flow', 'javascript'] };
