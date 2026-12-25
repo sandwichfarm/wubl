@@ -131,6 +131,7 @@ jobs:
           node tests/e2e/flow-host.mjs
           node tests/e2e/flow-studio.mjs
           node tests/e2e/flow-studio-freeze-sender.mjs
+          node tests/e2e/headroom.mjs
           node tests/e2e/flow-acid.mjs
           node tests/e2e/flow-authoring.mjs
       - name: Fetch the frozen studio for differential tests
