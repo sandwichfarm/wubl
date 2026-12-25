@@ -324,6 +324,9 @@ export async function exerciseTorus(page, instance) {
   await encoders(page, frame);
   await glassGesture(frame, 'remove');
   assert.equal(await snapshot(frame), null);
+  // Removal updates the model immediately. Wait for the next placement to
+  // retire its pickable mesh before using the glass to turn the camera.
+  await frame.waitForFunction(() => window.__torus.probeScreen().length === 0);
   const tilt = frame.getByTestId('gyro-toggle');
   assert.equal(await tilt.getAttribute('aria-pressed'), 'false');
   assert.match(await tilt.getAttribute('aria-label'), /tap to enable tilt/);

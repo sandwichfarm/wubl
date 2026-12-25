@@ -109,6 +109,37 @@ it('keeps knob drags separate from a preset and ignores changes to a frozen trac
   expect(param).not.toHaveBeenCalled();
 });
 
+it('keeps Torus edits 300 ms apart together and starts a new undo step after 301 ms', ({ onTestFinished }) => {
+  const store = song();
+  store.addDevice('torus');
+  const { id } = store.selectedTrack.instrument!;
+  const steps = store.undoCount;
+  Object.assign(store.studio.scheduler, { param: vi.fn() });
+  Object.assign(store.studio, { restoreState: vi.fn() });
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  onTestFinished(() => { now.mockRestore(); });
+  store.studio.onSurfaceParam!(id, 'voice', 3);
+  now.mockReturnValue(1300);
+  store.studio.onSurfaceState!(id, 'bell');
+  now.mockReturnValue(1600);
+  store.studio.onSurfaceParam!(id, 'grid', 12);
+  const bell = store.selectedTrack.instrument!;
+  expect(bell).toMatchObject({ params: { voice: 3, grid: 12 }, state: 'bell' });
+  expect(store.undoCount).toBe(steps + 1);
+
+  now.mockReturnValue(1901);
+  store.studio.onSurfaceParam!(id, 'voice', 13);
+  now.mockReturnValue(2201);
+  store.studio.onSurfaceState!(id, 'aurora');
+  const aurora = store.selectedTrack.instrument!;
+  expect(aurora).toMatchObject({ params: { voice: 13 }, state: 'aurora' });
+  expect(store.undoCount).toBe(steps + 2);
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(bell);
+  store.redo();
+  expect(store.selectedTrack.instrument).toEqual(aurora);
+});
+
 it('records a Torus tilt at the host frame for that sample even when the reply is delayed', () => {
   const store = song();
   store.addDevice('torus');

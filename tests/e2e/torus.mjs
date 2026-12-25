@@ -124,13 +124,24 @@ try {
   await page.waitForFunction(() => window.__wubl.meters.peaks[4] > 0.005);
   await click('preset-current');
   assert.equal(await stage.locator('[data-testid="presets-catalog"] [data-testid^="preset-"]:not([data-testid^="preset-tier"])').count(), 20);
-  await page.waitForFunction(() => {
-    const s = window.__wubl;
-    const ref = s.selectedTrack.instrument;
-    const saved = JSON.parse(ref.state ?? '{}');
-    // The Studio must have the edited probe before this preset becomes a new undo step.
-    return ref.params.voice === 3 && saved.setup?.probes[2]?.instrument === 'bell' && performance.now() - s.burst.at > 300;
-  });
+  // A surface edit replaces the instrument. Start the quiet interval again on
+  // every replacement, even when the last edit left the selected voice alone.
+  const observed = await page.evaluateHandle(() => ({ instrument: null, since: 0 }));
+  try {
+    await page.waitForFunction(last => {
+      const ref = window.__wubl.selectedTrack.instrument;
+      const now = performance.now();
+      if (ref !== last.instrument) {
+        last.instrument = ref;
+        last.since = now;
+      }
+      if (now - last.since <= 300 || ref?.params.voice !== 3) return false;
+      return JSON.parse(ref.state ?? '{}').setup?.probes[2]?.instrument === 'bell';
+    }, observed);
+  } finally {
+    await observed.dispose();
+  }
+  const beforePreset = await page.evaluate(() => window.__wubl.undoCount);
   await click('preset-aurora-vortex');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 7);
   const aurora = await snapshot();
@@ -141,6 +152,7 @@ try {
     const ref = window.__wubl.selectedTrack.instrument;
     return ref.params.voice === 13 && JSON.parse(ref.state ?? '{}').setup?.probes.length === 7;
   });
+  assert.equal(await page.evaluate(() => window.__wubl.undoCount), beforePreset + 1, 'Aurora takes one undo step');
   const pendingVoice = await page.evaluate((id) => {
     const s = window.__wubl;
     // Simulate undo reaching the Studio before the next block sends the preset's voice echo.
