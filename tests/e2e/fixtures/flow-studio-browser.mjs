@@ -42,10 +42,17 @@ function cachedFiles() {
   const served = [];
   self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
   self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
-  self.addEventListener('message', event => event.ports[0].postMessage(served));
+  const local = caches.open('test-studio');
+  self.addEventListener('message', event => {
+    event.waitUntil(Promise.all(served).then(hits => event.ports[0].postMessage(hits)));
+  });
   self.addEventListener('fetch', event => {
-    served.push(event.request.url);
-    event.respondWith(caches.match(event.request).then(response => response ?? Response.error()));
+    const { request } = event;
+    const match = local.then(cache => cache.match(request));
+    served.push(match.then(response => ({
+      url: request.url, method: request.method, status: response?.status ?? 0,
+    }), () => ({ url: request.url, method: request.method, status: 0 })));
+    event.respondWith(match.then(response => response ?? Response.error()));
   });
 }
 
@@ -72,15 +79,4 @@ export async function disconnectedReload(page, host) {
   await wake(page);
   assert.equal(host.requests, before);
   return new Set(urls.map(url => new URL(url, host.url).href));
-}
-
-export async function cachedRequests(page, allowed) {
-  const requests = await page.evaluate(() => new Promise(resolve => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = event => resolve(event.data);
-    navigator.serviceWorker.controller.postMessage('observations', [channel.port2]);
-  }));
-  assert.ok(requests.includes(page.url()));
-  for (const url of requests) assert.ok(allowed.has(url), 'Unexpected cache lookup ' + url);
-  return requests.length;
 }

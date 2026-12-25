@@ -13,7 +13,7 @@ const journeys = [
   'freeze', 'instruments', 'agent-delegation', 'xruns', 'performance', 'settings', 'export-dialog',
   'export-failure', 'render-controls', 'render-worker', 'nostr', 'licensing', 'discovery-world',
   'discover-previews', 'hashtree', 'keystore', 'feed', 'profile', 'publish-audio',
-  ...controls.keys(), 'op1',
+  ...controls.keys(), 'op1', 'flow-acceptance',
 ];
 
 const usage = `node scripts/studio-journeys.mjs [--shard=1/4] [--skip-network] [--list]
@@ -31,6 +31,7 @@ function select(shards) {
 }
 
 export function journeyCommand(name) {
+  if (name === 'flow-acceptance') return ['tests/e2e/acceptance.mjs', '--flow', '--skip-network'];
   if (name === 'op1') return ['tests/e2e/op1.mjs', 'test-results/op1'];
   const area = controls.get(name);
   return area ? ['tests/coverage/studio/check.mjs', area] : [`tests/e2e/${name}.mjs`];

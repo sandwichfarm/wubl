@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { launchBrowser } from './fixtures/static-probe.mjs';
-import { cachedRequests, disconnectedReload, visitStudio, wake } from './fixtures/flow-studio-browser.mjs';
+import { disconnectedReload, visitStudio, wake } from './fixtures/flow-studio-browser.mjs';
+import { cachedRequests } from './fixtures/cache-requests.mjs';
 import {
   arrange, checkRack, freezeReceiver, freezeSender, recordNote, verifyAudio,
   verifyPlayback, verifyRouting, verifySender, verifyTiming,
@@ -188,16 +189,19 @@ async function journey(page, host) {
   const allowed = await disconnectedReload(page, host);
   const before = host.requests;
   await confirmSong(page, editor, ids);
-  // No further files should be needed to export, play or record.
-  const localFiles = await cachedRequests(page, allowed);
+  // WebKit can defer local asset reads until playback. Every request must
+  // succeed from the fixed cache, including those after the song is ready.
+  const reload = await cachedRequests(page, allowed);
   await page.context().setOffline(true);
   await verifyAudio(page);
   await verifyPlayback(page);
   const recordedFrames = await recordNote(page);
   const offlineRequests = host.requests - before;
   assert.equal(offlineRequests, 0);
-  assert.equal(await cachedRequests(page, allowed), localFiles);
-  return { ...verified, playback: 'muted AudioWorklet', recordedFrames, localFiles, offlineRequests };
+  const hits = await cachedRequests(page, allowed, reload);
+  const localFiles = new Set(hits).size;
+  const lateReads = hits.slice(reload.length).map(url => new URL(url).pathname);
+  return { ...verified, playback: 'muted AudioWorklet', recordedFrames, localFiles, lateReads, offlineRequests };
 }
 
 const failures = [];
