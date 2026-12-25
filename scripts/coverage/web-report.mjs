@@ -91,13 +91,20 @@ function sum(files, metric) {
   return result;
 }
 
+const areaOwner = file => file.startsWith('apps/desktop/') ? 'desktop' : 'web';
+
+export function scopedLines(report, scope) {
+  const rows = Object.entries(report.files).filter(([file]) => areaOwner(file) === scope).map(([, row]) => row);
+  return { ...sum(rows, 'lines'), addedLines: sum(rows, 'changedLines') };
+}
+
 // Linux CI measures the packaged host in a separate job. Keep every line in
 // the published report and assign each source file to exactly one job.
 export function uncoveredLines(report, scope, { onlyChanges = false } = {}) {
   if (!['all', 'desktop', 'web'].includes(scope)) throw Error('Unknown coverage scope ' + scope);
   const missing = [];
   for (const [file, row] of Object.entries(report.files)) {
-    const owner = file.startsWith('apps/desktop/') ? 'desktop' : 'web';
+    const owner = areaOwner(file);
     if (scope !== 'all' && scope !== owner) continue;
     const lines = onlyChanges ? row.missedChanged : row.missed;
     if (lines.length) missing.push(file + ' ' + lines.join(', '));

@@ -13,7 +13,7 @@ import { inventory as crates, root } from './rust-tools.mjs';
 import { verifyIdentity } from './source-identity.mjs';
 import { verifyRegistries } from './web-guests.mjs';
 import { flowJourneys } from './web-journeys.mjs';
-import { inventory, uncoveredLines } from './web-report.mjs';
+import { inventory, scopedLines, uncoveredLines } from './web-report.mjs';
 
 function read(name) {
   const path = join(root, 'test-results/coverage', name, 'summary.json');
@@ -52,7 +52,8 @@ function checkRust(rust, guests) {
 
 function render(web, rust, guests) {
   const targets = [
-    ['Web, Studio, packages and devices', web.lines, web.lines.all, web.lines.changedLines],
+    ['Web, Studio, packages and devices', scopedLines(web, 'web')],
+    ['Desktop adapter tests in this collection', scopedLines(web, 'desktop')],
     ['Engine and desktop Rust', rust.sourceLines],
     ['Native Rust', rust.sourceLines.native],
     ['Studio, worklet and standalone Wasm tests', rust.supplemental.withStudio],
@@ -65,8 +66,8 @@ function render(web, rust, guests) {
     'The comparison uses `' + web.base + '`. Each source inventory identifies the measured bytes by SHA-256.',
     'See the [collection commands](../../../scripts/coverage/flow.md) for reproduction and the scope of each gate.', '',
     '| Target | All mapped lines | Added lines |', '| --- | ---: | ---: |',
-    ...targets.map(([label, row, all = row, added = row.addedLines]) =>
-      '| ' + label + ' | ' + fraction(all) + ' | ' + fraction(added) + ' |'), '',
+    ...targets.map(([label, row]) =>
+      '| ' + label + ' | ' + fraction(row) + ' | ' + fraction(row.addedLines) + ' |'), '',
     'Target rows overlap. The source union counts each mapped location once. Generated bindings, third-party libraries, tests and build scripts are outside the production counts.',
     'The Web collection includes desktop adapter tests. The packaged desktop gate runs separately.',
     'The tables list physical additions without a counter as inclusive ranges. These include types, comments and multiline expressions attributed to another line.',
