@@ -11,7 +11,7 @@ import { launchBenchmark, starter } from '../../../apps/desktop/test/session.mjs
 
 const native = process.argv[3] === '--desktop';
 const builds = process.argv[2] ? readJson(process.argv[2]).builds : {
-  D: { dist:resolve(process.env.DIST ?? 'apps/studio/dist') },
+  I: { dist:resolve(process.env.DIST ?? 'apps/studio/dist') },
 };
 
 function desktop(build) {
@@ -46,12 +46,12 @@ async function paired(page, arm) {
 }
 
 const layouts = new Set();
-for (const arm of builds.A ? 'ABCDEF' : 'DEF') {
+for (const arm of builds.A ? 'ABCDEFIWM' : 'IWM') {
   layouts.add(await inspect(arm, '', page => paired(page, arm)));
 }
 assert.equal(layouts.size, 1, 'Acid chains differ beyond the expected pins');
 
-for (const arm of builds.A ? 'ACD' : 'D') {
+for (const arm of builds.A ? 'ACDI' : 'I') {
   await inspect(arm, '?starter', async page => {
     await ready(page, 7);
     await layoutProof(page, { arm, fixture:'workload', count:7 });

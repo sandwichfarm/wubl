@@ -37,7 +37,7 @@ export async function swapTracks() {
   const result = {before:read(), peaks:[], replies:[], jobs:[], afterMove:[], later:[0,0]};
   const initial = members.map(m=>m.blocks);
   let sender = -1, received;
-  st.onBlock = function(session, msg) {
+  st.onBlock = function(session, msg, checked) {
     sender = members.indexOf(session);
     received = msg.t0;
     if (sender >= 0 && result.frame === msg.t0) {
@@ -45,7 +45,7 @@ export async function swapTracks() {
       result.peaks.push(Math.max(...msg.pcm.map(Math.abs)));
     }
     if (sender >= 0 && result.frame < msg.t0) result.later[sender]++;
-    try { return onBlock.call(this,session,msg); } finally { sender = -1; }
+    try { return onBlock.call(this,session,msg,checked); } finally { sender = -1; }
   };
   st.nextStage = function(job,...args) {
     if (sender >= 0) {

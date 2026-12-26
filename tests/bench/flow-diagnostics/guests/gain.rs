@@ -1,5 +1,4 @@
-use flow_guest::{Value, export, map};
-use wubl_flow_device::{Audio, Module, Param, page, strings};
+use wubl_flow_device::{Module, Page, Panel, Param, register};
 
 struct Gain(f64);
 
@@ -9,17 +8,13 @@ impl Module for Gain {
     type Control = ();
 
     fn params() -> Vec<((), Param)> {
-        vec![(
-            (),
-            Param::new("gain", "Gain", 0.0, 2.0, 1.0).with("step", 0.01),
-        )]
+        vec![((), Param::new("gain", "Gain", 0.0, 2.0, 1.0).step(0.01))]
     }
 
-    fn description(params: Vec<Value>) -> Value {
-        map! {
-            "type" => "hello", "transport" => "flow", "protocol" => "0.6.0",
-            "params" => params, "pages" => vec![page("Main", &["gain"])],
-            "encodings" => strings(&["f32"]),
+    fn panel() -> Panel {
+        Panel {
+            pages: &[Page("Main", &["gain"])],
+            ..Panel::default()
         }
     }
 
@@ -38,10 +33,4 @@ impl Module for Gain {
     }
 }
 
-export!(
-    Audio<Gain>,
-    profile = "wubl.audio/1",
-    name = "Gain",
-    role = "effect",
-    max_bytes = 65536
-);
+register!(effect Gain, "Gain");

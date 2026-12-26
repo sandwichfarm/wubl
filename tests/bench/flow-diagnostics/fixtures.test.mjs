@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { parseStrictDocument } from '@sandwichfarm/flow/strict';
-import { Guest, configure } from '../../../flow-guests/tests/guest.mjs';
-import { createInterpreter } from '../../../vendor/flow/web/src/strict/interpreter.ts';
+import { Guest, configure } from '../../../flow-guests/device/tests/guest.mjs';
+import { runRestricted } from '../../fixtures/restricted.mjs';
 import { sampleFiles } from './inventory.mjs';
 import { browserCode, fixture } from './studio.mjs';
 
@@ -13,33 +12,24 @@ function counterpart(wasm) {
   return guest;
 }
 
-async function restricted(html) {
-  const vm = await createInterpreter(parseStrictDocument(html).source);
-  vm.call({ name:'open', meta:{ profile:'wubl.audio/1', rate:48000, minor:0, capacity:2, maxBytes:65536 } });
-  const [, signals] = vm.call({ name:'signal', meta:configure() });
-  assert.equal(signals[0][0].type, 'ready');
-  return vm;
-}
+const root = resolve(import.meta.dirname, '../../..');
 
 async function compare(task, events, input) {
   const { html, wasm } = sampleFiles(task);
   const guest = counterpart(wasm);
-  const vm = await restricted(html);
   try {
-    assert.equal(vm.description.role, guest.hello.role);
-    const expected = guest.render({ t0:0, frames:512, events, input, bpm:120, playing:true });
-    const output = new Uint8Array(512 * 8);
-    vm.call({
-      name:'process', input:input ? new Uint8Array(input.buffer) : new Uint8Array(), output,
-      meta:{ start:0, count:512, meta:{ events, hasInput:!!input, bpm:120, playing:true } },
-    });
-    const samples = new Float32Array(output.buffer);
+    const render = { type:'render', t0:0, frames:512, events, bpm:120, playing:true };
+    const expected = guest.render({ ...render, input });
+    const request = input ? { ...render, input:[...input] } : render;
+    const [{ hello, pcm }] = await runRestricted(root, [{ html, request }]);
+    assert.equal(hello.role, guest.hello.role);
+    const samples = Float32Array.from(pcm);
+    assert.equal(samples.length, expected.length);
     assert.ok(samples.some(x => Math.abs(x) > 0.0001));
     for (const [i,v] of samples.entries()) assert.ok(Math.abs(expected[i] - v) <= 1e-7);
     return samples;
   } finally {
     guest.close();
-    vm.dispose();
   }
 }
 
@@ -66,7 +56,7 @@ test('restricted admission has no application pin. The SDK control pins its own 
     assert.equal(Object.hasOwn(guest.options,'applicationPin'), false);
     assert.equal(guest.options.hash, guest.artifact.sha256);
   }
-  const guest = await fixture({ arm:'D', series:'transport' }, resolve(import.meta.dirname,'../../..'));
+  const guest = await fixture({ arm:'I', series:'transport' }, root);
   assert.equal(guest.options.applicationPin, guest.artifact.sha256);
   assert.equal(guest.source.match(/<\/script>/g).length, 1);
   assert.match(await browserCode(), /Probe/);

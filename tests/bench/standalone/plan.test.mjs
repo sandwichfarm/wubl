@@ -1,34 +1,47 @@
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { repo } from './manifest.mjs';
+import { repo, sha } from './manifest.mjs';
 import assert from 'node:assert/strict';
 import { command, schedule, budgets, totalMinutes, counts, artifactArm, settings } from './plan.mjs';
 import { machine, powerSnapshot, busyPct } from './machine.mjs';
 import { argumentsFor, main } from './run.mjs';
 
-const builds = Object.fromEntries([...('ABCD')].map(arm =>
-  [arm, { dist:'/dist-'+arm, desktop:'/bundle-'+arm }]));
+const builds = Object.fromEntries([...('ABCDI')].map(arm =>
+  [arm, { dist:'/dist-'+arm, desktop:'/bundle-'+arm, root:'/source-'+arm }]));
 
 test('the fixed matrix balances every target, arm and order', async () => {
-  const {jobs} = await main([]);
-  assert.equal(new Set(jobs.map(x => x.id)).size, 248);
-  assert.equal(totalMinutes, 300);
-  assert.deepEqual(budgets, { capacity:95, workload:105, acid:20, starts:30, diagnostics:35, reserve:15 });
+  const {jobs, rows, blocks, diagnostics} = await main([]);
+  assert.equal(new Set(jobs.map(x => x.id)).size, 442);
+  assert.equal(rows.length, 590);
+  assert.equal(sha(JSON.stringify(rows)), 'e35ab32f4e02a53e770b0e5a49dd3a462255a7b738197e801206e49f3b43817d');
+  assert.equal(blocks.length, 23);
+  assert.equal(diagnostics.length, 127);
+  assert.equal(totalMinutes, 600);
+  assert.deepEqual(budgets, { capacity:145, placementRoute:20, editor:205, acid:35, sustained:135, diagnostics:45, reserve:15 });
   assert.deepEqual(settings, {sampleRate:48000,channels:2,format:'Float32',frames:512,throttle:1});
-  assert.equal(schedule('acid')[0].trials,60);
-  assert.deepEqual((await main(['--only','workload'])).jobs,schedule('workload'));
-  const arms = rows => rows.map(x => x.arm).join('');
+  assert.equal(schedule('acid')[0].trials,150);
+  assert.deepEqual((await main(['--only','editor'])).jobs,schedule('editor'));
+  for (const {orders, positions, precedence} of blocks) {
+    assert.equal(new Set(orders).size, orders.length);
+    for (let i=1; i<orders.length; i+=2) assert.equal(orders[i],[...orders[i-1]].reverse().join(''));
+    for (const ranks of Object.values(positions)) assert.equal(ranks.reduce((a,b) => a+b),orders.length);
+    for (const n of Object.values(precedence)) assert.ok(Math.abs(n-orders.length/2) <= .5);
+  }
   for (const target of ['browser','desktop']) {
     const capacity = schedule('capacity').filter(job => job.target === target);
-    assert.equal(capacity.length, 96);
-    for (const [i,order] of ['ABCDEF','FEDCBA','DEFABC','CBAFED'].entries()) {
+    assert.equal(capacity.length, 160);
+    for (const i of counts.keys()) {
       const round = capacity.filter(x => x.trial === i+1);
       assert.equal(round[0].count, counts[i]);
-      for (const n of counts) assert.equal(arms(round.filter(x => x.count === n)),order);
+      for (const n of counts) {
+        const arms = round.filter(x => x.count === n).map(row => row.arm).sort().join('');
+        assert.equal(arms, [32,64].includes(n) ? 'ABCDEFIMPRW' : 'ABCDEFIMW');
+      }
     }
     for (const kind of ['workload','startup','input']) {
       const trials = jobs.filter(x => x.target === target && x.kind === kind);
-      assert.equal(arms(trials),target === 'browser' ? 'ACDDCACAD' : 'DCAACDDAC');
+      assert.equal(trials.length,kind === 'input' ? 24 : 12);
+      assert.deepEqual([...new Set(trials.map(r => r.arm))].sort(),['A','C','D','I']);
     }
   }
 });
@@ -41,6 +54,23 @@ test('all scheduled entry points parse before a measurement session starts', () 
     assert.equal(result.status, 0, entry + '\n' + result.stderr);
   }
 });
+
+function checkWorkload(job, args, env) {
+  if (job.kind === 'capacity' || job.kind === 'sustained') {
+    const secs = job.kind === 'capacity' ? '15' : '300';
+    assert.deepEqual(args.slice(1),[String(job.count),'1',secs,'lock']);
+    assert.equal(env.FLOW_STEADY_MS,secs+'000');
+    assert.equal(env.LAYOUT,'acid');
+  } else if (job.kind === 'input') {
+    assert.equal(env.HORIZON,job.horizon);
+    assert.equal(env.TARGET,job.target === 'browser' ? 'web' : 'desktop');
+    assert.deepEqual([env.WARMUP_MS,env.PROBES,env.MODE,env.TRIAL_START],['14000','12','control',env.TRIAL]);
+  } else {
+    assert.deepEqual([env.MODE,env.CAPTURE_FLOW,env.WORKLOAD_MODULES],['adaptive','1','64']);
+    const recipe = [env.WORKLOAD_START,env.DURATION_SEC,env.WORKLOAD_CPU_AFTER];
+    assert.deepEqual(recipe, job.kind === 'workload' ? ['settled','300','15'] : ['immediate','24',undefined]);
+  }
+}
 
 test('each script uses one isolated dist, muted audio and only the declared settings', () => {
   const ambient = { PATH:'/bin', MODE:'fault', QUERY:'?sink=worker', WUBL_BENCH_HARDWARE:'1',
@@ -63,21 +93,23 @@ test('each script uses one isolated dist, muted audio and only the declared sett
       continue;
     }
     assert.equal(env.OUT,'/out/session/raw.jsonl');
-    assert.equal(env.DIST,builds[artifactArm(job.arm ?? 'D')].dist);
-    if (job.kind === 'acid') continue;
+    if (job.kind === 'acid') {
+      assert.equal(env.FLOW_ACID_PLAN,ctx.dir + '/acid-plan.json');
+      for (const id of 'ADI') {
+        assert.equal(env['DIST_'+id],builds[id].dist);
+        assert.equal(env['ROOT_'+id],builds[id].root);
+      }
+      continue;
+    }
+    assert.equal(env.DIST,builds[artifactArm(job.arm)].dist);
+    assert.equal(env.FLOW_RELAY,job.arm === 'R' ? '1' : '0');
+    const workers = command(job, {...ctx,policy:{workers:true}}).env.FLOW_WORKER_MODE;
+    const other = job.arm === 'P' && job.count === 32 ? 'force-four' : 'main';
+    assert.equal(workers, 'IRM'.includes(job.arm) ? 'policy' : other);
+    assert.equal(env.FLOW_NATIVE_OBSERVER,job.target === 'desktop' ? ctx.dir+'/native' : undefined);
     assert.equal(env.WUBL_BENCH_DIR,job.target === 'desktop' ? builds[artifactArm(job.arm)].desktop : undefined);
     assert.equal(env.TRIAL, String(job.trial));
-    if (job.kind === 'capacity') {
-      assert.deepEqual(args.slice(1),[String(job.count),'1','15','lock']);
-      assert.equal(env.LAYOUT,'acid');
-    } else if (job.kind === 'input') {
-      assert.equal(env.TARGET,job.target === 'browser' ? 'web' : 'desktop');
-      assert.deepEqual([env.WARMUP_MS,env.PROBES,env.MODE,env.TRIAL_START],['14000','12','control',env.TRIAL]);
-    } else {
-      assert.deepEqual([env.MODE,env.CAPTURE_FLOW,env.WORKLOAD_MODULES],['adaptive','1','64']);
-      const recipe = [env.WORKLOAD_START,env.DURATION_SEC,env.WORKLOAD_CPU_AFTER];
-      assert.deepEqual(recipe, job.kind === 'workload' ? ['settled','300','15'] : ['immediate','24',undefined]);
-    }
+    checkWorkload(job,args,env);
   }
 });
 

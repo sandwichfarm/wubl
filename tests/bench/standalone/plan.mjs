@@ -1,71 +1,76 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { acidSchedule, observations } from './order.mjs';
 
 export const revisions = {
   A: '7023da45137667b2fc06129a4b33eb51a95f6f21',
   B: 'a156c42bf0063e6f0444003263940ca2ffe05460',
   C: 'fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2',
+  D: '622bcff337c4a3961cfdd46c9473301751502d6d',
 };
-export const budgets = { capacity:95, workload:105, acid:20, starts:30, diagnostics:35, reserve:15 };
-export const series = Object.keys(budgets).filter(name => name !== 'reserve');
+export const budgets = Object.freeze({
+  capacity:145, placementRoute:20, editor:205, acid:35, sustained:135, diagnostics:45, reserve:15,
+});
+export const series = ['capacity', 'editor', 'acid', 'sustained', 'diagnostics'];
 export const totalMinutes = Object.values(budgets).reduce((a,b) => a+b);
 export const settings = { sampleRate:48000, channels:2, format:'Float32', frames:512, throttle:1 };
 export const counts = [16, 32, 64, 96];
-const targets = ['browser', 'desktop'];
-const capacityOrders = ['ABCDEF', 'FEDCBA', 'DEFABC', 'CBAFED'];
-const triads = ['ACD', 'DCA', 'CAD'];
 
 export function artifactArm(arm) {
-  assert.match(arm, /^[A-F]$/);
-  return arm === 'E' || arm === 'F' ? 'D' : arm;
+  assert.match(arm, /^[ABCDEFIWMPR]$/);
+  return ({ E:'D', F:'D', W:'I', M:'I', P:'I', R:'I' })[arm] ?? arm;
 }
 
-function capacity() {
-  const jobs = [];
-  for (const [round, order] of capacityOrders.entries()) {
-    for (const count of [...counts.slice(round), ...counts.slice(0, round)]) {
-      for (const target of targets) {
-        for (const arm of order) jobs.push({
-          id:['capacity', target, count, round+1, arm].join('-'),
-          series:'capacity', kind:'capacity', count, arm, target, trial:round+1,
-        });
-      }
-    }
+function workload(row) {
+  const request = row.case;
+  if (request === 'settled') return { kind:'workload', count:64 };
+  if (request === 'immediate') return { kind:'startup', count:64 };
+  if (request === 'locked' || request === 'adaptive') {
+    return { kind:'input', count:2, horizon:request === 'locked' ? 'lock' : 'adaptive' };
   }
-  return jobs;
+  return { kind:row.group === 'sustained' ? 'sustained' : 'capacity', count:request };
 }
 
-function triad(kind) {
-  return triads.flatMap((order, round) => targets.flatMap(target => {
-    const arms = target === 'desktop' ? [...order].reverse() : [...order];
-    return arms.map(arm => ({
-      id:[kind, target, round+1, arm].join('-'),
-      series:kind === 'workload' ? 'workload' : 'starts',
-      kind, count:kind === 'input' ? 2 : 64, arm, target, trial:round+1,
-    }));
-  }));
-}
-
+// Keep the 150 Acid positions in a single launcher to preserve browser cache
+// conditions. Each child position and its output is checked independently.
 export function schedule(only) {
   if (only) assert.ok(series.includes(only), 'Unrecognized series');
-  const jobs = [
-    ...capacity(), ...triad('workload'),
-    { id:'acid', series:'acid', kind:'acid', trials:60 },
-    ...triad('startup'), ...triad('input'),
-    { id:'diagnostics', series:'diagnostics', kind:'diagnostics' },
-  ];
-  return jobs.filter(job => !only || job.series === only);
+  const jobs = [];
+  for (const row of observations()) {
+    if (row.group === 'acid') {
+      if (!jobs.some(job => job.kind === 'acid')) {
+        jobs.push({ id:'acid', series:'acid', bucket:'acid', kind:'acid', index:row.index, trials:acidSchedule().length });
+      }
+      continue;
+    }
+    jobs.push({
+      id:row.trial, index:row.index, series:row.group === 'placementRoute' ? 'capacity' : row.group,
+      bucket:row.group, block:row.block, position:row.position, predecessor:row.predecessor,
+      arm:row.arm, target:row.host === 'web' ? 'browser' : 'desktop', trial:row.round, ...workload(row),
+    });
+  }
+  jobs.push({ id:'diagnostics', series:'diagnostics', bucket:'diagnostics', kind:'diagnostics' });
+  return only ? jobs.filter(job => job.series === only) : jobs;
+}
+
+export function workerMode(job, policy) {
+  if (job.arm === 'P') return job.count === 32 ? 'force-four' : 'main';
+  return policy?.workers && ['I','R','M'].includes(job.arm) ? 'policy' : 'main';
 }
 
 function sweepCommand(job, env) {
   switch (job.kind) {
     case 'capacity':
+    case 'sustained': {
+      const seconds = job.kind === 'sustained' ? 300 : 15;
       env.LAYOUT = 'acid';
-      return ['sweep/sweep.mjs', String(job.count), '1', '15', 'lock'];
+      env.FLOW_STEADY_MS = String(seconds * 1000);
+      return ['sweep/sweep.mjs', String(job.count), '1', String(seconds), 'lock'];
+    }
     case 'input':
       Object.assign(env, {
         MODE:'control', TARGET:job.target === 'browser' ? 'web' : 'desktop',
-        TRIAL_START:String(job.trial), WARMUP_MS:'14000', HORIZON:'lock', PROBES:'12', TRIALS:'1',
+        TRIAL_START:String(job.trial), WARMUP_MS:'14000', HORIZON:job.horizon, PROBES:'12', TRIALS:'1',
       });
       return ['sweep/sink.mjs'];
     default:
@@ -88,23 +93,31 @@ const inherited = [
   'CARGO_HOME', 'RUSTUP_HOME', 'FLOW_TOKENIZER_ROOT',
 ];
 
-export function command(job, { config, builds, dir, deadline, ambient = process.env }) {
+export function command(job, { config, builds, policy, dir, deadline, ambient = process.env }) {
   const env = Object.fromEntries(inherited.filter(k => ambient[k]).map(k => [k, ambient[k]]));
   Object.assign(env, {
-    FLOW_DEADLINE_UNIX_MS:String(deadline), TEST_RUN_DIR:dir,
+    FLOW_DEADLINE_UNIX_MS:String(deadline), TEST_RUN_DIR:dir, FLOW_CONFIG:config,
     WUBL_TEST_CLOCK:'1', WUBL_TEST_HIDDEN:'1', WUBL_BENCH_HARDWARE:'0',
     CHANNEL:'chromium', FLOW_MATRIX:'1', OUT:join(dir, 'raw.jsonl'),
+    FLOW_WORKER_MODE:workerMode(job,policy), FLOW_RELAY:job.arm === 'R' ? '1' : '0',
   });
   let args;
   if (job.kind === 'diagnostics') {
     args = ['flow-diagnostics/run.mjs', config, join(dir, 'diagnostics')];
   } else if (job.kind === 'acid') {
-    env.DIST = builds.D.dist;
+    env.FLOW_ACID_PLAN = join(dir, 'acid-plan.json');
+    for (const id of ['A','D','I']) {
+      env['DIST_' + id] = builds[id].dist;
+      env['ROOT_' + id] = builds[id].root;
+    }
     args = ['acid-flow/run.mjs'];
   } else {
     const build = builds[artifactArm(job.arm)];
     Object.assign(env, { DIST:build.dist, ARM:job.arm, TRIAL:String(job.trial), TARGET:job.target });
-    if (job.target === 'desktop') env.WUBL_BENCH_DIR = build.desktop;
+    if (job.target === 'desktop') {
+      env.WUBL_BENCH_DIR = build.desktop;
+      env.FLOW_NATIVE_OBSERVER = join(dir, 'native');
+    }
     args = sweepCommand(job, env);
   }
   args[0] = 'tests/bench/' + args[0];

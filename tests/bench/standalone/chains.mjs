@@ -1,21 +1,24 @@
-// The same score, insert and track topology run through all six releases.
-// Only the two device pins per chain change in D, E and F.
+// The same score, insert and track topology run through the frozen applications.
+// The same semantic score is checked across all selected projection pins.
 import assert from 'node:assert/strict';
+import { artifactArm } from './plan.mjs';
 import { digestLayout, layoutShape } from '../sweep/lib.mjs';
 
 export function projections(arm, count, fixture) {
-  assert.match(arm, /^[A-F]$/);
+  const build = artifactArm(arm);
   assert.ok(Number.isInteger(count) && count > 0);
   assert.ok(['chains', 'acid', 'input', 'workload'].includes(fixture));
   if (fixture === 'chains') assert.equal(count % 8, 0, 'Unbalanced mixed graph');
-  if (fixture === 'acid') assert.ok(['D', 'E'].includes(arm));
-  if (fixture === 'input' || fixture === 'workload') assert.ok(['A', 'C', 'D'].includes(arm));
-  if (arm === 'F') {
+  if (fixture === 'acid') assert.ok(['A', 'D', 'E', 'I', 'W'].includes(arm));
+  if (fixture === 'input' || fixture === 'workload') assert.ok(['A', 'C', 'D', 'I'].includes(arm));
+  if (arm === 'F' || arm === 'M') {
     assert.equal(fixture, 'chains');
     // I→I, I→W, W→I, W→W in track order.
     return Array.from({ length: count }, (_, n) => [3, 4, 6, 7].includes(n % 8) ? 'wasm' : 'iframe');
   }
-  return Array(count).fill(({ D: 'iframe', E: 'wasm' })[arm] ?? null);
+  const compiled = arm === 'E' || arm === 'W';
+  const modern = build === 'D' || build === 'I';
+  return Array(count).fill(modern ? (compiled ? 'wasm' : 'iframe') : null);
 }
 
 // Run in the browser. Preserve the existing reference and blend sweep controls.

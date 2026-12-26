@@ -2,11 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
-import { inspectBuilds, readJson, unavailable } from './manifest.mjs';
+import { chmodSync, mkdtempSync, writeFileSync, readFileSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { inspectBuilds, manifest as preflight, readJson, sha, unavailable } from './manifest.mjs';
+import { marker } from './stage-copy.mjs';
+import { browserIdentity, sourceProof } from './provenance.mjs';
+import { artifacts } from '../sweep/artifacts.mjs';
 import { main } from './run.mjs';
 import { schedule, revisions } from './plan.mjs';
-import { openJournal, jobsFor, interval, locked, minute, startJournal, writeJson } from './journal.mjs';
+import { openJournal, jobsFor, interval, locked, minute, startJournal, writeJson, preserveFailure,
+  chargedMs, validateAttempts } from './journal.mjs';
 import { execute, outcome } from './operator.mjs';
 import { runChild, size } from './child.mjs';
 import { spawnSync } from 'node:child_process';
@@ -36,15 +40,34 @@ function bundle(base, arm) {
     put(join(root,'index.html'), 'test '+arm);
     put(join(root,'code.wasm'), 'fixture');
   }
-  return { dist, desktop, revision };
+  const root = join(base,arm);
+  const plainDist = join(root,'plain');
+  put(join(plainDist,'index.html'),'plain '+arm);
+  put(join(root,'pnpm-lock.yaml'),'locked');
+  put(join(root,'packages/path.ts'), 'overlay');
+  const vendor = arm === 'D' ? '71874992069f69f76759d7f5665f0b3f2ef11838' : arm === 'I' ? 'e'.repeat(40) : null;
+  if (vendor) put(join(root,'vendor/flow.json'),JSON.stringify({revision:vendor}));
+  const measured = artifacts(dist,desktop);
+  const plain = { ...measured,buildHash:artifacts(plainDist,null).buildHash };
+  writeJson(join(root,marker), {
+    arm, revision, vendor, phase:'instrumented', original:{lock:sha('locked'),audio:plain.helperHash},
+    overlay:[{path:'packages/path.ts',from:null,to:sha('overlay')}], measured, plain, runtime:identity(),
+    helper:{revision,sha256:measured.helperHash,patched:{},signature:sha('{}')},
+  });
+  return { dist, desktop, revision, root, plainDist };
 }
+
+const identity = () => ({program:sha('program'),framework:sha('framework')});
+const browser = () => ({...identity(), crashpad:sha('helper'), version:'test'});
+const proof = (arm,build) => sourceProof(arm,build,(_,args) => args[0] === 'rev-parse' ? build.revision : '');
+const policy = {workers:false,pins:[],reason:'not qualified'};
 
 async function fixture(t) {
   const out = workspace(t);
-  const builds = Object.fromEntries([...('ABCD')].map(arm => [arm,bundle(out,arm)]));
+  const builds = Object.fromEntries([...('ABCDI')].map(arm => [arm,bundle(out,arm)]));
   const config = join(out,'config.json');
-  writeJson(config, {builds});
-  const manifest = await main(['--check','--config',config]);
+  writeJson(config, {builds,policy});
+  const manifest = preflight(config, {identity,proof,browser});
   return { out, config, builds, manifest, signal:new AbortController().signal };
 }
 
@@ -63,8 +86,71 @@ test('preflight captures both artifact digests and rejects wrong baseline or dup
   assert.match(unavailable({arm:'A',target:'desktop'},partial), /differ/);
   assert.match(unavailable({arm:'B',target:'browser'},partial), /Studio/);
   assert.equal(unavailable({arm:'F',target:'browser'},partial),undefined);
-  assert.equal(unavailable({kind:'acid'},partial),undefined);
+  assert.equal(unavailable({kind:'acid'},partial), undefined);
+  assert.equal(unavailable({arm:'P'},manifest),policy.reason);
   assert.equal(unavailable({kind:'diagnostics'},partial),undefined);
+});
+
+test('preflight checks release, worker, native and staged source identities independently', async t => {
+  const {config, builds} = await fixture(t);
+  const check = () => preflight(config,{proof,identity,browser});
+  const {root} = builds.A;
+  assert.throws(() => sourceProof('A',builds.A),/git/);
+  writeJson(config,{builds,policy:{...policy,workers:true}});
+  assert.throws(check,/Qualification/);
+  writeJson(config,{builds,policy});
+  const stamp = join(root,marker), receipt = readJson(stamp);
+  writeJson(stamp,{...receipt,helper:{...receipt.helper,signature:'e'.repeat(64)}});
+  assert.throws(check,/signature/);
+  writeJson(stamp,receipt);
+  put(join(root,'packages/path.ts'),'foreign');
+  assert.throws(check,/Overlay changed/);
+  put(join(root,'packages/path.ts'),'overlay');
+  assert.throws(() => preflight(config,{proof,identity:() => ({...identity(),program:sha('changed')})}),/runtime changed/);
+});
+
+test('default browser and detached helper have independent executable and path fingerprints', t => {
+  const contents = realpathSync(workspace(t));
+  const program = join(contents,'MacOS/browser');
+  const name = 'Google Chrome for Testing Framework';
+  const root = join(contents,'Frameworks',name+'.framework/Versions/159.1.2.3');
+  const crashpad = join(root,'Helpers/chrome_crashpad_handler');
+  for (const path of [program,crashpad,join(root,name)]) { put(path,path); chmodSync(path,0o700); }
+  const frozen = browserIdentity(program);
+  assert.equal(frozen.version,'159.1.2.3');
+  assert.equal(frozen.program,sha(program));
+  assert.equal(frozen.framework,sha(join(root,name)));
+  assert.equal(frozen.crashpad,sha(crashpad));
+  put(crashpad,'changed');
+  assert.notEqual(browserIdentity(program).crashpad,frozen.crashpad);
+});
+
+test('the 145 and 20 minute sub-budgets debit only their interleaved jobs', () => {
+  const state = startJournal({},0);
+  const first = schedule()[0];
+  const route = schedule().find(job => job.arm === 'R');
+  interval(state,{job:first,now:0});
+  state.attempts = [{job:first, begin:0, end:140*minute}, {job:route,begin:140*minute,end:160*minute}];
+  assert.equal(chargedMs(state,'capacity'),140*minute);
+  assert.equal(interval(state,{job:route,now:160*minute}),160*minute);
+  assert.equal(interval(state,{job:first,now:160*minute}),160*minute+90_000);
+  const long = schedule('sustained')[0];
+  assert.equal(interval(state,{job:long,now:161*minute}),161*minute+390_000);
+  assert.equal(startJournal({deadlineUnixMs:1_000},10).deadline,1_000);
+  state.limits.capacity++;
+  assert.throws(() => interval(state,{job:first,now:160*minute}),/deadline changed/);
+});
+
+test('an interrupted operator never makes a dirty trial replaceable', t => {
+  const dir = workspace(t);
+  const row = { job:schedule()[0], status:'interrupted' };
+  writeFileSync(join(dir,'raw.jsonl'),'{"clean":false}\n');
+  preserveFailure(dir,row);
+  assert.equal(row.status,'failed');
+  writeFileSync(join(dir,'raw.jsonl'),'{');
+  row.status = 'interrupted';
+  preserveFailure(dir,row);
+  assert.equal(row.status,'incomplete');
 });
 
 test('one hard global clock survives filtering, resume, timeouts and the interruption reserve', () => {
@@ -72,17 +158,18 @@ test('one hard global clock survives filtering, resume, timeouts and the interru
   const job = schedule()[0];
   const deadline = interval(state, {job,now:1});
   assert.equal(deadline,90_001);
-  assert.equal(state.limits.capacity,1+95*minute);
-  assert.equal(interval(state,{job,now:97*minute}),1+95*minute);
+  assert.equal(state.limits.capacity,1+165*minute);
+  assert.equal(interval(state,{job,now:167*minute}),1+165*minute);
   assert.equal(interval(state,{job,now:100*minute,replace:job.id}),100*minute+90_000);
   assert.equal(state.limits.reserve,115*minute);
-  assert.equal(interval(state,{job:schedule('diagnostics')[0],now:290*minute}),state.deadline);
-  assert.equal(state.deadline,1+300*minute);
+  assert.equal(interval(state,{job:schedule('diagnostics')[0],now:590*minute}),state.deadline);
+  assert.equal(state.deadline,1+600*minute);
   state.attempts = [{job,status:'failed'}];
   assert.throws(() => jobsFor(state,{replace:job.id}), /external/);
   state.attempts[0].status = 'interrupted';
   assert.deepEqual(jobsFor(state,{replace:job.id}), [job]);
-  assert.equal(jobsFor(state,{only:'capacity'}).length,191);
+  assert.equal(jobsFor(state,{only:'capacity'}).length,319);
+  assert.throws(() => jobsFor(state,{only:'editor'}),/approved/);
   state.attempts.push({job,status:'interrupted'});
   assert.throws(() => jobsFor(state,{replace:job.id}), /one previous/);
   const acid = schedule('acid')[0];
@@ -96,7 +183,9 @@ test('live lock, stale journal and changed build checks preserve prior evidence'
     await assert.rejects(locked(out,()=>assert.fail()), /owns/);
   });
   const {state,save} = openJournal(out, {}, 1);
-  state.attempts.push({job:schedule()[0],status:'running',begin:10,pid:process.pid});
+  const job = schedule()[0];
+  const deadline = interval(state,{job,now:10});
+  state.attempts.push({job,dir:job.id,deadline,status:'running',begin:10,pid:process.pid});
   save();
   assert.throws(() => openJournal(out,{},20), /running/);
   state.attempts[0].pid = 2_000_000_000;
@@ -114,7 +203,7 @@ test('fake jobs serialize, pause on battery and resume in the original window', 
   const journal = openJournal(opts.out,opts.manifest,now);
   const io = {
     now:() => now,
-    sample:() => ({power:launches === 1 ? 'battery':'ac',cpu:{busyMs:now/2,totalMs:now}}),
+    sample:() => ({power:launches === 1 ? 'battery':'ac',thermalWarnings:0,cpu:{busyMs:now/2,totalMs:now}}),
     run:async ({started}) => {
       assert.equal(++active,1);
       started(101);
@@ -124,34 +213,55 @@ test('fake jobs serialize, pause on battery and resume in the original window', 
       return {code:0};
     },
   };
-  await execute({...opts,only:'starts'},journal,io);
+  await execute({...opts,only:'capacity'},journal,io);
   const first = journal.state.attempts[0];
   assert.equal(first.status,'interrupted');
   assert.equal(first.busyPct,50);
-  await execute({...opts,only:'starts'},journal,io);
+  await execute({...opts,only:'capacity'},journal,io);
   assert.match(journal.state.paused,/battery/);
   assert.equal(launches,1);
-  io.sample = () => ({power:'ac',cpu:{busyMs:0,totalMs:now}});
+  io.sample = () => ({power:'ac',thermalWarnings:0,cpu:{busyMs:0,totalMs:now}});
   await execute({...opts,replace:first.job.id},journal,io);
   assert.equal(journal.state.attempts[1].dir,first.dir+'-replacement');
   assert.equal(launches,2);
-  now = 31*minute;
-  await execute({...opts,only:'starts'},journal,io);
+  now = 166*minute;
+  await execute({...opts,only:'capacity'},journal,io);
   assert.equal(launches,2);
-  assert.equal(journal.state.attempts.length,37);
+  assert.equal(journal.state.attempts.length,321);
+  validateAttempts(journal.state);
   assert.equal(readJson(join(opts.out,'journal.json')).attempts.at(-1).status,'incomplete');
   writeJson(opts.config,{builds:opts.builds, changed:true});
-  await assert.rejects(execute({...opts,only:'workload'}, journal,io), /Configuration/);
+  await assert.rejects(execute({...opts,only:'editor'}, journal,io), /Configuration/);
+});
+
+test('slow preflight consumes the original wall allowance and never starts a late launch', async t => {
+  const opts = await fixture(t);
+  const journal = openJournal(opts.out, {...opts.manifest, deadlineUnixMs:30000}, 0);
+  let now = 0;
+  await execute({...opts,only:'capacity'},journal,{
+    now:() => now,
+    sample:() => { now += 11_000; return {power:'ac',thermalWarnings:0}; },
+    run:() => assert.fail('Deadline would interrupt observation'),
+  });
+  const first = journal.state.attempts[0];
+  assert.equal(first.status,'incomplete');
+  assert.equal(first.before,undefined);
+  assert.match(first.reason,/Preflight/);
+  validateAttempts(journal.state);
+  assert.equal(runChild({deadline:Date.now()}).stopped,'deadline');
+  assert.equal(runChild({deadline:Date.now()+10000,signal:AbortSignal.abort()}).stopped,'operator interruption');
 });
 
 test('only external interruptions qualify for replacement', () => {
-  const input = { before:{}, after:{}, end:4, deadline:5 };
+  const input = { before:{power:'ac'}, after:{power:'ac',thermalWarnings:0}, end:4, deadline:5 };
   const status = (child, interrupted=false) => outcome({...input,child},interrupted)[0];
   assert.equal(status({code:0}),'recorded');
   assert.equal(status({signal:'SIGSEGV'}),'failed');
   assert.equal(status({code:1}),'failed');
   assert.equal(status({stopped:'deadline'}),'incomplete');
   assert.equal(status({stopped:'operator interruption'},true),'interrupted');
+  input.after.thermalWarnings=1;
+  assert.equal(status({code:0}),'interrupted');
   input.end = 6;
   assert.equal(status({code:0}),'incomplete');
 });
@@ -173,14 +283,15 @@ test('the child wrapper writes privately and tears down its own process on cance
   assert.equal(aborted.child.stopped,'operator interruption');
 });
 
-test('a missing synthetic build produces an unavailable row without launching a measurement', t => {
+test('a missing synthetic build produces an unavailable row without launching a measurement', async t => {
   const out = workspace(t);
   const config = join(out,'empty.json');
-  const builds = Object.fromEntries([...('ABCD')].map(arm =>
+  const builds = Object.fromEntries([...('ABCDI')].map(arm =>
     [arm, {dist:join(out,'does-not-exist'),revision:revisions[arm] ?? 'd'.repeat(40)}]));
-  writeJson(config,{builds});
+  writeJson(config,{builds,policy});
+  assert.equal((await main(['--check','--config',config])).builds.A.browser,null);
   const child = spawnSync(process.execPath, [
-    'tests/bench/standalone/run.mjs','--config',config,'--out',out,'--only','acid','--execute',
+    'tests/bench/standalone/run.mjs','--config',config,'--out',out,'--only','capacity','--execute',
   ], { encoding:'utf8' });
   assert.equal(child.status,1);
   const report = JSON.parse(child.stdout);

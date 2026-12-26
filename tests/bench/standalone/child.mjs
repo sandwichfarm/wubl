@@ -26,6 +26,8 @@ function stop(child, signal) {
 // A detached POSIX group lets us stop the test process and the children
 // it launched, while leaving any other running Studio instances alone.
 export function runChild({ args, env, dir, signal, deadline, started, remaining }) {
+  if (deadline - Date.now() <= 1500) return { code:null, stopped:'deadline' };
+  if (signal.aborted) return { code:null, stopped:'operator interruption' };
   const log = join(dir, 'operator.log');
   const fd = openSync(log, 'wx', 0o600);
   let child;

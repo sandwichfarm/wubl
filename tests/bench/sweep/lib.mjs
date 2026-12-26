@@ -1,4 +1,4 @@
-// Shared launch helpers for headless shell and Chromium. Process CPU uses macOS ps.
+// The matched matrix uses the launch-scoped observer. Older ad hoc sweeps use ps.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { cpus, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { openMeasuredBrowser, trackResources } from '../standalone/process-run.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const OUT_DIR = resolve(REPO, 'test-results/sweep');
@@ -14,30 +15,50 @@ const req = createRequire(REPO + '/package.json');
 export const { chromium } = req('playwright');
 const { serve } = req(REPO + '/apps/desktop/server.cjs');
 
-export async function launch({ dist = resolve(REPO, 'apps/studio/dist'), channel, query = '' } = {}) {
+export async function launch({ dist = resolve(REPO, 'apps/studio/dist'), channel, query = '', dir, resourceMode, steadyMs } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'wubl-sweep-'));
-  const http = await serve(dist, folder);
-  let proc, browser;
-  try {
-  proc = await chromium.launchServer({
+  const options = {
     headless: true,
+    ...(process.env.FLOW_MATRIX==='1' ? {chromiumSandbox:true} : {}),
     ...(channel ? { channel } : {}),
     // Keep Chromium muted after the mixer. The worklet and all internal meters still run.
     args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
-  });
-  const pid = proc.process().pid;
-  browser = await chromium.connect(proc.wsEndpoint());
-  const version = browser.version();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(http.origin + '/' + query);
-  await page.waitForFunction(() => window.__wubl?.audioError || (window.__wubl?.devices?.length && window.__wubl.audioRunning), null, { timeout: 30000 });
-  const err = await page.evaluate(() => window.__wubl.audioError);
-  if (err) throw new Error(err);
-  async function close() { await browser.close().catch(() => { /* Continue cleaning up the process and profile. */ }); await proc.close().catch(() => { /* It may already have exited. */ }); http.close(); rmSync(folder, { recursive: true, force: true }); }
-  return { browser, page, pid, version, errors, close, child:proc.process() };
-  } catch (e) { await browser?.close().catch(() => { /* Preserve the launch error. */ }); await proc?.close().catch(() => { /* Preserve the launch error. */ }); http.close(); rmSync(folder, { recursive: true, force: true }); throw e; }
+  };
+  let http, proc, browser, measured;
+  async function close() {
+    try {
+      if (measured) return await measured.close();
+      await browser?.close().catch(() => { /* Still close the server. */ });
+      await proc?.close().catch(() => { /* It may already have exited. */ });
+    } finally {
+      http?.close();
+      rmSync(folder, {recursive:true, force:true});
+    }
+  }
+  try {
+    http = await serve(dist, folder);
+    if (trackResources(resourceMode)) {
+      measured = await openMeasuredBrowser({host:'web', options, dir, resourceMode, steadyMs});
+      browser = measured.browser;
+    } else {
+      proc = await chromium.launchServer(options);
+      browser = await chromium.connect(proc.wsEndpoint());
+    }
+    const page = await browser.newPage({viewport:{width:1440, height:900}});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await measured?.attach(page);
+    await page.goto(http.origin + '/' + query);
+    await page.waitForFunction(() => window.__wubl?.audioError || (window.__wubl?.devices?.length && window.__wubl.audioRunning), null, {timeout:30000});
+    const err = await page.evaluate(() => window.__wubl.audioError);
+    if (err) throw new Error(err);
+    await measured?.mark('ready');
+    return { ...measured, browser, page, pid:measured?.pid ?? proc.process().pid, version:browser.version(),
+      errors, close, child:proc?.process() };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 export async function ready(page, n, timeout = 60000) {

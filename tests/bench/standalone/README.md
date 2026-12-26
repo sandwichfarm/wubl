@@ -1,104 +1,153 @@
 # Matched standalone FLOW measurements
 
-Run from the Wubl checkout on macOS, with Node 26 and this checkout’s locked dependencies. Use local, unpacked production bundles and full Playwright Chromium. Keep the computer on AC, record power and thermal conditions and run one command at a time. Stop other test jobs and builds first. No hosted runner, physical audio device, microphone or personal browser profile is required.
+The operator runs the same application workloads on frozen releases and the corrected candidate. The original INC application is the primary control on each host. A result from a transport probe, Wasm guest or different host cannot establish an iframe application win.
 
-## Frozen releases
+## Frozen releases and treatments
 
 | Arm | Application revision | Route |
 | --- | --- | --- |
-| A | `7023da45137667b2fc06129a4b33eb51a95f6f21` | JavaScript + INC |
-| B | `a156c42bf0063e6f0444003263940ca2ffe05460` | Rust + INC |
-| C | `fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2` | Rust + NAP-FLOW |
-| D | New standalone application, full Git revision | FLOW iframe |
-| E | Same application as D | FLOW Wasm guests |
-| F | Same application as D | Mixed FLOW guests |
+| A | `7023da45137667b2fc06129a4b33eb51a95f6f21` | Original JavaScript engine, INC and its loopback |
+| B | `a156c42bf0063e6f0444003263940ca2ffe05460` | Rust engine and INC |
+| C | `fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2` | Rust engine and NAP-FLOW |
+| D | `622bcff337c4a3961cfdd46c9473301751502d6d` | Retained standalone iframe, FLOW `71874992069f69f76759d7f5665f0b3f2ef11838` |
+| E, F | D | Compiled and balanced mixed projections |
+| I | Full selected application and FLOW commits in the frozen manifest | Corrected JavaScript iframe |
+| W, M | I | Corrected compiled and balanced mixed projections |
+| P | I | Opposite qualified JavaScript placement at 32 and 64 modules |
+| R | I | Same placement and bytes as I, with two extra local routing turns |
 
-Set `CONFIG` to a private JSON file with absolute paths. Replace the illustrative paths and revision D. The optional `root` points to the source checkout for diagnostic controls. Set it whenever the dist is outside `apps/studio/dist`. A `desktop` directory contains `wubl.app`. A missing package leaves that host unavailable. The new build always supplies E and F too.
+**Historical results.** The earlier five-hour study had 192 capacity observations, 60 Acid observations and three-arm editing, start and note comparisons. Retain its own layouts, identities, masked starts, incomplete process-tree estimates and failures. Its D/E/F labels and the older `73fd8bb5` and [compiled experiment](https://github.com/sandwichfarm/wubl/pull/177) measurements identify separate series. Do not combine their rows, accounting methods or optimization allowances with this study.
+
+## Prepare the applications
+
+Use the Wubl checkout, Node 26, Python 3, the Xcode command line tools, the release Rust toolchain, locked dependencies and Playwright's full Chromium on an Apple Silicon Mac. Set `J` to a private absolute study directory on APFS outside every checkout. Allow space for five staged copies, private logs, the measured corpus and the archive. Keep the computer on AC. Stop other test jobs, Chromium instances using the same binary and builds before collecting measurements. No remote macOS checks or hardware audio devices are involved.
+
+Create separate clean source trees for A/B/C/D/I with each release's original lockfile, generated assets, Studio dist and unpacked desktop app. Keep pinned vendor checkouts at their declared revisions. Do all builds and tests outside the measured run. Prepare the [diagnostic prerequisites](../flow-diagnostics/README.md), including the exact tokenizer lock, example compilation and SDK binding checks. Run the following in Wubl for each `ARM` with `SOURCE` pointing at that arm's original checkout.
+
+```sh
+umask 077
+export WUBL_TEST_CLOCK=1 WUBL_TEST_HIDDEN=1 WUBL_BENCH_HARDWARE=0
+export S=tests/bench/standalone
+mkdir -p "$J/stage" "$J/native" "$J/logs"
+node "$S/stage-copy.mjs" "$ARM" "$SOURCE" "$J/stage/$ARM" > "$J/logs/$ARM-copy.log" 2>&1
+node "$S/native/build.mjs" "$SOURCE" "$J/native/$ARM" > "$J/logs/$ARM-native.log" 2>&1
+node "$S/stage.mjs" "$SOURCE" "$J/stage/$ARM" "$J/native/$ARM" > "$J/logs/$ARM-stage.log" 2>&1
+```
+
+The stage command checks the uninstrumented rebuild against the original. It applies the graph and Web worklet observers to the copy and adds the relay switch on I. It installs the independent native observer in the copied package, signs it locally and verifies the result. The original application stays untouched. Examine each `.flow-stage.json`, including the overlay paths and input, output, helper and source digests. Check that controls retain their original DSP and pins. The operator verifies the actual signed package hashes, the normalized launcher digest from a disposable unsigned copy, and the complete Electron framework digest. The launcher seal can differ between packages. The underlying launcher and framework must agree.
+
+### Configuration
+
+Set `CONFIG="$J/matrix.json"` and `RUN="$J/measured"`. Supply a private JSON object with `builds` and `policy`. Every key in `builds` must be exactly one of A, B, C, D or I. Each entry has the following fields. Substitute real absolute paths.
 
 ```json
 {
-  "builds": {
-    "A": {
-      "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
-      "root": "/builds/A",
-      "dist": "/builds/A/apps/studio/dist",
-      "desktop": "/builds/A/apps/desktop/dist/bundles.noindex/wubl-darwin-arm64"
-    },
-    "B": {
-      "revision": "a156c42bf0063e6f0444003263940ca2ffe05460",
-      "dist": "/builds/B/apps/studio/dist",
-      "desktop": "/builds/B/package"
-    },
-    "C": {
-      "revision": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
-      "dist": "/builds/C/apps/studio/dist",
-      "desktop": "/builds/C/package"
-    },
-    "D": {
-      "revision": "<40 lowercase hexadecimal digits>",
-      "dist": "/builds/D/apps/studio/dist",
-      "desktop": "/builds/D/package"
-    }
-  }
+  "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+  "source": "/source/A",
+  "root": "/study/stage/A",
+  "dist": "/study/stage/A/apps/studio/dist",
+  "desktop": "/study/stage/A/apps/desktop/dist/bundles.noindex/wubl-darwin-arm64",
+  "plainDist": "/source/A/apps/studio/dist"
 }
 ```
 
-Record source checkout revisions and any patches with the build recipe. The manifest checks the declared A–C revisions and fingerprints actual output bytes. A revision string alone cannot prove source provenance. The original [sweep](../sweep/README.md) hashes the complete Studio tree, host and helper, the executable and a sample of the Electron runtime. Review the runtime samples for equality. The transfer estimate sums independently gzipped files at level 9, including cold assets absent from a particular startup.
+`source` identifies the original checkout and `root` the independent staged copy. A and I require `plainDist` for uninstrumented observer controls. E, F, W, M, P and R automatically share their corresponding build. The optional top-level `deadlineUnixMs` sets an earlier absolute stopping time.
 
-## Preflight and operator
+Freeze the actual admission decision in `policy`. A qualification failure uses `{"workers":false,"pins":[],"reason":"<observed failure>"}`. I and R then run on frame main, with P unavailable. Successful qualification uses `workers:true` with the exact nonempty list of reviewed processor script SHA-256 digests in `pins` and the reason in `reason`. Preserve evidence for trust, UI semantics, startup, disposal and failure handling before enabling the policy.
 
-The following commands do not start a measured run. The smoke check mounts the actual chains and edits the starter in fresh muted Chromium contexts without starting playback. It checks every placement and requires one shared semantic layout hash. The unit tests use synthetic evidence, simulated time and disposable processes.
+The qualified default assigns four workers only at 32 or more independently eligible heavy effects. Select indices `floor(k × eligible / 4)` for k from 0 to 3 in canonical eligible order. P forces four at 32 modules with 16 eligible effects and uses frame main at 64 modules. The operator checks actual handles, processor hashes, chosen indices, relay endpoint and traffic counters on replay. A rejected or identical alternative is disclosed. Do not substitute another treatment or change policy during collection.
 
-```sh
-node tests/bench/standalone/run.mjs
-node tests/bench/standalone/run.mjs --config "$CONFIG" --check
-node tests/bench/standalone/smoke.mjs "$CONFIG"
-WUBL_TEST_CLOCK=1 WUBL_TEST_HIDDEN=1 WUBL_BENCH_HARDWARE=0 node tests/bench/standalone/smoke.mjs "$CONFIG" --desktop
-node --test tests/bench/standalone/*.test.mjs tests/bench/sweep/*.test.mjs
-```
-
-Before launch, prepare the [diagnostic prerequisites](../flow-diagnostics/README.md), including `FLOW_TOKENIZER_ROOT`, and the compiled guests. Use the exact D checkout revision for the full run because the Acid series independently captures it. Set `RUN` to a new private directory on a volume with at least 2 GiB free. Use the same directory throughout the initial comparison.
+### Register and qualify
 
 ```sh
-node tests/bench/standalone/run.mjs --config "$CONFIG" --out "$RUN" --execute
+node "$S/run.mjs" > "$J/order.json"
+node "$S/run.mjs" --config "$CONFIG" --check > "$J/freeze.json"
+node "$S/smoke.mjs" "$CONFIG" > "$J/logs/web-smoke.log" 2>&1
+node "$S/smoke.mjs" "$CONFIG" --desktop > "$J/logs/desktop-smoke.log" 2>&1
+node --test "$S"/*.test.mjs > "$J/logs/operator-tests.log" 2>&1
+/usr/bin/python3 -ISB "$S/process-coverage.test.py" > "$J/logs/observer-tests.log" 2>&1
 ```
 
-The operator starts one measured child at a time. The Web driver is muted Web Audio. Desktop uses the paced simulated driver with a hidden test window and a disposable profile. Hardware output is disabled. Neither host measures physical input or output latency.
+Preserve the order and freeze files before timing. The [approved order](order.mjs) records every observation, host, block, position, predecessor and residual imbalance. Paired orders run in reverse on the next repeat. Three-round series reverse the remaining permutation on the other host. The instrumented controls and [diagnostic order](../flow-diagnostics/plan.mjs) are selected before launch.
 
-| Series | Schedule | Limit |
+The smoke command mounts every primary projection and exercises starter edits without playback. Separately qualify the full observer lifecycle, including a real short-lived descendant fault, process roles, both host clocks, signed sink receipts, a distinct marker per lane, pressured startup, drain, teardown and projected archive size. Use the [process calibration instructions](process-accounting.md) and [Acid checks](../acid-flow/README.md). Keep those functional checks separate from the timed corpus.
+
+Use the default `chromium.executablePath()` with the hardware sandbox, a fresh profile and unchanged launch flags. The operator hashes the program, framework, Crashpad helper and canonical paths. Run only one browser at a time so detached helpers can be attributed. Use the locally packaged desktop app's hidden test window and paced simulated native driver. The Web output is muted. Neither setup measures a DAC, a physical microphone or end-to-end hardware latency.
+
+## Collect
+
+```sh
+node "$S/run.mjs" --config "$CONFIG" --out "$RUN" --execute > "$J/logs/operator.log" 2>&1
+```
+
+The operator records 590 scheduled observations plus 127 diagnostic positions. The 150 Acid positions share a child launcher and use individual browser processes. One diagnostic launcher runs its own registered sequence. The complete plan contains 442 child jobs.
+
+| Series | Registered observations | Budget |
 | --- | --- | ---: |
-| `capacity` | 192 trials, 16/32/64/96 processors, two hosts, four 15 s repetitions per arm, 40 ms lock | 95 min |
-| `workload` | 18 trials, A/C/D on both hosts, 64 modules, 300 s, adaptive lead, settled startup, capture and two scene exports | 105 min |
-| `acid` | 60 [Acid trials](../acid-flow/README.md), D/E, 1/4/8/16/32 instruments, six pairs per count | 20 min |
-| `starts` | 18 immediate 24 s workloads and 18 sessions of 12 note probes after a 14 s warmup, A/C/D on both hosts | 30 min |
-| `diagnostics` | Isolated controls, resource profiles, launch pairs, authoring and restricted admission controls | 35 min |
-| Reserve | At most one replacement of a session interrupted from outside | 15 min |
+| `capacity` | A B C D E F I W M × two hosts × 16, 32, 64, 96 modules × four trials, 15 s steady | 145 min |
+| Interleaved placement and route | P R × two hosts × 32, 64 modules × four trials using the matching I positions | 20 min |
+| `editor` | A C D I × two hosts × three trials each for settled 300 s, immediate 24 s, locked input and adaptive input | 205 min |
+| `acid` | A D E I W × Web × 1, 4, 8, 16, 32 instruments × six trials | 35 min |
+| `sustained` | A D I × two hosts × four fresh 64-module trials, 300 s steady | 135 min |
+| `diagnostics` | Planner, transport, direct vs projected DSP, restricted and pinned admission, cold and warm starts, profile and observer controls | 45 min |
+| Interruption reserve | One replacement at most per externally interrupted individual trial | 15 min |
 
-The five-hour wall clock starts on the first execution after preflight. Use `--only capacity`, `--only workload`, `--only acid`, `--only starts` or `--only diagnostics` to execute one series. The same journal enforces the original global and per-series deadlines across separate invocations. Time spent paused counts. A resumed command only starts jobs without attempts. The operator verifies the configuration and harness digests and refuses concurrent writers. Each series starts its own clock at its first selected job.
+The initial absolute limit is 600 minutes. The 165-minute capacity series has separate cumulative sub-budgets for the 288 ordinary and 32 interleaved jobs. Startup, measurement, drain and teardown debit the appropriate budget. Gaps and pauses consume wall time. The operator enforces the earliest applicable deadline, including individual ceilings of 90 s for capacity, 390 s for sustained and settled editing, and 120 s for immediate editing and input. A late start cannot shorten the requested measurement.
 
-A capacity trial has an average allowance of 29.69 s. About 10.44 s remain after 15 s playback, two seconds of startup, 1.5 s of settling and 750 ms of drain and shutdown waits. Expensive launches can leave late cells missing. The operator stops stalled capacity, workload and starts children after at most 90, 390 and 120 s respectively, always within the earlier applicable deadline. Timeouts, failure exits, invalid evidence and unavailable builds remain visible. Missing full windows are never shortened to fit.
+Use `--only capacity`, `--only editor`, `--only acid`, `--only sustained` or `--only diagnostics` on that same command to run the next series. Resume in the same private directory. The journal preserves absolute deadlines, settings, complete prefix and artifact and harness digests. An absent, expired, failed, interrupted or masked trial stays visible. Failed commands may have usable evidence. Inspect the report before continuing.
 
-Keep any interrupted output. For a single externally interrupted sweep session, pass `--replace` with its exact job ID. The original stays in the journal and the replacement gets its own directory. The operator declines a second replacement, an automatic rerun of an aggregate series or a retry of an audio failure. Check partial Acid or diagnostic data in their original directories. Any later optimization round is a separate decision and is outside this operator. The overall allowance includes at most two further 30-minute rounds, one hypothesis and one change per round, with four matched pairs on the affected point and the corresponding correctness checks.
+For a documented external interruption, use `--execute --replace "$JOB_ID"` with the same config and run directory. The replacement gets a distinct folder. A product failure, malformed partial row, aggregate series or previous replacement is ineligible. A battery or thermal interruption pauses launches. Keep all failed attempts and original raw files.
 
-## Workload and interpretation
+## Interpret the report
 
-The 48 kHz stereo Float32 sweep uses 512 frames per block and identical 120 BPM Acid → Saturate chains. Every source has four overlapping note events, repeated across 256 bars. Each track has the same patch and levels. The pitch translation cycles through five values. The six-arm orders are `ABCDEF`, `FEDCBA`, `DEFABC` and `CBAFED`, rotating the starting count. F cycles iframe → iframe, iframe → Wasm, Wasm → iframe and Wasm → Wasm in track order. The three-arm orders are `ACD`, `DCA`, `CAD` and their reversals on desktop.
+All capacity graphs use 48 kHz stereo Float32, 512-frame blocks and 128-frame mixer quanta. Each identical 120 BPM Acid → Saturate pair plays four overlapping events across 256 bars. The pitch translation cycles through five values. F and M rotate iframe → iframe, iframe → Wasm, Wasm → iframe and Wasm → Wasm equally. Preserve the raw layouts and actual bindings. Pair only the independently checked semantic layouts with equal workload, version, runtime, experiment and output format.
 
-The editing workload preserves both vocoders, the live and track sidechains, a return, the master chain, UI switches, capture and two renders. The input probe preserves the existing Poly → Saturate signal and onset checks. The Wasm subset lacks the full editing inventory, so those series use only A/C/D.
+- **Playback.** Separate startup, steady and drain. Require healthy receipts, active processors, signal, exact accepted and consumed stage spans and no losses or degraded intervals. Compare the first 96,000 master frames and retain silence, clipping, gains, skew and phase coverage. A 15 s steady interval covers 720,000 frames. A 300 s interval covers 14,400,000. Split straddling spans. Preserve the 40 ms lock and maximum observed lead of 2,432 frames on Web and 2,560 native. The original strict capacity checker requires at least three matched clean trials and no contrary evidence. The report lists the highest qualified point and the next higher repeatedly dirty point. The separate failure census records individual failures. A clean 96 is a lower bound.
+- **Resources.** Inspect strict unchanged membership and lifecycle-reconciled estimates independently, plus renderer main, worker, GPU and role coverage. Require a terminal receipt and qualified time bracket. Missing coverage withholds the affected metric. Compare simultaneous RSS and footprint observations, including the plateau and peak. Report CPU per delivered audio second only over complete useful work. The settled editing window excludes the first 15 seconds and the full window includes them.
+- **Tails.** Compare per-trial nearest-rank p99 dispatch-to-commit and p01 signed sink headroom. Keep p50, p95, maxima, minimum headroom, clock step, skew bound and cursor resolution. Within one coarser measured tick a difference is unresolved. A negative margin is late. Require no adverse median outside that precision and fewer than half the eligible pairs adverse on each tail. A finite maximum cannot prove a hard worst-case bound.
+- **Application CPU.** The primary 64-module comparison is I against A by host. Require four clean eligible pairs, at least 5% paired median reduction in reconciled total CPU per delivered second, at least three favorable directions, preserved clean capacity and deadline margin, and corroboration at 300 s. Report 32 separately. Keep I against D and C and every other contrast visible.
+- **Practical route advantage.** Compare I against the otherwise identical two-turn R control at 64 modules with the same placement. Require four eligible pairs, at least 5% median renderer host main-thread CPU savings per delivered second, at least three favorable directions, protected margin and no increase in total median CPU. The 32-module comparison is secondary. This control isolates a routing cost. The A-to-I difference includes other changes.
+- **Editing and throughput.** Retain 64 modules, both vocoders, live and track sidechains, returns, master effects, UI switches, capture and two complete scene exports. Preserve the 8 ms UI budget and count missed changes. Use all requested frames divided by time to the drained WAV before harness copying, hashing and scanning. Keep first-in-session and warm results separate. The primary warm throughput comparison requires exact PCM, at least 5% paired median rate improvement and three favorable settled pairs. The [Acid comparison](../acid-flow/README.md) separately retains 375 Workbench rounds, meter-delimited live playback and two in-memory renders. Each secondary rate claim needs six pairs, at least 5% median gain and at least five favorable directions.
+- **Live input.** Use two processors, 14 seconds of warmup and 12 note observations per scheduling policy. Keep held signal, release, retrigger, mixer proof and signed sample and WAV parity. An unavailable or stale output clock cannot be substituted with engine latency.
+- **Admission.** Read the numerical gates, contrary evidence, coverage and explicit exclusions together. The result requires a practical route gain and a genuine application gain, with independent correctness, isolation and compatibility checks. A numerical flag alone cannot authorize release.
 
-The journal records the recipe, active build proof, host load, AC state and available thermal warnings per child. A missing counter stays unknown. The operator records the actual guest hash and negotiated encoding for each instance. For D–F it verifies that the host’s mounted protocol, projection and hash match each project pin. It retains the full layout hash and calculates a second hash on a local copy with only verified device pins removed. Settings, notes, routing, sidechains, automation and effect order stay in the comparison. A changed artifact or layout invalidates comparisons.
+The reference test independently regenerates the first two seconds of the fixed score for each host and count. The recorder compares the captured audio with those frozen digests. A successful replay requires graph format 2, the expected master digest and a matching digest across the pair. Process format 2 adds an independent native main-thread clock. Older calibration sessions remain outside this study. Each edit also replays the observed transitions, including the first switch. Inspect `uiBudgetPassed` in each row and `withinUiBudget` in each comparison. One missed or over-budget switch blocks a clean UI result. Audio and export results remain separately visible.
 
-The report applies the original capacity checker to four pairwise views, A–D, C–D, D–E and D–F. Each view retains separate steady and from-start evidence. At least three clean matched trials, no contrary evidence, full receipts, signal on every track and the original stricter checks are required. The maximum measured lead in startup, steady and drain is 2,432 frames on Web and 2,560 native, with a 40 ms lock. Masked startup stays unverified. Report the highest clean and the first higher repeatedly dirty tested count. A clean 96 is a lower bound. A repeated dirty point gives a tested bracket only.
+## Bounded follow-ups
 
-The report also pairs observations against both baselines at identical count, host and trial. It reports per-trial percentiles and maxima, median paired deltas, signed improvements and regressions. Use CPU only with unchanged process membership. The 15–300 s window has its own membership check. Read scene WAV equality separately from the Acid reference PCM. Historical releases contain other changes, so use the isolated controls for attribution. A `cpuThresholdOnly` marker checks four clean pairs, at least 5% median improvement and at least three favorable directions. Any capacity or latency loss, safety or compatibility defect, missing output parity or inconsistent conditions prevents declaring a win.
+Each optional optimization round requires a demonstrable bottleneck, one isolated committed change and regression evidence. Use the original private directory. Prepare a new staged config with the same controls, runtime, worker policy, eligible effects and instrumentation. Select one host and one existing capacity count or sustained 64. Use `baseline:0` for the base run or `baseline:1` for the previous candidate in round two.
 
-## Evidence
-
-```sh
-node tests/bench/standalone/run.mjs --out "$RUN" --report
-node tests/bench/standalone/run.mjs --config "$CONFIG" --out "$RUN" --pack "$ARCHIVE"
+```json
+{
+  "round": 1,
+  "baseline": 0,
+  "target": "browser",
+  "kind": "capacity",
+  "count": 64,
+  "hypothesis": "<specific measured cause>",
+  "change": "<single change and revision>",
+  "evidence": {"path":"report.json","sha256":"<64 hex>"},
+  "checks": [{"name":"<regression>","passed":true,"sha256":"<64 hex>"}]
+}
 ```
 
-Read `journal.json` for attempts, `report.json` for validated rows, comparisons and capacity brackets, and the per-job folders for raw data. The operator hashes each raw JSONL at collection time and checks it again when rebuilding the report. A nonzero exit indicates missing or failed sessions in the requested selection. A complete report can contain dirty audio and regressions. Stage results are retained on failure. Only the exact recorded inputs can support a result.
+If the change affects one processor, add `processor` with its `kind`, `review` SHA-256, and `before` and `after` objects containing the exact `pin` and, if changed, `script` digest. Any other guest delta or placement change invalidates the pair. Keep the underlying qualification and regression files with the run.
 
-Set `ARCHIVE` to a fresh directory. The packer includes structured evidence, removes known local paths and omits operator logs. Review the result for private information before publishing. The 2 GiB collection allowance and 256 MiB compressed archive are upper limits. Each gzip part is smaller than 1 MiB. To reconstruct a file, check the SHA-256 of every part against `index.json`, decompress each part, concatenate bytes in listed order and verify the resulting `sha256`. The index retains each original private-file digest and byte count for provenance. The packer checks original raw digests before writing their public equivalents into the journal and the completed diagnostic summary. Run `--report` on the reconstructed directory to revalidate the redacted files. Keep the original private journal for any resumed run.
+```sh
+node "$S/run.mjs" tune --out "$RUN" --before "$CONFIG" --after "$CANDIDATE" --hypothesis "$HYPOTHESIS"
+node "$S/run.mjs" tune --out "$RUN" --before "$CONFIG" --after "$CANDIDATE" --hypothesis "$HYPOTHESIS" --execute
+```
+
+The first command validates and prints the plan. The second locks the hypothesis before the first launch. Each round permits four adjacent I-only before/after pairs under a 45-minute absolute cap. At most two rounds are available, for a combined measurement ceiling of 690 minutes. Follow-up data remains under `rounds/1` and `rounds/2`. A changed build needs its affected acceptance evidence repeated within budget or the corresponding claim withheld.
+
+## Replay and archive
+
+```sh
+node "$S/run.mjs" --out "$RUN" --report
+node "$S/run.mjs" --config "$CONFIG" --out "$RUN" --pack "$ARCHIVE"
+node "$S/run.mjs" --unpack "$ARCHIVE" --out "$REPLAY"
+```
+
+Choose fresh directories for `ARCHIVE` and `REPLAY`. Each report reopens the sealed receipts, validates the journal against the registered plan, and reconstructs graph and process outcomes. Inspect `journal.json`, `plan.json`, `report.json` and each job's raw JSONL and sidecars. Collection completeness and clean playback are separate fields. A nonzero exit reports missing or failed sessions in the requested selection.
+
+Keep the private corpus within 2 GiB and the combined compressed archive within 256 MiB. Individual parts must be smaller than 1 MiB. The archive retains each file's original and public byte count and SHA-256. A large index has its own compressed, hashed parts. The unpack command verifies part and file digests before replay. Known local paths are removed. Operator logs and undecodable native scratch files remain private. Review the public copy for privacy and check that all journal and diagnostic references resolve. Resume only from the original private corpus.

@@ -8,6 +8,9 @@ import { installStartup, installStartupFormatting } from './startup.mjs';
 import { awaitOpenCounters, openCounters, installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
+import { abandonedObservation, boundary, endObservation, finishObservation, setupObservation,
+  sealAdmission, startObservation } from '../standalone/capacity-session.mjs';
+import { playbackWindow } from './playback-window.mjs';
 import { startProfile } from './profile.mjs';
 import { checkGrooveMeters, validGrooveMeters } from './groove.mjs';
 import { watchWebOutput } from './output-trace.mjs';
@@ -20,6 +23,7 @@ import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { launchBenchmark as launchDesktop } from '../../../apps/desktop/test/session.mjs';
 
+const matrix = process.env.FLOW_MATRIX === '1';
 const Ns = (process.argv[2] ?? '16').split(',').map(Number);
 const throttleScope = requestedScope(process.env);
 const throttle = Number(process.argv[3] ?? 1);
@@ -86,18 +90,21 @@ async function build(page, N) {
 
 const paired = ['reference', 'blend', 'acid'].includes(layout);
 
-async function play(page,pid,lock,secs) {
-  if (process.env.WEB_TIMING !== '1') return measure(page,pid,lock,secs);
+async function play(run,lock,secs) {
+  const { page } = run;
+  if (process.env.WEB_TIMING !== '1') return measure(run,lock,secs);
   if (process.env.TARGET === 'desktop' || process.env.PROFILE === '1') {
     throw Error('Run WEB_TIMING on web separately from PROFILE and native trials');
   }
   const output = await watchWebOutput(page);
   try {
-    return await measure(page,pid,lock,secs,output);
+    return await measure(run,lock,secs,output);
   } finally { await output.cleanup(); }
 }
 
-async function measure(page, pid, lock, secs, output) {
+async function startup(run, lock, output) {
+  const { page } = run;
+  if (matrix) await startObservation(run);
   await page.evaluate(prepareStartupProbe);
   await page.evaluate(installClockProof,lock);
   await page.evaluate(installNativeTiming);
@@ -107,94 +114,65 @@ async function measure(page, pid, lock, secs, output) {
       nativeLost: st.audio?.diagnostics?.lost ?? null, late: st.audio?.diagnostics?.late ?? null, dropped: st.audio?.diagnostics?.dropped ?? null };
   });
   if (output) await output.mark('startup');
+  if (matrix) await boundary(run,'play');
   await page.evaluate(() => {
     const s = window.__wubl;
     window.__clockProof.mark('startup');
     window.__wublNativeTiming?.begin();
-    s.seek(56 * 3840); window.__watchPlaybackStart(); s.togglePlay();
+    s.seek(56 * 3840); window.__watchPlaybackStart(); globalThis.__flowGraph?.press(); s.togglePlay();
   });
   await page.waitForTimeout(2000); // startup settles
+  return started;
+}
+
+async function drain(run, r, output) {
+  const { page } = run;
+  // Account for every scheduled block, including in-flight effects and callback receipts, without
+  // charging the drain against the measured CPU or extending the schedule under test.
+  await page.waitForTimeout(250);
+  Object.assign(r, await page.evaluate(async () => {
+    await window.__wublNativeTiming?.waitForDrain();
+    const probe = window.__wublProbe.finish();
+    return {...probe,nativeTiming:window.__wublNativeTiming?.finish() ?? null,clockProof:window.__clockProof.finish()};
+  }));
+  if (r.native && r.nativeTiming?.steady) r.native.workMicros = r.nativeTiming.steady.maxMicros;
+  if (output) r.webOutput=await output.finish(r.elapsed);
+  if (layout === 'groove') r.groove = await page.evaluate(checkGrooveMeters);
+  if (matrix) await boundary(run,'drain-end');
+  await page.evaluate(() => window.__wubl.togglePlay());
+  await page.waitForTimeout(500);
+  if (matrix) await endObservation(run);
+}
+
+async function pageMetrics(page) {
+  // The matrix launcher has an independent threadTicks CDP session. Opening
+  // a second one with a different time domain can change the measured clock.
+  if (matrix) return { metrics:() => ({}), close:() => undefined };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable').catch(() => { /* Optional metrics remain unavailable. */ });
   const metrics = () => cdp.send('Performance.getMetrics').then(({metrics}) => Object.fromEntries(metrics.map(m => [m.name, m.value]))).catch(() => ({}));
+  return { metrics, close:() => cdp.detach().catch(() => { /* The page may have already closed. */ }) };
+}
+
+async function measure(run, lock, secs, output) {
+  const { page, pid } = run;
+  const started = await startup(run, lock, output);
+  const { metrics, close } = await pageMetrics(page);
   const workerStats = () => page.evaluate(async () => await window.__wubl.studio.host.getRuntimeWorkerStats?.() ?? null);
   const wa = await workerStats();
   if (output) await output.mark('steady');
   const prior = await metrics();
-  const a = sample(pid);
+  const a = matrix ? null : sample(pid);
   const tw = performance.now();
   const profiler = process.env.PROFILE === '1' ? await startProfile(page) : null;
   await page.evaluate(installProbe, RINGS);
-  const r = await page.evaluate(async ({secs, started}) => {
-    const s = window.__wubl, st = s.studio;
-    window.__clockProof.mark('steady');
-    window.__wublNativeTiming?.steady();
-    window.__wublRouterMeter?.begin();
-    const x0 = st.xruns, lost0 = st.lostBlocks, f0 = st.audibleFrame, t0 = performance.now();
-    const native0 = st.audio?.diagnostics && {...st.audio.diagnostics};
-    const startupCounts = (start,native,route) => ({
-      xruns:x0-start.xruns, lost:lost0-start.lost, skipped:window.__wublProbe.startupSkipped,
-      sinkErrors:route?.sinkErrors ?? null,
-      sinkWorkerFailures:route?.sinkWorkerFailures ?? null,
-      nativeLost:start.nativeLost===null ? null : native.lost-start.nativeLost,
-      late:start.late===null ? null : native.late-start.late,
-      dropped:start.dropped===null ? null : native.dropped-start.dropped,
-    });
-    const startup = startupCounts(started,native0,st.routingDiagnostics);
-    const skip0 = st.skippedBlocks;
-    let peak = 0, lastTick = t0, reduced = 0, frames = 0, previous = x0;
-    const hs = [], heap = [], uiDelay = [], rafGaps = [], fps = new Set(), bad = new Set();
-    let lastFrame, raf;
-    const onFrame = at => {
-      if (lastFrame !== undefined) rafGaps.push(at - lastFrame);
-      lastFrame = at;
-      frames++;
-      raf = requestAnimationFrame(onFrame);
-    };
-    raf = requestAnimationFrame(onFrame);
-    while (performance.now() - t0 < secs * 1000) {
-      await new Promise(r => setTimeout(r, 100));
-      const tick = performance.now();
-      uiDelay.push(Math.max(0, tick - lastTick - 100));
-      lastTick = tick;
-      if (performance.memory) heap.push(performance.memory.usedJSHeapSize);
-      peak = Math.max(peak, ...st.meters.master);
-      if (st.xruns > previous) bad.add(Math.floor((tick - t0) / 1000));
-      previous = st.xruns;
-      hs.push(st.horizonLock ?? st.horizonMs);
-      if (st.performanceReport) {
-        reduced = Math.max(reduced, st.performanceReport.reduced);
-        fps.add(st.performanceReport.fps);
-      }
-    }
-    cancelAnimationFrame(raf);
-    const elapsed = performance.now() - t0;
-    const routerTiming = window.__wublRouterMeter?.finish();
-    window.__clockProof.mark('drain');
-    window.__wublNativeTiming?.drain();
-    window.__wublProbe.pause();
-    const stats = v => {
-      v.sort((a,b) => a-b);
-      const q = n => v[Math.max(0,Math.ceil(v.length*n)-1)];
-      return { n:v.length, p05:q(.05), median:q(.5), p95:q(.95), p99:q(.99), max:q(1) };
-    };
-    const nativeEnd = st.audio?.diagnostics;
-    const native = native0 && nativeEnd ? { callbacks: nativeEnd.callbacks - native0.callbacks, late: nativeEnd.late - native0.late,
-      lost: nativeEnd.lost - native0.lost, dropped: nativeEnd.dropped - native0.dropped, buffer: nativeEnd.buffer } : null;
-    return { elapsed, native, startup, startupXruns: startup.xruns, routerTiming,
-      schedulerSkipped: skip0 === undefined ? null : st.skippedBlocks - skip0, audioSec: (st.audibleFrame - f0) / 48000, xruns: st.xruns - x0, badSeconds: bad.size,
-      uiDelay: stats(uiDelay), rafGaps: stats(rafGaps), displayFps: [...fps], frames, heapBytes: stats(heap),
-      adaptiveQuality: st.performanceReport?.adaptiveQuality ?? false, reduced, liveLatencyMs: st.liveLatencyMs,
-      horizonFinal: st.horizonLock ?? st.horizonMs, horizonMax: Math.max(...hs), horizon: stats(hs), peak, lost: st.lostBlocks - lost0,
-      streaming: s.devices.filter(d => d.status === 'streaming').length,
-      statuses: s.devices.reduce((o, d) => ((o[d.status] = (o[d.status] ?? 0) + 1), o), {}) };
-  }, {secs, started});
+  const r = await playbackWindow(run, {secs, started}, matrix);
   const pendingProfile = profiler?.stop();
-  const b = sample(pid);
+  const b = matrix ? null : sample(pid);
   const ms = performance.now() - tw;
   const after = await metrics();
   if (output) await output.mark('drain');
-  await cdp.detach().catch(() => { /* The page may have already closed. */ });
+  await close();
   const clockSeconds = after.Timestamp - prior.Timestamp;
   r.page = {};
   for (const key of ['ThreadTime','TaskDuration','ScriptDuration','RecalcStyleDuration','LayoutDuration']) {
@@ -212,22 +190,10 @@ async function measure(page, pid, lock, secs, output) {
   r.renderer = {mainMsPerSec:r.page.ThreadTimeMsPerSec};
   r.worker = wa && wb ? { busyMsPerSec: +((wb.busyMs - wa.busyMs) / (ms / 1000)).toFixed(1), msgPerSec: Math.round((wb.messages - wa.messages) / (ms / 1000)) } : null;
   r.placement = await page.evaluate(() => window.__wubl.studio.host.runtimePlacement ?? 'main');
-  // Account for every scheduled block, including in-flight effects and callback receipts, without
-  // charging the drain against the measured CPU or extending the schedule under test.
-  await page.waitForTimeout(250);
-  Object.assign(r, await page.evaluate(async () => {
-    await window.__wublNativeTiming?.waitForDrain();
-    const probe = window.__wublProbe.finish();
-    return {...probe,nativeTiming:window.__wublNativeTiming?.finish() ?? null,clockProof:window.__clockProof.finish()};
-  }));
-  if (r.native && r.nativeTiming?.steady) r.native.workMicros = r.nativeTiming.steady.maxMicros;
-  if (output) r.webOutput=await output.finish(r.elapsed);
-  if (layout === 'groove') r.groove = await page.evaluate(checkGrooveMeters);
-  await page.evaluate(() => window.__wubl.togglePlay());
-  await page.waitForTimeout(500);
-  r.cpu = cpuDelta(a, b);
+  await drain(run, r, output);
+  r.cpu = matrix ? {complete:false, pct:null, per:{}, source:'process.json'} : cpuDelta(a, b);
   if (r.routerTiming) r.experiment = { ...experiment, PROFILE: '1' };
-  r.rssMiB = b.rss;
+  r.rssMiB = b?.rss ?? null;
   if (pendingProfile) r.profile = await pendingProfile;
   return r;
 }
@@ -264,13 +230,15 @@ for (const N of Ns) for (const mode of modes) {
       : await launch({ channel:process.env.CHANNEL, dist:process.env.DIST, query:process.env.QUERY ?? '' });
   }
   catch (e) { appendFileSync(out, JSON.stringify({...identity, failed:true, error:String(e.stack || e)})+'\n'); console.error('FAILED',N,e); process.exitCode=1; continue; }
-  const { page, pid, version, close, errors } = run;
+  const { page, version, close, errors } = run;
+  let closing;
   const sessionStatus = watchSession(run);
   identity.driver = run.info?.driver ?? 'muted-web';
   try {
     await ready(page, 16);
     identity.ready16Ms = performance.now() - launchAt;
     identity.wasmResources = await page.evaluate(openedStudio);
+    if (matrix) await setupObservation(run, {arm:identity.arm, count:N, seconds:secs, fixture:'chains'});
     const mountAt = performance.now();
     const job = { arm: identity.arm, count: N, layout, trackLimit };
     const built = await deadline(paired ? prepareChains(page, job) : build(page, N), timeout, 'Build');
@@ -278,10 +246,12 @@ for (const N of Ns) for (const mode of modes) {
     const readyErr = await buildReady(page, built, N);
     if (layout === 'acid' && !readyErr) {
       identity.mountMs = performance.now() - mountAt;
+      await run.mark?.('admitted');
       Object.assign(identity, await layoutProof(page, { ...job, fixture:'chains' }));
     }
     const st = await page.evaluate(() => ({ devices: window.__wubl.devices.length, statuses: window.__wubl.devices.reduce((o, d) => ((o[d.status] = (o[d.status] ?? 0) + 1), o), {}), errors: window.__wubl.devices.filter((d) => d.error).map((d) => d.kind + ': ' + d.error).slice(0, 5), iframes: document.querySelectorAll('iframe').length, sinks: (window.__wubl.studio.host.sinks ?? []).map((k) => k.channels), kinds: window.__wubl.devices.reduce((o, d) => ((o[d.kind] = (o[d.kind] ?? 0) + 1), o), {}) }));
     if (readyErr) {
+      identity.admission = matrix ? await sealAdmission(run) : undefined;
       appendFileSync(out, JSON.stringify({ ...identity, version, built, readyErr, mount: st, failed: true }) + '\n');
       console.error('FAILED', N, readyErr); process.exitCode = 1; continue;
     }
@@ -296,55 +266,63 @@ for (const N of Ns) for (const mode of modes) {
     await page.evaluate(lock => window.__wubl.setHorizonLock(lock), mode === 'lock' ? 40 : null);
     await page.waitForTimeout(1500);
     await awaitOpenCounters(page);
-    {
-      if (process.env.STARTUP === '1') { await page.evaluate(installStartupFormatting); await page.evaluate(installStartup); }
-      const r = await deadline(play(page, pid, mode === 'lock' ? 40 : null, secs), secs * 1000 + 20000, 'Playback');
-      if (process.env.STARTUP === '1') r.startupTrace = await page.evaluate(() => window.__wublStartupTrace.finish());
-      const invalid = [];
-      if (allFrames) {
-        identity.throttleTargets = {...targets.detail,unchanged:targets.unchanged()};
-        if (!throttleEvidence(identity)) invalid.push('renderer coverage changed during playback');
-      }
-      if (!(r.peak > 0)) invalid.push('silent output');
-      if (layout === 'groove' && !validGrooveMeters(r.groove,built.tracks)) invalid.push('missing or incorrect Groove meters');
-      if (r.silentTracks.length) invalid.push('silent tracks with notes: ' + r.silentTracks.join(','));
-      if (paired && r.trackPeaks.some(v => !(v > 0))) invalid.push('reference track silent');
-      if (!r.expectedReplies || r.audioSec <= 0) invalid.push('playback did not advance');
-      if (r.streaming !== built.modules) invalid.push('not all modules streaming');
-      if (r.adaptiveQuality || r.reduced) invalid.push('quality changed');
-      if (r.modulesExpected !== N) invalid.push('wrong module count');
-      if (r.expectedReplies < 0.96 * secs * 48000 / 512) invalid.push('insufficient rendered time');
-      if (r.moduleSends !== r.expectedReplies * N) invalid.push('inconsistent module sends');
-      if (!routingEvidence(r,experiment,r.expectedReplies * N)) invalid.push('requested routing not observed for every stage');
-      if (!Number.isSafeInteger(r.drain.skipped)) invalid.push('no drain schedule observed');
-      if (!validClockProof(r.clockProof,process.env.TARGET === 'desktop',mode === 'lock' ? 40 : null)) invalid.push('clock target or lock did not match');
-      if (mode === 'lock' && r.horizonMax !== 40) invalid.push('horizon lock changed');
-      if (process.env.TARGET === 'desktop' && (!(r.native?.callbacks > 0) ||
-          [r.native?.late,r.native?.dropped,r.native?.lost,r.startup?.late,r.startup?.dropped,r.startup?.nativeLost,
-           r.drain.late,r.drain.dropped,r.drain.nativeLost].some(v => !Number.isFinite(v) || v < 0))) {
-        invalid.push('native counters missing or reset');
-      }
-      if (invalid.length || errors.length) process.exitCode = 1;
-      const clean = !droppedOutput(r.clockProof,'steady','drain') && r.webOutput?.status !== 'dirty' && !invalid.length && !errors.length && !Object.values(r.drain).some(n => n !== null && n !== 0) && !r.xruns && !r.lost && !r.skipped && !r.schedulerSkipped && !r.overdueIncomplete
-        && !r.missingModuleReplies && !r.duplicateModuleReplies && !r.latePcmReplies
-        && !r.native?.late && !r.native?.lost && !r.native?.dropped && !r.route?.sinkErrors && !r.route?.sinkWorkerFailures;
-      const nativeTarget = process.env.TARGET === 'desktop';
-      const steadyTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.steady) : 'clean';
-      const startupTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.startup) : 'clean';
-      const drainTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.drain) : 'clean';
-      r.clean = !clean || steadyTiming === 'dirty' || drainTiming === 'dirty' ? false : steadyTiming === 'incomplete' || drainTiming === 'incomplete' ? null : true;
-      if (r.clean && r.webOutput?.status === 'incomplete') r.clean = null;
-      if (r.clean && !openCounters(r.clockProof,'steady','drain')) r.clean = null;
-      r.cleanFromStart = droppedOutput(r.clockProof,'startup') || r.clean === false || startupTiming === 'dirty' || Object.values(r.startup).some(value => value !== null && value !== 0) ? false
-        : r.clean === null || startupTiming === 'incomplete' || !openCounters(r.clockProof,'startup') ? null : true;
-      if (nativeTarget && (r.clean !== true || r.cleanFromStart !== true)) process.exitCode = 1;
-      const row = { invalid, failed: invalid.length > 0 || errors.length > 0, ...identity, version, built, readyErr, mount: st, ...r, pageErrors: errors.slice(0, 3) };
-      verifyArtifacts(identity, dist);
-      appendFileSync(out, JSON.stringify(row) + '\n');
-      console.log(N, built.modules, built.tracks, mode, 'x' + throttle, r.clean === null ? 'incomplete' : r.clean ? 'clean' : 'miss', 'xruns', r.xruns, 'badSec', r.badSeconds, 'startup', r.startupXruns, 'marginP5', r.margin.p05?.toFixed(1), 'replyP99', r.reply.p99?.toFixed(1), 'replies', r.reply.n + '/' + r.expectedReplies, 'cpu', r.cpu.pct.toFixed(0) + '%', 'renderer', r.cpu.per.renderer?.toFixed(0), 'main', r.page.ThreadTimeMsPerSec, 'H', r.horizonFinal, 'Hmax', r.horizonMax, 'streaming', r.streaming, readyErr ? 'READYERR' : '');
+    if (process.env.STARTUP === '1') { await page.evaluate(installStartupFormatting); await page.evaluate(installStartup); }
+    const r = await deadline(play(run, mode === 'lock' ? 40 : null, secs), secs * 1000 + 20000, 'Playback');
+    if (process.env.STARTUP === '1') r.startupTrace = await page.evaluate(() => window.__wublStartupTrace.finish());
+    const invalid = [];
+    if (allFrames) {
+      identity.throttleTargets = {...targets.detail,unchanged:targets.unchanged()};
+      if (!throttleEvidence(identity)) invalid.push('renderer coverage changed during playback');
     }
+    if (!(r.peak > 0)) invalid.push('silent output');
+    if (layout === 'groove' && !validGrooveMeters(r.groove,built.tracks)) invalid.push('missing or incorrect Groove meters');
+    if (r.silentTracks.length) invalid.push('silent tracks with notes: ' + r.silentTracks.join(','));
+    if (paired && r.trackPeaks.some(v => !(v > 0))) invalid.push('reference track silent');
+    if (!r.expectedReplies || r.audioSec <= 0) invalid.push('playback did not advance');
+    if (r.streaming !== built.modules) invalid.push('not all modules streaming');
+    if (r.adaptiveQuality || r.reduced) invalid.push('quality changed');
+    if (r.modulesExpected !== N) invalid.push('wrong module count');
+    if (r.expectedReplies < 0.96 * secs * 48000 / 512) invalid.push('insufficient rendered time');
+    if (r.moduleSends !== r.expectedReplies * N) invalid.push('inconsistent module sends');
+    if (!routingEvidence(r,experiment,r.expectedReplies * N)) invalid.push('requested routing not observed for every stage');
+    if (!Number.isSafeInteger(r.drain.skipped)) invalid.push('no drain schedule observed');
+    if (!validClockProof(r.clockProof,process.env.TARGET === 'desktop',mode === 'lock' ? 40 : null)) invalid.push('clock target or lock did not match');
+    if (mode === 'lock' && r.horizonMax !== 40) invalid.push('horizon lock changed');
+    if (process.env.TARGET === 'desktop' && (!(r.native?.callbacks > 0) ||
+        [r.native?.late,r.native?.dropped,r.native?.lost,r.startup?.late,r.startup?.dropped,r.startup?.nativeLost,
+         r.drain.late,r.drain.dropped,r.drain.nativeLost].some(v => !Number.isFinite(v) || v < 0))) {
+      invalid.push('native counters missing or reset');
+    }
+    if (invalid.length || errors.length) process.exitCode = 1;
+    const clean = !droppedOutput(r.clockProof,'steady','drain') && r.webOutput?.status !== 'dirty' && !invalid.length && !errors.length && !Object.values(r.drain).some(n => n !== null && n !== 0) && !r.xruns && !r.lost && !r.skipped && !r.schedulerSkipped && !r.overdueIncomplete
+      && !r.missingModuleReplies && !r.duplicateModuleReplies && !r.latePcmReplies
+      && !r.native?.late && !r.native?.lost && !r.native?.dropped && !r.route?.sinkErrors && !r.route?.sinkWorkerFailures;
+    const nativeTarget = process.env.TARGET === 'desktop';
+    const steadyTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.steady) : 'clean';
+    const startupTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.startup) : 'clean';
+    const drainTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.drain) : 'clean';
+    r.clean = !clean || steadyTiming === 'dirty' || drainTiming === 'dirty' ? false : steadyTiming === 'incomplete' || drainTiming === 'incomplete' ? null : true;
+    if (r.clean && r.webOutput?.status === 'incomplete') r.clean = null;
+    if (r.clean && !openCounters(r.clockProof,'steady','drain')) r.clean = null;
+    r.cleanFromStart = droppedOutput(r.clockProof,'startup') || r.clean === false || startupTiming === 'dirty' || Object.values(r.startup).some(value => value !== null && value !== 0) ? false
+      : r.clean === null || startupTiming === 'incomplete' || !openCounters(r.clockProof,'startup') ? null : true;
+    if (nativeTarget && (r.clean !== true || r.cleanFromStart !== true)) process.exitCode = 1;
+    if (matrix) {
+      const report = await (closing = close());
+      const steady = report.windows.steady;
+      const main = steady?.mainQualified ? 1000 * steady.mainMs / steady.wallMs : null;
+      r.renderer.mainMsPerSec = r.page.ThreadTimeMsPerSec = main;
+      r.observation = await finishObservation(run);
+    }
+    const row = { invalid, failed: invalid.length > 0 || errors.length > 0, ...identity, version, built, readyErr, mount: st, ...r, pageErrors: errors.slice(0, 3) };
+    verifyArtifacts(identity, dist);
+    appendFileSync(out, JSON.stringify(row) + '\n');
+    console.log(N, built.modules, built.tracks, mode, 'x' + throttle, r.clean === null ? 'incomplete' : r.clean ? 'clean' : 'miss', 'xruns', r.xruns, 'badSec', r.badSeconds, 'startup', r.startupXruns, 'marginP5', r.margin.p05?.toFixed(1), 'replyP99', r.reply.p99?.toFixed(1), 'replies', r.reply.n + '/' + r.expectedReplies, 'cpu', r.cpu.pct == null ? 'unavailable' : r.cpu.pct.toFixed(0) + '%', 'renderer', r.cpu.per.renderer?.toFixed(0), 'main', r.page.ThreadTimeMsPerSec, 'H', r.horizonFinal, 'Hmax', r.horizonMax, 'streaming', r.streaming, readyErr ? 'READYERR' : '');
   } catch (e) {
     appendFileSync(out, JSON.stringify({...identity, failed:true, error:String(e.stack || e), session:await sessionStatus()})+'\n');
     console.error('FAILED',N,e); process.exitCode=1;
-  } finally { await close(); }
+  } finally {
+    if (!closing) await close();
+    if (matrix) await abandonedObservation(run, 'Capacity trial did not produce graph evidence');
+  }
 }

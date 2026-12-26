@@ -27,7 +27,7 @@ export async function installWorkloadInput(session, target) {
   return input;
 }
 
-export async function setupWorkload({ RING_TRACKS, MASTER_RING, modules, startMode }) {
+export async function setupWorkload({ RING_TRACKS, MASTER_RING, modules, startMode, deferPlay=false }) {
   const s = window.__wubl;
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const barTicks = 3840;
@@ -124,6 +124,7 @@ export async function setupWorkload({ RING_TRACKS, MASTER_RING, modules, startMo
       loop:s.arrangement.loop, startupBefore };
   }
 
+  const began = startMode !== 'manual' && performance.now();
   installVocoders();
   const returnIndex = installBuses();
   await growWorkload();
@@ -144,14 +145,16 @@ export async function setupWorkload({ RING_TRACKS, MASTER_RING, modules, startMo
     window.__clockProof.mark('startup');
     window.__wublNativeTiming?.begin();
     const startupBefore = watchScheduler();
+    globalThis.__flowGraph?.press();
     s.togglePlay();
     await wait(1800);
     window.__clockProof.mark('steady');
     window.__wublNativeTiming?.steady();
     return { ...describeSetup(returnIndex, arrangement, startupBefore),
-      setupMs: { edits:placed-editAt, deviceWait:readyAt-placed, beforePlay:pressed-readyAt } };
+      setupMs: { growth:editAt-began, edits:placed-editAt, deviceWait:readyAt-placed,
+        throughReady:readyAt-began, beforePlay:pressed-readyAt, throughPlay:pressed-began } };
   }
-  if (startMode === 'immediate') return play();
+  if (startMode === 'immediate' && !deferPlay) return play();
   window.__beginWorkload = play;
 }
 
@@ -167,16 +170,50 @@ export function selectWorkloadScene() {
 export async function renderWorkloadScene(timed = true) {
   const s = window.__wubl;
   if (s.scene !== 1) throw Error('Offline source scene changed');
-  const started = timed && performance.now();
+  // Four repeats of the longest clip plus a two-second tail, independently
+  // reconstructed from the project before requesting the complete export.
+  const ticks = 4 * Math.max(...s.project.tracks.map(track => track.slots[1]?.lengthTicks ?? 0));
+  const requestedFrames = Math.floor(ticks * 48000 * 60 / (s.project.bpm * 960)) + 96000;
+  const now = () => timed ? performance.now() : 0;
+  const started = now();
   const blob = await s.exportScenes('scene');
+  const returned = now();
   if (!blob) throw new Error('offline export returned no WAV');
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) => n.toString(16).padStart(2, '0')).join('');
-  if (String.fromCharCode(...bytes.slice(0, 4)) !== 'RIFF' || String.fromCharCode(...bytes.slice(8, 12)) !== 'WAVE') throw new Error('invalid WAV header');
+  const copied = now();
+  const hash = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)),
+    n => n.toString(16).padStart(2, '0')).join('');
+  const sha = await hash(bytes);
+  const hashed = now();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const channels = view.getUint16(22, true), rate = view.getUint32(24, true), bits = view.getUint16(34, true);
+  function header() {
+    const tag = offset => String.fromCharCode(...bytes.subarray(offset, offset + 4));
+    if (bytes.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt ' || tag(36) !== 'data') {
+      throw new Error('invalid WAV header');
+    }
+    const channels = view.getUint16(22, true), rate = view.getUint32(24, true), bits = view.getUint16(34, true);
+    if (view.getUint32(16, true) !== 16 || view.getUint16(20, true) !== 1 || channels !== 2 || bits !== 16 ||
+        rate !== 48000 || view.getUint32(28, true) !== 192000 || view.getUint16(32, true) !== 4) {
+      throw new Error('unexpected WAV format');
+    }
+    return { channels, rate, bits };
+  }
+  const { channels, rate, bits } = header();
+  const frames = (bytes.length - 44) / 4;
+  const complete = Number.isSafeInteger(frames) && ticks > 0 && frames === requestedFrames &&
+    view.getUint32(4, true) === bytes.length - 8 && view.getUint32(40, true) === frames * 4;
   let peak = 0, energy = 0, count = 0, clipped = 0;
-  for (let i = 44; i + 1 < bytes.length; i += bits / 8) { const v = Math.abs(view.getInt16(i, true)); peak = Math.max(peak, v); if(v >= 32767) clipped++; energy += v * v; count++; }
+  for (let i = 44; i + 1 < bytes.length; i += 2) {
+    const v = Math.abs(view.getInt16(i, true));
+    peak = Math.max(peak, v);
+    if (v >= 32767) clipped++;
+    energy += v * v;
+    count++;
+  }
+  const scanned = now();
+  const pcmSha256 = await hash(bytes.subarray(44));
   return { sha, bytes: bytes.length, channels, rate, bits, peak, rms: count ? Math.sqrt(energy / count) : 0,
-    samples: count, clipped, elapsedMs: timed ? performance.now() - started : undefined };
+    samples: count, clipped, complete, frames, requestedFrames, pcmSha256,
+    ...(timed ? { productMs:returned - started, elapsedMs:scanned - started, bytesMs:copied - returned,
+      digestMs:hashed - copied, scanMs:scanned - hashed, pcmDigestMs:now() - scanned } : {}) };
 }

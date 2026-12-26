@@ -1,6 +1,5 @@
-use flow_guest::{Value, export, map};
 use std::f64::consts::TAU;
-use wubl_flow_device::{Audio, Module, Note, Param, page, strings};
+use wubl_flow_device::{Module, Note, Page, Panel, Param, register};
 
 #[derive(Default)]
 struct Sine {
@@ -20,11 +19,10 @@ impl Module for Sine {
         vec![((), Param::new("level", "LEVEL", 0.0, 1.0, 0.3))]
     }
 
-    fn description(params: Vec<Value>) -> Value {
-        map! {
-            "type" => "hello", "transport" => "flow", "protocol" => "0.6.0",
-            "params" => params, "pages" => vec![page("MAIN", &["level"])],
-            "encodings" => strings(&["f32"]),
+    fn panel() -> Panel {
+        Panel {
+            pages: &[Page("MAIN", &["level"])],
+            ..Panel::default()
         }
     }
 
@@ -69,10 +67,4 @@ impl Module for Sine {
     }
 }
 
-export!(
-    Audio<Sine>,
-    profile = "wubl.audio/1",
-    name = "SINE",
-    role = "instrument",
-    max_bytes = 65536
-);
+register!(instrument Sine, "SINE");

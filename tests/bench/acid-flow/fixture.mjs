@@ -6,8 +6,39 @@ export const config = Object.freeze({
 export const counts = Object.freeze([1, 4, 8, 16, 32]);
 export const pairs = 6;
 
+export const reference = {
+  source: 'b77c1c45f827f990c494a2d0ea09f4d902c6d54f',
+  guestHashes: {
+    acid: 'eefa1640e6fceb84814c6dd7f35ce661c5cb4f8b34f8433ebf17f74411f74ecf',
+    'acid-wasm': '33dab57494fc60bb748a27154159145cf1e43afba36f78e8678e72ae1a84bf45',
+  },
+  scoreHash: '4480cc8f5d3905b4aedebe6375061a6f9a311bf7d11e19dea5bb21c04a6997fa',
+};
+
+export const launchOptions = {
+  headless: true,
+  channel: 'chromium',
+  chromiumSandbox: true,
+  args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required',
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+};
+
 // SHA-256 of #196's default Acid patch under this 375-block Workbench score, interleaved Float32 LE.
 export const acidPcmSha256 = '8a8dfebfe9f5877f8a774822e124d5163a59cd699b495781c1c5578d6099b86e';
+
+// Two bars of the Studio mix. The retained 60 D/E observations agree at
+// each count. This is separate from the single-instrument Workbench score.
+const referenceMixes = {
+  1:'7906ecd10e994fbe589f8f7267073f868804a2f04ab417cc7e135d334125f9a7',
+  4:'663da2774a5104e24cce653b95a978e29e86d585519ef036d3c60c7bc4866c0d',
+  8:'5520ca21179532c19d6714d158b12a75298dd1ac053770d398f4634b7a789ada',
+  16:'779a8d29b11abd5b0cf542664f418462e4484b39383f2b6102621d789c11335b',
+  32:'ef1f04ed09c4657f69ef272b187a56bbcc063d871ad4af2bdff5e2671dce2c41',
+};
+
+export function referencePcm(count) {
+  return referenceMixes[count];
+}
 
 // The old "acid-wasm" label is retained only in output tables. Both pins use the same device kind.
 export const guests = [

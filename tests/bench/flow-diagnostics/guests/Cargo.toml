@@ -8,7 +8,6 @@ publish = false
 [workspace]
 
 [dependencies]
-flow-guest = { path = "../../../../vendor/flow/crates/flow-guest" }
 wubl-flow-device = { path = "../../../../flow-guests/device" }
 
 [[example]]

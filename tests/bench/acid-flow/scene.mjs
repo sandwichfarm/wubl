@@ -10,7 +10,8 @@ export async function arrange(page, projections) {
     // Hold the same headroom at every count, including 32 simultaneous attacks.
     s.edit(p => ({ ...p, tracks: p.tracks.map(track => ({ ...track, volume: -30 })) }));
     return lines.map((notes, track) => {
-      s.addDevice('acid', track, projections[track]);
+      if (projections[track] === null) s.addDevice('acid', track);
+      else s.addDevice('acid', track, projections[track]);
       s.createClip(track, 0);
       s.setClipNotes(track, 0, () => notes);
       return s.project.tracks[track].instrument.id;
@@ -68,13 +69,16 @@ export async function liveWindow({ count, config, measure = true }) {
     peaks, blocks, masked, leadFrames: st.leadFrames, healthEvents: st.healthLog.length, routing: st.routingDiagnostics };
 }
 
-// Also executes in the page. Encoding, repeatability checks and digest calculation stay outside the timer.
-export async function exportScene({ block, blocks, measure = true }) {
-  const bounce = () => window.__wubl.studio.renderBuffers([{ row: 0, bars: 2 }], 0, [{ only: null, tap: 'master' }]);
-  const warm = await bounce();
+async function bounce(measure) {
   const start = measure ? performance.now() : 0;
-  const output = await bounce();
-  const exportMs = measure ? performance.now() - start : null;
+  const result = await window.__wubl.studio.renderBuffers([{ row: 0, bars: 2 }], 0, [{ only: null, tap: 'master' }]);
+  return { result, ms:measure ? performance.now() - start : null };
+}
+
+// Keep both arrays in the page. Only the result of the comparison crosses
+// the Playwright boundary, after both product and process measurements.
+async function verifyBounces({ renders, block, blocks }) {
+  const [{ result:warm, ms:firstExportMs }, { result:output, ms:exportMs }] = renders;
   for (const result of [warm, output]) {
     if (result.skipped.length || result.frames !== block * blocks || !(result.pcm[0] instanceof Float32Array) ||
         result.pcm[0].length !== result.frames * 2) throw Error('Incomplete stereo export');
@@ -88,17 +92,34 @@ export async function exportScene({ block, blocks, measure = true }) {
   if (exportPeak <= 0.001 || exportPeak >= 1) throw Error('Silent or overloaded mix');
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', output.pcm[0]));
   const pcmSha256 = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-  return { exportMs, exportPeak, pcmSha256 };
+  return { firstExportMs, exportMs, exportFrames:output.frames, exportPeak, pcmSha256 };
 }
 
-export async function scene(page, row, layoutProof) {
+export async function exportScene(page, { block, blocks, measure = true }, mark) {
+  const renders = [];
+  try {
+    for (const pass of [1, 2]) {
+      await mark?.('export-' + pass + '-start');
+      renders.push(await page.evaluateHandle(bounce, measure));
+      await mark?.('export-' + pass + '-end');
+    }
+    return await page.evaluate(verifyBounces, { renders, block, blocks });
+  } finally {
+    await Promise.all(renders.map(handle => handle.dispose()));
+  }
+}
+
+export async function scene(page, row, layoutProof, mark) {
   row.stage = 'mount';
-  await arrange(page, Array(row.count).fill(row.projection));
+  await arrange(page, Array(row.count).fill(row.arm === 'A' ? null : row.projection));
   const { arm, count } = row;
   Object.assign(row, await layoutProof(page, { arm, count, fixture: 'acid' }));
+  await mark?.('admitted');
   row.stage = 'live';
+  await mark?.('live-start');
   Object.assign(row, await page.evaluate(liveWindow, { count, config }));
+  await mark?.('live-end');
   row.stage = 'export';
-  Object.assign(row, await page.evaluate(exportScene, config));
+  Object.assign(row, await exportScene(page, config, mark));
   row.stage = 'check';
 }

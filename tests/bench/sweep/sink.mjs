@@ -14,7 +14,9 @@ import { watchSession } from './session-status.mjs';
 import { launch, ready, OUT_DIR } from './lib.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { recover, recoverKey } from './sink-recovery.mjs';
-import { installNoteProbe } from './sink-note.mjs';
+import { installNoteProbe, validInputResults } from './sink-note.mjs';
+import { createInputTap } from './sink-output.mjs';
+import { closePlayback, markedExport, observePlayback } from './workload-observation.mjs';
 import { launchBenchmark as desktop, exportScene } from '../../../apps/desktop/test/session.mjs';
 
 // A filter has zero declared delay. Shaped Saturate would need Studio's dry history.
@@ -32,6 +34,7 @@ const fault = process.env.FAULT ?? 'held';
 assert.ok(fault==='held' || mode==='sink' && ['on','off'].includes(fault),'FAULT must be held or a sink key transition');
 const trials = Number(process.env.TRIALS ?? 1);
 const notes = Number(process.env.PROBES ?? 12);
+const standalone = process.env.FLOW_MATRIX === '1';
 const maxGapMs = Number(process.env.RECOVERY_MAX_GAP_MS ?? 250);
 assert.notEqual(process.env.WUBL_BENCH_HARDWARE,'1','Hardware output is prohibited');
 assert.ok(Number.isFinite(maxGapMs) && maxGapMs>=0 && maxGapMs<=2000,'Invalid recovery gap limit');
@@ -41,11 +44,9 @@ assert.ok(['web', 'desktop'].includes(target) && ['control','sink'].includes(mod
 assert.ok(Number.isInteger(trials) && trials > 0 && Number.isInteger(notes) && notes > 0);
 mkdirSync(dirname(out), {recursive:true});
 
-async function setup(page, row) {
-  await ready(page, 16);
+async function setup(page, row, observation) {
   const replace = process.env.REPLACE_PENDING === '1';
   if (replace) await page.evaluate(armReplacement);
-  const standalone = process.env.FLOW_MATRIX === '1';
   await page.evaluate(async ({ variant, pin }) => {
     const s = window.__wubl, p = s.project;
     const select = kind => pin ? { pin:s.builtinPin(kind, 'iframe') } : {};
@@ -64,21 +65,27 @@ async function setup(page, row) {
     s.track = 0;
     s.createClip(0, 1, 1);
     s.setClipNotes(0, 1, () => [48,55,60,63].map((pitch,i) => ({ tick: i * 120, dur: 1440, pitch, vel: 0.8 })));
-  }, { variant:row.variant, pin:standalone && row.arm === 'D' });
+  }, { variant:row.variant, pin:standalone && ['D','I'].includes(row.arm) });
   await ready(page, 2);
+  await observation?.admitted();
   if (standalone) Object.assign(row, await layoutProof(page, { arm:row.arm, fixture:'input', count:2 }));
   await awaitOpenCounters(page);
   await page.evaluate(installNoteProbe);
   await page.evaluate(installClockProof,lock);
   await page.evaluate(prepareStartupProbe);
-  const started=await page.evaluate(async () => {
-    const s = window.__wubl, st = s.studio;
+  await page.evaluate(async () => {
+    const s = window.__wubl;
     if (s.playing) s.togglePlay();
     await new Promise(resolve=>setTimeout(resolve,100));
+  });
+  await observation?.play();
+  const started=await page.evaluate(() => {
+    const s = window.__wubl, st = s.studio;
     window.__watchPlaybackStart();
     window.__clockProof.mark('startup');
     window.__wublNativeTiming?.begin();
     const counts={xruns:st.xruns,lost:st.lostBlocks};
+    globalThis.__flowGraph?.press();
     s.togglePlay();
     return counts;
   });
@@ -114,14 +121,20 @@ async function probe(page) {
     const routes = st.routingDiagnostics;
     const sessions = [...st.devices.values()];
     const before = sessions.map(d => d.blocks);
-    const results = [];
+    const results = [], sampleNegativeZero = [];
     let sample, peak = 0;
+    function outputStamp() {
+      if (st.audio.native) return null;
+      const {performanceTime,contextTime} = st.ctx.getOutputTimestamp?.() ?? {};
+      return {running:st.ctx.state === 'running', sampleRate:st.ctx.sampleRate,
+        contextNow:st.ctx.currentTime, performanceTime,contextTime};
+    }
     function noteClock(at) {
       const lastClock = st.audio.native ? st.audio.last : null;
       const clockAgeMs = st.audio.native ? at - lastClock : 0;
       const bufferMs = st.audio.native ? 1000 * st.audio.diagnostics.buffer / (st.output?.rate || 48000) : 0;
       const frame = st.audio.native ? st.audibleFrame + 48 * (clockAgeMs - bufferMs) : st.ctx.currentTime * 48000;
-      return {frame,clockAgeMs,bufferMs,delay:st.audio.latency * 1000,timestamp:st.ctx?.getOutputTimestamp?.()};
+      return {frame,clockAgeMs,bufferMs,delay:st.audio.latency * 1000,timestamp:outputStamp()};
     }
     function outputLatency({onset,frame,delay,timestamp,at}) {
       if (onset === null) return {engineMs:null,outputMs:null};
@@ -138,11 +151,15 @@ async function probe(page) {
       // Native clocks carry the END frame of the submitted buffer. CPAL timestamps its beginning.
       // Anchor to the beginning before interpolating, retaining the raw clock and delay for review.
       const {frame,clockAgeMs,bufferMs,delay,timestamp} = noteClock(at);
+      const lock = st.horizonLock, horizon = lock ?? st.horizonMs, leadFrames = st.leadFrames;
+      const nativeDelay = window.__clockProof.nativeDelay();
       const pressFrame=st.scheduler.frontier;
       s.noteOn(60, 0.85);
       await wait(80);
+      const releaseAt = performance.now(), releaseHorizon = st.horizonLock ?? st.horizonMs;
       const releaseFrame=st.scheduler.frontier;
       s.noteOff(60);
+      const releaseClock = st.audio.native ? st.audio.last : null, releaseTimestamp = outputStamp();
       const signal = await capture;
       const note=window.__sinkNote.measure(signal,pressFrame,releaseFrame,14400);
       const onset=note.onset;
@@ -150,12 +167,16 @@ async function probe(page) {
       const {engineMs,outputMs} = outputLatency({onset,frame,delay,timestamp,at});
       // Exercise UI-originated controls on the live path without changing the first parity sample.
       if (i === 0) { s.setParam('ref-poly','cutoff',1300); s.setParam('ref-fx','drive',12); }
-      return { result:{engineMs,outputMs,delay,onset,frame,clockAgeMs,bufferMs,horizon:st.horizonLock ?? st.horizonMs,note}, pcm:signal.pcm, j };
+      return { result:{engineMs,outputMs,delay,onset,frame,clockAgeMs,bufferMs,horizon,lock,leadFrames,note,
+        timestamp,at,nativeDelay,releaseAt,releaseHorizon,releaseClock,releaseTimestamp}, pcm:signal.pcm, j };
     }
     for (let i = 0; i < count; i++) {
       const current = await captureProbe(i);
       results.push(current.result);
-      if (current.j >= 0 && !sample) sample = Array.from(current.pcm.subarray(current.j,current.j+2048));
+      if (current.j >= 0 && !sample) {
+        sample = Array.from(current.pcm.subarray(current.j,current.j+2048));
+        sample.forEach((v,j) => { if (Object.is(v,-0)) sampleNegativeZero.push(j); });
+      }
       peak = Math.max(peak,current.result.note.peak);
     }
     const route = st.routingDiagnostics;
@@ -165,7 +186,7 @@ async function probe(page) {
       surface: session.handle.frame.sandbox.value, id: session.info.instanceId,
       latency: session.info.hello.latency ?? 0,
     }));
-    return { route, devices, performance: st.performanceReport, results, sample, peak, xruns: st.xruns-x0, lost: st.lostBlocks-l0, buffer: st.audio.diagnostics?.buffer,
+    return { route, devices, performance: st.performanceReport, results, sample, sampleNegativeZero, peak, xruns: st.xruns-x0, lost: st.lostBlocks-l0, buffer: st.audio.diagnostics?.buffer,
       baseLatencyMs: st.ctx?.baseLatency == null ? null : st.ctx.baseLatency * 1000 };
   }, notes);
 }
@@ -224,7 +245,8 @@ async function failureEvidence(page) {
 }
 
 for (let trial = 1; trial <= trials; trial++) {
-  let session, sessionStatus;
+  let session, sessionStatus, observation;
+  const tap = standalone ? createInputTap() : null;
   const row = { variant, target, channel:target === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell',
     mode, fault, horizon, warmup, arm:process.env.ARM ?? mode, trial:Number(process.env.TRIAL_START ?? 1)+trial-1, at:new Date().toISOString(), ...artifacts(process.env.DIST) };
   try {
@@ -236,11 +258,22 @@ for (let trial = 1; trial <= trials; trial++) {
     } else session = await launch({ dist:process.env.DIST, channel:process.env.CHANNEL, query });
     const { page, version, errors } = session;
     sessionStatus = watchSession(session);
+    row.errors = errors;
     row.version = version;
     row.driver = session.info?.driver ?? 'muted-web';
     if (target === 'desktop') await page.evaluate(installNativeTiming);
-    row.startup = await setup(page,row);
-    Object.assign(row, await probe(page), await finishProbe(page));
+    await ready(page, 16);
+    if (standalone) observation = await observePlayback(session, {
+      fixture:'input', arm:row.arm, count:2, seconds:24, workerMode:process.env.FLOW_WORKER_MODE,
+      captureFrames:26*48000, onQuantum:tap.onQuantum,
+    });
+    row.startup = await setup(page,row,observation);
+    await observation?.steadyStart();
+    Object.assign(row, await probe(page));
+    tap?.begin(row.results);
+    await observation?.steadyEnd();
+    Object.assign(row, await finishProbe(page));
+    await observation?.drain();
     const {blocks,clockProof}=row;
     assert.ok(openCounters(clockProof,'startup','steady','drain'),'Mixer quiet window overlapped live playback');
     assert.ok(validClockProof(clockProof,target==='desktop',lock),'Live mixer target did not match the requested horizon');
@@ -295,7 +328,8 @@ for (let trial = 1; trial <= trials; trial++) {
       row.nativeTiming = { status:'unsupported', reason:'Browser runs have no CPAL callback meter.' };
       row.nativeTimingStatus = 'unsupported';
     }
-    row.offline = [await exportScene(page), await exportScene(page)];
+    row.offline = [await markedExport(session,1,exportScene)];
+    row.offline.push(await markedExport(session,2,exportScene));
     assert.equal(row.offline[0].sha,row.offline[1].sha);
     assert.deepEqual(errors,[]);
     verifyArtifacts(row,process.env.DIST);
@@ -312,5 +346,16 @@ for (let trial = 1; trial <= trials; trial++) {
     }
     process.exitCode = 1;
     console.error(target,mode,trial,row.error);
-  } finally { appendFileSync(out,JSON.stringify(row)+'\n'); await session?.close(); }
+  } finally {
+    await closePlayback(session,observation,row);
+    try {
+      tap?.finish(row);
+      if (standalone) assert.ok(validInputResults(row),'Unverified live-note scheduling, PCM or WAV');
+    } catch (error) {
+      row.failed = true;
+      row.inputError = String(error);
+    }
+    if (row.failed) process.exitCode = 1;
+    appendFileSync(out,JSON.stringify(row)+'\n');
+  }
 }

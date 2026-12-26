@@ -20,53 +20,78 @@ function readAllocs(target, dump) {
       const bytes = attr?.units === 'bytes' ? hex(attr.value) : null;
       if (bytes === null) continue;
       const bin = target[path] ??= {};
-      bin[key] = (bin[key] ?? 0) + bytes;
+      // One requested dump. Contradictory duplicate values cannot be added.
+      bin[key] = key in bin && bin[key] !== bytes ? null : bytes;
     }
   }
 }
 
-function collection(event, id) {
+function collection(event, id, thread) {
   const bytes = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
   return {
-    id, kind:event.name, durationMs:event.dur / 1000,
+    id, thread, kind:event.name, startUs:bytes(event.ts), durationMs:event.dur / 1000,
     before:bytes(event.args?.usedHeapSizeBefore), after:bytes(event.args?.usedHeapSizeAfter),
   };
 }
 
+// Roles come from the same PID and birth identities as the enclosing resource
+// observation. An observed PID reuse makes the segment ambiguous, even if the
+// renderer type happens to match. Never preserve raw process or thread IDs.
+export function roleHistory() {
+  const roles = new Map(), reused = new Set();
+  function observe(current) {
+    for (const [pid, row] of current) {
+      if (roles.has(pid) && roles.get(pid).id !== row.id) reused.add(pid);
+      roles.set(pid, row);
+    }
+    for (const pid of reused) roles.delete(pid);
+    return { rows:[...current.values()], reused:reused.size };
+  }
+  return { roles, observe };
+}
+
 export function accumulator(roles) {
-  const allocations = new Map(), gc = [], pending = new Map();
-  let truncated = false;
-  function collect(event, id) {
-    if (gc.length >= 100_000) { truncated = true; return; }
-    if (!Number.isFinite(event.dur) || event.dur < 0) return;
-    gc.push(collection(event, id));
+  const allocations = new Map(), gc = [], pending = new Map(), threads = new Map(), unknown = new Map();
+  let truncated = false, malformed = 0;
+  function collect(event, id, key) {
+    if (gc.length >= 4096) { truncated = true; return; }
+    if (!Number.isFinite(event.dur) || event.dur < 0) { malformed++; return; }
+    if (!threads.has(key)) threads.set(key, 't'+(threads.size+1));
+    gc.push(collection(event, id, threads.get(key)));
+  }
+  function label(pid) {
+    if (!roles.has(pid) && !unknown.has(pid)) unknown.set(pid, 'unknown'+(unknown.size+1));
+    return roles.get(pid)?.id ?? unknown.get(pid);
   }
   function consume(event) {
-    const process = roles.get(Number(event.pid));
-    if (!process) return;
-    const { id } = process;
+    const pid = Number(event.pid), key = pid + '-' + event.tid;
+    const named = event.name === 'MinorGC' || event.name === 'MajorGC';
+    if (!named && !event.args?.dumps && !pending.has(key)) return;
+    const id = label(pid);
     if (event.args?.dumps) {
       const allocators = allocations.get(id) ?? {};
       readAllocs(allocators, event.args.dumps);
       if (Object.keys(allocators).length) allocations.set(id, allocators);
       return;
     }
-    const key = id + '-' + event.tid;
-    const named = event.name === 'MinorGC' || event.name === 'MajorGC';
-    if (event.ph === 'X' && named) return collect(event, id);
-    if (event.ph === 'B' && named) pending.set(key, { name:event.name, ts:event.ts, args:event.args });
-    if (event.ph === 'E' && pending.has(key) && (named || event.args?.usedHeapSizeAfter !== undefined)) {
-      const start = pending.get(key);
-      pending.delete(key);
-      collect({ name:start.name, dur:event.ts-start.ts, args:{ ...start.args, ...event.args } }, id);
+    if (event.ph === 'X' && named) return collect(event, id, key);
+    const stack = pending.get(key) ?? [];
+    if (event.ph === 'B') {
+      stack.push(named ? { name:event.name, ts:event.ts, args:event.args } : null);
+      pending.set(key, stack);
     }
+    if (event.ph !== 'E') return;
+    const start = stack.pop();
+    if (!stack.length) pending.delete(key);
+    if (start) {
+      collect({ ...start, dur:event.ts-start.ts, args:{ ...start.args, ...event.args } }, id, key);
+    } else if (named) malformed++;
   }
   function result() {
-    const counters = Object.fromEntries(allocations);
     return {
-      counters:Object.keys(counters).length ? counters : null,
+      counters:allocations.size ? Object.fromEntries(allocations) : null,
       observedGC:gc.length ? gc : null, gcDurationMs:distribution(gc.map(g => g.durationMs)),
-      truncated, unmatched:pending.size,
+      truncated, unmatched:pending.size, malformed, unknown:unknown.size,
     };
   }
   return { consume, result };
@@ -76,29 +101,46 @@ export async function beginTrace(cdp, roles) {
   const { consume, result } = accumulator(roles);
   const onData = batch => batch.value.forEach(consume);
   cdp.on('Tracing.dataCollected', onData);
-  const done = new Promise(resolve => cdp.once('Tracing.tracingComplete', resolve));
+  let onDone;
+  const done = new Promise(resolve => { onDone = resolve; });
+  cdp.once('Tracing.tracingComplete', onDone);
   const ok = await cdp.send('Tracing.start', {
     transferMode:'ReportEvents',
     traceConfig:{ includedCategories:['v8','disabled-by-default-memory-infra'], excludedCategories:['*'],
       traceBufferSizeInKb:65_536, memoryDumpConfig:{ triggers:[] } },
   }).then(() => true, () => false);
-  return async () => {
+  return async requestDump => {
     let timeout;
     try {
-      if (!ok) return null;
-      const dump = await cdp.send('Tracing.requestMemoryDump', {
+      if (!ok) return { complete:false, enabled:false };
+      const dump = requestDump ? await cdp.send('Tracing.requestMemoryDump', {
         deterministic:false, levelOfDetail:'detailed',
-      }).catch(() => null);
+      }).catch(() => null) : null;
       await cdp.send('Tracing.end');
       const end = await Promise.race([done, new Promise(r => { timeout = setTimeout(() => r(null), 8000); })]);
       const trace = result();
       return {
         ...trace, memoryDump:dump?.success ?? null, lost:end?.dataLossOccurred ?? null,
-        complete:!!end && !end.dataLossOccurred && !trace.truncated && !trace.unmatched,
+        complete:end?.dataLossOccurred === false && !trace.truncated && !trace.unmatched &&
+          !trace.unknown && !trace.malformed,
       };
     } finally {
       clearTimeout(timeout);
       cdp.off('Tracing.dataCollected', onData);
+      cdp.off('Tracing.tracingComplete', onDone);
     }
+  };
+}
+
+// Close a short trace before Chromium can overwrite the original 34 s buffer.
+// Report exact observed windows and collection gaps. No extrapolation to a GC
+// rate or imputation of unseen collections between these segments.
+export function summarizeTrace(segments, reused) {
+  const last = segments.at(-1), durations = [];
+  for (const part of segments) for (const gc of part.observedGC ?? []) durations.push(gc.durationMs);
+  return {
+    segments, counters:last?.counters ?? null, memoryDump:last?.memoryDump ?? null,
+    complete:segments.length === 4 && !reused && segments.every(s => s.complete && s.endMs > s.startMs),
+    observedMs:segments.reduce((n,s) => n+s.endMs-s.startMs, 0), gcDurationMs:distribution(durations),
   };
 }

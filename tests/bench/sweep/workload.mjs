@@ -13,7 +13,9 @@ import { inspectEditors } from './editor-probe.mjs';
 import { installCaptureFlow, validCaptureFlow, installInputSteps, validInputSteps } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { installWorkloadInput, setupWorkload, selectWorkloadScene, renderWorkloadScene } from './workload-scene.mjs';
-import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
+import { matchingExports, pathChecks, streamingThroughout, validMatrixExport } from './workload-checks.mjs';
+import { editorCadence, editorSummary } from './workload-cadence.mjs';
+import { closePlayback, markedExport, observePlayback } from './workload-observation.mjs';
 import { installClockProof, browserOutputStatus, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { launchBenchmark as launchDesktop, starter } from '../../../apps/desktop/test/session.mjs';
@@ -30,10 +32,11 @@ const modules = Number(process.env.WORKLOAD_MODULES ?? 0);
 const throttle = Number(process.env.THROTTLE ?? 1);
 const mode = process.env.MODE ?? 'adaptive';
 const startMode = process.env.WORKLOAD_START ?? 'immediate';
+const standalone = process.env.FLOW_MATRIX === '1';
 if (!['immediate','settled'].includes(startMode)) throw Error('WORKLOAD_START must be immediate or settled');
 if (!Number.isInteger(modules) || modules < 0 || modules > 128) throw Error('WORKLOAD_MODULES must be 0..128');
 if (!Number.isFinite(throttle) || throttle < 1 || !['adaptive','lock'].includes(mode)) throw Error('Invalid mode or throttle');
-const editorAudit = process.env.EDITOR_AUDIT;
+const editorAudit = standalone ? 'check' : process.env.EDITOR_AUDIT;
 const trackCapture = process.env.CAPTURE_FLOW === '1';
 const stepInput = process.env.CAPTURE_STEPS === '1';
 if (stepInput && (!trackCapture || startMode!=='settled' || mode!=='adaptive' || duration<10)) {
@@ -60,10 +63,9 @@ const identity = {
   query: target === 'browser' ? query : null, durationSec: duration, experiment, requested,
 };
 if (identity.trial !== null && !Number.isInteger(identity.trial)) throw new Error('TRIAL must be an integer');
-let session, sessionStatus;
+let session, sessionStatus, observation;
 let ledger;
 let partial;
-let ledgerWritten = false;
 const errors = [];
 const checks = [];
 try {
@@ -71,9 +73,11 @@ try {
   session = target === 'desktop'
     ? await launchDesktop('desktop', {throttle:1})
     : await launch({ dist, channel: process.env.CHANNEL, query });
-  const { page, close, version } = session;
+  const { page, version } = session;
   sessionStatus = watchSession(session);
   const check = (name, ok, detail, phase = 'sustained') => { checks.push({ name, ok: !!ok, detail: detail ?? null, phase }); };
+  // The shared launcher starts listening before the first navigation.
+  errors.push(...session.errors);
   page.on('pageerror', (e) => errors.push(String(e)));
   identity.driver = session.info?.driver ?? 'muted-web';
   if (target === 'desktop') await starter(page);
@@ -90,13 +94,18 @@ try {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate:throttle });
   }
-  let setup = await page.evaluate(setupWorkload, { RING_TRACKS, MASTER_RING, modules, startMode });
-  if (startMode === 'settled') {
-    await awaitOpenCounters(page);
+  const spec = { arm:identity.arm, fixture:'workload', count:modules };
+  if (standalone) observation = await observePlayback(session, {
+    ...spec, seconds:duration, workerMode:process.env.FLOW_WORKER_MODE, t15:cpuAfter===15, t15On:'steady-start',
+  });
+  let setup = await page.evaluate(setupWorkload, { RING_TRACKS, MASTER_RING, modules, startMode, deferPlay:standalone });
+  await observation?.admitted();
+  if (startMode === 'settled') await awaitOpenCounters(page);
+  if (standalone || startMode === 'settled') {
+    await observation?.play();
     setup = await page.evaluate(() => window.__beginWorkload());
   }
-  const standalone = process.env.FLOW_MATRIX === '1';
-  const spec = { arm:identity.arm, fixture:'workload', count:modules };
+  partial = {setup,liveInput:input};
   if (standalone) Object.assign(identity, await layoutProof(page, spec));
   else identity.layoutHash = await layoutHash(page);
   check('both real OP-1 vocoders loaded and declare sidechain', setup.vocoders.length === 2 && setup.vocoders.every((v) => v.hello?.name === 'vocoder' && v.hello?.sidechain === true), setup.vocoders.map((v) => [v.hello?.name, v.hello?.sidechain]));
@@ -121,30 +130,31 @@ try {
     const st = window.__wubl.studio;
     return { xruns:st.xruns, lost:st.lostBlocks, skipped:window.__wublProbe.startupSkipped, native:st.audio.diagnostics ? {...st.audio.diagnostics} : null };
   });
-  const a = sample(session.pid);
+  const a = standalone ? null : sample(session.pid);
   let later;
   const editorViews = [];
-  let editorIndex = 0, loopRestarts = 0, previousTick = null;
-  const editorModes = ['MIX', 'ARRANGE'];
-  const start = Date.now();
+  let loopRestarts = 0, previousTick = null;
   let maxPeak = 0;
   const uiMs = [], samples = [], transitionMs = [], frameMs = [];
   const affected = new Set();
   let previousXruns = before.xruns;
   const pathPeaks = { source: 0, trackVocoder: 0, liveVocoder: 0, return: 0, masterChain: 0, masterOutput: 0 };
   const statusCounts = {};
-  while (Date.now() - start < duration * 1000) {
-    const mode = editorModes[editorIndex++ % editorModes.length];
+  await observation?.steadyStart();
+  const cadence = editorCadence(duration);
+  for (;;) {
+    const request = await cadence.take(ms => page.waitForTimeout(ms));
+    if (!request) break;
+    const {mode} = request;
     const begin = performance.now();
     const snapshot = await page.evaluate(async ({ mode, returnRing, masterRing }) => {
       const s = window.__wubl;
       const start = performance.now();
       s.usePreset(mode);
-      let js;
-      if (window.__validEditor) {
-        await Promise.resolve();
-        js = performance.now() - start;
-      }
+      // Record the synchronous command plus one microtask checkpoint. Do
+      // not include geometry checks or either frame opportunity in this time.
+      await Promise.resolve();
+      const js = performance.now() - start;
       // A frame opportunity after Svelte has applied the change. This is not a GPU presentation timestamp.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const afterFrameMs = performance.now() - start;
@@ -170,8 +180,8 @@ try {
           masterOutput:Math.max(0, ...master) } };
       }
       const peakData = measurePeaks();
-      const audit = window.__validEditor ? {js,valid:window.__validEditor(mode)} : undefined;
-      return { ...audit, afterFrameMs, playing:s.playing, ...transportState(),
+      const valid = window.__validEditor?.(mode);
+      return { js,valid, afterFrameMs, playing:s.playing, ...transportState(),
         tick:s.songTick, frame:s.studio.audibleFrame, ...peakData, statuses:countStatuses(),
         live: s.live, liveLevel: s.liveLevel, liveFrames: s.studio.liveStats()?.frames ?? 0,
         liveStats: s.studio.liveStats(), trackSc: s.sidechainOf(4)?.kind, liveSc: s.sidechainOf(5)?.kind,
@@ -189,16 +199,18 @@ try {
     const roundTripMs = performance.now() - begin;
     uiMs.push(roundTripMs);
     frameMs.push(snapshot.afterFrameMs);
-    if (snapshot.x > previousXruns) affected.add(Math.floor((Date.now() - start) / 1000));
+    const elapsedMs = cadence.elapsed();
+    if (snapshot.x > previousXruns) affected.add(Math.floor(elapsedMs / 1000));
     previousXruns = snapshot.x;
-    transitionMs.push({ elapsedMs: Date.now() - start, mode, actualView: snapshot.view, roundTripMs,
+    transitionMs.push({ elapsedMs, ...request, actualView:snapshot.view, visible:snapshot.valid, roundTripMs,
+      js:snapshot.js, afterFrameMs:snapshot.afterFrameMs,
       xruns: snapshot.x, tick: snapshot.tick, audibleFrame: snapshot.frame, playing: snapshot.playing });
-    samples.push({ elapsedMs: Date.now() - start, ...snapshot });
-    if (cpuAfter && !later && performance.now()-a.now >= cpuAfter*1000) later=sample(session.pid);
-    await page.waitForTimeout(Math.max(0, 250 - (performance.now() - begin)));
+    samples.push({ elapsedMs, ...snapshot });
+    if (a && cpuAfter && !later && performance.now()-a.now >= cpuAfter*1000) later=sample(session.pid);
   }
-  const b = sample(session.pid);
-  const elapsedSec = (Date.now() - start) / 1000;
+  const elapsedSec = cadence.elapsed()/1000;
+  await observation?.steadyEnd();
+  const b = standalone ? null : sample(session.pid);
   const after = await page.evaluate(() => {
     window.__wublProbe.pause();
     window.__clockProof.mark('drain');
@@ -233,9 +245,17 @@ try {
   const browserOutput = Object.fromEntries(['startup','steady','drain'].map(phase => [phase,browserOutputStatus(clockProof,phase)]));
   check('all audio devices remained streaming', streamingThroughout(setup.loaded,samples,sustainedStats.devices), statusCounts);
   check('editor actually switched between MIX and ARRANGE', new Set(editorViews).size >= 2, [...new Set(editorViews)]);
+  const editor = editorSummary(transitionMs,cadence.planned);
+  if (standalone) check('every planned editor switch reached the intended view', editor.complete, editor);
   check('playback remained active', sustainedStats.playing && samples.every(s => s.playing), { playing: sustainedStats.playing });
   if (elapsedSec >= setup.loopSeconds) check('the song looped naturally', loopRestarts > 0, { loopRestarts, loopSeconds: setup.loopSeconds });
   const captureFlow = trackCapture ? await page.evaluate(() => window.__captureFlow.finish()) : undefined;
+  // Capture application counters before the potentially long transfer and
+  // reduction of the independent consumer recording.
+  Object.assign(partial,{clockProof,nativeTiming,sustained:{
+    elapsedSec,probe,captureFlow,samples,transitionTimings:transitionMs,health:sustainedStats,
+  }});
+  await observation?.drain();
   if (stepInput) {
     captureFlow.steps = await page.evaluate(() => window.__inputSteps());
     check('three render-ahead increases requested', validInputSteps(captureFlow.steps), captureFlow.steps);
@@ -284,25 +304,31 @@ try {
   // Immediate playback can overlap the project's built-in loading grace.
   // Never infer a clean start from zeroes recorded while it was active.
   const verifiedStart = () => clean && startupClean && checks.every(c=>c.ok) ? unmasked || null : false;
-  partial = {setup,liveInput:input,clockProof,browserOutput,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
+  partial = {setup,liveInput:input,clockProof,browserOutput,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:a ? cpuDelta(a,b) : null,rssMiB:b?.rss ?? null,
     clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:verifiedStart(),
     horizon:{min:Math.min(...horizon),max:Math.max(...horizon),final:horizon.at(-1)},maxPeak,pathPeaks,editorViews:[...new Set(editorViews)],loopRestarts,statusCounts,
-    ...(cpuAfter ? {endingCpu:endingCpu(a,later,b)} : {}),
+    ...(cpuAfter && a ? {endingCpu:endingCpu(a,later,b)} : {}),
     captureFlow,liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
+    editor, editorMissed:cadence.missed(), editorJsMs:timing(transitionMs.map(e => e.js)),
+    editorLatenessMs:timing(transitionMs.map(e => e.latenessMs)),
+    editorPresentationStatus:'unavailable',
     transitionTimings:transitionMs,samples,health:sustainedStats}};
 
   await page.evaluate(selectWorkloadScene);
   const source = standalone ? await layoutProof(page, spec) : { layoutHash:await layoutHash(page) };
   const exportLayoutHash = source.layoutHash;
   identity.exportSemanticLayoutHash = source.semanticLayoutHash;
-  const renderExport = () => page.evaluate(renderWorkloadScene);
-  const first = await renderExport();
+  const renderExport = pass => markedExport(session,pass,active => active.evaluate(renderWorkloadScene));
+  const first = await renderExport(1);
   partial.exports = {first,sourceLayoutHash:exportLayoutHash};
   const secondLayoutHash = await layoutHash(page);
-  const second = await renderExport();
+  const second = await renderExport(2);
+  partial.exports.second = second;
   const finalLayoutHash = await layoutHash(page);
   const exports = [first,second];
   const deterministic = matchingExports(first,second,[exportLayoutHash,secondLayoutHash,finalLayoutHash]);
+  if (standalone) check('all requested scene frames match frozen WAV and PCM',
+    exports.every(validMatrixExport), exports.map(({frames,requestedFrames,sha}) => ({frames,requestedFrames,sha})));
   check('two offline exports match and contain valid unclipped audio', deterministic && exports[0].channels === 2 && exports[0].rate === 48000 && exports[0].bits === 16 && exports[0].peak > 50 && exports[0].rms > 5 && exports[0].clipped === 0, {sourceLayoutHashes:[exportLayoutHash,secondLayoutHash,finalLayoutHash],renders:exports});
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 
@@ -316,19 +342,17 @@ try {
   };
   ledger = result;
   verifyArtifacts(identity, dist);
-  mkdirSync(dirname(outFile), { recursive: true }); appendFileSync(outFile, JSON.stringify(result) + '\n');
-  ledgerWritten = true;
   console.log(JSON.stringify({arm: identity.arm, target, elapsedSec, xruns, pathPeaks, loopRestarts, liveStats: sustainedStats.liveStats,
     deterministic: result.exports.deterministic, failures: result.failures }));
-  await close();
   if (result.failures.length) process.exitCode = 1;
 } catch (error) {
-  if (ledger) ledger.errors.push(String(error));
-  if (!ledgerWritten) {
-    mkdirSync(dirname(outFile), { recursive: true });
-    appendFileSync(outFile, JSON.stringify({ ...identity, version: session?.version ?? null, ...partial, failed: true, session:await sessionStatus?.(),
-      error: String(error?.stack ?? error), checks, failures: checks.filter((c) => !c.ok), errors }) + '\n');
-  }
-  await session?.close?.().catch(() => { /* Preserve the original workload error. */ });
+  ledger = { ...identity, version:session?.version ?? null, ...partial, failed:true,
+    error:String(error?.stack ?? error), checks, failures:checks.filter(c => !c.ok), errors };
+  ledger.session = await sessionStatus?.();
   throw error;
+} finally {
+  await closePlayback(session,observation,ledger);
+  mkdirSync(dirname(outFile), {recursive:true});
+  appendFileSync(outFile,JSON.stringify(ledger)+'\n');
+  if (ledger.failed) process.exitCode = 1;
 }

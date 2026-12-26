@@ -4,9 +4,16 @@ import { gzipSync } from 'node:zlib';
 import { acidPcmSha256, config, guests } from './fixture.mjs';
 
 // Resolve the built-in bytes through Studio itself. No registry encoding assumption is needed.
-export async function inspect(page) {
-  const sources = await page.evaluate(async projections => {
+export async function inspect(page, inc = false) {
+  const sources = await page.evaluate(async ({ projections, inc }) => {
     const s = window.__wubl;
+    if (inc) {
+      const src = await s.moduleBytes('acid');
+      if (src?.address !== 'acid' || src.protocol || src.projection || typeof src.html !== 'string') {
+        throw Error('Expected the original INC Acid document');
+      }
+      return [{ pin:null, hash:src.hash, bytes:Array.from(new TextEncoder().encode(src.html)) }];
+    }
     return Promise.all(projections.map(async projection => {
       const pin = s.builtinPin('acid', projection);
       if (pin?.projection !== projection || pin.protocol !== 'flow') throw Error('Missing Acid pin');
@@ -15,14 +22,14 @@ export async function inspect(page) {
         throw Error('Acid source disagrees with its pin');
       }
       const bytes = projection === 'wasm' ? src.wasm : new TextEncoder().encode(src.html);
-      return { pin, bytes: Array.from(bytes) };
+      return { pin, hash:src.hash, bytes: Array.from(bytes) };
     }));
-  }, guests.map(guest => guest.projection));
-  return Object.fromEntries(sources.map(({ pin, bytes }, index) => {
+  }, { projections:guests.map(guest => guest.projection), inc });
+  return Object.fromEntries(sources.map(({ pin, bytes, hash }, index) => {
     const data = Buffer.from(bytes);
     const sha256 = createHash('sha256').update(data).digest('hex');
-    assert.equal(sha256, pin.hash, 'Acid source failed hash verification');
-    assert.equal(data.subarray(0, 4).equals(Buffer.from([0, 97, 115, 109])), pin.projection === 'wasm');
+    assert.equal(sha256, hash, 'Acid source failed hash verification');
+    assert.equal(data.subarray(0, 4).equals(Buffer.from([0, 97, 115, 109])), pin?.projection === 'wasm');
     assert(data.length > 4);
     return [guests[index].kind, { pin, sha256, bytes: data.length, gzip: gzipSync(data, { level: 9 }).length }];
   }));
@@ -30,11 +37,15 @@ export async function inspect(page) {
 
 // Executed in the page. Timing excludes lookup, hashing, event construction and the driver teardown.
 // The side-by-side pass shares the two render calls and never contributes any timings.
-export async function workbench({ pins, events, compare, config: { block, warm, blocks } }) {
+export async function workbench({ pins, incHash, events, compare, config: { block, warm, blocks } }) {
   const s = window.__wubl;
-  const sources = await Promise.all(pins.map(pin => s.moduleBytes('acid', pin)));
+  const sources = await Promise.all(pins.map(pin => incHash ? s.moduleBytes('acid') : s.moduleBytes('acid', pin)));
   sources.forEach((source, i) => {
-    if (source?.protocol !== 'flow' || source.hash !== pins[i].hash || source.projection !== pins[i].projection) {
+    if (incHash) {
+      if (pins[i] !== null || source?.address !== 'acid' || source.hash !== incHash || source.protocol || source.projection) {
+        throw Error('Original INC source changed');
+      }
+    } else if (source?.protocol !== 'flow' || source.hash !== pins[i].hash || source.projection !== pins[i].projection) {
       throw Error('Workbench source changed');
     }
   });
@@ -80,8 +91,11 @@ export async function workbench({ pins, events, compare, config: { block, warm, 
     for (let b = 0; b < blocks; b++) {
       const messages = events[b];
       const began = performance.now();
-      await render(b, messages);
+      const replies = await render(b, messages);
       rounds.push(performance.now() - began);
+      if (replies.some(r => !(r.pcm instanceof Float32Array) || r.pcm.length !== block * 2)) {
+        throw Error('Incomplete Workbench reply');
+      }
     }
     return { readyMs, rounds };
   } finally {
@@ -97,12 +111,14 @@ export function timings({ readyMs, rounds }) {
   const roundMs = rounds.reduce((sum, ms) => sum + ms, 0) / rounds.length;
   const overBudget = rounds.filter(ms => ms > 1000 * config.block / config.sampleRate).length;
   return { readyMs, roundMs, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: sorted.at(-1), overBudget,
-    rounds: rounds.map(ms => Number(ms.toFixed(6))) };
+    rounds };
 }
 
 export function verifyParity(row) {
   assert.equal(row.samples, config.blocks * config.block * 2);
-  assert(row.peak > 0.01 && row.maxError <= 1e-6, 'Failed #177 reference tolerance');
+  assert(Number.isFinite(row.peak) && row.peak > 0.01 && Number.isFinite(row.maxError) &&
+    row.maxError >= 0 && row.maxError <= 1e-6, 'Failed #177 reference tolerance');
   assert.equal(row.different, 0, 'FLOW Acid output must also match sample for sample');
+  assert.equal(row.maxError, 0, 'Nonzero error conflicts with exact PCM');
   assert.equal(row.pcmSha256, acidPcmSha256, 'Acid PCM changed from #196');
 }

@@ -8,80 +8,7 @@ import { freshProfile, withStudio } from './browser.mjs';
 import { config, events } from './fixture.mjs';
 import { exportScene, liveWindow, scene } from './scene.mjs';
 import { inspect, workbench } from './workbench.mjs';
-
-// A static fake Studio exercises page serialization, fresh profiles, counter selection and
-// failure reporting. Its mixer only emits synthetic snapshots. No Acid binaries or benchmarks run.
-async function installFixture() {
-  const sources = { iframe: '<html>test</html>', wasm: new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]) };
-  const pins = {};
-  for (const [projection, src] of Object.entries(sources)) {
-    const bytes = typeof src === 'string' ? new TextEncoder().encode(src) : src;
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    const hash = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-    pins[projection] = { projection, protocol: 'flow', hash };
-  }
-  const ctx = new AudioContext({ sampleRate: 48000 });
-  await ctx.setSinkId('');
-  await ctx.resume();
-  const track = i => ({ id: 'track-' + i, instrument: null, slots: [null], effects: [] });
-  const port = new EventTarget();
-  const studio = { ctx, devices: new Map(), audio: { driver: 'AudioWorklet', node: { port } },
-    quiet: { depth: 0, until: 135000 }, healthLog: [], leadFrames: 2432, audibleFrame: 0,
-    routingDiagnostics: { lostBlocks: 0, skippedBlocks: 0, sinkErrors: 0, sinkWorkerFailures: 0 },
-    deviceInfo(id) { return this.devices.get(id); },
-    health() { return Array.from(this.devices.keys(), id => ({ id, blocks: Math.floor(this.audibleFrame / 512) })); },
-    benchDriver(src) {
-      return {
-        hello: { encodings: ['f32'] },
-        reset() { studio.resets++; },
-        render(t, frames) {
-          const value = src.projection === 'wasm' && studio.different ? 0.1 : 0.25;
-          return { pcm: new Float32Array(frames * 2).fill(value) };
-        },
-        close() { studio.closed++; },
-      };
-    },
-    closed: 0, resets: 0, renders: 0,
-    renderBuffers() {
-      const n = this.renders++;
-      const sample = this.corrupt && n % 2 ? 0.5 : 0.25;
-      return { frames: 192000, skipped: [], pcm: [new Float32Array(384000).fill(sample)] };
-    },
-  };
-  window.__wubl = {
-    studio, audioRunning: true, devices: Array(7).fill({ status: 'streaming' }),
-    arrangement: { lanes: [] }, project: { tracks: Array.from({ length: 7 }, (_, i) => track(i)) },
-    usePreset(name) { this.preset = name; },
-    replaceProject(p) { this.project = p; this.devices = []; },
-    edit(fn) { this.project = fn(this.project); },
-    addTrack() { return this.project.tracks.push(track(this.project.tracks.length)); },
-    builtinPin(kind, projection) { return kind === 'acid' ? pins[projection] : undefined; },
-    moduleBytes(kind, pin) {
-      const src = sources[pin.projection];
-      return { ...pin, ...(typeof src === 'string' ? { html: src } : { wasm: src }) };
-    },
-    addDevice(kind, i, projection) {
-      const id = 'acid-' + i, pin = this.builtinPin(kind, projection);
-      this.project.tracks[i].instrument = { id, kind, pin };
-      this.devices.push({ id });
-      this.studio.devices.set(id, { status: 'streaming', handle: pin, encoding: 'f32' });
-    },
-    createClip(i, slot) { this.project.tracks[i].slots[slot] = { notes: [] }; },
-    setClipNotes(i, slot, fn) { this.project.tracks[i].slots[slot].notes = fn(); },
-    launchScene() {
-      this.playing = true;
-      queueMicrotask(() => this.tick(port));
-    },
-    tick(port) {
-      const fill = v => Array(this.devices.length).fill(v);
-      for (const frame of [48000, 96000, 144000, 240000, 336000]) {
-        studio.audibleFrame = frame;
-        const starved = fill(frame < 144000 ? 0 : frame === 336000 ? 3 : 2);
-        port.dispatchEvent(new MessageEvent('message', { data: { t: 'meters', frame, peaks: fill(0.1), starved } }));
-      }
-    },
-  };
-}
+import { installFixture } from './test-studio.mjs';
 
 async function browserFixture(t, run) {
   const workDir = mkdtempSync(join(tmpdir(), 'acid-browser-'));
@@ -138,7 +65,31 @@ test('the scene reads complete, unsuppressed meter intervals and verifies the se
     });
     assert.deepEqual(mix, ['MIX', -30, 43, 2]);
     await page.evaluate(() => { window.__wubl.studio.corrupt = true; });
-    await assert.rejects(page.evaluate(exportScene, config), /non-repeatable/);
+    await assert.rejects(exportScene(page, config), /non-repeatable/);
     await assert.rejects(page.evaluate(liveWindow, { count: 7, config }), /Unexpected Studio/);
+  }));
+});
+
+test('INC uses its native Workbench and the identical scene with no fabricated pin', async t => {
+  await browserFixture(t, session => freshProfile(session, async page => {
+    const sources = await inspect(page, true);
+    assert.equal(sources.acid.pin, null);
+    const input = {
+      pins:[null,null], incHash:sources.acid.sha256, events:events.slice(0, 3),
+      config:{ ...config, warm:2, blocks:3 }, compare:true,
+    };
+    const proof = await page.evaluate(workbench, input);
+    assert.equal(proof.different, 0);
+    await assert.rejects(page.evaluate(workbench, { ...input, incHash:'wrong' }), /source changed/);
+    const row = { arm:'A', count:1, projection:'iframe' };
+    const phases = [];
+    await scene(page, row, layoutProof, phase => phases.push(phase));
+    assert.deepEqual(phases, ['admitted','live-start','live-end','export-1-start',
+      'export-1-end','export-2-start','export-2-end']);
+    assert.equal(row.layoutHash, row.semanticLayoutHash);
+    assert.equal(row.placements[0].pin, null);
+    assert.equal(row.placements[0].artifactHash, sources.acid.sha256);
+    assert.equal(row.exportFrames, 192000);
+    assert.equal(typeof row.firstExportMs, 'number');
   }));
 });

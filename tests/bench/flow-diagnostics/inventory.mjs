@@ -6,10 +6,10 @@ import { createRequire } from 'node:module';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build, version } from 'esbuild';
-import { FLOW_INSTRUMENT } from '../../../apps/studio/src/agent/flow-instrument.ts';
+import { FLOW_INSTRUMENT } from '@wubl/host/authoring';
 import { artifacts } from '../sweep/artifacts.mjs';
 import { pass, clip } from './kernels.mjs';
-import { compiled, examples } from './build-guests.mjs';
+import { compiledExample, examples } from './build-guests.mjs';
 
 import { sha } from '../standalone/manifest.mjs';
 import { revisions } from '../standalone/plan.mjs';
@@ -54,7 +54,7 @@ export function sampleFiles(task) {
   const html = task === 'gain'
     ? readFileSync(join(root, 'vendor/flow/examples/gain.html'), 'utf8') : FLOW_INSTRUMENT;
   const rust = readFileSync(join(examples, task + '.rs'), 'utf8');
-  return { html, rust, wasm:readFileSync(join(compiled, task + '.wasm')) };
+  return { html, rust, wasm:compiledExample(task) };
 }
 
 export function authoring(directory) {
@@ -83,15 +83,15 @@ export function authoring(directory) {
 }
 
 export async function sdkFixture(root, arm, task) {
-  const runtime = arm === 'D' ? 'flow' : 'runtime';
+  const runtime = 'DI'.includes(arm) ? '@wubl/device/flow' : '@wubl/device';
   const kernel = task === 'dsp' ? clip : pass;
   const contents = [
-    "import { runDevice } from './packages/device/src/" + runtime + ".ts';",
+    "import { runDevice } from '" + runtime + "';",
     "runDevice({ name:'Probe', role:'effect', params:[], pages:[], encodings:['f32'],",
     '  create(){ return { render:' + kernel.toString() + ' }; } });',
   ].join('\n');
   const bundle = await build({
-    stdin:{ contents, resolveDir:root }, write:false, bundle:true, platform:'browser',
+    stdin:{ contents, resolveDir:join(root,'packages/device') }, write:false, bundle:true, platform:'browser',
     format:'iife', minify:false, legalComments:'none', logLevel:'silent', absWorkingDir:root,
   });
   const source = '<!doctype html><title>Probe</title><script>' + bundle.outputFiles[0].text + '</script>';

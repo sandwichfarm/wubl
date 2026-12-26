@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { acidPcmSha256, bassline, config, counts, events, schedule } from './fixture.mjs';
 import { collect, journal, options } from './journal.mjs';
-import { summarize } from './report.mjs';
+import { cleanLive, summarize } from './report.mjs';
 import { timings, verifyParity } from './workbench.mjs';
+import { acidSchedule } from '../standalone/order.mjs';
+import { revisions } from '../standalone/plan.mjs';
+import { syntheticAcid } from './test-inputs.mjs';
 
 const metadata = {
   buildHash: 'b'.repeat(64),
@@ -64,10 +67,20 @@ test('nearest rank and deadline counts use the original unrounded measurements',
   assert.throws(() => timings({ readyMs: 1, rounds: [] }));
 });
 
+test('the live window requires a full four seconds of guest completions and the declared lead', () => {
+  const row = synthetic(schedule()[0]);
+  assert.equal(cleanLive(row),true);
+  for (const change of [{minBlocks:374},{leadFrames:0},{leadFrames:2433},{masked:true},
+    {healthEvents:1},{routing:{...row.routing,lostBlocks:1}}]) {
+    assert.equal(cleanLive({...row,...change}),false);
+  }
+});
+
 test('never silently relaxes preflight tolerances or accepts a partial score', () => {
   const parity = { peak: 0.3, maxError: 0, samples: 384000, different: 0, pcmSha256: acidPcmSha256 };
   verifyParity(parity);
-  for (const mutation of [{ peak: 0 }, { samples: 0 }, { maxError: 1.01e-6 }, { different: 1 }, { pcmSha256: null }]) {
+  for (const mutation of [{ peak: 0 }, { peak:Infinity }, { samples: 0 }, { maxError: 1.01e-6 }, { maxError:1e-7 },
+    { maxError:null }, { maxError:-1 }, { different: 1 }, { pcmSha256: null }]) {
     assert.throws(() => verifyParity({ ...parity, ...mutation }));
   }
 });
@@ -108,19 +121,33 @@ test('rejects fallback, repeated rows, corrupt identity proofs and divergent exp
   fail(rows);
 });
 
-test('the earlier of operator deadline and 20 minutes wins, and output cannot overwrite assets', () => {
-  const dir = join(tmpdir(), 'acid-test');
+test('the earlier of operator deadline and 35 minutes wins, and output cannot overwrite assets', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'acid-test-'));
+  t.after(() => rmSync(dir, { recursive:true, force:true }));
   const env = {
-    OUT: join(dir, 'raw.jsonl'), TEST_RUN_DIR: dir, DIST: join(dir, 'studio'), CHANNEL: 'chromium',
+    OUT: join(dir, 'raw.jsonl'), TEST_RUN_DIR: dir, CHANNEL: 'chromium',
+    FLOW_ACID_PLAN:join(dir, 'acid-plan.json'), FLOW_CONFIG:join(dir, 'builds.json'),
     FLOW_DEADLINE_UNIX_MS: '10000000', FLOW_MATRIX: '1', WUBL_BENCH_HARDWARE: '0',
     WUBL_TEST_CLOCK: '1', WUBL_TEST_HIDDEN: '1',
   };
-  assert.equal(options(env, 1000).deadline, 1201000);
+  const builds = {};
+  for (const id of ['A','D','I']) {
+    const root = join(dir, id), dist = join(root, 'studio');
+    builds[id] = { root, dist, revision:revisions[id] ?? 'd'.repeat(40) };
+    env['DIST_' + id] = dist;
+    env['ROOT_' + id] = root;
+  }
+  writeFileSync(env.FLOW_CONFIG, JSON.stringify({ builds }));
+  writeFileSync(env.FLOW_ACID_PLAN, JSON.stringify(acidSchedule()));
+  assert.equal(options(env, 1000).deadline, 2101000);
   assert.equal(options({ ...env, FLOW_DEADLINE_UNIX_MS: '1500' }, 1000).deadline, 1500);
-  for (const mutation of [{ FLOW_DEADLINE_UNIX_MS: '1000' }, { OUT: join(env.DIST, 'raw') },
+  for (const mutation of [{ FLOW_DEADLINE_UNIX_MS: '1000' }, { OUT: join(env.DIST_A, 'raw') },
+    { ROOT_I:env.ROOT_D }, { DIST_D:env.DIST_A }, { FLOW_CONFIG:null },
     { WUBL_BENCH_HARDWARE: '1' }, { FLOW_MATRIX: '' }, { CHANNEL: 'other' }]) {
     assert.throws(() => options({ ...env, ...mutation }, 1000));
   }
+  writeFileSync(env.FLOW_ACID_PLAN, JSON.stringify(acidSchedule().reverse()));
+  assert.throws(() => options(env, 1000), /frozen order/);
 });
 
 function simulatedPower() {
@@ -164,4 +191,42 @@ test('switching to battery keeps the partial result and stops before another pro
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'interrupted');
   assert.equal(rows[0].after.power, 'battery');
+});
+
+test('all 150 fresh launches must retain the right build, work, PCM, order and two drains', async () => {
+  const builds = Object.fromEntries(['A','D','I'].map(id =>
+    [id, { revision:revisions[id], browser:{ buildHash:createHash('sha256').update(id).digest('hex') } }]));
+  const { metadata, rows } = syntheticAcid(builds);
+  const report = summarize(rows, metadata);
+  assert.equal(report.trials, 150);
+  assert.equal(report.results.length, 25);
+  assert.equal(report.comparisons.length, 35);
+  for (const cell of report.comparisons.filter(r => r.pair === 'AI')) {
+    for (const phase of ['round','firstExport','export']) {
+      assert.equal(cell[phase].medianPct, 100);
+      assert.equal(cell[phase].favorable, 6);
+      assert.equal(cell[phase].gainThresholdOnly, true);
+    }
+  }
+  for (const change of [{ processPath:'another' }, { firstExportMs:null }, { exportFrames:191999 }, { stage:'live' },
+    { roundMs:rows[0].roundMs+1e-7 }, { pcmSha256:'0'.repeat(64) }, { semanticLayoutHash:'9'.repeat(64) }, { status:'failed' }]) {
+    assert.throws(() => summarize([{ ...rows[0], ...change }, ...rows.slice(1)], metadata));
+  }
+  for (const change of [{clockStepMs:null},{sink:'speakers'},{launchOptions:{chromiumSandbox:false}}]) {
+    const altered = structuredClone(metadata);
+    Object.assign(altered.builds.A.host,change);
+    assert.throws(() => summarize(rows,altered));
+  }
+  for (const change of [{scoreHash:'0'.repeat(64)}, {pairs:1}, {config:{...config,warm:0}}, {counts:[1]}]) {
+    const altered = structuredClone(metadata);
+    Object.assign(altered.builds.I,change);
+    assert.throws(() => summarize(rows,altered));
+  }
+  const unsafe = structuredClone(metadata);
+  unsafe.builds.D.host.launchOptions.args.push('--no-sandbox');
+  assert.throws(() => summarize(rows,unsafe));
+  const output = [];
+  await collect({ metadata, log:{ append:row => output.push(row) }, signal:new AbortController().signal,
+    sample:simulatedPower(), run:row => assert.equal(row.buildHash, rows[output.length].buildHash) });
+  assert.deepEqual(output.map(r => [r.arm,r.status]), rows.map(r => [r.arm,r.status]));
 });

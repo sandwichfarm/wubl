@@ -10,7 +10,6 @@ version = "0.1.0"
 name = "wubl-diag-examples"
 version = "0.1.0"
 dependencies = [
- "flow-guest",
  "wubl-flow-device",
 ]
 

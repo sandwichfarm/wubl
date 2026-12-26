@@ -28,12 +28,16 @@ test('measures startup replies and reports starvation observation bounds',()=>{
   const t={now:0}, f=fixture(t), {st,sessions}=f;
   try {
     const original=st.scheduler.next;
+    const checked=new Float32Array(1024);
+    let forwarded;
+    st.onBlock=(_s,_m,pcm)=>{forwarded=pcm;};
     installStartup();
     st.onAudio({t:'meters',frame:256,starved:Array(73).fill(0)});
     t.now=100; st.scheduler.next();
     st.jobs.set('0:512',{stage:0});
     t.now=101; st.sendRender(sessions[0],{t0:512});
-    t.now=110; st.onBlock(sessions[0],{t0:512,frames:512,ms:3});
+    t.now=110; st.onBlock(sessions[0],{t0:512,frames:512,ms:3},checked);
+    assert.equal(forwarded,checked);
     st.jobs.set('0:512',{stage:1});
     t.now=111; st.sendRender(sessions[1],{t0:512});
     t.now=115; st.onBlock(sessions[1],{t0:512,frames:512,ms:2});
