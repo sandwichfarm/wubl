@@ -172,6 +172,9 @@ class Snapshot {
 
 /** Only for the exceptional, page-local channel replacement queue. Every
  * allocation is charged before its copy. A refusal aborts the whole queue. */
-export function recoverySnapshot(message: unknown, remaining: number) {
+export function recoverySnapshot(
+  message: unknown,
+  remaining: number,
+): { payload: unknown; bytes: number } {
   return new Snapshot(remaining).run(message);
 }
