@@ -1,0 +1,49 @@
+{
+  "completed": "2026-12-26T23:23:27.304460+00:00",
+  "commands": {
+    "state": {
+      "exit": 0,
+      "sha256": "ce8aad5fc27b1dabfdfeec87ee733cd9fa0a6cd68da9a3a463b4158e0de71103"
+    },
+    "pins3": {
+      "exit": 0,
+      "sha256": "222dd14705590945a192dd4a14078e7c49c16f04d33b317d0f94add144b9274a"
+    },
+    "desktop-qual": {
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "conformance": {
+      "exit": 0,
+      "sha256": "f3f6244e4521337a0eabd03e3da8834c6523108c1dabd951fc3267f98e787d57"
+    },
+    "processor-parity": {
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "package": {
+      "exit": 0,
+      "sha256": "a74b73047c90536356cfd24741da2168fd0967c2e4324e1bb12b3d9b4958152b"
+    },
+    "stage-bound": {
+      "exit": 0,
+      "sha256": "bb6fa4a75d7c01841af9142e4d5e532e742192531d64f0758811aa592b514578"
+    },
+    "rust-build": {
+      "exit": 0,
+      "sha256": "c6472b369ff959f7e835927d159103c95810383979d8b2333f282250c37fee3f"
+    }
+  },
+  "statementHits": 224,
+  "statements": 224,
+  "branchesHit": 58,
+  "branches": 61,
+  "lineHits": 133,
+  "lines": 133,
+  "focused": 96,
+  "saturate": 17,
+  "comparison": 1224720,
+  "rejectedPlacementCountPerBrowser": 53,
+  "initialFailure": "Original equal-channel process count was 1024 for 512 frames.",
+  "scope": "Corrected historical range. The 79–88% stated in the plan spans both hosts. Desktop was 79.71–83.62%. Restoring the relative logical cursor takes up to 22 previous inputs and their recorded curve values. The physical locations can differ. The first proposed protected modifiers would change eight unrelated documents during minification. No such changes remain."
+}

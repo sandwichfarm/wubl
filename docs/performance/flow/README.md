@@ -4,7 +4,9 @@
 
 **[The first follow-up fixed a separate export regression](round1/).** In four matched pairs on the same 64-device iframe project, the median warm export fell from 4.30 s to 2.75 s. All 16 WAV files matched. Application CPU time for the warm export fell 45.33% while peak physical memory rose 3.43%. This compares the same FLOW build before and after the planner fix. Original INC took 4.18–4.21 s in earlier runs of this scene.
 
-## Registered study before the follow-up
+**[The second follow-up failed playback and was rejected](round2/).** A JavaScript Saturate change reduced whole-application CPU per second of audio by 14.20–15.46% in three usable desktop pairs. In the fourth candidate run, 13 consecutive quanta lacked the complete mix. The draft keeps the original effect. Neither follow-up establishes a routing advantage.
+
+## Registered study before the follow-ups
 
 | Observed outcome | Original JavaScript INC → corrected JavaScript FLOW | Qualification |
 | --- | --- | --- |

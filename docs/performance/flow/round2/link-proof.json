@@ -1,0 +1,27 @@
+{
+  "sweep": "047bf134a66d3161a17e25a477b1face6ae6a9619c0c298546bd4d1508f05935",
+  "imports": [
+    "./throttle-targets.mjs",
+    "./production-config.mjs",
+    "./startup.mjs",
+    "./clock-proof.mjs",
+    "./native-timing.mjs",
+    "./probe.mjs",
+    "../standalone/capacity-session.mjs",
+    "./playback-window.mjs",
+    "./profile.mjs",
+    "./groove.mjs",
+    "./output-trace.mjs",
+    "node:fs",
+    "node:path",
+    "../../../packages/engine/src/mix.ts",
+    "./artifacts.mjs",
+    "../standalone/chains.mjs",
+    "./session-status.mjs",
+    "./lib.mjs",
+    "../../../apps/desktop/test/session.mjs"
+  ],
+  "RING_TRACKS": 64,
+  "RINGS": 73,
+  "engine": "c0273cbbccf703d78c2e8f8420fbceee9b29288a774e2e5841acf90011f6d7db"
+}

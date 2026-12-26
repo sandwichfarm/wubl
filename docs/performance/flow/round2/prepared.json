@@ -1,0 +1,300 @@
+{
+  "workload": "Desktop 64, 32 Acid → Saturate chains, 15 s steady, locked 40 ms, simulated driver within I only",
+  "seal": "9b6843c365e85dcd56cc3f6d04694a9dfe72376f6b22485d45dc17b28fa17101",
+  "registration": {
+    "format": 1,
+    "baseline": {
+      "report": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1",
+      "journal": "7f258254d94f1a182895f6d7c322ba197b749e3351d47272a739f4bcf3c937c8",
+      "plan": "e042f8206abbde6d0b034c380d9fe2be5073f9923932467e63355eea81cf16eb",
+      "registration": "9f6eda6f9002b5ed7e886f0376f2f85021421263fa87c3136a7c53e054ffa5ee",
+      "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+      "before": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+      "reference": "fa3ca1efecafb8e0f45214231946558a649013c0239f7873a3a77551c1fa6c6b",
+      "layout": "d113b2675507c660a687e6afa3c98a653fc8f9f55c880520a5eae72771368325",
+      "semantic": "b027437386c23a13cf0d7bf53ed3a70908124b081eb673d686691605eb9a85f0",
+      "acid": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+      "saturate": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+      "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+      "firstSeal": "38ca9c3d7368804beb81c77daa7dffbc3a56182c91fb5fbb7490d057aa3844f5",
+      "firstReceipt": "983885b4b4b0cfbaa01e48f1e658c8545c8550f7505e02cf423a8bd17c0664a5"
+    },
+    "operator": "7a27e3349b7fb7171a724e43df17a49871cc0880268d11d5778cf5a354f0b247",
+    "plan": "80055dc0456772fda7bc3f531d8360cda7a84a07a8837b966f5cd6545e3f4592",
+    "treatments": "e118f75fd27be8eac57a7868d3f3f254a05968a2fb7493910e47098d894d4216",
+    "proof": {
+      "changed": [
+        "devices/fx-saturate/src/device.ts",
+        "devices/fx-saturate/test/channel-history.test.ts",
+        "packages/device/src/dsp-more.ts"
+      ],
+      "differences": [
+        "apps/studio/src/generated/device-pins.ts",
+        "apps/studio/src/generated/devices.ts",
+        "devices/fx-saturate/src/device.ts",
+        "devices/fx-saturate/test/channel-history.test.ts",
+        "packages/device/src/dsp-more.ts",
+        "packages/host/src/generated/device-policies.ts"
+      ],
+      "afterFiles": {
+        "devices/fx-saturate/src/device.ts": "f3642643c1cc0bbaf7ec5231b9b701cd9fe39ea4805157b938680ab4d0d1ff5b",
+        "devices/fx-saturate/test/channel-history.test.ts": "d23b0fc4d35ea69746a1518abfa7f75c51da8073e8fd8c3dbf6124e2f1605157",
+        "packages/device/src/dsp-more.ts": "1160087efe69a99400134f6a3d6634b835c298ac4863f3dbb0454bedc8e4b82a"
+      },
+      "provenance": {
+        "before": {
+          "pin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+          "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+          "others": "7dc512df0cd2c3723cfe730a45bfb7ffacbfe0ecfe9b10890b38cd79bc401931",
+          "otherRegistry": "80ca3b0597ad2a695860da1245e4823de26cb82f521e1ca73957438e78e9940a",
+          "files": {
+            "apps/studio/src/generated/device-pins.ts": "67f04f5509eba46a9622a45d9fcac721df4c7ed0f8701fd05eb5271324a37a5a",
+            "apps/studio/src/generated/devices.ts": "4916fb7f412819ddc852d741bfecfe7324eaf727140830b02d03e4ed18d81e45",
+            "packages/host/src/generated/device-policies.ts": "2a8e2d39124a4019636db88c5d1af4bcb2c4a3df33df858f2f1b76ca7d08932a"
+          }
+        },
+        "after": {
+          "pin": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9",
+          "script": "23baf871a2c2bd7a83392d331b65b1a6f883d1e35ab9fa83bf1ec5581d6b9d3e",
+          "others": "7dc512df0cd2c3723cfe730a45bfb7ffacbfe0ecfe9b10890b38cd79bc401931",
+          "otherRegistry": "80ca3b0597ad2a695860da1245e4823de26cb82f521e1ca73957438e78e9940a",
+          "files": {
+            "apps/studio/src/generated/device-pins.ts": "65316b49277978e374d7d2970fc404fa30d26a1f5dbbd5ffdd64f7b647c0f63c",
+            "apps/studio/src/generated/devices.ts": "20688dbb641138ed3c592dab1ed47fc7663f106df182af499426e9378bf268f2",
+            "packages/host/src/generated/device-policies.ts": "139cc97785fe4ee98a1e5b6a1327cd25c62326fdf576248f2ce000a4fd2dadff"
+          }
+        }
+      },
+      "inventory": [
+        "6da8f19cd9b8d5b0d29d9ecbc6976a452503e42374ee5d7833c1b3b5af94872f",
+        "445b0afb97120644cf2cee41f2c8817e17dc701510bcc5db0c19654a1a4cec34"
+      ]
+    }
+  },
+  "startUnixMs": 1798326796688,
+  "deadlineUnixMs": 1798329496688,
+  "orders": [
+    "ab",
+    "ba",
+    "ba",
+    "ab"
+  ],
+  "recipe": {
+    "entry": "tests/bench/sweep/sweep.mjs",
+    "args": [
+      "64",
+      "1",
+      "15",
+      "lock"
+    ],
+    "env": {
+      "ARM": "I",
+      "TRIAL": "1",
+      "TARGET": "desktop",
+      "CHANNEL": "chromium",
+      "LAYOUT": "acid",
+      "WUBL_TEST_CLOCK": "1",
+      "WUBL_TEST_HIDDEN": "1",
+      "WUBL_BENCH_HARDWARE": "0",
+      "FLOW_WORKER_MODE": "policy",
+      "FLOW_RELAY": "0",
+      "FLOW_MATRIX": "1",
+      "FLOW_STEADY_MS": "15000"
+    }
+  },
+  "jobs": [
+    {
+      "id": "round-2-1-after",
+      "trial": 1,
+      "variant": "after",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-1-before",
+      "trial": 1,
+      "variant": "before",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-2-before",
+      "trial": 2,
+      "variant": "before",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-2-after",
+      "trial": 2,
+      "variant": "after",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-3-before",
+      "trial": 3,
+      "variant": "before",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-3-after",
+      "trial": 3,
+      "variant": "after",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-4-after",
+      "trial": 4,
+      "variant": "after",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    },
+    {
+      "id": "round-2-4-before",
+      "trial": 4,
+      "variant": "before",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "desktop",
+      "kind": "capacity",
+      "count": 64
+    }
+  ],
+  "approvedHypothesis": {
+    "round": 2,
+    "baseline": 0,
+    "target": "desktop",
+    "kind": "capacity",
+    "count": 64,
+    "workload": "Desktop 64, 32 Acid → Saturate chains, 15 s steady, locked 40 ms, simulated driver within I only",
+    "orders": [
+      "ab",
+      "ba",
+      "ba",
+      "ab"
+    ],
+    "startUnixMs": 1798326796688,
+    "deadlineUnixMs": 1798329496688,
+    "hypothesis": "At 64, Studio's iframe renderer main used 79–88% of a core on desktop. At 96 it saturated and delivered no complete steady frames. Acid drives Saturate with equal left and right input histories. Skipping the duplicate oversampler work while they remain identical should reduce whole-application CPU per delivered audio second at 64. This is a guest DSP experiment, separate from the transport comparison.",
+    "change": "Only in Saturate, compute the wet oversampler once while both input histories since creation or panic are exactly equal. On first divergence transfer filter history and cursors to preallocated private right state before consuming either sample. Run both channels thereafter until panic. Preserve independent dry, tone, DC and ramp processing, gate logic, placement, driver and clock. No compiled guest substitution.",
+    "files": [
+      "devices/fx-saturate/src/device.ts",
+      "devices/fx-saturate/test/channel-history.test.ts",
+      "packages/device/src/dsp-more.ts"
+    ],
+    "evidence": {
+      "path": "report.json",
+      "sha256": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1"
+    },
+    "processor": {
+      "kind": "fx-saturate",
+      "before": {
+        "pin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+        "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d"
+      },
+      "after": {
+        "pin": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9",
+        "script": "23baf871a2c2bd7a83392d331b65b1a6f883d1e35ab9fa83bf1ec5581d6b9d3e"
+      },
+      "review": "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b"
+    },
+    "decision": "Retain the isolated guest change only with four eligible pairs, clean playback and unchanged required PCM in all four, at least three favorable whole-application CPU directions, paired median CPU savings per delivered second of at least 5%, the registered deadline margin met, regression checks and independent review. This short desktop series cannot replace W8 or prove an INC or routing advantage.",
+    "checks": [
+      {
+        "name": "Independent DSP and equivalence review",
+        "passed": true,
+        "sha256": "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b"
+      },
+      {
+        "name": "Three-browser exact placement, paired samples and denials",
+        "passed": true,
+        "sha256": "d53980d00f5b5b8b894b810e73489fcd025481049132e9b578cdd39cc6b02a9e"
+      },
+      {
+        "name": "All 53 generated identities rebuilt and checked",
+        "passed": true,
+        "sha256": "4b880ef0b22f1245d4372f157285b2aa6ab72f3dfb1d92a0ca27ccd39005869e"
+      },
+      {
+        "name": "Only one document and matching script changed",
+        "passed": true,
+        "sha256": "4d7be2f5f07c28074ef06fd6e1a8e1015b82d3f2ba3e4c4db325ac91f5a553cd"
+      },
+      {
+        "name": "Six browser bases with all four projection orders",
+        "passed": true,
+        "sha256": "b5a2be28e269b2d06b429f4d05c05e50fa75dad97d68b4f5609384b434cba8f5"
+      },
+      {
+        "name": "Packaged native simulation on four routes",
+        "passed": true,
+        "sha256": "a5567aebc7c992656d90d07b76e1e29cd682f1c9ac804ede1a0b547810200b24"
+      },
+      {
+        "name": "Exact old and new PCM at six rates across 972 cases",
+        "passed": true,
+        "sha256": "d76ebacbf91689a2d17ada50e0cdfe4949579a414f93d86a4117c7a963c73a6f"
+      },
+      {
+        "name": "Regression suite and 133 executable guest lines",
+        "passed": true,
+        "sha256": "f704ae762a51e91e5c6cbb0cfb20cee3be30f8ecf932061a1e8570261b089670"
+      },
+      {
+        "name": "Full V8 statement maps for Saturate",
+        "passed": true,
+        "sha256": "582b0e7bd02af8781b287499f69e8c75198d438557c5132f7f275dfa6a803383"
+      }
+    ],
+    "registrationSha256": "5941ec0c9e64748eb06dc3019a899b2d02c4b41df64283877e5938f92f67d42a",
+    "initialPlanSha256": "37a0b7bffa5d012dd00bf3da1cdd76936496cfaa9c1d31af90dd901a9937c7c2"
+  },
+  "revisions": [
+    "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+    "2f7e697d516ec7755f9422cb3e79e804c535d8aa"
+  ],
+  "builds": [
+    "3871bac0c6d63a38e4dbb168fa0862b903ac607c6c25cd096d09aec7330c901b",
+    "4c07664f863228ddec3d92ffec2581938817fc7a6adff2cbcc30ce6e56b5f3ed"
+  ]
+}

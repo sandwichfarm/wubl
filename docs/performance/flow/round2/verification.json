@@ -1,0 +1,20 @@
+{
+  "failed-launches": {
+    "identical": 2,
+    "files": 3,
+    "journalOriginal": "1365e035a1b43df6e5419927ea70096d844f7aa9d4b25c6073221be72b916520",
+    "journalPublic": "fa892dfb6bb5eedcde3fed747c23d33bc38a4b12ced91ae21c1ff567878b3160",
+    "result": "c8d5997d81c3a19b4a7bdc4894df9db9a5a6a30e70a2a556bf61e1b71588ca44",
+    "start": 1798327455243,
+    "end": 1798327456014
+  },
+  "export-2": {
+    "identical": 42,
+    "files": 43,
+    "journalOriginal": "15a9b2c2b7a08238078cb932bd3b84a66d54cd8fa2df086331084ac552a1944d",
+    "journalPublic": "7116788ad60a7eaa08e6e22af664738ef9eccb50355505fb00c90414ad1d8e19",
+    "result": "d5a26c4d854e1fb8e29875e133ee6d0583841f162b9aae1ebc79a8a5f3673809",
+    "start": 1798327661362,
+    "end": 1798327834291
+  }
+}

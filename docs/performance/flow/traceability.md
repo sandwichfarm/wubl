@@ -11,6 +11,7 @@ The [operator](../../../tests/bench/standalone/README.md) compares **I**, correc
 | Decision | Change | Regression | Evidence |
 | --- | --- | --- | --- |
 | 05, 06, 13 · preserve ordering, bounded credit and offline grouping | [Refill the bounded window on enough completed rows for a span](../../../apps/studio/src/audio/studio.ts) | [Separate terminal replies, cancellation and all four projection orders](../../../apps/studio/test/offline-delivery.test.ts) | [Four matched Web pairs](round1/) and [independent review](round1/review.md). Warm WAV throughput rose 56.60% and peak RSS rose 3.91% against W8. No live or route decision changed. |
+| 10, 25, 26 · qualify the exact guest identity and preserve deadlines | [Second optimization round](round2/) with a single changed JavaScript effect, excluded from production | [Six rates and 972 binary32 comparisons](round2/parity.json), [three browser placements](round2/real-processor.jsonl) and [all projection orders](round2/graphs.jsonl) | [Reject](round2/decision.md). Three usable CPU pairs improved. A [52.7 ms dispatch gap](round2/failure.md) preceded incomplete mix delivery in the fourth candidate. |
 
 ## Application results
 

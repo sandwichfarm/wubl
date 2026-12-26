@@ -1,0 +1,74 @@
+{
+  "seal": "9b6843c365e85dcd56cc3f6d04694a9dfe72376f6b22485d45dc17b28fa17101",
+  "stopped": "1365e035a1b43df6e5419927ea70096d844f7aa9d4b25c6073221be72b916520",
+  "missing": "8398c8d957b6f6d884c0220fde297dd5f543281e17325c87e44e6f025acdb7d0",
+  "stop": 1798328355243,
+  "at": 1798327661219,
+  "jobs": [
+    {
+      "original": "round-2-1-after",
+      "begin": 1798327455243,
+      "end": 1798327455337,
+      "replacement": "round-2-1-after",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-1-before",
+      "begin": 1798327455338,
+      "end": 1798327455431,
+      "replacement": "round-2-1-before",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-2-before",
+      "begin": 1798327455432,
+      "end": 1798327455525,
+      "replacement": "round-2-2-before",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-2-after",
+      "begin": 1798327455526,
+      "end": 1798327455626,
+      "replacement": "round-2-2-after",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-3-before",
+      "begin": 1798327455627,
+      "end": 1798327455723,
+      "replacement": "round-2-3-before",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-3-after",
+      "begin": 1798327455723,
+      "end": 1798327455819,
+      "replacement": "round-2-3-after",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-4-after",
+      "begin": 1798327455820,
+      "end": 1798327455916,
+      "replacement": "round-2-4-after",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    },
+    {
+      "original": "round-2-4-before",
+      "begin": 1798327455917,
+      "end": 1798327456014,
+      "replacement": "round-2-4-before",
+      "limit": 1,
+      "reason": "Node static ESM import failure before Electron"
+    }
+  ],
+  "wrapper": "b0a4aec963c26581202c84ead581b5b8c5f863ad365d7d18e0749d6ac95b0962"
+}
