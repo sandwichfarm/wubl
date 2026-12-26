@@ -93,3 +93,36 @@ it('avoids scheduling a timer if a synchronous flush already made room', () => {
   expect(watch.waitForRow(1)).toBeUndefined();
   watch.dispose();
 });
+
+it('refills an offline span after separate terminal replies without expanding the render window', async () => {
+  const echo = device('fx-saturate', 'iframe');
+  const { studio } = rig(playable(voice, [echo]));
+  const source = await attach(studio, voice, { ...instrument, transport: 'flow', offlineSpans: true });
+  const sink = await attach(studio, echo, { ...instrument, role: 'effect' });
+  const replies: Render[] = [], widths: number[] = [];
+  source.respond(m => {
+    widths.push(m.frames / BLOCK);
+    return new Float32Array(m.frames * 2).fill(0.25);
+  });
+  sink.respond(m => { replies.push(m); return undefined; });
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  const file = studio.renderBuffers(song, 0, whole);
+  await vi.advanceTimersByTimeAsync(0);
+  const initial = widths.length;
+  const depth: number[] = [];
+  while (replies.length) {
+    depth.push(replies.length);
+    const { t0, frames } = replies.shift()!;
+    sink.reply({ type: 'block', t0, frames, pcm: new Float32Array(frames * 2).fill(0.125) });
+    // The next terminal reply is a separate task, like a reply from the master bus.
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  const result = await file;
+  expect(depth.slice(0, 9)).toEqual([33, 32, 31, 30, 29, 28, 27, 26, 33]);
+  expect(Math.max(...depth)).toBe(33);
+  expect(widths[initial]).toBe(8);
+  expect(widths.reduce((sum, width) => sum + width, 0)).toBe(depth.length);
+  expect(result.pcm[0]!.some(x => x > 0)).toBe(true);
+  expect(result.skipped).toEqual([]);
+  expect([source.session.outstanding, sink.session.outstanding]).toEqual([0, 0]);
+});
