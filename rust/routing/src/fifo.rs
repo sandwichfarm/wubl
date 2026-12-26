@@ -11,6 +11,11 @@ pub struct Capture {
     target: usize,
     max: usize,
     primed: bool,
+    // From the last successful read. Missed intervals advance the requested
+    // input position. Hard overflow may already have advanced the ring head.
+    offset: Option<f64>,
+    recovering: bool,
+    pub discarded_frames: f64,
     pub underflows: f64,
     pub overflows: f64,
 }
@@ -26,6 +31,9 @@ impl Capture {
             target,
             max,
             primed: false,
+            offset: None,
+            recovering: false,
+            discarded_frames: 0.,
             underflows: 0.,
             overflows: 0.,
         }
@@ -39,6 +47,27 @@ impl Capture {
         self.start = 0;
         self.len = 0;
         self.primed = false;
+        self.offset = None;
+        self.recovering = false;
+    }
+
+    /// A newly connected reader inherits the ordinary live queue, never
+    /// the skipped frames or hard-overflow credit of a previous timeline.
+    pub fn rebase(&mut self) {
+        self.offset = None;
+        self.recovering = false;
+        self.primed |= self.len >= self.target;
+    }
+
+    /// The output clock skipped an interval. Keep the existing capture epoch
+    /// only after the first real read and never apply an overflow cut twice.
+    pub fn resume(&mut self, frames: f64) -> bool {
+        let Some(offset) = &mut self.offset else {
+            return false;
+        };
+        *offset += frames;
+        self.recovering |= *offset > 0.;
+        *offset > 0.
     }
 }
 
@@ -51,6 +80,9 @@ impl Capture {
         let mut skip = 0;
         if self.len + frames > self.max {
             self.overflows += 1.;
+            if let Some(offset) = &mut self.offset {
+                *offset -= (self.len + frames).saturating_sub(self.target) as f64;
+            }
             let retain = self.len.min(self.target.saturating_sub(frames));
             self.start = (self.start + self.len - retain) % cap;
             self.len = retain;
@@ -59,7 +91,7 @@ impl Capture {
         }
         let offset = (self.start + self.len) % cap;
         self.len += frames;
-        self.primed |= self.len >= self.target;
+        self.primed |= !self.recovering && self.len >= self.target;
         let (before, after) = self.samples.split_at_mut(offset * 2);
         let first = after.len().min(frames * 2);
         (
@@ -69,16 +101,55 @@ impl Capture {
         )
     }
 
-    /// Check readiness before touching the destination. Consuming a successful
-    /// read does not release the two slices until their caller has copied them.
-    fn consume(&mut self, frames: usize) -> Option<(&[f32], &[f32])> {
-        if self.primed && self.len < frames {
+    fn miss(&mut self, frames: usize) {
+        if self.primed {
             self.primed = false;
             self.underflows += 1.;
         }
-        if !self.primed {
+        if let Some(offset) = &mut self.offset {
+            *offset += frames as f64;
+        }
+    }
+
+    /// A coalesced clock can precede its capture burst. Wait for both the
+    /// usual pre-roll and a complete current block. Preserve alignment across
+    /// short reads until the burst ends and a full pre-roll is seen again.
+    fn align(&mut self, frames: usize) -> bool {
+        let skip = self.offset.unwrap_or_default() as usize;
+        let required = skip.saturating_add(frames);
+        if required > self.max {
+            // The interval can no longer be identified inside this ring.
+            // Report the loss and require a fresh pre-roll instead of waiting forever.
+            self.miss(frames);
+            self.discarded_frames += self.len as f64;
+            self.clear();
+            return false;
+        }
+        if self.len < required || (!self.primed && self.len < self.target) {
+            self.miss(frames);
+            return false;
+        }
+        self.primed = true;
+        self.recovering = skip != 0 || self.len < self.target;
+        if skip != 0 {
+            self.start = (self.start + skip) % (self.samples.len() / 2);
+            self.len -= skip;
+            self.discarded_frames += skip as f64;
+        }
+        true
+    }
+
+    /// Check readiness before touching the destination. Consuming a successful
+    /// read does not release the two slices until their caller has copied them.
+    fn consume(&mut self, frames: usize) -> Option<(&[f32], &[f32])> {
+        if self.recovering && !self.align(frames) {
             return None;
         }
+        if !self.primed || self.len < frames {
+            self.miss(frames);
+            return None;
+        }
+        self.offset = Some(0.);
         let (before, after) = self.samples.split_at(self.start * 2);
         let first = after.len().min(frames * 2);
         self.start = (self.start + frames) % (self.samples.len() / 2);
@@ -205,5 +276,83 @@ mod tests {
         fifo.push(&[0.; 14]);
         assert_eq!(fifo.take(3).unwrap(), [0.; 6]);
         assert_eq!(fifo.overflows, 2.);
+    }
+
+    #[test]
+    fn waits_for_current_capture_and_advances_through_late_silence() {
+        let mut fifo = Capture::new(4, 16);
+        assert!(!fifo.resume(10.));
+        fifo.push(&[0., 0., 1., -1., 2., -2., 3., -3.]);
+        assert_eq!(fifo.take(1).unwrap()[0], 0.);
+        assert!(fifo.resume(4.));
+        let mut dst = [99., -99.];
+        assert!(!fifo.read(&mut dst));
+        fifo.push(&[4., -4., 5., -5.]);
+        assert!(!fifo.read(&mut dst));
+        assert_eq!(dst, [99., -99.]);
+        fifo.push(&[6., -6., 7., -7., 8., -8., 9., -9., 10., -10.]);
+        assert!(fifo.read(&mut dst));
+        assert_eq!(dst, [7., -7.]);
+        assert_eq!(fifo.frames(), 3);
+        assert_eq!(fifo.discarded_frames, 6.);
+        assert_eq!((fifo.underflows, fifo.overflows), (1., 0.));
+        fifo.push(&[11., -11.]);
+        assert_eq!(fifo.take(1).unwrap(), [8., -8.]);
+        fifo.clear();
+        assert!(!fifo.resume(6.));
+        assert_eq!(fifo.discarded_frames, 6.);
+    }
+
+    #[test]
+    fn debits_prior_overflow_only_once_and_restarts_safely_beyond_the_ring() {
+        let mut fifo = Capture::new(3, 5);
+        fifo.push(&[0., 0., 1., -1., 2., -2.]);
+        assert!(fifo.take(1).is_some());
+        fifo.push(&[3., -3., 4., -4., 5., -5., 6., -6.]);
+        assert_eq!(fifo.overflows, 1.);
+        assert!(fifo.resume(4.));
+        assert_eq!(fifo.take(1).unwrap(), [5., -5.]);
+        assert_eq!(fifo.discarded_frames, 1.);
+        assert!(fifo.resume(4_294_967_296.));
+        assert!(fifo.take(1).is_none());
+        assert_eq!(fifo.frames(), 0);
+        assert_eq!(fifo.discarded_frames, 2.);
+        fifo.push(&[7., -7., 8., -8.]);
+        assert!(fifo.take(1).is_none());
+        fifo.push(&[9., -9.]);
+        assert_eq!(fifo.take(1).unwrap(), [7., -7.]);
+        assert_eq!((fifo.underflows, fifo.overflows), (1., 1.));
+    }
+
+    #[test]
+    fn pre_roll_overflow_does_not_create_a_read_timeline() {
+        let mut fifo = Capture::new(2, 3);
+        fifo.push(&[0., 0., 1., -1., 2., -2., 3., -3.]);
+        assert!(!fifo.resume(2.));
+        assert_eq!(fifo.take(2).unwrap(), [2., -2., 3., -3.]);
+        assert_eq!(fifo.overflows, 1.);
+        assert_eq!(fifo.discarded_frames, 0.);
+    }
+
+    #[test]
+    fn rebase_keeps_queued_audio_without_old_skip_or_overflow_credit() {
+        let mut fifo = Capture::new(4, 8);
+        fifo.push(&[0., 0., 1., -1., 2., -2., 3., -3.]);
+        assert_eq!(fifo.take(1).unwrap(), [0., 0.]);
+        assert!(fifo.resume(4.));
+        assert!(fifo.take(1).is_none());
+        fifo.push(&[4., -4.]);
+        fifo.rebase();
+        assert!(!fifo.resume(1.));
+        assert_eq!(fifo.take(1).unwrap(), [1., -1.]);
+
+        fifo.push(&[5., -5., 6., -6., 7., -7., 8., -8., 9., -9., 10., -10.]);
+        fifo.rebase();
+        assert!(!fifo.resume(8.));
+        assert_eq!(fifo.take(1).unwrap(), [7., -7.]);
+        assert!(fifo.resume(1.));
+        assert_eq!(fifo.take(1).unwrap(), [9., -9.]);
+        assert_eq!((fifo.underflows, fifo.overflows), (1., 1.));
+        assert_eq!(fifo.discarded_frames, 1.);
     }
 }

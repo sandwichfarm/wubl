@@ -136,10 +136,17 @@ describe('SidechainRouter', () => {
   });
 });
 
-describe('LiveFifo', () => {
-  /** A capture chunk whose left samples count up from `from`. */
-  const chunk = (from: number, n = 128) => { const c = new Float32Array(n * 2); for (let i = 0; i < n; i++) { c[i * 2] = from + i; c[i * 2 + 1] = -(from + i); } return c; };
+/** A capture chunk whose left samples count up from `from`. */
+function chunk(from: number, n = 128) {
+  const pcm = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    pcm[i * 2] = from + i;
+    pcm[i * 2 + 1] = -(from + i);
+  }
+  return pcm;
+}
 
+describe('LiveFifo', () => {
   it('is silent until primed to the target, then gives contiguous audio', () => {
     const f = new LiveFifo(512, 2048);
     f.push(chunk(0, 256));
@@ -210,5 +217,122 @@ describe('LiveFifo', () => {
     f.clear();
     expect(f.frames).toBe(0);
     expect(f.take(0, 128)).toBeNull();
+  });
+});
+
+describe('LiveFifo scheduled restarts', () => {
+  it('resumes only a connected reader and shares the current post-gap block', () => {
+    const f = new LiveFifo(4, 16);
+    const scratch = new Float32Array(2);
+    const base = 2 ** 32;
+    f.resume(0, base);
+    f.push(chunk(0, 9));
+    const retained = f.take(base, 1);
+    f.resume(base - 1, base + 1);
+    f.resume(base + 1, base + 1);
+    f.resume(base + 1, base + 5);
+    f.resume(base + 1, base + 5);
+    expect(f.take(base + 5, 1, scratch)).toBe(scratch);
+    expect(f.take(base + 5, 1)).toBe(scratch);
+    expect(scratch).toEqual(chunk(5, 1));
+    expect(retained).toEqual(chunk(0, 1));
+    expect([f.frames, f.resyncs, f.discardedFrames]).toEqual([3, 1, 4]);
+    f.clear();
+    f.resume(base + 6, base + 9);
+    f.push(chunk(31, 4));
+    expect(f.take(base + 9, 1)).toEqual(chunk(31, 1));
+    expect(f.resyncs).toBe(1);
+  });
+
+  it('keeps quiet during a delayed capture burst and shares silence without consuming twice', () => {
+    const f = new LiveFifo(4, 16);
+    const scratch = chunk(99, 1);
+    f.push(chunk(0, 4));
+    f.take(0, 1);
+    f.resume(1, 5);
+    expect(f.take(5, 1, scratch)).toBeNull();
+    f.push(chunk(4, 6));
+    expect(f.take(5, 1)).toBeNull();
+    expect(scratch).toEqual(chunk(99, 1));
+    expect(f.take(6, 1, scratch)).toEqual(chunk(6, 1));
+    expect([f.underflows, f.overflows, f.discardedFrames, f.frames]).toEqual([1, 0, 5, 3]);
+  });
+
+  it('cancels dormant cuts and clears any prior debt or overflow credit across reader timelines', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 4));
+    f.take(0, 1);
+    f.resume(1, 5);
+    f.push(chunk(4, 4));
+    expect(f.take(6, 1)).toEqual(chunk(1, 1));
+    expect([f.resyncs, f.discardedFrames]).toEqual([0, 0]);
+    f.resume(7, 15);
+    expect(f.take(15, 1)).toBeNull();
+    f.push(chunk(8, 2));
+    expect(f.take(17, 1)).toEqual(chunk(2, 1));
+    expect([f.resyncs, f.discardedFrames, f.underflows]).toEqual([1, 0, 1]);
+    f.push(chunk(10, 12));
+    expect(f.take(19, 1)).toEqual(chunk(18, 1));
+    f.resume(20, 22);
+    expect(f.take(22, 1)).toEqual(chunk(21, 1));
+    expect([f.overflows, f.discardedFrames]).toEqual([1, 2]);
+  });
+
+  it('commits coalesced jumps only at the accepted frontier and keeps the previous cached subscriber', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 11));
+    const first = f.take(0, 1);
+    f.resume(1, 5);
+    f.resume(5, 7);
+    expect(f.take(0, 1)).toBe(first);
+    expect(f.resyncs).toBe(0);
+    expect(f.take(7, 1)).toEqual(chunk(7, 1));
+    expect([f.resyncs, f.discardedFrames, f.frames]).toEqual([1, 6, 3]);
+    f.resume(8, 11);
+    f.clear();
+    f.push(chunk(40, 4));
+    expect(f.take(11, 1)).toEqual(chunk(40, 1));
+    expect(f.resyncs).toBe(1);
+  });
+
+  it('requires fresh pre-roll when capture never catches the missed intervals', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 4));
+    f.take(0, 1);
+    f.resume(1, 5);
+    expect(f.take(5, 1)).toBeNull();
+    for (let i = 1; i < 16; i++) {
+      f.push(chunk(i + 3, 1));
+      expect(f.take(5 + i, 1)).toBeNull();
+    }
+    f.push(chunk(19, 1));
+    expect(f.take(21, 1)).toEqual(chunk(16, 1));
+    expect([f.underflows, f.overflows, f.discardedFrames, f.frames]).toEqual([1, 0, 15, 3]);
+  });
+
+  it('can play the exact requested interval with no reserve and reports the next starvation', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 4));
+    f.take(0, 1);
+    f.resume(1, 5);
+    f.push(chunk(4, 2));
+    expect(f.take(5, 1)).toEqual(chunk(5, 1));
+    expect([f.frames, f.underflows, f.discardedFrames]).toEqual([0, 0, 4]);
+    expect(f.take(6, 1)).toBeNull();
+    f.push(chunk(6, 5));
+    expect(f.take(7, 1)).toEqual(chunk(7, 1));
+    expect([f.frames, f.underflows, f.discardedFrames]).toEqual([3, 1, 5]);
+  });
+
+  it('keeps an independent ordinary underflow out of a later restart', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 4));
+    f.take(0, 4);
+    expect(f.take(4, 1)).toBeNull();
+    f.push(chunk(4, 4));
+    expect(f.take(5, 1)).toEqual(chunk(4, 1));
+    f.resume(6, 7);
+    expect(f.take(7, 1)).toEqual(chunk(6, 1));
+    expect([f.frames, f.underflows, f.discardedFrames]).toEqual([1, 1, 1]);
   });
 });

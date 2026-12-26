@@ -696,6 +696,7 @@ export class Studio extends ModuleRouter {
     if (resumedAt !== undefined) {
       if (this.sidechains.pending) this.expireLiveGraph(frame);
       if (this.scheduler.playing) this.skippedBlocks += this.renderLead.skipped(this.scheduler.frontier, resumedAt);
+      this.liveFifo?.resume(this.scheduler.frontier, resumedAt);
       this.scheduler.frontier = resumedAt;
       this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
     }
@@ -1830,9 +1831,8 @@ export class Studio extends ModuleRouter {
   }
 
   /** Live input buffer health, for the UI and tests. */
-  liveStats(): { frames: number; underflows: number; overflows: number } | null {
-    const f = this.liveFifo;
-    return f ? { frames: f.frames, underflows: f.underflows, overflows: f.overflows } : null;
+  liveStats() {
+    return this.liveFifo?.health() ?? null;
   }
 
   // ---------------------------------------------------------------- export

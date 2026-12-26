@@ -353,6 +353,36 @@ describe('worker fallback and sidechain delivery', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it('advances live capture over a real scheduler jump and preserves both the recording and the miss', async () => {
+    const { studio, modules, send } = studioFixture();
+    const recorded: Float32Array[] = [];
+    let capture!: (data: Float32Array, peak: number) => void;
+    vi.spyOn(studio['audio'], 'monitor').mockImplementation(() => {});
+    vi.spyOn(studio['audio'], 'arm').mockImplementation(async receive => { capture = receive; });
+    studio.liveTap = data => recorded.push(data);
+    expect(await studio.enableLive()).toBe(true);
+    for (const s of modules) {
+      s.info.hello = { ...hello, sidechain: true };
+      studio['inputs'][s.info.track] = { kind: 'live' };
+    }
+    const chunks = Array.from({ length: 9 }, (_, i) => new Float32Array(BLOCK * 2).fill(i / 10));
+    for (const chunk of chunks) capture(chunk, 1);
+    studio.scheduler.play(0);
+    studio['pump'](0, BLOCK);
+    studio['pump'](2 * BLOCK, 6 * BLOCK, 5 * BLOCK);
+    expect(studio.skippedBlocks).toBe(4);
+    expect(send).toHaveBeenCalledWith({ t: 'quiet', until: 6 * BLOCK });
+    for (const s of modules) {
+      const sent = vi.mocked(s.handle.send).mock.calls.at(-1)?.[0];
+      expect(sent).toMatchObject({ type: 'render', t0: 5 * BLOCK, sidechain: chunks[5] });
+    }
+    expect(studio.liveStats()).toEqual({
+      frames: 3 * BLOCK, underflows: 0, overflows: 0, resyncs: 1, discardedFrames: 4 * BLOCK,
+    });
+    expect(recorded).toEqual(chunks);
+    recorded.forEach((v, i) => expect(v).toBe(chunks[i]));
+  });
+
   it('snapshots one live block per frame, shares it with both readers and leaves it out of export', () => {
     const { studio, modules, tracks, job } = studioFixture();
     const fifo = studio['liveFifo'] = new LiveFifo(BLOCK);

@@ -96,6 +96,9 @@ export class SidechainRouter {
 export class LiveFifo {
   private readonly capture: Capture;
   private lastTime = NaN;
+  private nextTime = NaN;
+  private resumeFrom?: number;
+  private jumps = 0;
   private last: Float32Array | null = null;
 
   constructor(readonly target: number, readonly max: number = target * 3) {
@@ -103,6 +106,23 @@ export class LiveFifo {
   }
 
   get frames(): number { return this.capture.frames(); }
+  get resyncs(): number { return this.jumps; }
+  get discardedFrames(): number { return this.capture.discarded_frames; }
+
+  /** Report capture loss since arming, including a cut that completed after a late burst. */
+  health() {
+    const { frames, underflows, overflows, resyncs } = this;
+    return { frames, underflows, overflows, ...(resyncs > 0 && { resyncs, discardedFrames: this.discardedFrames }) };
+  }
+
+  /** Only a scheduler restart of the current live reader advances input.
+   * Lead changes, first use and an idle or disconnected reader do not. */
+  resume(from: number, to: number): void {
+    if (from !== this.nextTime || to <= from) return;
+    // Clock jumps can coalesce before any live reader asks for input.
+    this.resumeFrom ??= from;
+    this.nextTime = to;
+  }
   get underflows(): number { return this.capture.underflows; }
   set underflows(n: number) { this.capture.underflows = n; }
   get overflows(): number { return this.capture.overflows; }
@@ -113,9 +133,13 @@ export class LiveFifo {
   /** All subscribers for t0 hear the same block, including a cached silence. */
   take(t0: number, frames: number, destination?: Float32Array): Float32Array | null {
     if (this.lastTime === t0) return this.last;
+    if (this.nextTime !== t0 && Number.isFinite(this.nextTime)) this.capture.rebase();
+    else if (this.resumeFrom !== undefined && this.capture.resume(t0 - this.resumeFrom)) this.jumps++;
+    this.resumeFrom = undefined;
     if (destination?.length === frames * 2) this.last = this.capture.read(destination) ? destination : null;
     else this.last = this.capture.take(frames) ?? null;
     this.lastTime = t0;
+    this.nextTime = t0 + frames;
     return this.last;
   }
 
@@ -123,5 +147,7 @@ export class LiveFifo {
     this.capture.clear();
     this.last = null;
     this.lastTime = NaN;
+    this.nextTime = NaN;
+    this.resumeFrom = undefined;
   }
 }

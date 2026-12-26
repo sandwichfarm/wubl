@@ -1,6 +1,7 @@
 import { HorizonPolicy } from './horizon.ts';
 import { newUnderrun, type BrowserOutput } from './output-counters.ts';
 import type { DeviceEvent, ParamSpec } from '@wubl/protocol';
+import type { LiveFifo } from '@wubl/engine';
 
 export interface PerformanceReport {
   /** Stale snapshots cannot authorize freeze recommendations or load projections. */
@@ -25,7 +26,7 @@ export interface PerformanceReport {
   readonly overBudgetCallbacks?: number;
   readonly browserOutput?: BrowserOutput;
   /** A routed input protects its capture queue against voluntary render bursts. */
-  readonly liveSidechain?: 'pending' | { frames: number; underflows: number; overflows: number };
+  readonly liveSidechain?: 'pending' | ReturnType<LiveFifo['health']>;
   readonly xruns: number;
   readonly horizonMs: number;
   readonly locked: boolean;
