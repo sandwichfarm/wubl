@@ -12,8 +12,9 @@ export function prepareReplyHold() {
   MessagePort.prototype.postMessage = function (message, ...options) {
     if (!queue) return send.call(this, message, ...options);
     const header = message instanceof ArrayBuffer && message.byteLength >= 32 && new DataView(message);
+    const native = message?.op === 4 && message.data instanceof ArrayBuffer;
     const block = header ? header.getUint8(0) === 1 && header.getUint8(1) === 4
-      : message?.type === 'flow.pull.result' && message.payload?.type === 'block';
+      : native || (message?.type === 'flow.pull.result' && message.payload?.type === 'block');
     if (!block) return send.call(this, message, ...options);
     first ??= performance.now();
     const transfer = options[0]?.transfer ?? options[0] ?? [];
@@ -37,53 +38,61 @@ export async function holdReplies(page, instance) {
   return () => frame.evaluate(() => window.__holdReplies(false));
 }
 
-export function observeFlow() {
+// Keep this independent of both production decoders. Open and Ready still
+// use packed records even when processing uses separate transferable buffers.
+function readPacket(message, errors) {
+  if (!(message instanceof ArrayBuffer)) {
+    if (message?.op !== 3 && message?.op !== 4) return;
+    const { op, generation, id, start, count, data, outputBytes } = message;
+    if (![id, count, start].every(Number.isSafeInteger) || id <= 0 || count <= 0 || start < 0)
+      errors.push('bad interval');
+    if (op === 3 && outputBytes !== count * 8) errors.push('bad reservation');
+    const bytes = data instanceof ArrayBuffer ? data.byteLength : 0;
+    return { op, session:generation, id, count, start, bytes, native:true };
+  }
+  if (message.byteLength < 32) {
+    errors.push('short prefix');
+    return;
+  }
+  const view = new DataView(message);
+  const word = offset => view.getUint32(offset, true);
+  const start = Number(view.getBigUint64(16, true));
+  const size = 32 + Math.ceil(word(24) / 8) * 8 + word(28);
+  if (view.getUint8(0) !== 1 || view.getUint16(2, true) || size !== message.byteLength) errors.push('framing');
+  return { op:view.getUint8(1), session:word(4), id:word(8), count:word(12), start, bytes:word(28), native:false };
+}
+
+function installObserver(packet) {
   if (self === top) return;
-  const counts = { opened: 0, ready: 0, pulls: 0, results: 0, transfers: 0, detached: 0, marker: '', other: [] };
+  const counts = { opened: 0, ready: 0, pulls: 0, results: 0, native: 0, transfers: 0, detached: 0, marker: '', other: [] };
   Object.defineProperty(window, '__flowCounts', { value: counts });
   const pending = new Map();
   let generation;
 
-  // Read only scalar fields. This observer is deliberately independent of the
-  // binding's decoder. A valid interval and length must come back exactly once.
-  function header(buffer) {
-    if (buffer.byteLength < 32) {
-      counts.other.push('short prefix');
-      return;
-    }
-    const view = new DataView(buffer);
-    const op = view.getUint8(1);
-    const word = offset => view.getUint32(offset, true);
-    const session = word(4);
-    const id = word(8);
-    const count = word(12);
-    const start = Number(view.getBigUint64(16, true));
-    const size = 32 + Math.ceil(word(24) / 8) * 8 + word(28);
-    if (view.getUint8(0) !== 1 || view.getUint16(2, true) || size !== buffer.byteLength) counts.other.push('framing');
-    return { op, session, id, count, start, bytes: word(28) };
+  function acceptResult({ id, count, start, bytes, native }) {
+    const expected = pending.get(id);
+    if (!expected || expected.start !== start || expected.count !== count ||
+      expected.native !== native || bytes !== count * 8) counts.other.push('bad result');
+    if (native) counts.native++;
+    pending.delete(id);
+    return true;
   }
 
-  function record(buffer, outgoing) {
-    const fields = header(buffer);
-    if (!fields) return;
-    const { op, session, id, count, start, bytes } = fields;
+  function record(fields, outgoing) {
+    const { op, session, id, count, start, native } = fields;
     if (op === 1 && !outgoing) {
       counts.opened++;
       generation = session;
     }
-    if (!session || generation !== session) counts.other.push('generation');
+    if (!Number.isSafeInteger(session) || session <= 0 || generation !== session) counts.other.push('generation');
     if (op === 2 && outgoing) counts.ready++;
     if (op === 3 && !outgoing) {
       if (!id || !count || pending.has(id) || !Number.isSafeInteger(start + count)) counts.other.push('bad work');
-      pending.set(id, { start, count });
+      pending.set(id, { start, count, native });
       counts.pulls++;
     }
     if (op === 7 && outgoing) pending.delete(id);
-    if (op !== 4 || !outgoing) return;
-    const expected = pending.get(id);
-    if (expected?.start !== start || expected.count !== count || bytes !== count * 8) counts.other.push('bad result');
-    pending.delete(id);
-    return true;
+    if (op === 4 && outgoing) return acceptResult(fields);
   }
 
   const Channel = window.MessageChannel;
@@ -93,7 +102,8 @@ export function observeFlow() {
       super();
       ports.add(this.port1);
       this.port1.addEventListener('message', ({ data }) => {
-        if (data instanceof ArrayBuffer) return record(data, false);
+        const fields = packet(data, counts.other);
+        if (fields) return record(fields, false);
         if (typeof data?.type !== 'string') return;
         if (data.type.startsWith('inc.')) counts.other.push(data.type);
         if (data.type === 'flow.opened') counts.opened++;
@@ -116,11 +126,11 @@ export function observeFlow() {
   }
   const send = MessagePort.prototype.postMessage;
   MessagePort.prototype.postMessage = function (envelope, ...options) {
-    const binary = ports.has(this) && envelope instanceof ArrayBuffer;
-    const result = binary ? record(envelope, true) === true : legacy(envelope);
+    const fields = ports.has(this) && packet(envelope, counts.other);
+    const result = fields ? record(fields, true) === true : legacy(envelope);
     if (!result) return send.call(this, envelope, ...options);
     const samples = envelope.payload?.pcm;
-    const buffer = binary ? envelope : samples instanceof Float32Array && samples.buffer;
+    const buffer = fields ? (fields.native ? envelope.data : envelope) : samples instanceof Float32Array && samples.buffer;
     const stores = options[0]?.transfer ?? options[0];
     const moved = buffer && buffer.byteLength && stores?.includes(buffer);
     send.call(this, envelope, ...options);
@@ -131,6 +141,9 @@ export function observeFlow() {
     }
   };
 }
+
+// Playwright runs the whole observer before the trusted prelude captures the port.
+export const observeFlow = { content: `(${installObserver})(${readPacket})` };
 
 export async function verifyGuest(page, instance, transport) {
   const iframe = page.locator('iframe[data-instance="' + instance + '"]');
@@ -147,6 +160,7 @@ export async function verifyGuest(page, instance, transport) {
     }));
     assert.deepEqual(facade, { names: ['define', 'signal'], frozen: true, napplet: false });
     assert.equal(snapshot.ready, 1);
+    assert.equal(snapshot.native, snapshot.results);
     snapshot.marker = await page.evaluate(id => window.__wubl.devices.find(d => d.instanceId === id)?.hello.transport, instance);
   } else {
     const legacy = await frame.evaluate(() => ({

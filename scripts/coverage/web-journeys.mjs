@@ -7,6 +7,7 @@ import { closeSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, openSync, read
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { digest } from './web-guests.mjs';
@@ -88,7 +89,8 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
       copyFileSync(source(file), target(file));
     }
   }
-  if (names.includes('web-actions') || names.some(name => controls.has(name))) {
+  const session = names.includes('web-actions') || names.some(name => controls.has(name));
+  if (session) {
     for (const path of [
       'tests/coverage/studio', 'tests/parity/actions', 'tests/parity/upgrade',
       'tests/parity/instrument.mjs', additional['web-actions'],
@@ -103,12 +105,15 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
   writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(modules));
   writeFileSync(target('package.json'), JSON.stringify({ private: true, type: 'module', packageManager }));
   writeFileSync(target('pnpm-workspace.yaml'), 'packages:\n  - apps/studio\n');
-  for (const dir of ['node_modules', 'apps/studio/src', 'packages']) {
+  // The packaged session adapter also imports the process observer.
+  for (const dir of ['node_modules', 'apps/studio/src', 'packages', 'tests/bench']) {
     symlinkSync(source(dir), target(dir), 'junction');
   }
   if (names.some(name => fixtureNames.includes(name))) prepareFixtures(root, sandbox);
   else symlinkSync(source('apps/studio/node_modules'), target('apps/studio/node_modules'), 'junction');
   symlinkSync(directory, target('apps/studio/dist'), 'junction');
+  // Resolve the copied adapter and its imports before the first browser starts.
+  if (session) return import(pathToFileURL(target('apps/desktop/test/session.mjs')).href);
 }
 
 function composeSite(root, sandbox, home) {
@@ -192,7 +197,7 @@ export async function collectJourneys({ root, directory, home, out, devices, sou
   const studio = { directory, hashes: new Map(), collected: new Map(), guests };
   const site = { directory: home, hashes: new Map(), collected: new Map(), guests };
   try {
-    fixture({ root, directory, sandbox, devices, names, diagnostic });
+    await fixture({ root, directory, sandbox, devices, names, diagnostic });
     mkdirSync(out, { recursive: true });
     for (const name of names) {
       assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes(journeyCommand(name).join(' '))),
