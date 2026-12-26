@@ -1,7 +1,7 @@
 import type { DeviceEvent } from './index.ts';
 import { checkEvents } from './audio-flow.ts';
 import { finite, identifier, integer, record, requireAudio } from './audio-flow-fields.ts';
-import { recoverySpan } from './audio-flow-spans.ts';
+import { backing, fixed, kind, length, offset } from './audio-flow-spans.ts';
 
 const MAX_DEPTH = 24;
 const MAX_VALUES = 16_384;
@@ -78,6 +78,17 @@ const views: Readonly<Record<string, View>> = {
   Uint8Array, Int8Array, Uint8ClampedArray, Uint16Array, Int16Array, Uint32Array, Int32Array,
   Float32Array, Float64Array, BigInt64Array, BigUint64Array,
 };
+
+/** Intrinsic geometry only. The caller budgets the disclosed bytes before copying them. */
+function recoverySpan(value: ArrayBuffer | ArrayBufferView) {
+  if (!ArrayBuffer.isView(value)) {
+    requireAudio(fixed(value), 'recovery backing');
+    return { type: 'ArrayBuffer', data: new Uint8Array(value) };
+  }
+  const buffer = backing.call(value);
+  requireAudio(fixed(buffer), 'recovery storage');
+  return { type: kind.call(value), data: new Uint8Array(buffer, offset.call(value), length.call(value)) };
+}
 
 class Snapshot {
   private readonly copies = new Map<object, object | null>();
