@@ -3,7 +3,7 @@ import { NO_LATENCY, type DeviceRef } from '@wubl/engine';
 import * as host from '@wubl/host';
 import { BLOCK } from '../src/audio/backend.ts';
 import { builtinPin } from '../src/builtin-projection.ts';
-import { attach, instrument, playable, rig } from './simulated-studio.ts';
+import { attach, channel, instrument, playable, rig } from './simulated-studio.ts';
 
 const voice = { id: 'voice', kind: 'poly', pin: builtinPin('poly', 'iframe'), params: {} };
 const insert = { id: 'effect', kind: 'fx-saturate', pin: builtinPin('fx-saturate', 'iframe'), params: {} };
@@ -99,6 +99,43 @@ it('moves the freshly checked exact store through a final insert and into the We
   expect(wet.byteLength).toBe(0);
   expect(output[0]).toEqual(pcm());
   expect(studio['jobs'].size).toBe(0);
+});
+
+it.each([
+  { reason: 'a nonfinite timestamp', invalid: { t0: NaN } },
+  { reason: 'an unsafe timestamp', invalid: { t0: Number.MAX_SAFE_INTEGER + 1 } },
+  { reason: 'a short frame count', invalid: { frames: BLOCK - 1 } },
+])('stops the source and rejects a block with $reason before the insert', async ({ invalid }) => {
+  const { studio, source, effect, t0 } = await chain();
+  effect.send.mockClear();
+  expect(source.reply({ ...block(pcm(), t0), ...invalid })).toBe(false);
+  expect(studio.healthOf(voice.id)).toMatchObject({
+    state: 'stopped', answering: false, blocks: 0, error: 'invalid block size or time',
+  });
+  expect(source.reply(block(pcm(), t0))).toBe(false);
+  expect(effect.send).not.toHaveBeenCalled();
+});
+
+it.each(['edited', 'removed'])('restores the right patch when the voice is %s between hello and ready', async edit => {
+  const initial = { ...voice, params: { gain: 0.25 }, state: 'original' };
+  const song = playable(initial);
+  const { studio } = rig(song);
+  const source = channel(voice.id, initial.pin?.hash);
+  vi.spyOn(studio.host, 'mount').mockResolvedValueOnce(source.handle);
+  const mounting = studio.syncDevices();
+  await vi.advanceTimersByTimeAsync(610);
+  await mounting;
+  source.reply({ ...instrument, params: [{ id: 'gain', name: 'GAIN', min: 0, max: 1, default: 0.5 }] });
+  expect(source.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'configure' }));
+  const current = edit === 'removed' ? null : { ...initial, params: { gain: 0.75 }, state: 'edited' };
+  studio.setProject({ ...song, tracks: song.tracks.with(0, { ...song.tracks[0]!, instrument: current }) });
+  source.send.mockClear();
+  source.reply({ type: 'ready' });
+  const expected = current ?? initial;
+  expect(source.send).toHaveBeenCalledWith({ type: 'state.set', state: { params: expected.params, device: expected.state } });
+  expect(studio.deviceInfo(voice.id)?.status).toBe('streaming');
+  await studio.syncDevices();
+  expect(source.close).toHaveBeenCalledTimes(current ? 0 : 1);
 });
 
 it.each(['unknown', 'wrong view', 'wrong size'])('checks an untrusted reply with %s validation metadata', async kind => {
