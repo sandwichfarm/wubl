@@ -1,0 +1,247 @@
+kind,target,count,arm,trial,id,status,evidence,dir,started,reason,failedChecks,steady,fromStart,within40
+capacity,browser,16,A,1,capacity-browser-16-1-A,recorded,verified,capacity-browser-16-1-A,true,,,clean,clean,true
+capacity,browser,16,A,2,capacity-browser-16-2-A,recorded,verified,capacity-browser-16-2-A,true,,,clean,clean,true
+capacity,browser,16,A,3,capacity-browser-16-3-A,recorded,verified,capacity-browser-16-3-A,true,,,clean,clean,true
+capacity,browser,16,A,4,capacity-browser-16-4-A,recorded,verified,capacity-browser-16-4-A,true,,,clean,clean,true
+capacity,browser,16,B,1,capacity-browser-16-1-B,recorded,verified,capacity-browser-16-1-B,true,,,clean,clean,true
+capacity,browser,16,B,2,capacity-browser-16-2-B,recorded,verified,capacity-browser-16-2-B,true,,,clean,clean,true
+capacity,browser,16,B,3,capacity-browser-16-3-B,recorded,verified,capacity-browser-16-3-B,true,,,clean,clean,true
+capacity,browser,16,B,4,capacity-browser-16-4-B,recorded,verified,capacity-browser-16-4-B,true,,,clean,clean,true
+capacity,browser,16,C,1,capacity-browser-16-1-C,recorded,verified,capacity-browser-16-1-C,true,,,clean,clean,true
+capacity,browser,16,C,2,capacity-browser-16-2-C,recorded,verified,capacity-browser-16-2-C,true,,,clean,clean,true
+capacity,browser,16,C,3,capacity-browser-16-3-C,recorded,verified,capacity-browser-16-3-C,true,,,clean,clean,true
+capacity,browser,16,C,4,capacity-browser-16-4-C,recorded,verified,capacity-browser-16-4-C,true,,,clean,clean,true
+capacity,browser,16,D,1,capacity-browser-16-1-D,recorded,verified,capacity-browser-16-1-D,true,,,clean,clean,true
+capacity,browser,16,D,2,capacity-browser-16-2-D,recorded,verified,capacity-browser-16-2-D,true,,,clean,clean,true
+capacity,browser,16,D,3,capacity-browser-16-3-D,recorded,verified,capacity-browser-16-3-D,true,,,clean,clean,true
+capacity,browser,16,D,4,capacity-browser-16-4-D,recorded,verified,capacity-browser-16-4-D,true,,,clean,clean,true
+capacity,browser,16,E,1,capacity-browser-16-1-E,recorded,verified,capacity-browser-16-1-E,true,,,clean,clean,true
+capacity,browser,16,E,2,capacity-browser-16-2-E,recorded,verified,capacity-browser-16-2-E,true,,,clean,clean,true
+capacity,browser,16,E,3,capacity-browser-16-3-E,recorded,verified,capacity-browser-16-3-E,true,,,clean,clean,true
+capacity,browser,16,E,4,capacity-browser-16-4-E,recorded,verified,capacity-browser-16-4-E,true,,,clean,clean,true
+capacity,browser,16,F,1,capacity-browser-16-1-F,recorded,verified,capacity-browser-16-1-F,true,,,clean,clean,true
+capacity,browser,16,F,2,capacity-browser-16-2-F,recorded,verified,capacity-browser-16-2-F,true,,,clean,clean,true
+capacity,browser,16,F,3,capacity-browser-16-3-F,recorded,verified,capacity-browser-16-3-F,true,,,clean,clean,true
+capacity,browser,16,F,4,capacity-browser-16-4-F,recorded,verified,capacity-browser-16-4-F,true,,,clean,clean,true
+capacity,browser,32,A,1,capacity-browser-32-1-A,recorded,verified,capacity-browser-32-1-A,true,,,clean,clean,true
+capacity,browser,32,A,2,capacity-browser-32-2-A,recorded,verified,capacity-browser-32-2-A,true,,,clean,clean,true
+capacity,browser,32,A,3,capacity-browser-32-3-A,recorded,verified,capacity-browser-32-3-A,true,,,clean,clean,true
+capacity,browser,32,A,4,capacity-browser-32-4-A,recorded,verified,capacity-browser-32-4-A,true,,,clean,clean,true
+capacity,browser,32,B,1,capacity-browser-32-1-B,recorded,verified,capacity-browser-32-1-B,true,,,clean,clean,true
+capacity,browser,32,B,2,capacity-browser-32-2-B,recorded,verified,capacity-browser-32-2-B,true,,,clean,clean,true
+capacity,browser,32,B,3,capacity-browser-32-3-B,recorded,verified,capacity-browser-32-3-B,true,,,clean,clean,true
+capacity,browser,32,B,4,capacity-browser-32-4-B,recorded,verified,capacity-browser-32-4-B,true,,,clean,clean,true
+capacity,browser,32,C,1,capacity-browser-32-1-C,recorded,verified,capacity-browser-32-1-C,true,,,clean,clean,true
+capacity,browser,32,C,2,capacity-browser-32-2-C,recorded,verified,capacity-browser-32-2-C,true,,,clean,clean,true
+capacity,browser,32,C,3,capacity-browser-32-3-C,recorded,verified,capacity-browser-32-3-C,true,,,clean,clean,true
+capacity,browser,32,C,4,capacity-browser-32-4-C,recorded,verified,capacity-browser-32-4-C,true,,,clean,clean,true
+capacity,browser,32,D,1,capacity-browser-32-1-D,recorded,verified,capacity-browser-32-1-D,true,,,clean,clean,true
+capacity,browser,32,D,2,capacity-browser-32-2-D,recorded,verified,capacity-browser-32-2-D,true,,,clean,clean,true
+capacity,browser,32,D,3,capacity-browser-32-3-D,recorded,verified,capacity-browser-32-3-D,true,,,clean,clean,true
+capacity,browser,32,D,4,capacity-browser-32-4-D,recorded,verified,capacity-browser-32-4-D,true,,,clean,clean,true
+capacity,browser,32,E,1,capacity-browser-32-1-E,recorded,verified,capacity-browser-32-1-E,true,,,clean,clean,true
+capacity,browser,32,E,2,capacity-browser-32-2-E,recorded,verified,capacity-browser-32-2-E,true,,,clean,clean,true
+capacity,browser,32,E,3,capacity-browser-32-3-E,recorded,verified,capacity-browser-32-3-E,true,,,clean,clean,true
+capacity,browser,32,E,4,capacity-browser-32-4-E,recorded,verified,capacity-browser-32-4-E,true,,,clean,clean,true
+capacity,browser,32,F,1,capacity-browser-32-1-F,recorded,verified,capacity-browser-32-1-F,true,,,clean,clean,true
+capacity,browser,32,F,2,capacity-browser-32-2-F,recorded,verified,capacity-browser-32-2-F,true,,,clean,clean,true
+capacity,browser,32,F,3,capacity-browser-32-3-F,recorded,verified,capacity-browser-32-3-F,true,,,clean,clean,true
+capacity,browser,32,F,4,capacity-browser-32-4-F,recorded,verified,capacity-browser-32-4-F,true,,,clean,clean,true
+capacity,browser,64,A,1,capacity-browser-64-1-A,recorded,verified,capacity-browser-64-1-A,true,,,clean,clean,true
+capacity,browser,64,A,2,capacity-browser-64-2-A,recorded,verified,capacity-browser-64-2-A,true,,,clean,clean,true
+capacity,browser,64,A,3,capacity-browser-64-3-A,recorded,verified,capacity-browser-64-3-A,true,,,clean,clean,true
+capacity,browser,64,A,4,capacity-browser-64-4-A,recorded,verified,capacity-browser-64-4-A,true,,,clean,clean,true
+capacity,browser,64,B,1,capacity-browser-64-1-B,recorded,verified,capacity-browser-64-1-B,true,,,clean,clean,true
+capacity,browser,64,B,2,capacity-browser-64-2-B,recorded,verified,capacity-browser-64-2-B,true,,,clean,clean,true
+capacity,browser,64,B,3,capacity-browser-64-3-B,recorded,verified,capacity-browser-64-3-B,true,,,clean,clean,true
+capacity,browser,64,B,4,capacity-browser-64-4-B,recorded,verified,capacity-browser-64-4-B,true,,,clean,clean,true
+capacity,browser,64,C,1,capacity-browser-64-1-C,recorded,verified,capacity-browser-64-1-C,true,,,clean,clean,true
+capacity,browser,64,C,2,capacity-browser-64-2-C,recorded,verified,capacity-browser-64-2-C,true,,,clean,clean,true
+capacity,browser,64,C,3,capacity-browser-64-3-C,recorded,verified,capacity-browser-64-3-C,true,,,clean,clean,true
+capacity,browser,64,C,4,capacity-browser-64-4-C,recorded,verified,capacity-browser-64-4-C,true,,,clean,clean,true
+capacity,browser,64,D,1,capacity-browser-64-1-D,recorded,verified,capacity-browser-64-1-D,true,,,clean,dirty,true
+capacity,browser,64,D,2,capacity-browser-64-2-D,recorded,verified,capacity-browser-64-2-D,true,,,clean,dirty,true
+capacity,browser,64,D,3,capacity-browser-64-3-D,recorded,verified,capacity-browser-64-3-D,true,,,clean,clean,true
+capacity,browser,64,D,4,capacity-browser-64-4-D,recorded,verified,capacity-browser-64-4-D,true,,,clean,dirty,true
+capacity,browser,64,E,1,capacity-browser-64-1-E,failed,unverified,capacity-browser-64-1-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,64,E,2,capacity-browser-64-2-E,failed,unverified,capacity-browser-64-2-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,64,E,3,capacity-browser-64-3-E,failed,unverified,capacity-browser-64-3-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,64,E,4,capacity-browser-64-4-E,failed,unverified,capacity-browser-64-4-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,64,F,1,capacity-browser-64-1-F,recorded,verified,capacity-browser-64-1-F,true,,,clean,clean,true
+capacity,browser,64,F,2,capacity-browser-64-2-F,recorded,verified,capacity-browser-64-2-F,true,,,clean,clean,true
+capacity,browser,64,F,3,capacity-browser-64-3-F,recorded,verified,capacity-browser-64-3-F,true,,,clean,clean,true
+capacity,browser,64,F,4,capacity-browser-64-4-F,recorded,verified,capacity-browser-64-4-F,true,,,clean,clean,true
+capacity,browser,96,A,1,capacity-browser-96-1-A,failed,unverified,capacity-browser-96-1-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,A,2,capacity-browser-96-2-A,failed,unverified,capacity-browser-96-2-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,A,3,capacity-browser-96-3-A,failed,unverified,capacity-browser-96-3-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,A,4,capacity-browser-96-4-A,failed,unverified,capacity-browser-96-4-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,B,1,capacity-browser-96-1-B,failed,unverified,capacity-browser-96-1-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,B,2,capacity-browser-96-2-B,failed,unverified,capacity-browser-96-2-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,B,3,capacity-browser-96-3-B,failed,unverified,capacity-browser-96-3-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,B,4,capacity-browser-96-4-B,failed,unverified,capacity-browser-96-4-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,C,1,capacity-browser-96-1-C,failed,unverified,capacity-browser-96-1-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,C,2,capacity-browser-96-2-C,failed,unverified,capacity-browser-96-2-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,C,3,capacity-browser-96-3-C,failed,unverified,capacity-browser-96-3-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,C,4,capacity-browser-96-4-C,failed,unverified,capacity-browser-96-4-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,D,1,capacity-browser-96-1-D,failed,unverified,capacity-browser-96-1-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,D,2,capacity-browser-96-2-D,failed,unverified,capacity-browser-96-2-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,D,3,capacity-browser-96-3-D,failed,unverified,capacity-browser-96-3-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,D,4,capacity-browser-96-4-D,failed,unverified,capacity-browser-96-4-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,E,1,capacity-browser-96-1-E,failed,unverified,capacity-browser-96-1-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,E,2,capacity-browser-96-2-E,failed,unverified,capacity-browser-96-2-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,E,3,capacity-browser-96-3-E,failed,unverified,capacity-browser-96-3-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,E,4,capacity-browser-96-4-E,failed,unverified,capacity-browser-96-4-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,browser,96,F,1,capacity-browser-96-1-F,recorded,verified,capacity-browser-96-1-F,true,,,clean,clean,true
+capacity,browser,96,F,2,capacity-browser-96-2-F,recorded,verified,capacity-browser-96-2-F,true,,,clean,clean,true
+capacity,browser,96,F,3,capacity-browser-96-3-F,recorded,verified,capacity-browser-96-3-F,true,,,clean,clean,true
+capacity,browser,96,F,4,capacity-browser-96-4-F,recorded,verified,capacity-browser-96-4-F,true,,,clean,clean,true
+capacity,desktop,16,A,1,capacity-desktop-16-1-A,recorded,verified,capacity-desktop-16-1-A,true,,,clean,clean,true
+capacity,desktop,16,A,2,capacity-desktop-16-2-A,recorded,verified,capacity-desktop-16-2-A,true,,,clean,clean,true
+capacity,desktop,16,A,3,capacity-desktop-16-3-A,recorded,verified,capacity-desktop-16-3-A,true,,,clean,clean,true
+capacity,desktop,16,A,4,capacity-desktop-16-4-A,recorded,verified,capacity-desktop-16-4-A,true,,,clean,clean,true
+capacity,desktop,16,B,1,capacity-desktop-16-1-B,recorded,verified,capacity-desktop-16-1-B,true,,,clean,clean,true
+capacity,desktop,16,B,2,capacity-desktop-16-2-B,recorded,verified,capacity-desktop-16-2-B,true,,,clean,clean,true
+capacity,desktop,16,B,3,capacity-desktop-16-3-B,recorded,verified,capacity-desktop-16-3-B,true,,,clean,clean,true
+capacity,desktop,16,B,4,capacity-desktop-16-4-B,recorded,verified,capacity-desktop-16-4-B,true,,,clean,clean,true
+capacity,desktop,16,C,1,capacity-desktop-16-1-C,recorded,verified,capacity-desktop-16-1-C,true,,,clean,clean,true
+capacity,desktop,16,C,2,capacity-desktop-16-2-C,recorded,verified,capacity-desktop-16-2-C,true,,,clean,clean,true
+capacity,desktop,16,C,3,capacity-desktop-16-3-C,recorded,verified,capacity-desktop-16-3-C,true,,,clean,clean,true
+capacity,desktop,16,C,4,capacity-desktop-16-4-C,recorded,verified,capacity-desktop-16-4-C,true,,,clean,clean,true
+capacity,desktop,16,D,1,capacity-desktop-16-1-D,recorded,verified,capacity-desktop-16-1-D,true,,,clean,clean,true
+capacity,desktop,16,D,2,capacity-desktop-16-2-D,recorded,verified,capacity-desktop-16-2-D,true,,,clean,clean,true
+capacity,desktop,16,D,3,capacity-desktop-16-3-D,recorded,verified,capacity-desktop-16-3-D,true,,,clean,clean,true
+capacity,desktop,16,D,4,capacity-desktop-16-4-D,recorded,verified,capacity-desktop-16-4-D,true,,,clean,clean,true
+capacity,desktop,16,E,1,capacity-desktop-16-1-E,recorded,verified,capacity-desktop-16-1-E,true,,,clean,clean,true
+capacity,desktop,16,E,2,capacity-desktop-16-2-E,recorded,verified,capacity-desktop-16-2-E,true,,,clean,clean,true
+capacity,desktop,16,E,3,capacity-desktop-16-3-E,recorded,verified,capacity-desktop-16-3-E,true,,,clean,clean,true
+capacity,desktop,16,E,4,capacity-desktop-16-4-E,recorded,verified,capacity-desktop-16-4-E,true,,,clean,clean,true
+capacity,desktop,16,F,1,capacity-desktop-16-1-F,recorded,verified,capacity-desktop-16-1-F,true,,,clean,clean,true
+capacity,desktop,16,F,2,capacity-desktop-16-2-F,recorded,verified,capacity-desktop-16-2-F,true,,,clean,clean,true
+capacity,desktop,16,F,3,capacity-desktop-16-3-F,recorded,verified,capacity-desktop-16-3-F,true,,,clean,clean,true
+capacity,desktop,16,F,4,capacity-desktop-16-4-F,recorded,verified,capacity-desktop-16-4-F,true,,,clean,clean,true
+capacity,desktop,32,A,1,capacity-desktop-32-1-A,recorded,verified,capacity-desktop-32-1-A,true,,,clean,clean,true
+capacity,desktop,32,A,2,capacity-desktop-32-2-A,recorded,verified,capacity-desktop-32-2-A,true,,,clean,clean,true
+capacity,desktop,32,A,3,capacity-desktop-32-3-A,recorded,verified,capacity-desktop-32-3-A,true,,,clean,clean,true
+capacity,desktop,32,A,4,capacity-desktop-32-4-A,recorded,verified,capacity-desktop-32-4-A,true,,,clean,clean,true
+capacity,desktop,32,B,1,capacity-desktop-32-1-B,recorded,verified,capacity-desktop-32-1-B,true,,,clean,clean,true
+capacity,desktop,32,B,2,capacity-desktop-32-2-B,recorded,verified,capacity-desktop-32-2-B,true,,,clean,clean,true
+capacity,desktop,32,B,3,capacity-desktop-32-3-B,recorded,verified,capacity-desktop-32-3-B,true,,,clean,clean,true
+capacity,desktop,32,B,4,capacity-desktop-32-4-B,recorded,verified,capacity-desktop-32-4-B,true,,,clean,clean,true
+capacity,desktop,32,C,1,capacity-desktop-32-1-C,recorded,verified,capacity-desktop-32-1-C,true,,,clean,clean,true
+capacity,desktop,32,C,2,capacity-desktop-32-2-C,recorded,verified,capacity-desktop-32-2-C,true,,,clean,clean,true
+capacity,desktop,32,C,3,capacity-desktop-32-3-C,recorded,verified,capacity-desktop-32-3-C,true,,,clean,clean,true
+capacity,desktop,32,C,4,capacity-desktop-32-4-C,recorded,verified,capacity-desktop-32-4-C,true,,,clean,clean,true
+capacity,desktop,32,D,1,capacity-desktop-32-1-D,recorded,verified,capacity-desktop-32-1-D,true,,,clean,clean,true
+capacity,desktop,32,D,2,capacity-desktop-32-2-D,recorded,verified,capacity-desktop-32-2-D,true,,,clean,clean,true
+capacity,desktop,32,D,3,capacity-desktop-32-3-D,recorded,verified,capacity-desktop-32-3-D,true,,,clean,clean,true
+capacity,desktop,32,D,4,capacity-desktop-32-4-D,recorded,verified,capacity-desktop-32-4-D,true,,,clean,clean,true
+capacity,desktop,32,E,1,capacity-desktop-32-1-E,recorded,verified,capacity-desktop-32-1-E,true,,,clean,clean,true
+capacity,desktop,32,E,2,capacity-desktop-32-2-E,recorded,verified,capacity-desktop-32-2-E,true,,,clean,clean,true
+capacity,desktop,32,E,3,capacity-desktop-32-3-E,recorded,verified,capacity-desktop-32-3-E,true,,,clean,clean,true
+capacity,desktop,32,E,4,capacity-desktop-32-4-E,recorded,verified,capacity-desktop-32-4-E,true,,,clean,clean,true
+capacity,desktop,32,F,1,capacity-desktop-32-1-F,recorded,verified,capacity-desktop-32-1-F,true,,,clean,clean,true
+capacity,desktop,32,F,2,capacity-desktop-32-2-F,recorded,verified,capacity-desktop-32-2-F,true,,,clean,clean,true
+capacity,desktop,32,F,3,capacity-desktop-32-3-F,recorded,verified,capacity-desktop-32-3-F,true,,,clean,clean,true
+capacity,desktop,32,F,4,capacity-desktop-32-4-F,recorded,verified,capacity-desktop-32-4-F,true,,,clean,clean,true
+capacity,desktop,64,A,1,capacity-desktop-64-1-A,recorded,verified,capacity-desktop-64-1-A,true,,,clean,clean,true
+capacity,desktop,64,A,2,capacity-desktop-64-2-A,recorded,verified,capacity-desktop-64-2-A,true,,,clean,clean,true
+capacity,desktop,64,A,3,capacity-desktop-64-3-A,recorded,verified,capacity-desktop-64-3-A,true,,,clean,clean,true
+capacity,desktop,64,A,4,capacity-desktop-64-4-A,recorded,verified,capacity-desktop-64-4-A,true,,,clean,clean,true
+capacity,desktop,64,B,1,capacity-desktop-64-1-B,recorded,verified,capacity-desktop-64-1-B,true,,,clean,clean,true
+capacity,desktop,64,B,2,capacity-desktop-64-2-B,recorded,verified,capacity-desktop-64-2-B,true,,,clean,clean,true
+capacity,desktop,64,B,3,capacity-desktop-64-3-B,recorded,verified,capacity-desktop-64-3-B,true,,,clean,clean,true
+capacity,desktop,64,B,4,capacity-desktop-64-4-B,recorded,verified,capacity-desktop-64-4-B,true,,,clean,clean,true
+capacity,desktop,64,C,1,capacity-desktop-64-1-C,recorded,verified,capacity-desktop-64-1-C,true,,,clean,clean,true
+capacity,desktop,64,C,2,capacity-desktop-64-2-C,failed,verified,capacity-desktop-64-2-C,true,,,clean,dirty,true
+capacity,desktop,64,C,3,capacity-desktop-64-3-C,failed,verified,capacity-desktop-64-3-C,true,,,clean,dirty,true
+capacity,desktop,64,C,4,capacity-desktop-64-4-C,failed,verified,capacity-desktop-64-4-C,true,,,clean,dirty,true
+capacity,desktop,64,D,1,capacity-desktop-64-1-D,failed,verified,capacity-desktop-64-1-D,true,,,dirty,dirty,true
+capacity,desktop,64,D,2,capacity-desktop-64-2-D,failed,verified,capacity-desktop-64-2-D,true,,,clean,dirty,true
+capacity,desktop,64,D,3,capacity-desktop-64-3-D,failed,verified,capacity-desktop-64-3-D,true,,,dirty,dirty,true
+capacity,desktop,64,D,4,capacity-desktop-64-4-D,failed,verified,capacity-desktop-64-4-D,true,,,dirty,dirty,true
+capacity,desktop,64,E,1,capacity-desktop-64-1-E,failed,unverified,capacity-desktop-64-1-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,64,E,2,capacity-desktop-64-2-E,failed,unverified,capacity-desktop-64-2-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,64,E,3,capacity-desktop-64-3-E,failed,unverified,capacity-desktop-64-3-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,64,E,4,capacity-desktop-64-4-E,failed,unverified,capacity-desktop-64-4-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,64,F,1,capacity-desktop-64-1-F,recorded,verified,capacity-desktop-64-1-F,true,,,clean,clean,true
+capacity,desktop,64,F,2,capacity-desktop-64-2-F,recorded,verified,capacity-desktop-64-2-F,true,,,clean,clean,true
+capacity,desktop,64,F,3,capacity-desktop-64-3-F,recorded,verified,capacity-desktop-64-3-F,true,,,clean,clean,true
+capacity,desktop,64,F,4,capacity-desktop-64-4-F,recorded,verified,capacity-desktop-64-4-F,true,,,clean,clean,true
+capacity,desktop,96,A,1,capacity-desktop-96-1-A,failed,unverified,capacity-desktop-96-1-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,A,2,capacity-desktop-96-2-A,failed,unverified,capacity-desktop-96-2-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,A,3,capacity-desktop-96-3-A,failed,unverified,capacity-desktop-96-3-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,A,4,capacity-desktop-96-4-A,failed,unverified,capacity-desktop-96-4-A,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,B,1,capacity-desktop-96-1-B,failed,unverified,capacity-desktop-96-1-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,B,2,capacity-desktop-96-2-B,failed,unverified,capacity-desktop-96-2-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,B,3,capacity-desktop-96-3-B,failed,unverified,capacity-desktop-96-3-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,B,4,capacity-desktop-96-4-B,failed,unverified,capacity-desktop-96-4-B,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,C,1,capacity-desktop-96-1-C,failed,unverified,capacity-desktop-96-1-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,C,2,capacity-desktop-96-2-C,failed,unverified,capacity-desktop-96-2-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,C,3,capacity-desktop-96-3-C,failed,unverified,capacity-desktop-96-3-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,C,4,capacity-desktop-96-4-C,failed,unverified,capacity-desktop-96-4-C,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,D,1,capacity-desktop-96-1-D,failed,unverified,capacity-desktop-96-1-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,D,2,capacity-desktop-96-2-D,failed,unverified,capacity-desktop-96-2-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,D,3,capacity-desktop-96-3-D,failed,unverified,capacity-desktop-96-3-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,D,4,capacity-desktop-96-4-D,failed,unverified,capacity-desktop-96-4-D,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,E,1,capacity-desktop-96-1-E,failed,unverified,capacity-desktop-96-1-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,E,2,capacity-desktop-96-2-E,failed,unverified,capacity-desktop-96-2-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,E,3,capacity-desktop-96-3-E,failed,unverified,capacity-desktop-96-3-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,E,4,capacity-desktop-96-4-E,failed,unverified,capacity-desktop-96-4-E,true,Sweep marked trial failed | No verified measurements,,,,
+capacity,desktop,96,F,1,capacity-desktop-96-1-F,recorded,verified,capacity-desktop-96-1-F,true,,,clean,clean,true
+capacity,desktop,96,F,2,capacity-desktop-96-2-F,recorded,verified,capacity-desktop-96-2-F,true,,,clean,clean,true
+capacity,desktop,96,F,3,capacity-desktop-96-3-F,recorded,verified,capacity-desktop-96-3-F,true,,,clean,clean,true
+capacity,desktop,96,F,4,capacity-desktop-96-4-F,recorded,verified,capacity-desktop-96-4-F,true,,,clean,clean,true
+workload,browser,64,A,1,workload-browser-1-A,failed,verified,workload-browser-1-A-launch,true,,all audio devices remained streaming,dirty,dirty,
+workload,browser,64,A,2,workload-browser-2-A,recorded,verified,workload-browser-2-A-launch,true,,,clean,clean,
+workload,browser,64,A,3,workload-browser-3-A,recorded,verified,workload-browser-3-A-launch,true,,,clean,clean,
+workload,browser,64,C,1,workload-browser-1-C,recorded,verified,workload-browser-1-C-launch,true,,,clean,clean,
+workload,browser,64,C,2,workload-browser-2-C,recorded,verified,workload-browser-2-C-launch,true,,,clean,clean,
+workload,browser,64,C,3,workload-browser-3-C,recorded,verified,workload-browser-3-C-launch,true,,,clean,clean,
+workload,browser,64,D,1,workload-browser-1-D,failed,unverified,workload-browser-1-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+workload,browser,64,D,2,workload-browser-2-D,failed,unverified,workload-browser-2-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+workload,browser,64,D,3,workload-browser-3-D,failed,unverified,workload-browser-3-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+workload,desktop,64,A,1,workload-desktop-1-A,recorded,verified,workload-desktop-1-A-launch,true,,,clean,clean,
+workload,desktop,64,A,2,workload-desktop-2-A,recorded,verified,workload-desktop-2-A-launch,true,,,clean,clean,
+workload,desktop,64,A,3,workload-desktop-3-A,failed,verified,workload-desktop-3-A-launch,true,,sustained playback clean | native callback budgets clean in steady and drain,dirty,dirty,
+workload,desktop,64,C,1,workload-desktop-1-C,recorded,verified,workload-desktop-1-C-launch,true,,,clean,clean,
+workload,desktop,64,C,2,workload-desktop-2-C,failed,verified,workload-desktop-2-C-launch,true,,sustained playback clean | native callback budgets clean in steady and drain,dirty,dirty,
+workload,desktop,64,C,3,workload-desktop-3-C,recorded,verified,workload-desktop-3-C-launch,true,,,clean,clean,
+workload,desktop,64,D,1,workload-desktop-1-D,failed,unverified,workload-desktop-1-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+workload,desktop,64,D,2,workload-desktop-2-D,failed,unverified,workload-desktop-2-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+workload,desktop,64,D,3,workload-desktop-3-D,failed,unverified,workload-desktop-3-D-launch,true,Sweep marked trial failed | No verified measurements,"startup counter window open | steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both ...",,,
+startup,browser,64,A,1,startup-browser-1-A,recorded,verified,startup-browser-1-A-launch,true,,,clean,unverifiable,
+startup,browser,64,A,2,startup-browser-2-A,recorded,verified,startup-browser-2-A-launch,true,,,clean,unverifiable,
+startup,browser,64,A,3,startup-browser-3-A,recorded,verified,startup-browser-3-A-launch,true,,,clean,unverifiable,
+startup,browser,64,C,1,startup-browser-1-C,recorded,verified,startup-browser-1-C-launch,true,,,clean,unverifiable,
+startup,browser,64,C,2,startup-browser-2-C,recorded,verified,startup-browser-2-C-launch,true,,,clean,unverifiable,
+startup,browser,64,C,3,startup-browser-3-C,recorded,verified,startup-browser-3-C-launch,true,,,clean,unverifiable,
+startup,browser,64,D,1,startup-browser-1-D,failed,unverified,startup-browser-1-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+startup,browser,64,D,2,startup-browser-2-D,failed,unverified,startup-browser-2-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+startup,browser,64,D,3,startup-browser-3-D,failed,unverified,startup-browser-3-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+startup,desktop,64,A,1,startup-desktop-1-A,recorded,verified,startup-desktop-1-A-launch,true,,,clean,unverifiable,
+startup,desktop,64,A,2,startup-desktop-2-A,recorded,verified,startup-desktop-2-A-launch,true,,,clean,unverifiable,
+startup,desktop,64,A,3,startup-desktop-3-A,recorded,verified,startup-desktop-3-A-launch,true,,,clean,unverifiable,
+startup,desktop,64,C,1,startup-desktop-1-C,recorded,verified,startup-desktop-1-C-launch,true,,,clean,unverifiable,
+startup,desktop,64,C,2,startup-desktop-2-C,recorded,verified,startup-desktop-2-C-launch,true,,,clean,unverifiable,
+startup,desktop,64,C,3,startup-desktop-3-C,recorded,verified,startup-desktop-3-C-launch,true,,,clean,unverifiable,
+startup,desktop,64,D,1,startup-desktop-1-D,failed,unverified,startup-desktop-1-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+startup,desktop,64,D,2,startup-desktop-2-D,failed,unverified,startup-desktop-2-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+startup,desktop,64,D,3,startup-desktop-3-D,failed,unverified,startup-desktop-3-D-launch,true,Sweep marked trial failed | No verified measurements,"steady and drain counter windows open | all audio devices remained streaming | captured blocks reached the live sidechain intact | live FIFO kept receiving input without underflow or overflow | source, both sidechained vocoders, return, ...",,,
+input,browser,2,A,1,input-browser-1-A,recorded,verified,input-browser-1-A,true,,,clean,clean,
+input,browser,2,A,2,input-browser-2-A,recorded,verified,input-browser-2-A,true,,,clean,clean,
+input,browser,2,A,3,input-browser-3-A,recorded,verified,input-browser-3-A,true,,,clean,clean,
+input,browser,2,C,1,input-browser-1-C,recorded,verified,input-browser-1-C,true,,,clean,clean,
+input,browser,2,C,2,input-browser-2-C,recorded,verified,input-browser-2-C,true,,,clean,clean,
+input,browser,2,C,3,input-browser-3-C,recorded,verified,input-browser-3-C,true,,,clean,clean,
+input,browser,2,D,1,input-browser-1-D,recorded,verified,input-browser-1-D,true,,,clean,clean,
+input,browser,2,D,2,input-browser-2-D,recorded,verified,input-browser-2-D,true,,,clean,clean,
+input,browser,2,D,3,input-browser-3-D,recorded,verified,input-browser-3-D,true,,,clean,clean,
+input,desktop,2,A,1,input-desktop-1-A,recorded,verified,input-desktop-1-A,true,,,clean,clean,
+input,desktop,2,A,2,input-desktop-2-A,recorded,verified,input-desktop-2-A,true,,,clean,clean,
+input,desktop,2,A,3,input-desktop-3-A,recorded,verified,input-desktop-3-A,true,,,clean,clean,
+input,desktop,2,C,1,input-desktop-1-C,recorded,verified,input-desktop-1-C,true,,,clean,clean,
+input,desktop,2,C,2,input-desktop-2-C,recorded,verified,input-desktop-2-C,true,,,clean,clean,
+input,desktop,2,C,3,input-desktop-3-C,recorded,verified,input-desktop-3-C,true,,,clean,clean,
+input,desktop,2,D,1,input-desktop-1-D,recorded,verified,input-desktop-1-D,true,,,clean,clean,
+input,desktop,2,D,2,input-desktop-2-D,recorded,verified,input-desktop-2-D,true,,,clean,clean,
+input,desktop,2,D,3,input-desktop-3-D,recorded,verified,input-desktop-3-D,true,,,clean,clean,

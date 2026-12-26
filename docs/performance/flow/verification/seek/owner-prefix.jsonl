@@ -1,0 +1,3 @@
+{"sha":"c0273cbbccf703d78c2e8f8420fbceee9b29288a774e2e5841acf90011f6d7db","launchQuantum":20.48,"returnTick":61.44,"at":1536,"before":[],"after":[{"t":1536,"kind":"param","id":"cut","value":0.6144},{"t":1550,"kind":"param","id":"cut","value":0.62}]}
+{"sha":"c0273cbbccf703d78c2e8f8420fbceee9b29288a774e2e5841acf90011f6d7db","launchQuantum":20.49,"returnTick":61.47,"at":1536,"before":[],"after":[{"t":1536,"kind":"param","id":"cut","value":0.6147},{"t":1550,"kind":"param","id":"cut","value":0.62}]}
+{"sha":"c0273cbbccf703d78c2e8f8420fbceee9b29288a774e2e5841acf90011f6d7db","launchQuantum":20.4999,"returnTick":61.499700000000004,"at":1537,"before":[],"after":[{"t":1537,"kind":"param","id":"cut","value":0.614997},{"t":1550,"kind":"param","id":"cut","value":0.62}]}

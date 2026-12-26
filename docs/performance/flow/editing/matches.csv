@@ -1,0 +1,145 @@
+host,fixture,pair,trial,before,after,beforeStatus,afterStatus,matched,exclusion,clean,pcm,beforeUI,afterUI,beforeSteadyIssue,afterSteadyIssue,beforeAudioIssue,afterAudioIssue,dispatchGainMs,dispatchTickMs,dispatchAdverse,headroomGainFrames,headroomTickFrames,headroomAdverse,warmThroughputGainPct
+Web,settled,AI,1,editor-settled-web-1-A,editor-settled-web-1-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,graph,,,,,,,
+Web,settled,AI,2,editor-settled-web-2-A,editor-settled-web-2-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,AI,3,editor-settled-web-3-A,editor-settled-web-3-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,CI,1,editor-settled-web-1-C,editor-settled-web-1-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,graph,,,,,,,
+Web,settled,CI,2,editor-settled-web-2-C,editor-settled-web-2-I,recorded,recorded,true,,true,true,false,false,,,,,1.7999999821186066,0.09999999403953552,false,-256,128,true,-21.44651162762975
+Web,settled,CI,3,editor-settled-web-3-C,editor-settled-web-3-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,DI,1,editor-settled-web-1-D,editor-settled-web-1-I,recorded,recorded,true,,true,true,false,false,,,,graph,,,,,,,-7.49458552501655
+Web,settled,DI,2,editor-settled-web-2-D,editor-settled-web-2-I,recorded,recorded,true,,true,true,false,false,,,graph,,,,,,,,-14.451162790143213
+Web,settled,DI,3,editor-settled-web-3-D,editor-settled-web-3-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,AD,1,editor-settled-web-1-A,editor-settled-web-1-D,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,AD,2,editor-settled-web-2-A,editor-settled-web-2-D,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,graph,,,,,,,
+Web,settled,AD,3,editor-settled-web-3-A,editor-settled-web-3-D,failed,failed,false,Missing or invalid trial,,,,,unverified-trial,unverified-trial,unverified-trial,unverified-trial,,,,,,,
+Web,settled,CD,1,editor-settled-web-1-C,editor-settled-web-1-D,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,CD,2,editor-settled-web-2-C,editor-settled-web-2-D,recorded,recorded,true,,true,true,false,false,,,,graph,,,,,,,-8.17702386804685
+Web,settled,CD,3,editor-settled-web-3-C,editor-settled-web-3-D,failed,failed,false,Missing or invalid trial,,,,,unverified-trial,unverified-trial,unverified-trial,unverified-trial,,,,,,,
+Web,settled,AC,1,editor-settled-web-1-A,editor-settled-web-1-C,failed,failed,false,Missing or invalid trial,,,,,unverified-trial,unverified-trial,unverified-trial,unverified-trial,,,,,,,
+Web,settled,AC,2,editor-settled-web-2-A,editor-settled-web-2-C,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,settled,AC,3,editor-settled-web-3-A,editor-settled-web-3-C,failed,failed,false,Missing or invalid trial,,,,,unverified-trial,unverified-trial,unverified-trial,unverified-trial,,,,,,,
+Desktop,settled,AI,1,editor-settled-desktop-1-A,editor-settled-desktop-1-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,3.5000000298023224,0.09999999403953552,false,-128,128,false,0.6822253874682715
+Desktop,settled,AI,2,editor-settled-desktop-2-A,editor-settled-desktop-2-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,0.04540707442226566
+Desktop,settled,AI,3,editor-settled-desktop-3-A,editor-settled-desktop-3-I,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,,,,,,,0.8670849971477379
+Desktop,settled,CI,1,editor-settled-desktop-1-C,editor-settled-desktop-1-I,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,1.800000011920929,0.09999999403953552,false,-256,128,true,-19.288372305850032
+Desktop,settled,CI,2,editor-settled-desktop-2-C,editor-settled-desktop-2-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,-18.389865140337236
+Desktop,settled,CI,3,editor-settled-desktop-3-C,editor-settled-desktop-3-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,-19.01426126667247
+Desktop,settled,DI,1,editor-settled-desktop-1-D,editor-settled-desktop-1-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,3.4000000059604645,0.09999999403953552,false,-128,128,false,-15.677401570587024
+Desktop,settled,DI,2,editor-settled-desktop-2-D,editor-settled-desktop-2-I,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,,,,,,,-15.002497389384173
+Desktop,settled,DI,3,editor-settled-desktop-3-D,editor-settled-desktop-3-I,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,-14.592127780946951
+Desktop,settled,AD,1,editor-settled-desktop-1-A,editor-settled-desktop-1-D,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,0.10000002384185791,0.09999999403953552,false,0,128,false,19.401236753573304
+Desktop,settled,AD,2,editor-settled-desktop-2-A,editor-settled-desktop-2-D,failed,failed,true,,false,true,false,false,membership,reconciliation,unverified-trial,unverified-trial,,,,,,,17.70393717653418
+Desktop,settled,AD,3,editor-settled-desktop-3-A,editor-settled-desktop-3-D,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,,,,,,,18.100454181138126
+Desktop,settled,CD,1,editor-settled-desktop-1-C,editor-settled-desktop-1-D,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,-1.5999999940395355,0.09999999403953552,true,-128,128,false,-4.282328583939188
+Desktop,settled,CD,2,editor-settled-desktop-2-C,editor-settled-desktop-2-D,failed,failed,true,,false,true,false,false,membership,reconciliation,unverified-trial,unverified-trial,,,,,,,-3.9852556215339896
+Desktop,settled,CD,3,editor-settled-desktop-3-C,editor-settled-desktop-3-D,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,-5.1776649749377786
+Desktop,settled,AC,1,editor-settled-desktop-1-A,editor-settled-desktop-1-C,failed,failed,true,,false,true,false,false,membership,reconciliation,unverified-trial,unverified-trial,1.7000000178813934,0.09999999403953552,false,128,128,false,24.74314824748083
+Desktop,settled,AC,2,editor-settled-desktop-2-A,editor-settled-desktop-2-C,failed,failed,true,,false,true,false,false,membership,membership,unverified-trial,unverified-trial,,,,,,,22.58943971414933
+Desktop,settled,AC,3,editor-settled-desktop-3-A,editor-settled-desktop-3-C,failed,failed,true,,false,true,false,false,reconciliation,membership,unverified-trial,unverified-trial,,,,,,,24.549194185023303
+Desktop,immediate,AI,1,editor-immediate-desktop-1-A,editor-immediate-desktop-1-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,0.5999999642372131,0.09999999403953552,false,128,128,false,-3.830229987588596
+Desktop,immediate,AI,2,editor-immediate-desktop-2-A,editor-immediate-desktop-2-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,2.7999999821186066,0.09999999403953552,false,128,128,false,1.832406835353817
+Desktop,immediate,AI,3,editor-immediate-desktop-3-A,editor-immediate-desktop-3-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,3.0000000298023224,0.09999999403953552,false,128,128,false,-2.5166867272130466
+Desktop,immediate,CI,1,editor-immediate-desktop-1-C,editor-immediate-desktop-1-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,0.5999999642372131,0.09999999403953552,false,0,128,false,-22.57603017421609
+Desktop,immediate,CI,2,editor-immediate-desktop-2-C,editor-immediate-desktop-2-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,0.9000000059604645,0.09999999403953552,false,0,128,false,-18.676366298440605
+Desktop,immediate,CI,3,editor-immediate-desktop-3-C,editor-immediate-desktop-3-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,2.2000000178813934,0.09999999403953552,false,0,128,false,-21.27147390305285
+Desktop,immediate,DI,1,editor-immediate-desktop-1-D,editor-immediate-desktop-1-I,failed,recorded,true,,false,true,false,false,membership,membership,unverified-trial,,4.399999976158142,0.09999999403953552,false,128,128,false,-16.875121930674155
+Desktop,immediate,DI,2,editor-immediate-desktop-2-D,editor-immediate-desktop-2-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,1.5999999940395355,0.09999999403953552,false,128,128,false,-11.474847299944502
+Desktop,immediate,DI,3,editor-immediate-desktop-3-D,editor-immediate-desktop-3-I,recorded,recorded,true,,false,true,false,false,membership,membership,,,4.200000017881393,0.09999999403953552,false,128,128,false,-16.459131196495058
+Desktop,immediate,AD,1,editor-immediate-desktop-1-A,editor-immediate-desktop-1-D,recorded,failed,true,,false,true,false,false,membership,membership,,unverified-trial,-3.800000011920929,0.09999999403953552,true,0,128,false,15.693126108655653
+Desktop,immediate,AD,2,editor-immediate-desktop-2-A,editor-immediate-desktop-2-D,recorded,recorded,true,,false,true,false,false,membership,membership,,,1.199999988079071,0.09999999403953552,false,0,128,false,15.032173037177898
+Desktop,immediate,AD,3,editor-immediate-desktop-3-A,editor-immediate-desktop-3-D,recorded,recorded,true,,false,true,false,false,membership,membership,,,-1.199999988079071,0.09999999403953552,true,0,128,false,16.68936972881596
+Desktop,immediate,CD,1,editor-immediate-desktop-1-C,editor-immediate-desktop-1-D,recorded,failed,true,,false,true,false,false,membership,membership,,unverified-trial,-3.800000011920929,0.09999999403953552,true,-128,128,false,-6.8582455408685234
+Desktop,immediate,CD,2,editor-immediate-desktop-2-C,editor-immediate-desktop-2-D,recorded,recorded,true,,false,true,false,false,membership,membership,,,-0.699999988079071,0.09999999403953552,true,-128,128,false,-8.134997544592304
+Desktop,immediate,CD,3,editor-immediate-desktop-3-C,editor-immediate-desktop-3-D,recorded,recorded,true,,false,true,false,false,membership,membership,,,-2,0.09999999403953552,true,-128,128,false,-5.7604652375316086
+Desktop,immediate,AC,1,editor-immediate-desktop-1-A,editor-immediate-desktop-1-C,recorded,recorded,true,,false,true,false,false,membership,membership,,,0,0.09999999403953552,false,128,128,false,24.211881964730676
+Desktop,immediate,AC,2,editor-immediate-desktop-2-A,editor-immediate-desktop-2-C,recorded,recorded,true,,false,true,false,false,membership,membership,,,1.899999976158142,0.09999999403953552,false,128,128,false,25.21871220001961
+Desktop,immediate,AC,3,editor-immediate-desktop-3-A,editor-immediate-desktop-3-C,recorded,recorded,true,,false,true,false,false,membership,membership,,,0.800000011920929,0.09999999403953552,false,128,128,false,23.82209867963865
+Web,immediate,AI,1,editor-immediate-web-1-A,editor-immediate-web-1-I,recorded,recorded,true,,false,true,false,false,,,,,2.300000011920929,0.09999999403953552,false,256,128,false,-0.11900228484403863
+Web,immediate,AI,2,editor-immediate-web-2-A,editor-immediate-web-2-I,recorded,recorded,true,,false,true,false,false,,,,,0.4000000059604645,0.09999999403953552,false,256,128,false,-0.6798516678795941
+Web,immediate,AI,3,editor-immediate-web-3-A,editor-immediate-web-3-I,recorded,recorded,true,,false,true,false,false,,,,,1.5999999642372131,0.09999999403953552,false,256,128,false,-0.14956909812510188
+Web,immediate,CI,1,editor-immediate-web-1-C,editor-immediate-web-1-I,recorded,recorded,true,,false,true,false,false,,,,,4.100000023841858,0.09999999403953552,false,256,128,false,-19.297410510592893
+Web,immediate,CI,2,editor-immediate-web-2-C,editor-immediate-web-2-I,recorded,recorded,true,,false,true,false,false,,,,,2.199999988079071,0.09999999403953552,false,256,128,false,-19.905866691540307
+Web,immediate,CI,3,editor-immediate-web-3-C,editor-immediate-web-3-I,recorded,recorded,true,,false,true,false,false,,,,,0.5,0.09999999403953552,false,0,128,false,-21.06787588156065
+Web,immediate,DI,1,editor-immediate-web-1-D,editor-immediate-web-1-I,recorded,recorded,true,,false,true,false,false,,,,,4.200000017881393,0.09999999403953552,false,256,128,false,-10.203255902244079
+Web,immediate,DI,2,editor-immediate-web-2-D,editor-immediate-web-2-I,failed,recorded,false,Missing or invalid trial,,,,false,unverified-trial,,unverified-trial,,,,,,,,
+Web,immediate,DI,3,editor-immediate-web-3-D,editor-immediate-web-3-I,recorded,recorded,true,,false,true,false,false,,,,,6.099999964237213,0.09999999403953552,false,512,128,false,-11.464590108896788
+Web,immediate,AD,1,editor-immediate-web-1-A,editor-immediate-web-1-D,recorded,recorded,true,,false,true,false,false,,,,,-1.9000000059604645,0.09999999403953552,true,0,128,false,11.230088260685678
+Web,immediate,AD,2,editor-immediate-web-2-A,editor-immediate-web-2-D,recorded,failed,false,Missing or invalid trial,,,false,,,unverified-trial,,unverified-trial,,,,,,,
+Web,immediate,AD,3,editor-immediate-web-3-A,editor-immediate-web-3-D,recorded,recorded,true,,false,true,false,false,,,,,-4.5,0.09999999403953552,true,-256,128,true,12.780220958697686
+Web,immediate,CD,1,editor-immediate-web-1-C,editor-immediate-web-1-D,recorded,recorded,true,,false,true,false,false,,,,,-0.09999999403953552,0.09999999403953552,false,0,128,false,-10.12748813971317
+Web,immediate,CD,2,editor-immediate-web-2-C,editor-immediate-web-2-D,recorded,failed,false,Missing or invalid trial,,,false,,,unverified-trial,,unverified-trial,,,,,,,
+Web,immediate,CD,3,editor-immediate-web-3-C,editor-immediate-web-3-D,recorded,recorded,true,,false,true,false,false,,,,,-5.599999964237213,0.09999999403953552,true,-512,128,true,-10.846830420140051
+Web,immediate,AC,1,editor-immediate-web-1-A,editor-immediate-web-1-C,recorded,recorded,true,,false,true,false,false,,,,,-1.800000011920929,0.09999999403953552,true,0,128,false,23.76430340970186
+Web,immediate,AC,2,editor-immediate-web-2-A,editor-immediate-web-2-C,recorded,recorded,true,,false,true,false,false,,,,,-1.7999999821186066,0.09999999403953552,true,0,128,false,24.004273758250427
+Web,immediate,AC,3,editor-immediate-web-3-A,editor-immediate-web-3-C,recorded,recorded,true,,false,true,false,false,,,,,1.0999999642372131,0.09999999403953552,false,256,128,false,26.501639246458364
+Web,locked,AI,1,editor-locked-web-1-A,editor-locked-web-1-I,recorded,recorded,true,,true,true,,,,,,,-0.699999988079071,0.09999999403953552,true,-256,128,true,
+Web,locked,AI,2,editor-locked-web-2-A,editor-locked-web-2-I,recorded,recorded,true,,true,true,,,,,,,0.7999999821186066,0.09999999403953552,false,0,128,false,
+Web,locked,AI,3,editor-locked-web-3-A,editor-locked-web-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,locked,CI,1,editor-locked-web-1-C,editor-locked-web-1-I,recorded,recorded,true,,true,true,,,,,,,0.5,0.09999999403953552,false,0,128,false,
+Web,locked,CI,2,editor-locked-web-2-C,editor-locked-web-2-I,recorded,recorded,true,,true,true,,,,,,,0.9000000059604645,0.09999999403953552,false,0,128,false,
+Web,locked,CI,3,editor-locked-web-3-C,editor-locked-web-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,locked,DI,1,editor-locked-web-1-D,editor-locked-web-1-I,recorded,recorded,true,,true,true,,,,,,,0.19999998807907104,0.09999999403953552,false,0,128,false,
+Web,locked,DI,2,editor-locked-web-2-D,editor-locked-web-2-I,recorded,recorded,true,,true,true,,,,,,,0.9000000059604645,0.09999999403953552,false,-256,128,true,
+Web,locked,DI,3,editor-locked-web-3-D,editor-locked-web-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,locked,AD,1,editor-locked-web-1-A,editor-locked-web-1-D,recorded,recorded,true,,true,true,,,,,,,-0.8999999761581421,0.09999999403953552,true,-256,128,true,
+Web,locked,AD,2,editor-locked-web-2-A,editor-locked-web-2-D,recorded,recorded,true,,true,true,,,,,,,-0.10000002384185791,0.09999999403953552,true,256,128,false,
+Web,locked,AD,3,editor-locked-web-3-A,editor-locked-web-3-D,recorded,recorded,true,,true,true,,,,,,,-0.30000001192092896,0.09999999403953552,true,0,128,false,
+Web,locked,CD,1,editor-locked-web-1-C,editor-locked-web-1-D,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,0,128,false,
+Web,locked,CD,2,editor-locked-web-2-C,editor-locked-web-2-D,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,256,128,false,
+Web,locked,CD,3,editor-locked-web-3-C,editor-locked-web-3-D,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,0,128,false,
+Web,locked,AC,1,editor-locked-web-1-A,editor-locked-web-1-C,recorded,recorded,true,,true,true,,,,,,,-1.199999988079071,0.09999999403953552,true,-256,128,true,
+Web,locked,AC,2,editor-locked-web-2-A,editor-locked-web-2-C,recorded,recorded,true,,true,true,,,,,,,-0.10000002384185791,0.09999999403953552,true,0,128,false,
+Web,locked,AC,3,editor-locked-web-3-A,editor-locked-web-3-C,recorded,recorded,true,,true,true,,,,,,,-0.6000000238418579,0.09999999403953552,true,0,128,false,
+Desktop,locked,AI,1,editor-locked-desktop-1-A,editor-locked-desktop-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,locked,AI,2,editor-locked-desktop-2-A,editor-locked-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,-0.3999999761581421,0.09999999403953552,true,0,128,false,
+Desktop,locked,AI,3,editor-locked-desktop-3-A,editor-locked-desktop-3-I,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,-128,128,false,
+Desktop,locked,CI,1,editor-locked-desktop-1-C,editor-locked-desktop-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,locked,CI,2,editor-locked-desktop-2-C,editor-locked-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,-0.5,0.09999999403953552,true,0,128,false,
+Desktop,locked,CI,3,editor-locked-desktop-3-C,editor-locked-desktop-3-I,recorded,recorded,true,,true,true,,,,,,,-0.5999999940395355,0.09999999403953552,true,-128,128,false,
+Desktop,locked,DI,1,editor-locked-desktop-1-D,editor-locked-desktop-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,locked,DI,2,editor-locked-desktop-2-D,editor-locked-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,-0.5,0.09999999403953552,true,0,128,false,
+Desktop,locked,DI,3,editor-locked-desktop-3-D,editor-locked-desktop-3-I,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,0,128,false,
+Desktop,locked,AD,1,editor-locked-desktop-1-A,editor-locked-desktop-1-D,recorded,recorded,true,,true,true,,,,,,,-0.5999999940395355,0.09999999403953552,true,-128,128,false,
+Desktop,locked,AD,2,editor-locked-desktop-2-A,editor-locked-desktop-2-D,recorded,recorded,true,,true,true,,,,,,,0.10000002384185791,0.09999999403953552,false,0,128,false,
+Desktop,locked,AD,3,editor-locked-desktop-3-A,editor-locked-desktop-3-D,recorded,recorded,true,,true,true,,,,,,,-0.30000001192092896,0.09999999403953552,true,-128,128,false,
+Desktop,locked,CD,1,editor-locked-desktop-1-C,editor-locked-desktop-1-D,recorded,recorded,true,,true,true,,,,,,,-0.5,0.09999999403953552,true,0,128,false,
+Desktop,locked,CD,2,editor-locked-desktop-2-C,editor-locked-desktop-2-D,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,0,128,false,
+Desktop,locked,CD,3,editor-locked-desktop-3-C,editor-locked-desktop-3-D,recorded,recorded,true,,true,true,,,,,,,-0.9000000059604645,0.09999999403953552,true,-128,128,false,
+Desktop,locked,AC,1,editor-locked-desktop-1-A,editor-locked-desktop-1-C,recorded,recorded,true,,true,true,,,,,,,-0.09999999403953552,0.09999999403953552,false,-128,128,false,
+Desktop,locked,AC,2,editor-locked-desktop-2-A,editor-locked-desktop-2-C,recorded,recorded,true,,true,true,,,,,,,0.10000002384185791,0.09999999403953552,false,0,128,false,
+Desktop,locked,AC,3,editor-locked-desktop-3-A,editor-locked-desktop-3-C,recorded,recorded,true,,true,true,,,,,,,0.5999999940395355,0.09999999403953552,false,0,128,false,
+Desktop,adaptive,AI,1,editor-adaptive-desktop-1-A,editor-adaptive-desktop-1-I,recorded,recorded,true,,true,true,,,,,,,-0.8999999761581421,0.09999999403953552,true,-128,128,false,
+Desktop,adaptive,AI,2,editor-adaptive-desktop-2-A,editor-adaptive-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,0.5000000298023224,0.09999999403953552,false,0,128,false,
+Desktop,adaptive,AI,3,editor-adaptive-desktop-3-A,editor-adaptive-desktop-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,adaptive,CI,1,editor-adaptive-desktop-1-C,editor-adaptive-desktop-1-I,recorded,recorded,true,,true,true,,,,,,,-0.8999999761581421,0.09999999403953552,true,-640,128,true,
+Desktop,adaptive,CI,2,editor-adaptive-desktop-2-C,editor-adaptive-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,-512,128,true,
+Desktop,adaptive,CI,3,editor-adaptive-desktop-3-C,editor-adaptive-desktop-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,adaptive,DI,1,editor-adaptive-desktop-1-D,editor-adaptive-desktop-1-I,recorded,recorded,true,,true,true,,,,,,,-0.4999999701976776,0.09999999403953552,true,-640,128,true,
+Desktop,adaptive,DI,2,editor-adaptive-desktop-2-D,editor-adaptive-desktop-2-I,recorded,recorded,true,,true,true,,,,,,,0.29999998211860657,0.09999999403953552,false,-512,128,true,
+Desktop,adaptive,DI,3,editor-adaptive-desktop-3-D,editor-adaptive-desktop-3-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Desktop,adaptive,AD,1,editor-adaptive-desktop-1-A,editor-adaptive-desktop-1-D,recorded,recorded,true,,true,true,,,,,,,-0.4000000059604645,0.09999999403953552,true,512,128,false,
+Desktop,adaptive,AD,2,editor-adaptive-desktop-2-A,editor-adaptive-desktop-2-D,recorded,recorded,true,,true,true,,,,,,,0.20000004768371582,0.09999999403953552,false,512,128,false,
+Desktop,adaptive,AD,3,editor-adaptive-desktop-3-A,editor-adaptive-desktop-3-D,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,0,128,false,
+Desktop,adaptive,CD,1,editor-adaptive-desktop-1-C,editor-adaptive-desktop-1-D,recorded,recorded,true,,true,true,,,,,,,-0.4000000059604645,0.09999999403953552,true,0,128,false,
+Desktop,adaptive,CD,2,editor-adaptive-desktop-2-C,editor-adaptive-desktop-2-D,recorded,recorded,true,,true,true,,,,,,,2.9802322387695312e-8,0.09999999403953552,false,0,128,false,
+Desktop,adaptive,CD,3,editor-adaptive-desktop-3-C,editor-adaptive-desktop-3-D,recorded,recorded,true,,true,true,,,,,,,-0.5999999940395355,0.09999999403953552,true,-128,128,false,
+Desktop,adaptive,AC,1,editor-adaptive-desktop-1-A,editor-adaptive-desktop-1-C,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,512,128,false,
+Desktop,adaptive,AC,2,editor-adaptive-desktop-2-A,editor-adaptive-desktop-2-C,recorded,recorded,true,,true,true,,,,,,,0.20000001788139343,0.09999999403953552,false,512,128,false,
+Desktop,adaptive,AC,3,editor-adaptive-desktop-3-A,editor-adaptive-desktop-3-C,recorded,recorded,true,,true,true,,,,,,,0.5999999940395355,0.09999999403953552,false,128,128,false,
+Web,adaptive,AI,1,editor-adaptive-web-1-A,editor-adaptive-web-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,adaptive,AI,2,editor-adaptive-web-2-A,editor-adaptive-web-2-I,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,-512,128,true,
+Web,adaptive,AI,3,editor-adaptive-web-3-A,editor-adaptive-web-3-I,recorded,recorded,true,,true,true,,,,,,,-0.7999999821186066,0.09999999403953552,true,0,128,false,
+Web,adaptive,CI,1,editor-adaptive-web-1-C,editor-adaptive-web-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,adaptive,CI,2,editor-adaptive-web-2-C,editor-adaptive-web-2-I,recorded,recorded,true,,true,true,,,,,,,0,0.09999999403953552,false,-512,128,true,
+Web,adaptive,CI,3,editor-adaptive-web-3-C,editor-adaptive-web-3-I,recorded,recorded,true,,true,true,,,,,,,-0.9999999701976776,0.09999999403953552,true,-256,128,true,
+Web,adaptive,DI,1,editor-adaptive-web-1-D,editor-adaptive-web-1-I,recorded,failed,false,Missing or invalid trial,,,,,,unverified-trial,,unverified-trial,,,,,,,
+Web,adaptive,DI,2,editor-adaptive-web-2-D,editor-adaptive-web-2-I,recorded,recorded,true,,true,true,,,,,,,0.6000000238418579,0.09999999403953552,false,-512,128,true,
+Web,adaptive,DI,3,editor-adaptive-web-3-D,editor-adaptive-web-3-I,recorded,recorded,true,,true,true,,,,,,,-1,0.09999999403953552,true,-256,128,true,
+Web,adaptive,AD,1,editor-adaptive-web-1-A,editor-adaptive-web-1-D,recorded,recorded,true,,true,true,,,,,,,-0.20000001788139343,0.09999999403953552,true,0,128,false,
+Web,adaptive,AD,2,editor-adaptive-web-2-A,editor-adaptive-web-2-D,recorded,recorded,true,,true,true,,,,,,,-0.30000001192092896,0.09999999403953552,true,0,128,false,
+Web,adaptive,AD,3,editor-adaptive-web-3-A,editor-adaptive-web-3-D,recorded,recorded,true,,true,true,,,,,,,0.20000001788139343,0.09999999403953552,false,256,128,false,
+Web,adaptive,CD,1,editor-adaptive-web-1-C,editor-adaptive-web-1-D,recorded,recorded,true,,true,true,,,,,,,0.3999999761581421,0.09999999403953552,false,0,128,false,
+Web,adaptive,CD,2,editor-adaptive-web-2-C,editor-adaptive-web-2-D,recorded,recorded,true,,true,true,,,,,,,-0.6000000238418579,0.09999999403953552,true,0,128,false,
+Web,adaptive,CD,3,editor-adaptive-web-3-C,editor-adaptive-web-3-D,recorded,recorded,true,,true,true,,,,,,,2.9802322387695312e-8,0.09999999403953552,false,0,128,false,
+Web,adaptive,AC,1,editor-adaptive-web-1-A,editor-adaptive-web-1-C,recorded,recorded,true,,true,true,,,,,,,-0.5999999940395355,0.09999999403953552,true,0,128,false,
+Web,adaptive,AC,2,editor-adaptive-web-2-A,editor-adaptive-web-2-C,recorded,recorded,true,,true,true,,,,,,,0.30000001192092896,0.09999999403953552,false,0,128,false,
+Web,adaptive,AC,3,editor-adaptive-web-3-A,editor-adaptive-web-3-C,recorded,recorded,true,,true,true,,,,,,,0.19999998807907104,0.09999999403953552,false,256,128,false,

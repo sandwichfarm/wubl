@@ -1,0 +1,811 @@
+{
+  "app": {
+    "archiveMemberReadback": {
+      "w5": false,
+      "w6": true
+    },
+    "localAndExtractedReadback": {
+      "w5": true,
+      "w6": true
+    },
+    "outsideStudioChanges": [
+      "Contents/MacOS/wubl",
+      "Contents/_CodeSignature/CodeResources"
+    ],
+    "w5": {
+      "bytes": 302767146,
+      "cdhash": "7ce464e5668feabdc5c363f7a72380e3c170c44e",
+      "counts": {
+        "dir": 321,
+        "file": 608,
+        "link": 14
+      },
+      "electron": "45.7.0",
+      "extra": {
+        "LICENSE": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+        "LICENSES.chromium.html": "c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8",
+        "version": "6a703f6b631a0fe04a868509c981444cee48478746aa913e1ad2ba559da03138"
+      },
+      "helper": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+      "launcher": {
+        "bytesBeforeSignature": 33552,
+        "bytesInSignature": 18544,
+        "sha256": "99e9e9c2f7cce90bf21e8041b3f5d4fc1fe9cd8f7fefad0c6c50d081362aafed",
+        "sha256BeforeSignature": "4d243acca7deae8fed6453af0028b8a24ee092da561a53dc536d740be3876e1e"
+      },
+      "relay": "c0d14c922a77182b37729010e88d084bb55299ee78f5efba72d30a034a7be141",
+      "resourceSeal": "4b3ce32a788a4f08e037cebf7abe9cff2aa13765ac291179e467ac0543bbac93",
+      "studio": "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62",
+      "tree": "cf4a033a247df0b358b0fa735bafee984ffffb1ed94faaa0d484b668fca8624a",
+      "verifier": "109e06f7cc2ff6eff4b1f9ed1249cbc11047f8ca17b3590a268ebed78f09773f"
+    },
+    "w5archive": {
+      "appMembers": 943,
+      "archive": "wubl-macos-arm64.zip",
+      "bytes": 139814871,
+      "export": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "manifest": "56bb96d29317ee8657698ceb11b04200f35de303abff2bee1ab81804e79af9cc",
+      "metadataEntries": 1211,
+      "node": "v26.14.0",
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "sha256": "17fe8a6806aa179a521f04daa8dcdd4639b60a13f1d7fae7d4269928ae50d570",
+      "smoke": "da2614204d692d502418a7af1b461c3e779bf2e8f8c1333f58836f8aca156b56"
+    },
+    "w6": {
+      "bytes": 302768614,
+      "cdhash": "0e14df0938f434daf053995ebe6706dc0395b9e5",
+      "counts": {
+        "dir": 321,
+        "file": 608,
+        "link": 14
+      },
+      "electron": "45.7.0",
+      "extra": {
+        "LICENSE": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+        "LICENSES.chromium.html": "c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8",
+        "version": "6a703f6b631a0fe04a868509c981444cee48478746aa913e1ad2ba559da03138"
+      },
+      "helper": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+      "launcher": {
+        "bytesBeforeSignature": 33552,
+        "bytesInSignature": 18544,
+        "sha256": "02e61de0cb82ee958eea4d17b33bfb6d1f5bf1833ccae17844d36073f0cfee0c",
+        "sha256BeforeSignature": "4d243acca7deae8fed6453af0028b8a24ee092da561a53dc536d740be3876e1e"
+      },
+      "relay": "c0d14c922a77182b37729010e88d084bb55299ee78f5efba72d30a034a7be141",
+      "resourceSeal": "f0eecd7987aedad5f0738e02d9965dba654df041c3c24133e27ecc34008ed2c4",
+      "studio": "6fde499af18852b503628f1b85f7e192105c7e34287895fbf88bf68fd79077c7",
+      "tree": "6df534185548e9126101395cb996c768c55770eca64d103e5bc2868f0bac7ca1",
+      "verifier": "109e06f7cc2ff6eff4b1f9ed1249cbc11047f8ca17b3590a268ebed78f09773f"
+    },
+    "w6archive": {
+      "appMembers": 943,
+      "archive": "wubl-macos-arm64.zip",
+      "bytes": 139816514,
+      "export": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "manifest": "8d5ebf87a0e1624c296b216d85955370b88ed04741c2488c3be40e60e763a2ff",
+      "metadataEntries": 1211,
+      "node": "v26.14.0",
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "sha256": "c4f16b16390b17d8590e143f918d6274e49ab9ccf02391b8a451f69241c6357d",
+      "smoke": "193efc877fe87b8c0e97fa6cc365c9e2538eb15cdd254eb7438ce3054da5a05f"
+    }
+  },
+  "policies": {
+    "guarded": 50,
+    "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+    "total": 50,
+    "w6": {
+      "bindings/verification.d.ts": "0456402a03a893ad7a9e8ed3370349e3e5f8836b741c18da69447b8f2063da5e",
+      "bindings/verification.js": "310aef7c5d6f60810ce6fd2abcd54468e81b0bdca90282e6cdc26b20afbf2132",
+      "bindings/verification_bg.wasm": "53387e5e068724b0abd63da33c04673b6f609b28b54244d1e5d8826d7d4484c2",
+      "bindings/verification_bg.wasm.d.ts": "619bffdf7d9578b16223d008c7ffefdc413be6173757eb18c93bb1a16af21862",
+      "compiled-policies.ts": "4ea408358f28a0fecd3c3fb8ac19e22bd31a56b6c5244fe68d474b977815fdc5",
+      "device-policies.ts": "2a8e2d39124a4019636db88c5d1af4bcb2c4a3df33df858f2f1b76ca7d08932a",
+      "verification.d.ts": "f47f406ac09b9a9041ddec97de8522706a0c37f1ced7bfbe3a0f3397d1c49392",
+      "verification.js": "2b937f5cb623d3f6aad3f08b32d84545e4119b9544ec0987764f434201f0eebb"
+    },
+    "worker": {
+      "applicationPin": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+      "digest": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+      "documentPin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0"
+    }
+  },
+  "qa": {
+    "archiveLogs": {
+      "archive": "cb1e279d2440729e5c48579f9b3eaed556feff4cd2d5cb2b1f2c86fe20cf4af5",
+      "verified Studio tree": "7aab2bf935c23a92c7d14c9efa2698fdb39038bb305a1528bc95f8a63c7e7e10"
+    },
+    "groups": {
+      "wbuild": {
+        "commands": [
+          "pnpm install --frozen-lockfile",
+          "pnpm desktop:build",
+          "node apps/desktop/archive.mjs",
+          "pnpm --filter @wubl/web build",
+          "node scripts/build-site.mjs",
+          "pnpm check:site"
+        ],
+        "passed": 6,
+        "receipt": "d30b76238387d660c9aa31083b621bccf9cf482b0eedf03370d4b2a6affea325",
+        "source": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7"
+      },
+      "wbuildcov": {
+        "passed": 2,
+        "receipt": "d30b76238387d660c9aa31083b621bccf9cf482b0eedf03370d4b2a6affea325",
+        "source": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7"
+      },
+      "wdesk": {
+        "commands": [
+          "node apps/desktop/test/smoke.mjs --web",
+          "node apps/desktop/test/smoke.mjs --test-clock --unpacked",
+          "node apps/desktop/test/devices.mjs --unpacked",
+          "node apps/desktop/test/flow-smoke.mjs --unpacked",
+          "node apps/desktop/test/flow-history.mjs --unpacked",
+          "node apps/desktop/test/verification-smoke.mjs --unpacked",
+          "node apps/desktop/test/relay-smoke.mjs --unpacked",
+          "node apps/desktop/archive.mjs --manifest --unpacked",
+          "node tests/bench/sweep/native-mixer.mjs --check",
+          "pnpm test:rust",
+          "TARGET=desktop node tests/e2e/headroom.mjs --unpacked"
+        ],
+        "passed": 11,
+        "receipt": "d30b76238387d660c9aa31083b621bccf9cf482b0eedf03370d4b2a6affea325",
+        "source": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7"
+      },
+      "wdeskcov": {
+        "passed": 1,
+        "receipt": "d30b76238387d660c9aa31083b621bccf9cf482b0eedf03370d4b2a6affea325",
+        "source": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7"
+      },
+      "wstatic": {
+        "passed": 9,
+        "receipt": "d30b76238387d660c9aa31083b621bccf9cf482b0eedf03370d4b2a6affea325",
+        "source": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7"
+      }
+    },
+    "passed": 29
+  },
+  "release": {
+    "groups": {
+      "devices": {
+        "files": 2,
+        "tree": "30475b6eeafec378f1f2e5fec07affbad3ac79c27c9d603abf509f1f1067c3a0"
+      },
+      "historyData": {
+        "files": 159,
+        "tree": "00d04e9e8af1b79df19dbf9dfad30ae07bcee371b552f8800d1859983081375e"
+      },
+      "nonEngineWasm": {
+        "files": 3,
+        "tree": "79b29a111658873701e4335579e4285ccb9c2e99c1b55fc614c74a624f39b48b"
+      },
+      "notices": {
+        "files": 2,
+        "tree": "cfaf524dcbe58a2444209690f47b45411eba22445b4a34bf23cc877997e8e121"
+      }
+    },
+    "same": {
+      "files": 261,
+      "tree": "9175058f322ec13d63c8ca6aa188a0b6a06496f05f049a4420f5bb04e24eab7c"
+    },
+    "sameNameChanged": [
+      "index.html"
+    ],
+    "w5": {
+      "bytes": 29260742,
+      "files": 328,
+      "operator": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
+      "tree": "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62"
+    },
+    "w5OnlyOrChanged": {
+      "assets/Discover-hJCMZsVQ.js": "4a985384789549f4b892f66e6bcdb2b23c0ea9662197613f899a676c0cd2a7a9",
+      "assets/DiscoverChart-DG8Ydy1q.js": "6637b4970f996fb6f3c8b692e092ec1c36c0984047a1606c7079a98a0613d240",
+      "assets/Feed-BTGtGNNq.js": "6909eb545b9d04621a940ec9378741d86016a5aa1c84b5823182e750ef06d670",
+      "assets/FeedComments-C7KLMKIP.js": "60a9cf1f24514b53e70a7b18dbaf404ef18dd6e990f171e13b2adae84a3a46e2",
+      "assets/OpenLink-B8rLpEJE.js": "9300efcac6f3f295a56db2bcf238dbda484d7fdcdfdbb5d7e6d5ff03a44e6d60",
+      "assets/Profile-BUI6OQFa.js": "8d1855728574e5ae472af9db84ecace7d8737fe56d4b9ca3db6e0d9d110b4a6c",
+      "assets/Publish-DlGOstUf.js": "2286445c3f940939d692f7c3ca601a3d82979365f6e479f40f8c3ca3ed235311",
+      "assets/PublishProgress-BDwbvglf.js": "0e8b11f6ecfa48587171ea6b24748543eb2d003152f225a5d7a1c5fe66877025",
+      "assets/Queue-DiWfEECi.js": "d5c10ebff569fdb89d0baaaa466402c3a9b8aac21b81457003687cc98bf1b668",
+      "assets/SignerPrompt-Dj_Ki3PZ.js": "7c3e7972d2db188de180565715744c558a03a605d53afe17d5b7acbde82a4c98",
+      "assets/assets-BJaZuwGY.js": "b2881f3d7e3c499e41eadf5af0e127163fd5e68c3874375e3a87983a2ae3715d",
+      "assets/assets-DnBbJUdr.js": "28f9daf994a734c901337fd1c942041d2c07dc11f021bb8ba226a82299df4672",
+      "assets/audio-clips-BswTh-e0.js": "391403e0c68db34a3f6901681faf7f79661fa907ad1f8cc831d8aaa9393d862e",
+      "assets/audio-ui-5-zwyBB2.js": "8c8778aa475f17dc5288726aeccb370a9374f3c896298821be5e6aefc8208f9c",
+      "assets/audio-vWMSgJOR.js": "e0106b71bff52a4d26fe774afa2abfb7a10b1ad5bfd581f094ee09273dac35c2",
+      "assets/engine-BMyPMzwt.js": "44f25a7d098ae11efb158e09664b377ba7a68ded7573d83e02d4374f615a22eb",
+      "assets/engine_bg-DLfgSHV9.wasm": "2b13d82092302c06063f74b5314cf31d564c054a10ca1e416dff23d10be8f231",
+      "assets/feed-items-DqFIFtZB.js": "83159526031ea2223316be9a81448848d6c1e647d6d365b6f619a071fbcc7e2f",
+      "assets/history-store-NZIigo97.js": "88db9352772e07599d0b8ea5e9a204db5950b76162e95e739a1fef7f2ae8303e",
+      "assets/index-D9lSzUA7.js": "f283f527174cc5e564a69a99c98db6c2135b71b76bfdc7b777685b2085b8c9cb",
+      "assets/instance-Bp98KaDH.js": "9029f5c97f973339218331a778030d508c2365655f63c243228527c1a310d452",
+      "assets/ledger-DTZidwNg.js": "e257ea9eb76555cc712e93e474381b58458b4acb7ea6019feaec27f6afabcfee",
+      "assets/library-B7Nqk2wm.js": "8f70a4ca37c1b3008d3973e5e6ce6d7443cc7bafe40dafe2630e350da3c4ff22",
+      "assets/mix-files-D1RAIGSF.js": "9d4eb2420e0d1e9d2429e203b62d57dde3768a1e1198e5f776f51530656b2701",
+      "assets/mix-files-DQu3547S.js": "629e130152f187761fb1a594d687e5d938c9061062bb600075150e0705c404d3",
+      "assets/modules-BHKo5UUy.js": "2bd17584ebc8e76498857677172fe854c4fe676093cb3dbf1f353f22b3aab10d",
+      "assets/open-CUGB7LjX.js": "8ddcf83343f5f00dccdc1689b89a60383d474506e80b1d8d2bc09776d0c55b4a",
+      "assets/open-DRl-0lHZ.js": "fa4991510945e5851de51056ed6f98e08c049c02915930144e632093e111a745",
+      "assets/prepare-wasm-DWkeoudF.js": "4c926ac59f75c1276dedd3850ec06aecb5db9d649c2cfa3763f3af73e969ed57",
+      "assets/presets-CunfQBM7.js": "39c6e34d5f21ba25e24c7bbf4c112356d399c1e018c854525493058459aedf32",
+      "assets/project-assets-DToLVFb_.js": "3db77a6b7abdd6a396bcba400fa4d9a1bf82819ddcbe8aff8ec263c0647366e1",
+      "assets/project-assets-M2LS30UV.js": "24936825c74a07618227c3aad9c3b788805913bc67297ddc5a8ffd148603df71",
+      "assets/publication-target-BEy6b2KM.js": "e0e01b889195f097e149bf660f6ca54edb92d84e13cc9c1f705f4fe2aef8a9ba",
+      "assets/publication-target-DbX8fhdQ.js": "cdd79c9ea0576163686a0c7e2c2b141ec90dad886afb3ad41b9e044ba42d8487",
+      "assets/queue-Dkp_Sm-1.js": "d645413e6759576cc486866f5cbfdba8b4c27b4fcf14cce3c88eb85e23e84134",
+      "assets/release-assets-DXBGWi8p.js": "3c8f6977eb44d1b018e64c6bdb3995f59ca8067013331dae919fa4bb7f66a3ab",
+      "assets/release-plan-8oulX9CN.js": "06dbc7d19dea17906f9fa33aee02f893ed68058c93a9b7a64235833852648c6f",
+      "assets/render.worker-BbRvcFxc.js": "3ff8e71118d593c0584a70e62d949fa900f893e7a5101bab8a81788072bf453b",
+      "assets/roles-CQixHkwt.js": "8906a416dad05bc23c56d4d1ecac599ccc082b8513418d9d05a14fc8d7e3213a",
+      "assets/runtime-sink-worker-BZSbnITU.js": "b987eb3d6e84044e57f5d07c597b25ec1bafff7fec2ecd99eef7306518606498",
+      "assets/samples-BnJlJv90.js": "2340050d1dc1fe12b39d62497caf3c7418197bdcaf09d547e0c4f027d1579ca2",
+      "assets/samples-BsVsZu0B.js": "395d2f97bb387f52bb7f9f09adbc69910890239b31fdb0472a85a8af1b03b621",
+      "assets/scene3d-Cw4YbE3g.js": "412ad70b8f1b29a915405ee36a1b432fafa0c05418740917998aed170d04905e",
+      "assets/secrets-DCSOR4Zp.js": "ce26702608adb222f634c2d19dc770f25e39758a411be630499773b03dac5e89",
+      "assets/shared-Ccpfpkd2.js": "97257f0d288ea7874d32a165ac4282fab3f3d5d4e0b8120fe7e5eceb915a7ab5",
+      "assets/signing-B09nKF0y.js": "5a82d8a450f3c42a738d9789841effc501f11bedc29160a7bb48aa2c8b4a576b",
+      "assets/sigport-CazWsN6t.js": "9b7e9c5f6a2cdb3f8b04f13f3f8085a5b9c831c73f55976dc95a159041b57fdf",
+      "assets/sink-worker-C0hV6dO8.js": "f107857c70cf38683b584592482065c53f5457fab709483b6d534d5e0b6460eb",
+      "assets/sink-worker-core-D_r47_vD.js": "a9235bdd68600d4ad7760c4b67b070958661c91370f22b261f2a67402890bf79",
+      "assets/sink-worker-core-b_nvfcQ4.js": "5315ba5b0eb47ab4fcfa4d22748b0c67df66d2eb37de1cbf538ff20a4721781d",
+      "assets/social-Dg_o2mV6.js": "15492ebc2d448632a30b49aec608f0880c7759599099884b84f85c36f161842c",
+      "assets/social-client-SY4zp7tW.js": "5dfba0989070dea542211a2559764f9cce58f48b85ebb65a19b2d7c06fce8c3e",
+      "assets/social-relay-RgaQ3fo_.js": "1a1657cda448394a9e6a42411758ecb80a294493c1e5dfa9de5eda10802ec672",
+      "assets/social.worker-B-tLIVdX.js": "aff71aa05cd639a48f38b3306fed8d0382735608a76d8d38c4a6216b839c5b29",
+      "assets/src-BnSK0OJb.js": "e8ac3d08cc3929ff598a6e04dfa29da7fee36163b2636aaf6acedc840cf77dfb",
+      "assets/src-Br1CJGid.js": "88c94e102ce05f619f1d7b21b90f4b8e97b66fd96454d0b9fb7b2200df1974db",
+      "assets/src-Dzaa0Keu.js": "5bcade2e29d63bc18a79f640240714891d9a130749b57debb44001395b44cc18",
+      "assets/src-MnpMU4Cu.js": "8de9f1b4c402d7bd736b1ef2a3019f445875866ce35cf9cdf60ee488b889f614",
+      "assets/stretch.worker-BqUNcjdj.js": "ab13c16e693259786fcae0de603ece043f0101a968155f7a385f324c958369a7",
+      "assets/strict-pflhRHRM.js": "a0c950bbbbb8b8f7d3306f4f4f6394ace014497c784fd294432e8cd10152b284",
+      "assets/tools-Cuq3tlEJ.js": "7da36a2325fd7d4b9263131863d770a5fb4033c0b2bdd6d12247e9d167d03a7a",
+      "assets/trees-Bkwgaqkx.js": "bc8207d8939ab938f068624fe89a04314a44a0771eb378acd4b1b4b2b8176888",
+      "assets/wav-files-BMH8Ch3G.js": "97411817c42dd393b0597ac0d2f8f4a7be695d22801c51f664d72102bdd5ed24",
+      "assets/wav-lcIer2yD.js": "60cf37ef49c33e6a4aefeb6f7c4671a68ad696b98c31b9c726c0b9a03d0a955b",
+      "assets/wav.worker-CWgYc51r.js": "ba298fd41726e9791eb982a6f7e6397f01967a781dfd4c87c7d06c346fe86b84",
+      "assets/wav.worker-be1Npght.js": "8de862711da0fc8306d0eed047d79589f77353f420593815feca6eaefe88838c",
+      "index.html": "50a290c129d6fc85f47a36373b6c15a84ba2d6d356587a6f1cb5f5669bc2746c"
+    },
+    "w6": {
+      "bytes": 29262210,
+      "files": 328,
+      "operator": "57c6148e9a6548a0eb2b6fc110d665f4f6922c7bf390c9d7337c05936163c966",
+      "tree": "6fde499af18852b503628f1b85f7e192105c7e34287895fbf88bf68fd79077c7"
+    },
+    "w6OnlyOrChanged": {
+      "assets/Discover-DdznqbwH.js": "332c4743c442edf1a58c50ce3de40be5995ee994c357cdc0ee6b4bf4755c83b7",
+      "assets/DiscoverChart-yN6Dp3Xo.js": "bb09dd8aa58a33530c8beb8b25ee81c85c91f01d485d4234ec3b89f476563115",
+      "assets/Feed-Cu8THnRG.js": "bf11d235e6f7af175fc270a9cb7a137e24731181fc7362093edff0e19ff568d1",
+      "assets/FeedComments-BGt3nIVy.js": "8a5f5abe905b6dccf86beaeb777f9ab289fb3ab1ae5bc74ae8986a11d76793fa",
+      "assets/OpenLink-D626eYTx.js": "9cb8032696f154dac915c732b41ae44e4deab50315a3d4b4f32caf8c8c8d54d9",
+      "assets/Profile-7BPS4c8t.js": "9e1471c17109d2462859d0f9f2824cc690a0f4e1a66fbc291ee55e95cd571c1a",
+      "assets/Publish-BHqX56AX.js": "0065401a4cfccc97da565aa3815f373dbc3aceb3c3ccc19cf08f15e6555b669c",
+      "assets/PublishProgress-CRM40OyH.js": "cac727b5ec0a8f4807bf25322d2f41e3690da96bd884aa89ceba8fa16447fe5c",
+      "assets/Queue-DdEOzOco.js": "cf55b6187000cf1083cb6f8bc851ed4f17f3af31209e9532c14207f6671018e5",
+      "assets/SignerPrompt-BrqnUqUA.js": "c4716f73ba7af4aae86fe60958b45f160ce02a7bacb405011476404c818fbbcd",
+      "assets/assets-Ce1oL9Y9.js": "8ccbd1001901246b531795a9ad124a582550b2696eb93533503e7a846929accb",
+      "assets/assets-Dm-vzKSr.js": "cefcc72a088784fc3e1b71e2c8965778d1f14c352829f28ee0420257173e865e",
+      "assets/audio-BHw7ntzw.js": "a65401b6f82e9f5821c68a7fd659f3a4442f305cb6c5b44492dca1b0a97d3f49",
+      "assets/audio-clips-CrH--xr0.js": "f7f0c58eb8f38e2ee59c3d8ed7ca80f703c7ecb0979f5b0e6caa8a4fc8fe93e3",
+      "assets/audio-ui-Dp0qkbiZ.js": "fbb933578a0570494846a6503d20a86fcb000e0d2861cfbc53914e70ab6b5d59",
+      "assets/engine-C0UGnRHZ.js": "959126a24893ee9f51aaed2dc33473526aa455340cafd85acb21b80b994d0452",
+      "assets/engine_bg-BEJZjQtK.wasm": "6a62920bb5ed30715033c9fcc2297222d1e07c3f0e1b548aecddb665fe0fa0ec",
+      "assets/feed-items-DQtXWoH0.js": "ae7ccc0430c25d98f510e788399550777fb386e290ce18c5bd6203e86d649185",
+      "assets/history-store-Cmmzr74f.js": "dea6973577cce9867e11bcd6d94dd44b8b65508211d000959187225ca4589c6b",
+      "assets/index-BUzhALMA.js": "1cd54197d9ed82d86dafb52ef7b69ea40736a2df13cf48c3b4b6dbcedf7bed9e",
+      "assets/instance-Bh77BtL_.js": "75f58c24baf648d65b4dee597ca81abfb3aa841e79a2c41f8d87ff72966a1206",
+      "assets/ledger-CuOP8oWr.js": "f8900f12702ace0ee1363c6b3ccc11026693758b0a133d89b5ede872f633281f",
+      "assets/library-Cnnov3iK.js": "569b5641ebcedb1c6cdaff6f0665799e62e4ec407fa9163ff7846b3668e4d899",
+      "assets/mix-files-C4ygXorE.js": "b34734273a22d08f4d01c365054ead63896ddb522f8383c862661c46dce7f798",
+      "assets/mix-files-D6M5MwPf.js": "7b7a2768e630498ec63c26ae931efe8a41e88a26e7152335f558a5f130806c94",
+      "assets/modules-BAKvKceY.js": "1a30180c79a58e11ac9535a68001fff9518eaae16092278cab26a94ca86195e1",
+      "assets/open-2nMpZAJ1.js": "2feee964a3f5bb599ceca13e3654b5398602dd2641f5eb4a83ce55bfc1001821",
+      "assets/open-B0yoO-jk.js": "046c3513d58f1236ccd8f69a293c607e0b75d01ad856ebcad4a94c7e306310e4",
+      "assets/prepare-wasm-DhGdWi0f.js": "39752bc2c4ed679ffc915cfc1f6a352c15378391013b1d840c236dede5f78272",
+      "assets/presets-DDeEzTDy.js": "85aec8f3b70e49dfcfb2b96132fa05cf99774dce3366583928d1ed64262b7a34",
+      "assets/project-assets-BnY5GCoz.js": "8f7e9845bb2f0b730c3cb889d78168156774229dd54c116ad3cee31739c23a99",
+      "assets/project-assets-C7Oxl0RK.js": "4d2443f9b225a99a597b4a191bb7459231ead96dba88eb9155d11f3ba8b36aae",
+      "assets/publication-target-Ccr-2ypX.js": "8fe7d3735a21c49da8574fbeb26eff4d195644b2a6d2ed4fac0469c64f48d8eb",
+      "assets/publication-target-DA-4XHZj.js": "a8a84f400a9bd9828b5048021e327becfb01b3e1bc26ccee6971c9781a31e750",
+      "assets/queue-DjKwAbek.js": "a09d2da074a402e333556c0251ad8313ac2442d9e03294d772e964db9ef6b926",
+      "assets/release-assets-CbOLM2F3.js": "3d055c9671b7b219415452ca6aa07507b183176bf196448df53e10c4f37b9a3c",
+      "assets/release-plan-VaJeq1nA.js": "aed4b8e334782f05e5854df6b6e07f569dbc2e2c82e531e7616c5a7e0e10785a",
+      "assets/render.worker-CX1SKBTS.js": "0b18967e3bc7bff3187d88495ee905bbcc9e8c23b876ec8a2bd37cfb36db14b2",
+      "assets/roles-DaHnpZAW.js": "9046a6973d76925d2fb57038a5b5f9f25680b28a1ceb12bfaee0b83418da190b",
+      "assets/runtime-sink-worker-BP2tugCK.js": "0e6c6bf3222de83432a3d6a60db64986a2028b7ff5875a9aaad34f0682451b92",
+      "assets/samples-4OFivtZ0.js": "5ad18f665542795786cd834cc220264288bda92d7362702e9dac74f629890597",
+      "assets/samples-CCuGy5ba.js": "68158743c71028803818aa464d63f201771fb9def8c6b30868325b191c51e5ee",
+      "assets/scene3d-4rvmnGwL.js": "4bc1695287f8725e27e608c2350f0240adc47a04c72b2518b8221291c181de4a",
+      "assets/secrets-B13wejdN.js": "45f1e1c2edb71a853f7e078fbaa42f7f101b0523148a3be55dad4a9e5b52f0be",
+      "assets/shared-DXrdA6Pg.js": "d082289aebf882c2ecf50d2e74f4527ac799fc5975491f0e5a52574594c27f2b",
+      "assets/signing-D-8KnPyk.js": "5a29e31c814251172401885e37f41a1651df93146b3b3e380c9266f9eb61a5d6",
+      "assets/sigport-B9tdpHsi.js": "e49ed3014869e14bc2a8d363f63a722f2924c47fa7a219b43c90dc51f7d8f6db",
+      "assets/sink-worker-BrfisiJC.js": "09054e52addbcac7ef02083be071c75b58744e90875b46d86e7d7df006422c3b",
+      "assets/sink-worker-core-Bw-_He87.js": "28c9c0a2d016e7757fd064d2728ab1cd4fb104be472e1f8b3ae54a2389014b24",
+      "assets/sink-worker-core-DNNk_S9J.js": "d62f2c8c7db645f12571d33ace70179212547e706568fccab2c2468c631adbf0",
+      "assets/social-BZLeDIz0.js": "5794e082f106652c9ce37953b32e0880b901f1298376398342f09725b19986cc",
+      "assets/social-client-DIqhuw-V.js": "2de2ed2030f8f9fc2318201b395fadeabe322de906bebb895ef6c79b54103e6b",
+      "assets/social-relay-CTpp2tar.js": "1606fb409e3f18081f310893718ace0a1fb6ce16aebda6156e7d7fd7acea9a74",
+      "assets/social.worker-DJQdktxk.js": "eb6239a218f6131facc455a74defa7cc2acd308967c0dc3a91ada5a41fe52e6b",
+      "assets/src-BPlv2VnC.js": "41d3de6d0fdf0b2a4ca6222a70d4cd5922e1e77135f928490afa35db12930e8c",
+      "assets/src-CHHEn5sy.js": "a9d5a5a29092e6123fb22be5672ac1d2f82b5037b7a2e60af397ebc338ad5291",
+      "assets/src-CNAsT780.js": "17a75f5ae7374ae85fa31bf63a0811a71a337cd3ea41051bb17a78c7de4ab3d9",
+      "assets/src-Cwqj_Vgg.js": "6d5b8d848ae4e657a14227f7d37a8d6c562fe03494d4c29899d4bfa8e81a4ef1",
+      "assets/stretch.worker-DY6-t_dV.js": "e763248cfd170ae2a6542a8a05760b7006ed9509d9c69909d0426f9e55315bd0",
+      "assets/strict-DwcK8kEN.js": "edf79b0014c0e265fd0127a0b42e74548e8644750df6b78de52b1a44c27a8d63",
+      "assets/tools-D443v-MG.js": "7cce29bc12961666f7ff71f33f026e0340b0dd565758a0a5df2f5370f194759e",
+      "assets/trees-DGJiwDWN.js": "039a7bb4ce07f3101150a08fd4a84363f85e2ba5821f80463a66ce4058a3e75c",
+      "assets/wav-B_tQNdvo.js": "2b2eb3bb8b871ec1fe78371afe444222c19161d10a8f0057ec4301439eef9615",
+      "assets/wav-files-DEaBcDsk.js": "46e6e5ab2d9f5372f08d127dd08c94f32a51d2285847e19934d8426884c875c0",
+      "assets/wav.worker--klYHiJd.js": "0606db2d08797ae225eec3081cad267d1547826d340faeeb629ad7c1f1ccec1d",
+      "assets/wav.worker-meFdpeAh.js": "fac9a33d6c28d9b6793cb21162ec7fe68b5518437c104d0ffbe928d663ef54a8",
+      "index.html": "8e15269faa6f2c36efe4bfef90f82762ee13076f1a2328568a850b5da2de5364"
+    }
+  },
+  "scope": "local-release",
+  "smoke": {
+    "frames": [
+      4608,
+      4608,
+      5120,
+      4608,
+      5120
+    ],
+    "historicalPins": [
+      [
+        {
+          "hash": "5532740875f4ba3c9b694765f89410d5e38380d4bda02eeeae084fb14a555238",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "7cfc4c73b434cf1866a7fb59fa4f616426e7c03b8ceae1441bbfec06b7acf454",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "4fb7b904e9971cc23d8e03de9edc70e118a60509d2a3508654c64d2716ea24ce",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "118addba7cfe80d9860567b73652659cc24775cff1da99ca0722e14650af50be",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "f1771111c3ca29e1bd1b9c4d542723b5aeee2cbd884488b20b674589647c5e1e",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "4fb7b904e9971cc23d8e03de9edc70e118a60509d2a3508654c64d2716ea24ce",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "d8120d56a19080278d98d90523d175aefa792caeec541d6dde77e0f228aa1d3f",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "6a2fbe25a4f9425ad5f8881aad39ad2d1f482f3d776ebb3c0a5451fb67dd2a58",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "0e4a892b06d3771f46c71eb1137843e0cc8f3d25aff95b0096148b512ad6c3af",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "f47f3f2073c54bafffb9d48ed009418d41e5e2ef05ffa3506bf1bca5c8d71b0f",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "5532740875f4ba3c9b694765f89410d5e38380d4bda02eeeae084fb14a555238",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "2627c1944de47336df82be070a2954330b8ecb941ac4220d09013c05f9c2c456",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "d030c5c6ac1702f0030e02612dcf1846651901340e9a63289f7f31e7b4b54958",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ]
+    ],
+    "historicalReopen": {
+      "blocks": [
+        9,
+        9,
+        9
+      ],
+      "callbacks": 40,
+      "error": "",
+      "frames": 5120,
+      "master": 0.6258774995803833,
+      "playing": true,
+      "xruns": 0
+    },
+    "historicalReports": 7,
+    "historicalTrials": [
+      {
+        "hash": "8ac83340255ab5f0795745f8c4ee6882d72fe677e847a89a15dfcc26e862a940",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "b8bdf82d50be9ec29488aa8726d407c246f3c815c9a0dbe7ce28a4cdaa971821",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "f6f25ad6c048b430e5adc72e599b6a540e487311cff72775772feaaf29f85844",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "e651792075277eac1aec7aca13f1b2a4a3d9546a93f23c408da6d48daa5f4219",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "19be96dec75521d50aba0c179e5f4ad80763d2ace28d017ca5278ad02183f630",
+        "projection": "iframe",
+        "protocol": "flow"
+      }
+    ],
+    "mixedSignal": {
+      "left_drop_db": 18,
+      "rate": 48000,
+      "right_rise_db": 18,
+      "starts_ms": [
+        25,
+        525,
+        1025,
+        1525
+      ]
+    },
+    "pcm": {
+      "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+      "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+      "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+      "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+    },
+    "reopenedMixedCapture": {
+      "advanced": [
+        283,
+        283,
+        283,
+        283
+      ],
+      "callbacks": 1136,
+      "missingFrames": 0,
+      "playing": true,
+      "signal": {
+        "left_drop_db": 18,
+        "rate": 48000,
+        "right_rise_db": 18,
+        "starts_ms": [
+          25,
+          525,
+          1025,
+          1525
+        ]
+      }
+    },
+    "reopenedMixedPins": [
+      {
+        "hash": "b87c10ec4c927ea140633410289bda86b37993c2fe83ef469c2152cbbf0b7749",
+        "kind": "acid",
+        "projection": "wasm",
+        "protocol": "flow"
+      },
+      {
+        "hash": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+        "kind": "fx-saturate",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+        "kind": "acid",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359",
+        "kind": "fx-saturate",
+        "projection": "wasm",
+        "protocol": "flow"
+      }
+    ],
+    "reports": {
+      "flow-history.json": "69ca0cdb76dba42de16270eb585bf4791854601df31b0ebf67e4880fc138f1d7",
+      "flow.json": "13ebc9bad0f4225d45f792405f8124b0d77af97dd82ae7e8ad5f4df25b7263f0"
+    },
+    "routeReports": [
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            8,
+            8,
+            8
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 4608,
+          "master": 0.6083526611328125,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "iframe",
+          "iframe"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            8,
+            9,
+            9
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 4608,
+          "master": 0.6333343982696533,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "iframe",
+          "wasm"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            9,
+            9,
+            9
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 5120,
+          "master": 0.6322929859161377,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "wasm",
+          "wasm"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            8,
+            8,
+            8
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 4608,
+          "master": 0.6333343982696533,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "wasm",
+          "iframe"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      }
+    ],
+    "routes": [
+      [
+        "iframe",
+        "iframe"
+      ],
+      [
+        "iframe",
+        "wasm"
+      ],
+      [
+        "wasm",
+        "iframe"
+      ],
+      [
+        "wasm",
+        "wasm"
+      ]
+    ]
+  },
+  "source": {
+    "changed": [
+      "apps/studio/src/audio-work.ts",
+      "apps/studio/test/signed-project-frames.test.ts",
+      "apps/studio/test/store-recording.test.ts",
+      "docs/performance/flow/registration/README.md",
+      "docs/performance/flow/registration/SHA256SUMS",
+      "docs/performance/flow/registration/freeze.json",
+      "docs/performance/flow/registration/playback-requalification.json",
+      "docs/performance/flow/registration/preflight-w4.json",
+      "packages/engine/test/fractional-playback.test.ts",
+      "packages/engine/test/planner-wasm.test.ts",
+      "packages/engine/test/routing-cost.test.ts",
+      "packages/protocol/src/audio-flow-host.ts",
+      "rust/planner/src/automation.rs",
+      "rust/planner/src/clock.rs",
+      "rust/planner/src/notes.rs",
+      "rust/planner/src/score.rs",
+      "rust/planner/src/tests/mod.rs",
+      "rust/planner/src/tests/projection.rs",
+      "rust/planner/src/tests/resume.rs",
+      "rust/planner/src/tests/subticks.rs",
+      "rust/planner/src/timeline.rs",
+      "rust/planner/src/torus.rs",
+      "rust/planner/src/track.rs",
+      "rust/planner/src/transport.rs",
+      "rust/planner/src/window.rs",
+      "scripts/coverage/rust-wasm.mjs",
+      "scripts/coverage/web-cdp.mjs",
+      "site/dev/protocol/timing.md",
+      "tests/coverage/web-cdp.test.mjs"
+    ],
+    "product": {
+      "apps/studio/src/audio-work.ts": {
+        "w5": "ff69939be61f75d850c3f578ff64cee10322a9d69bd76f89905cad0651f0416a",
+        "w6": "3a0db362eeab2c06cc38350ea68e333df4ff577331d6bc5b54122b18b45fada5"
+      },
+      "packages/protocol/src/audio-flow-host.ts": {
+        "w5": "9595f3a67079dccc705865a273674d36931bce63c7fb6533cec00235c8af5656",
+        "w6": "9bafbaace8bb403f5186e90f2fcf2e707f37eb6b4186bde64ecb5a7172b6280b"
+      },
+      "rust/planner/src/automation.rs": {
+        "w5": "ff316ce55d6414e64ab86d7792dcaf2b8f02c360340da5c48a8443f6844d6a1e",
+        "w6": "aa793ef8e281a62400d81b89357751bbc6f2badaea949f9255bd0fe72136d17c"
+      },
+      "rust/planner/src/clock.rs": {
+        "w5": "1527ac5b535a8c5c55efda27f0724fc0384aa595069b5724f5cb3fb1d8f23064",
+        "w6": "e910b5c12c2e9d04b6716a301e8cb7d1779b3be8ed31b4dca08c6d8e5f5aea5c"
+      },
+      "rust/planner/src/notes.rs": {
+        "w5": "2b6c89e7dd1b2a1649c83336b9cb8412be7cfbb47156b073068b221467db9e85",
+        "w6": "9c2d64c92967523ef394d3362998eec8af2eda25cb5a129d9f0ecfe9307229e9"
+      },
+      "rust/planner/src/score.rs": {
+        "w5": "a7299aece1a38568a2a4b291e5f661b3edc25d7ccedcca8d2d8a68cb018bf374",
+        "w6": "47457d79928792ec9d98c7bc6190e7cbd043bf7b35487b760a8fb4d5a958bea9"
+      },
+      "rust/planner/src/timeline.rs": {
+        "w5": "0453d6246ae3f6c40af99dc89a007d6111ca3b5229f43b728dfa61b6bab3d527",
+        "w6": "7456e11e0ce8e068adf06b08778ad4c69493b8ffb57c3e29f7e8dc613b8bd8f3"
+      },
+      "rust/planner/src/torus.rs": {
+        "w5": "9d0a780549b6b80ecbdfe529e1c8b6a16b33f9383ce54db52d3de8a358d50c1a",
+        "w6": "c051bc3d73960926599eca3ef49297f65766c7d79bf72ca5b4c096c74e66d8e1"
+      },
+      "rust/planner/src/track.rs": {
+        "w5": "68da946368c51894aacc2bae66501683caa3ce60cf2d53696d231e83995b6043",
+        "w6": "76e9ea1ba9f6b4ed99a92aa421367e621ebd367d7b1c506fa0afd250ee3611c7"
+      },
+      "rust/planner/src/transport.rs": {
+        "w5": "7e4ab6183a1c88e737199b6c8c834678215cc617a88461c0c9f0d862becd4c4c",
+        "w6": "48b7d172cf9353a47c084d710cd7fc49bee46c646b3e9860384205074f3384ff"
+      },
+      "rust/planner/src/window.rs": {
+        "w5": "fa7b95fc162b42b6ca6b9753f4f344b90ae036aed673d2d127ab3cd1236dcf23",
+        "w6": "9fd1fa9931f1ba9f6cf03ce8e988144ffada56f8de897843661c5bb76efb0c62"
+      }
+    }
+  },
+  "w5": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+  "w5Report": "14dbe9f86c0bc60989317f586b7296f1a439b71eba15ff5129bd216489076b56",
+  "w6": "839b9a046c8bd51c000d0289dafc78096c7b6434"
+}

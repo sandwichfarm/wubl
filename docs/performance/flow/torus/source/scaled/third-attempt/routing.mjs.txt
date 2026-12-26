@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+
+// The app publishes the chosen slot before its surface placement RAF moves the iframe.
+// Inspect only after the card or window has had a chance to paint. Never retry a failed hit.
+function layoutFrames(node, id) {
+  return new Promise(resolve => {
+    const samples = []
+    const finish = error => {
+      cancelAnimationFrame(pending)
+      clearTimeout(timer)
+      resolve({ samples, error })
+    }
+    function sample() {
+      const current = window.__wubl.studio.frameOf(id)
+      const owners = window.__torusOwners()
+      if (!node.isConnected || !node.contentWindow || current !== node ||
+          owners.frames !== 1 || owners.windows !== 1) return finish('Lost Torus owner before placement')
+      const box = node.getBoundingClientRect()
+      const slots = Array.from(document.querySelectorAll('[data-surface-slot]'))
+        .filter(el => el.dataset.surfaceSlot === id)
+        .map(el => el.getBoundingClientRect().toJSON())
+      samples.push({ box:box.toJSON(), slots, transform:getComputedStyle(node).transform })
+      if (samples.length === 4) return finish(null)
+      pending = requestAnimationFrame(sample)
+    }
+    const timer = setTimeout(() => finish('Surface did not paint'), 5000)
+    let pending = requestAnimationFrame(sample)
+  })
+}
+
+export async function confirmPlacement(binding,step) {
+  if (step.name !== 'add-sphere' && step.name !== 'add-triangle') return
+  const { node, id, live } = binding
+  live()
+  const placement = step.placement = await node.evaluate(layoutFrames,id)
+  live()
+  assert.equal(placement.error,null)
+  const { samples } = placement
+  const { box,slots } = samples.at(-1)
+  assert.deepEqual(samples.at(-2),samples.at(-1),'Surface still moving before hit checks')
+  assert.equal(slots.length,1,'Expected one active Torus surface slot')
+  const [slot] = slots
+  assert.ok(Math.abs((box.left+box.right)-(slot.left+slot.right)) < 1 &&
+    Math.abs((box.top+box.bottom)-(slot.top+slot.bottom)) < 1,
+    'The frame has not reached the active surface')
+  if (step.name === 'add-triangle') assert.ok(box.width > 1000,'The Torus window has not opened')
+}
+
+// A passive bounded trace in each document. Keep input shape only, with no transfer or audio data.
+export function observeRoute(node) {
+  const traces = []
+  const types = ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click','keydown','keyup']
+  const listener = event => {
+    if (traces.length >= 32) return
+    const el = event.target
+    const control = el?.closest?.('button,input,iframe')
+    traces.push({
+      type:event.type, trusted:event.isTrusted, expected:control === node,
+      tag:el?.tagName, control:control?.dataset?.testid ?? control?.dataset?.instance ?? null,
+      local:[event.clientX,event.clientY], button:event.button,
+    })
+  }
+  for (const type of types) window.addEventListener(type,listener,{ capture:true, passive:true })
+  return close => {
+    if (close) for (const type of types) window.removeEventListener(type,listener,true)
+    return {
+      connected:node.isConnected, hover:node.matches(':hover'), focus:document.activeElement?.tagName,
+      focused:document.activeElement === node, traces:traces.slice(),
+    }
+  }
+}
+
+function painted() {
+  return new Promise(resolve => {
+    let frame
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      resolve(false)
+    },5000)
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        clearTimeout(timer)
+        resolve(true)
+      })
+    })
+  })
+}
+
+export async function hoverWitness(binding,target,step,probes) {
+  binding.live()
+  assert.ok(await target.evaluate(painted),'Guest did not paint after pointer move')
+  binding.live()
+  const [host,guest] = await Promise.all(probes.map(p => p.evaluate(read => read(false))))
+  step.hover = { host,guest }
+  assert.ok(host.connected && guest.connected, 'Pointer destination detached')
+  const moves = guest.traces.filter(e => (e.type === 'mousemove' || e.type === 'pointermove') && e.trusted)
+  assert.ok(moves.length && moves.at(-1).expected,
+    'Browser pointer did not land on the previously hit-tested control')
+}

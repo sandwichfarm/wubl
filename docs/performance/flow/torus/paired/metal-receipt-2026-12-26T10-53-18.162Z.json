@@ -1,0 +1,121 @@
+{
+  "builds": [
+    {
+      "count": 287,
+      "assets": "0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb"
+    },
+    {
+      "count": 287,
+      "assets": "48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09"
+    }
+  ],
+  "node": "v26.14.0",
+  "launch": {
+    "headless": true,
+    "args": [
+      "--mute-audio",
+      "--enable-gpu",
+      "--use-angle=metal"
+    ]
+  },
+  "cases": [
+    {
+      "engine": "chromium",
+      "build": "W3",
+      "dispatch": "deferred",
+      "errors": [],
+      "pass": true,
+      "step": "complete",
+      "version": "159.0.8154.6",
+      "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "before": {
+        "results": 53,
+        "exposed": 0,
+        "clicks": 0,
+        "keys": 0,
+        "visible": 0,
+        "locked": false,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "lastControl": "zoom-in",
+      "state": {
+        "shapes": [
+          "sphere",
+          "triangle",
+          "box"
+        ],
+        "voice": "bell",
+        "volumeDown": true,
+        "larger": true
+      },
+      "after": {
+        "results": 146,
+        "exposed": 0,
+        "clicks": 8,
+        "keys": 2,
+        "visible": 10,
+        "locked": false,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "owners": {
+        "frames": 1,
+        "windows": 1
+      },
+      "denied": 0
+    },
+    {
+      "engine": "chromium",
+      "build": "W4",
+      "dispatch": "guarded",
+      "errors": [],
+      "pass": true,
+      "step": "complete",
+      "version": "159.0.8154.6",
+      "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "before": {
+        "results": 53,
+        "exposed": 0,
+        "clicks": 0,
+        "keys": 0,
+        "visible": 0,
+        "locked": true,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "lastControl": "zoom-in",
+      "state": {
+        "shapes": [
+          "sphere",
+          "triangle",
+          "box"
+        ],
+        "voice": "bell",
+        "volumeDown": true,
+        "larger": true
+      },
+      "after": {
+        "results": 143,
+        "exposed": 0,
+        "clicks": 8,
+        "keys": 2,
+        "visible": 0,
+        "locked": true,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "owners": {
+        "frames": 1,
+        "windows": 1
+      },
+      "denied": 0,
+      "paired": true
+    }
+  ],
+  "qualified": true
+}

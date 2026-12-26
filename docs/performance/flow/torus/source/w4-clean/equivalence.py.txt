@@ -1,0 +1,81 @@
+"""Verify the shipped candidate differs only in the selected Torus dispatch and linked asset names."""
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from os import environ
+OLD = Path(environ['W3_DIST'])
+NEW = Path(environ['W4_DIST'])
+PIN = b'c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974'
+BEFORE = PIN + b':`deferred`'
+AFTER = PIN + b':`guarded`'
+SUFFIX = re.compile(rb'-[\w-]{8}\.(js|css|wasm|woff2|svg|png)\b')
+
+
+def sha(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def aggregate(value):
+    return sha(json.dumps(value, sort_keys=True, separators=(',', ':')).encode())
+
+
+def read(root, expected):
+    paths = [p for p in root.rglob('*') if p.is_file()]
+    assert len(paths) == 328 and not any(p.is_symlink() for p in paths)
+    files = {str(p.relative_to(root)): p.read_bytes() for p in paths}
+    rows = sorted((name, sha(body)) for name, body in files.items())
+    assert aggregate(rows) == expected
+    return files
+
+
+def candidate(value):
+    # Used only to discover candidate names. The final comparison uses exact bytes.
+    return SUFFIX.sub(rb'.\1', value.replace(BEFORE, AFTER))
+
+
+def pair(before, after):
+    mapping = {}
+    renamed = set(after) - set(before)
+    for name in sorted(before):
+        if name in after:
+            mapping[name] = name
+            continue
+        compatible = [n for n in renamed if candidate(n.encode()) == candidate(name.encode())
+                      and candidate(after[n]) == candidate(before[name])]
+        assert len(compatible) == 1, (name, compatible)
+        mapping[name] = compatible[0]
+    assert set(mapping.values()) == set(after) and len(set(mapping.values())) == len(before)
+    return mapping
+
+
+def compare(before, after):
+    mapping = pair(before, after)
+    renamed = {a: b for a, b in mapping.items() if a != b}
+    names = {Path(a).name.encode(): Path(b).name.encode() for a, b in renamed.items()}
+    assert len(renamed) == len(names)
+    pattern = re.compile(b'|'.join(map(re.escape, names)))
+    changed = []
+    for old, new in mapping.items():
+        raw = before[old]
+        if raw == after[new] and old == new:
+            continue
+        # A simultaneous replacement prevents one renamed reference matching another.
+        linked, count = pattern.subn(lambda m: names[m[0]], raw)
+        selection = linked.count(BEFORE)
+        assert linked.replace(BEFORE, AFTER) == after[new], (old, new)
+        changed.append(dict(w3=old, w4=new, before=sha(raw), after=sha(after[new]),
+                            references=count, selections=selection))
+    assert sum(r['selections'] for r in changed) == 1
+    return dict(pairs=len(mapping), mappingSha256=aggregate(mapping), renamed=len(renamed),
+                unchanged=len(mapping) - len(changed), references=sum(r['references'] for r in changed),
+                selections=sum(r['selections'] for r in changed), torus=PIN.decode(), changed=changed)
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise RuntimeError('Assertions must be enabled')
+    w3 = read(OLD, '7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921')
+    w4 = read(NEW, 'ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a')
+    print(json.dumps(compare(w3, w4), indent=2))

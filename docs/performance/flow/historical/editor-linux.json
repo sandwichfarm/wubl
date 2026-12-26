@@ -1,0 +1,3548 @@
+{
+  "73fd8bb5-flow": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51785901173/job/160100082660",
+    "binding": "flow",
+    "revision": "73fd8bb5",
+    "shard": 1,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 9,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 3.900000000023283,
+        "marginP5": -32.20000000006985,
+        "fps": 15
+      },
+      {
+        "ms": 1193,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 315.80000000004657,
+        "marginP5": -299.5999999999767,
+        "fps": 15
+      },
+      {
+        "ms": 1848,
+        "view": "timeline",
+        "track": 7,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 315.30000000004657,
+        "marginP5": -285.7333333332402,
+        "fps": 15
+      },
+      {
+        "ms": 2311,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 260.70000000006985,
+        "marginP5": -209.56666666668994,
+        "fps": 15
+      },
+      {
+        "ms": 2530,
+        "view": "mix",
+        "track": 2,
+        "xruns": 184,
+        "horizon": 60,
+        "replyP99": 192.40000000002328,
+        "marginP5": -147.8666666667365,
+        "fps": 15
+      },
+      {
+        "ms": 3436,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 184,
+        "horizon": 70,
+        "replyP99": 51.09999999997672,
+        "marginP5": 7.566666666689949,
+        "fps": 15
+      },
+      {
+        "ms": 3667,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 696,
+        "horizon": 90,
+        "replyP99": 51.09999999997672,
+        "marginP5": 7.566666666689949,
+        "fps": 15
+      },
+      {
+        "ms": 3904,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 100,
+        "replyP99": 105.89999999990687,
+        "marginP5": -6,
+        "fps": 15
+      },
+      {
+        "ms": 4612,
+        "view": "groove",
+        "track": 3,
+        "xruns": 728,
+        "horizon": 100,
+        "replyP99": 109.19999999995343,
+        "marginP5": -44.59999999997672,
+        "fps": 15
+      },
+      {
+        "ms": 5048,
+        "view": "groove",
+        "track": 5,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 104.90000000002328,
+        "marginP5": 2.666666666666666,
+        "fps": 15
+      },
+      {
+        "ms": 5714,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 44.40000000002328,
+        "marginP5": 59.800000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 6812,
+        "view": "mix",
+        "track": 5,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 40.29999999993015,
+        "marginP5": 76.73333333335661,
+        "fps": 15
+      },
+      {
+        "ms": 7916,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 38.09999999997672,
+        "marginP5": 84.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 8589,
+        "view": "tracker",
+        "track": 5,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 89.30000000004657,
+        "marginP5": 37.96666666671323,
+        "fps": 15
+      },
+      {
+        "ms": 9053,
+        "view": "groove",
+        "track": 7,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 89.30000000004657,
+        "marginP5": 37.96666666671323,
+        "fps": 15
+      },
+      {
+        "ms": 10153,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 39.40000000002328,
+        "marginP5": 83.53333333340318,
+        "fps": 15
+      },
+      {
+        "ms": 11234,
+        "view": "mix",
+        "track": 1,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 33.09999999997672,
+        "marginP5": 99.29999999993015,
+        "fps": 15
+      },
+      {
+        "ms": 12345,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 35.59999999997672,
+        "marginP5": 95.46666666671324,
+        "fps": 15
+      },
+      {
+        "ms": 13497,
+        "view": "groove",
+        "track": 3,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 81.70000000006985,
+        "marginP5": 40.96666666671323,
+        "fps": 15
+      },
+      {
+        "ms": 14587,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 50.90000000002328,
+        "marginP5": 79.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 15667,
+        "view": "mix",
+        "track": 5,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 33.199999999953434,
+        "marginP5": 98.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 16767,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 30.599999999976717,
+        "marginP5": 99.7666666667598,
+        "fps": 15
+      },
+      {
+        "ms": 17920,
+        "view": "groove",
+        "track": 7,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 74.09999999997672,
+        "marginP5": 56.09999999997672,
+        "fps": 15
+      },
+      {
+        "ms": 18568,
+        "view": "groove",
+        "track": 2,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 71.80000000004657,
+        "marginP5": 58.5,
+        "fps": 15
+      },
+      {
+        "ms": 19012,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 61.5,
+        "marginP5": 71.06666666657354,
+        "fps": 15
+      },
+      {
+        "ms": 20093,
+        "view": "mix",
+        "track": 1,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 45.40000000002328,
+        "marginP5": 84.73333333335661,
+        "fps": 15
+      },
+      {
+        "ms": 20526,
+        "view": "mix",
+        "track": 3,
+        "xruns": 728,
+        "horizon": 100,
+        "replyP99": 23.600000000093132,
+        "marginP5": 87.09999999997672,
+        "fps": 15
+      },
+      {
+        "ms": 21193,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 728,
+        "horizon": 100,
+        "replyP99": 47.300000000046566,
+        "marginP5": 80.03333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 21647,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 77.29999999993015,
+        "marginP5": 30.29999999993015,
+        "fps": 15
+      },
+      {
+        "ms": 22350,
+        "view": "groove",
+        "track": 3,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 91.90000000002328,
+        "marginP5": 22.099999999976717,
+        "fps": 15
+      },
+      {
+        "ms": 23452,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 48.60000000009313,
+        "marginP5": 68.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 24532,
+        "view": "mix",
+        "track": 5,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 37.300000000046566,
+        "marginP5": 83.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 25630,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 33.199999999953434,
+        "marginP5": 89.70000000006985,
+        "fps": 15
+      },
+      {
+        "ms": 26791,
+        "view": "groove",
+        "track": 7,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 71.5,
+        "marginP5": 50.7333333332402,
+        "fps": 15
+      },
+      {
+        "ms": 27879,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 51,
+        "marginP5": 63.5,
+        "fps": 15
+      },
+      {
+        "ms": 28963,
+        "view": "mix",
+        "track": 1,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 31.399999999906868,
+        "marginP5": 91.59999999997672,
+        "fps": 15
+      },
+      {
+        "ms": 30066,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 728,
+        "horizon": 110,
+        "replyP99": 33.40000000002328,
+        "marginP5": 90,
+        "fps": 15
+      },
+      {
+        "ms": 30747,
+        "view": "tracker",
+        "track": 1,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 94.89999999990687,
+        "marginP5": 27.400000000023283,
+        "fps": 15
+      },
+      {
+        "ms": 31213,
+        "view": "groove",
+        "track": 3,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 94.89999999990687,
+        "marginP5": 27.400000000023283,
+        "fps": 15
+      },
+      {
+        "ms": 32304,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 728,
+        "horizon": 120,
+        "replyP99": 40.5,
+        "marginP5": 79.93333333331005,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 728,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 120,
+      "modules_ms": 2.24,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.2,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.19,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 1 chain 0",
+          "ms_per_block": 0.19,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 8 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        }
+      ]
+    }
+  },
+  "73fd8bb5-napplet": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51785901173/job/160100082669",
+    "binding": "napplet",
+    "revision": "73fd8bb5",
+    "shard": 2,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 4,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 0.3000000000029104,
+        "marginP5": 42.366666666663754,
+        "fps": 15
+      },
+      {
+        "ms": 646,
+        "view": "groove",
+        "track": 2,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 85.30000000000291,
+        "marginP5": -42.666666666666664,
+        "fps": 15
+      },
+      {
+        "ms": 1101,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 82.80000000000291,
+        "marginP5": -28.833333333333332,
+        "fps": 15
+      },
+      {
+        "ms": 2205,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 60,
+        "replyP99": 40.09999999999127,
+        "marginP5": 24,
+        "fps": 15
+      },
+      {
+        "ms": 3308,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 0,
+        "horizon": 60,
+        "replyP99": 46.80000000000291,
+        "marginP5": 31.39999999999418,
+        "fps": 15
+      },
+      {
+        "ms": 3532,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 152,
+        "horizon": 70,
+        "replyP99": 46.80000000000291,
+        "marginP5": 31.39999999999418,
+        "fps": 15
+      },
+      {
+        "ms": 3765,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 184,
+        "horizon": 80,
+        "replyP99": 63.80000000000291,
+        "marginP5": 7.4666666666695765,
+        "fps": 15
+      },
+      {
+        "ms": 4456,
+        "view": "groove",
+        "track": 3,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 64,
+        "marginP5": -3.5333333333304235,
+        "fps": 15
+      },
+      {
+        "ms": 5541,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 23.90000000000873,
+        "marginP5": 63,
+        "fps": 15
+      },
+      {
+        "ms": 6616,
+        "view": "mix",
+        "track": 5,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 21.60000000000582,
+        "marginP5": 72.0666666666754,
+        "fps": 15
+      },
+      {
+        "ms": 7708,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 26.5,
+        "marginP5": 74.36666666666376,
+        "fps": 15
+      },
+      {
+        "ms": 8857,
+        "view": "groove",
+        "track": 7,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 35.89999999999418,
+        "marginP5": 51.93333333333916,
+        "fps": 15
+      },
+      {
+        "ms": 9941,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 38.10000000000582,
+        "marginP5": 51.93333333333916,
+        "fps": 15
+      },
+      {
+        "ms": 11016,
+        "view": "mix",
+        "track": 1,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 17.69999999999709,
+        "marginP5": 78.4333333333246,
+        "fps": 30
+      },
+      {
+        "ms": 12103,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 23.69999999999709,
+        "marginP5": 81.4333333333246,
+        "fps": 60
+      },
+      {
+        "ms": 13222,
+        "view": "groove",
+        "track": 3,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 26.39999999999418,
+        "marginP5": 62.30000000000291,
+        "fps": 60
+      },
+      {
+        "ms": 14301,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 184,
+        "horizon": 90,
+        "replyP99": 19,
+        "marginP5": 71.5666666666754,
+        "fps": 60
+      },
+      {
+        "ms": 14516,
+        "view": "timeline",
+        "track": 1,
+        "xruns": 184,
+        "horizon": 80,
+        "replyP99": 15,
+        "marginP5": 71.5666666666754,
+        "fps": 60
+      },
+      {
+        "ms": 15381,
+        "view": "mix",
+        "track": 5,
+        "xruns": 184,
+        "horizon": 80,
+        "replyP99": 41,
+        "marginP5": 65.56666666666085,
+        "fps": 60
+      },
+      {
+        "ms": 16473,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 184,
+        "horizon": 70,
+        "replyP99": 30.89999999999418,
+        "marginP5": 62.86666666666376,
+        "fps": 30
+      },
+      {
+        "ms": 17599,
+        "view": "groove",
+        "track": 7,
+        "xruns": 184,
+        "horizon": 70,
+        "replyP99": 29.89999999999418,
+        "marginP5": 36.566666666675395,
+        "fps": 30
+      },
+      {
+        "ms": 18459,
+        "view": "groove",
+        "track": 3,
+        "xruns": 184,
+        "horizon": 60,
+        "replyP99": 28,
+        "marginP5": 36.566666666675395,
+        "fps": 30
+      },
+      {
+        "ms": 18683,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 184,
+        "horizon": 60,
+        "replyP99": 25.89999999999418,
+        "marginP5": 46.233333333327515,
+        "fps": 30
+      },
+      {
+        "ms": 19754,
+        "view": "mix",
+        "track": 1,
+        "xruns": 184,
+        "horizon": 60,
+        "replyP99": 16.69999999999709,
+        "marginP5": 42.466666666669575,
+        "fps": 15
+      },
+      {
+        "ms": 20397,
+        "view": "mix",
+        "track": 4,
+        "xruns": 184,
+        "horizon": 50,
+        "replyP99": 17.30000000000291,
+        "marginP5": 47.433333333324605,
+        "fps": 15
+      },
+      {
+        "ms": 20844,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 184,
+        "horizon": 50,
+        "replyP99": 18.30000000000291,
+        "marginP5": 45.60000000000582,
+        "fps": 15
+      },
+      {
+        "ms": 21062,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 312,
+        "horizon": 60,
+        "replyP99": 18.30000000000291,
+        "marginP5": 45.633333333336246,
+        "fps": 15
+      },
+      {
+        "ms": 21731,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 50.80000000000291,
+        "marginP5": 5.166666666666666,
+        "fps": 15
+      },
+      {
+        "ms": 21967,
+        "view": "groove",
+        "track": 3,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 50.80000000000291,
+        "marginP5": 5.166666666666666,
+        "fps": 15
+      },
+      {
+        "ms": 23062,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 28.5,
+        "marginP5": 53.033333333330425,
+        "fps": 15
+      },
+      {
+        "ms": 24136,
+        "view": "mix",
+        "track": 5,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 28.59999999999127,
+        "marginP5": 53.233333333327515,
+        "fps": 15
+      },
+      {
+        "ms": 25223,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 24.89999999999418,
+        "marginP5": 58.89999999999418,
+        "fps": 30
+      },
+      {
+        "ms": 26350,
+        "view": "groove",
+        "track": 7,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 44.80000000000291,
+        "marginP5": 39.666666666666664,
+        "fps": 30
+      },
+      {
+        "ms": 27432,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 44.89999999999418,
+        "marginP5": 38.96666666665502,
+        "fps": 30
+      },
+      {
+        "ms": 28504,
+        "view": "mix",
+        "track": 1,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 26,
+        "marginP5": 60,
+        "fps": 30
+      },
+      {
+        "ms": 29591,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 26.10000000000582,
+        "marginP5": 59.69999999999709,
+        "fps": 30
+      },
+      {
+        "ms": 30721,
+        "view": "groove",
+        "track": 3,
+        "xruns": 312,
+        "horizon": 70,
+        "replyP99": 48.09999999999127,
+        "marginP5": 31.19999999999709,
+        "fps": 30
+      },
+      {
+        "ms": 31801,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 312,
+        "horizon": 60,
+        "replyP99": 25.40000000000873,
+        "marginP5": 48.233333333327515,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 312,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 60,
+      "modules_ms": 1.07,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 3 chain 0",
+          "ms_per_block": 0.08,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 7 chain 0",
+          "ms_per_block": 0.08,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 1 chain 0",
+          "ms_per_block": 0.07,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.07,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.07,
+          "share": 0.01
+        }
+      ]
+    }
+  },
+  "acbec48d-flow": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51791465074/job/160117045213",
+    "binding": "flow",
+    "revision": "acbec48d",
+    "shard": 1,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 5,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 83.5,
+        "marginP5": -40.833333333333336,
+        "fps": 15
+      },
+      {
+        "ms": 1225,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 310.20000000006985,
+        "marginP5": -280.86666666673653,
+        "fps": 15
+      },
+      {
+        "ms": 1905,
+        "view": "timeline",
+        "track": 7,
+        "xruns": 520,
+        "horizon": 60,
+        "replyP99": 306.0999999999767,
+        "marginP5": -257.33333333333337,
+        "fps": 15
+      },
+      {
+        "ms": 2123,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1036,
+        "horizon": 80,
+        "replyP99": 306.0999999999767,
+        "marginP5": -257.33333333333337,
+        "fps": 15
+      },
+      {
+        "ms": 2368,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1036,
+        "horizon": 80,
+        "replyP99": 289.5999999999767,
+        "marginP5": -235.03333333328678,
+        "fps": 15
+      },
+      {
+        "ms": 3494,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1036,
+        "horizon": 90,
+        "replyP99": 120.20000000006985,
+        "marginP5": -49.06666666668995,
+        "fps": 15
+      },
+      {
+        "ms": 3737,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 1452,
+        "horizon": 110,
+        "replyP99": 58.59999999997672,
+        "marginP5": 30.300000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 3977,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 1944,
+        "horizon": 120,
+        "replyP99": 109,
+        "marginP5": -21.53333333340318,
+        "fps": 15
+      },
+      {
+        "ms": 4709,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1944,
+        "horizon": 120,
+        "replyP99": 158.5,
+        "marginP5": -39.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 4928,
+        "view": "groove",
+        "track": 4,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 158.5,
+        "marginP5": -39.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 5812,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 48.09999999997672,
+        "marginP5": 73.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 6898,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 44.29999999993015,
+        "marginP5": 100.06666666668995,
+        "fps": 15
+      },
+      {
+        "ms": 8000,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 37.90000000002328,
+        "marginP5": 105.76666666664339,
+        "fps": 15
+      },
+      {
+        "ms": 9146,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 86.59999999997672,
+        "marginP5": 66.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 10269,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 56.199999999953434,
+        "marginP5": 78.43333333342646,
+        "fps": 15
+      },
+      {
+        "ms": 11350,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 41.79999999993015,
+        "marginP5": 97.86666666673652,
+        "fps": 15
+      },
+      {
+        "ms": 12452,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 31.400000000023283,
+        "marginP5": 112.23333333335661,
+        "fps": 15
+      },
+      {
+        "ms": 13634,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 85.79999999993015,
+        "marginP5": 51.6333333333799,
+        "fps": 15
+      },
+      {
+        "ms": 14727,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1944,
+        "horizon": 130,
+        "replyP99": 61.29999999993015,
+        "marginP5": 76.43333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 14944,
+        "view": "timeline",
+        "track": 1,
+        "xruns": 1944,
+        "horizon": 120,
+        "replyP99": 61.29999999993015,
+        "marginP5": 76.43333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 15814,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1944,
+        "horizon": 120,
+        "replyP99": 31.099999999976717,
+        "marginP5": 102.96666666671324,
+        "fps": 15
+      },
+      {
+        "ms": 16905,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1944,
+        "horizon": 110,
+        "replyP99": 27.70000000006985,
+        "marginP5": 102.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 18064,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1944,
+        "horizon": 110,
+        "replyP99": 70.80000000004657,
+        "marginP5": 41.06666666668995,
+        "fps": 15
+      },
+      {
+        "ms": 18937,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 54.20000000006985,
+        "marginP5": 59.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 19162,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 49.300000000046566,
+        "marginP5": 64.76666666664339,
+        "fps": 15
+      },
+      {
+        "ms": 20245,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 33.20000000006985,
+        "marginP5": 75.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 20894,
+        "view": "mix",
+        "track": 4,
+        "xruns": 1944,
+        "horizon": 90,
+        "replyP99": 30.599999999976717,
+        "marginP5": 75.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 21336,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1944,
+        "horizon": 90,
+        "replyP99": 30.599999999976717,
+        "marginP5": 74.3666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 21788,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 75.40000000002328,
+        "marginP5": 26.20000000006985,
+        "fps": 15
+      },
+      {
+        "ms": 22486,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 75.40000000002328,
+        "marginP5": 16.43333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 23587,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 56.59999999997672,
+        "marginP5": 52.6333333333799,
+        "fps": 15
+      },
+      {
+        "ms": 24665,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 25.400000000023283,
+        "marginP5": 79.53333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 25755,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1944,
+        "horizon": 100,
+        "replyP99": 26.5,
+        "marginP5": 79.53333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 26197,
+        "view": "tracker",
+        "track": 4,
+        "xruns": 1944,
+        "horizon": 110,
+        "replyP99": 75.40000000002328,
+        "marginP5": 46.73333333335662,
+        "fps": 15
+      },
+      {
+        "ms": 26922,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1948,
+        "horizon": 120,
+        "replyP99": 75.40000000002328,
+        "marginP5": 36.666666666666664,
+        "fps": 15
+      },
+      {
+        "ms": 28014,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1948,
+        "horizon": 130,
+        "replyP99": 115,
+        "marginP5": 17.1333333333799,
+        "fps": 15
+      },
+      {
+        "ms": 29096,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1948,
+        "horizon": 130,
+        "replyP99": 32.59999999997672,
+        "marginP5": 104.96666666671324,
+        "fps": 15
+      },
+      {
+        "ms": 30188,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1948,
+        "horizon": 130,
+        "replyP99": 30.899999999906868,
+        "marginP5": 111.73333333335661,
+        "fps": 15
+      },
+      {
+        "ms": 31342,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1948,
+        "horizon": 130,
+        "replyP99": 85.29999999993015,
+        "marginP5": 52.833333333333336,
+        "fps": 15
+      },
+      {
+        "ms": 32434,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1948,
+        "horizon": 130,
+        "replyP99": 57,
+        "marginP5": 85.59999999997672,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 1948,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 130,
+      "modules_ms": 1.77,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 1 chain 0",
+          "ms_per_block": 0.16,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.15,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.14,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 3 chain 0",
+          "ms_per_block": 0.14,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 8 chain 0",
+          "ms_per_block": 0.13,
+          "share": 0.01
+        }
+      ]
+    }
+  },
+  "acbec48d-napplet": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51791465074/job/160117045188",
+    "binding": "napplet",
+    "revision": "acbec48d",
+    "shard": 2,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 5,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 5.199999999953434,
+        "marginP5": -24.433333333193634,
+        "fps": 15
+      },
+      {
+        "ms": 871,
+        "view": "groove",
+        "track": 3,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 124.80000000004657,
+        "marginP5": -109.06666666657354,
+        "fps": 15
+      },
+      {
+        "ms": 1111,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 124.80000000004657,
+        "marginP5": -106.19999999995343,
+        "fps": 15
+      },
+      {
+        "ms": 2243,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 35.0999999998603,
+        "marginP5": 5.966666666713232,
+        "fps": 15
+      },
+      {
+        "ms": 2465,
+        "view": "mix",
+        "track": 2,
+        "xruns": 128,
+        "horizon": 60,
+        "replyP99": 35.0999999998603,
+        "marginP5": 10.266666666759798,
+        "fps": 15
+      },
+      {
+        "ms": 3379,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 128,
+        "horizon": 60,
+        "replyP99": 49.60000000009313,
+        "marginP5": 2.8666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 3609,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 480,
+        "horizon": 70,
+        "replyP99": 49.60000000009313,
+        "marginP5": 12.533333333286766,
+        "fps": 15
+      },
+      {
+        "ms": 3846,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 608,
+        "horizon": 80,
+        "replyP99": 97.10000000009313,
+        "marginP5": -41.800000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 4544,
+        "view": "groove",
+        "track": 3,
+        "xruns": 608,
+        "horizon": 90,
+        "replyP99": 98.19999999995343,
+        "marginP5": -41.800000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 5641,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 608,
+        "horizon": 90,
+        "replyP99": 42.800000000046566,
+        "marginP5": 45.833333333333336,
+        "fps": 15
+      },
+      {
+        "ms": 6732,
+        "view": "mix",
+        "track": 5,
+        "xruns": 608,
+        "horizon": 90,
+        "replyP99": 33.199999999953434,
+        "marginP5": 69.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 7839,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 608,
+        "horizon": 90,
+        "replyP99": 29.399999999906868,
+        "marginP5": 70.2666666667598,
+        "fps": 15
+      },
+      {
+        "ms": 8517,
+        "view": "tracker",
+        "track": 5,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 70.60000000009313,
+        "marginP5": 30.800000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 9003,
+        "view": "groove",
+        "track": 7,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 70.60000000009313,
+        "marginP5": 30.800000000046566,
+        "fps": 15
+      },
+      {
+        "ms": 10105,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 49.5,
+        "marginP5": 58.0999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 11191,
+        "view": "mix",
+        "track": 1,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 31.199999999953434,
+        "marginP5": 78.43333333342646,
+        "fps": 15
+      },
+      {
+        "ms": 12299,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 26.200000000186265,
+        "marginP5": 80.83333333333333,
+        "fps": 15
+      },
+      {
+        "ms": 12983,
+        "view": "tracker",
+        "track": 1,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 81.0999999998603,
+        "marginP5": 35.56666666657353,
+        "fps": 15
+      },
+      {
+        "ms": 13454,
+        "view": "groove",
+        "track": 3,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 81.0999999998603,
+        "marginP5": 35.56666666657353,
+        "fps": 15
+      },
+      {
+        "ms": 14552,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 32.5,
+        "marginP5": 80.33333333333333,
+        "fps": 15
+      },
+      {
+        "ms": 15637,
+        "view": "mix",
+        "track": 5,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 32.5,
+        "marginP5": 91,
+        "fps": 15
+      },
+      {
+        "ms": 16740,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 36.60000000009313,
+        "marginP5": 87.5,
+        "fps": 15
+      },
+      {
+        "ms": 17886,
+        "view": "groove",
+        "track": 7,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 67,
+        "marginP5": 60.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 18977,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 43.4000000001397,
+        "marginP5": 68.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 20068,
+        "view": "mix",
+        "track": 1,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 33.5,
+        "marginP5": 90.69999999995343,
+        "fps": 15
+      },
+      {
+        "ms": 21182,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 34.5999999998603,
+        "marginP5": 91.5999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 22324,
+        "view": "groove",
+        "track": 3,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 73.30000000004657,
+        "marginP5": 41.666666666666664,
+        "fps": 15
+      },
+      {
+        "ms": 22974,
+        "view": "groove",
+        "track": 6,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 44.60000000009313,
+        "marginP5": 78.93333333342646,
+        "fps": 15
+      },
+      {
+        "ms": 23427,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 608,
+        "horizon": 100,
+        "replyP99": 44.60000000009313,
+        "marginP5": 81.03333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 24085,
+        "view": "timeline",
+        "track": 3,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 71.79999999981374,
+        "marginP5": 59.5999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 24521,
+        "view": "mix",
+        "track": 5,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 71.79999999981374,
+        "marginP5": 59.5999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 25618,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 27.300000000046566,
+        "marginP5": 92.10000000009313,
+        "fps": 15
+      },
+      {
+        "ms": 26760,
+        "view": "groove",
+        "track": 7,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 58.800000000046566,
+        "marginP5": 57.10000000009313,
+        "fps": 15
+      },
+      {
+        "ms": 27851,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 31.300000000046566,
+        "marginP5": 74.06666666657354,
+        "fps": 15
+      },
+      {
+        "ms": 28937,
+        "view": "mix",
+        "track": 1,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 28.300000000046566,
+        "marginP5": 91.10000000009313,
+        "fps": 15
+      },
+      {
+        "ms": 30043,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 23.699999999953434,
+        "marginP5": 91.69999999995343,
+        "fps": 15
+      },
+      {
+        "ms": 31193,
+        "view": "groove",
+        "track": 3,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 69.80000000004657,
+        "marginP5": 31.5,
+        "fps": 15
+      },
+      {
+        "ms": 32285,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 608,
+        "horizon": 110,
+        "replyP99": 49,
+        "marginP5": 73.8666666666201,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 608,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 110,
+      "modules_ms": 2.25,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.19,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 7 chain 0",
+          "ms_per_block": 0.19,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 3 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.17,
+          "share": 0.02
+        }
+      ]
+    }
+  },
+  "14ee2ba6-flow": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51807999025/job/160170158293",
+    "binding": "flow",
+    "revision": "14ee2ba6",
+    "shard": 1,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 46,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 6.699999999953434,
+        "marginP5": -22.833333333333332,
+        "fps": 15
+      },
+      {
+        "ms": 1237,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 320.4000000000233,
+        "marginP5": -312.1333333333799,
+        "fps": 15
+      },
+      {
+        "ms": 1683,
+        "view": "timeline",
+        "track": 6,
+        "xruns": 113,
+        "horizon": 50,
+        "replyP99": 320.4000000000233,
+        "marginP5": -311.93333333331003,
+        "fps": 15
+      },
+      {
+        "ms": 2359,
+        "view": "mix",
+        "track": 1,
+        "xruns": 113,
+        "horizon": 60,
+        "replyP99": 280.5,
+        "marginP5": -236.76666666664337,
+        "fps": 15
+      },
+      {
+        "ms": 2587,
+        "view": "mix",
+        "track": 2,
+        "xruns": 617,
+        "horizon": 80,
+        "replyP99": 218.59999999997672,
+        "marginP5": -177.56666666657352,
+        "fps": 15
+      },
+      {
+        "ms": 2804,
+        "view": "mix",
+        "track": 3,
+        "xruns": 885,
+        "horizon": 90,
+        "replyP99": 207.70000000006985,
+        "marginP5": -153.23333333335663,
+        "fps": 15
+      },
+      {
+        "ms": 3498,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 885,
+        "horizon": 90,
+        "replyP99": 89.19999999995343,
+        "marginP5": -15.666666666666666,
+        "fps": 15
+      },
+      {
+        "ms": 3731,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 1241,
+        "horizon": 110,
+        "replyP99": 89.19999999995343,
+        "marginP5": -15.666666666666666,
+        "fps": 15
+      },
+      {
+        "ms": 4421,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 109.90000000002328,
+        "marginP5": -27.533333333286766,
+        "fps": 15
+      },
+      {
+        "ms": 4660,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 109.90000000002328,
+        "marginP5": -27.533333333286766,
+        "fps": 15
+      },
+      {
+        "ms": 5771,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 49.20000000006985,
+        "marginP5": 72.7666666667598,
+        "fps": 15
+      },
+      {
+        "ms": 6857,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 39.90000000002328,
+        "marginP5": 85.03333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 7958,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 39,
+        "marginP5": 94.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 8647,
+        "view": "tracker",
+        "track": 5,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 100.69999999995343,
+        "marginP5": 32.966666666596815,
+        "fps": 15
+      },
+      {
+        "ms": 9119,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 100.69999999995343,
+        "marginP5": 32.966666666596815,
+        "fps": 15
+      },
+      {
+        "ms": 10214,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 56,
+        "marginP5": 76.83333333333333,
+        "fps": 15
+      },
+      {
+        "ms": 11307,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 40.79999999993015,
+        "marginP5": 99.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 12410,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 38.09999999997672,
+        "marginP5": 105.96666666671324,
+        "fps": 15
+      },
+      {
+        "ms": 13557,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 86.5,
+        "marginP5": 52.63333333326349,
+        "fps": 15
+      },
+      {
+        "ms": 14653,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 65.5,
+        "marginP5": 79.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 15734,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 29.600000000093132,
+        "marginP5": 105.1333333333799,
+        "fps": 15
+      },
+      {
+        "ms": 16835,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 35.40000000002328,
+        "marginP5": 106.3666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 17979,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 87.09999999997672,
+        "marginP5": 57,
+        "fps": 15
+      },
+      {
+        "ms": 18630,
+        "view": "groove",
+        "track": 2,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 56.09999999997672,
+        "marginP5": 83.93333333331005,
+        "fps": 15
+      },
+      {
+        "ms": 19070,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 45.10000000009313,
+        "marginP5": 91,
+        "fps": 15
+      },
+      {
+        "ms": 20159,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 35.59999999997672,
+        "marginP5": 95.30000000004657,
+        "fps": 15
+      },
+      {
+        "ms": 20591,
+        "view": "mix",
+        "track": 3,
+        "xruns": 1241,
+        "horizon": 110,
+        "replyP99": 35.59999999997672,
+        "marginP5": 95.30000000004657,
+        "fps": 15
+      },
+      {
+        "ms": 21269,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1241,
+        "horizon": 110,
+        "replyP99": 35.59999999997672,
+        "marginP5": 91,
+        "fps": 15
+      },
+      {
+        "ms": 21954,
+        "view": "tracker",
+        "track": 1,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 89.20000000006985,
+        "marginP5": 20.333333333333332,
+        "fps": 15
+      },
+      {
+        "ms": 22424,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 89.20000000006985,
+        "marginP5": 20.333333333333332,
+        "fps": 15
+      },
+      {
+        "ms": 23521,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 47.699999999953434,
+        "marginP5": 73.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 24598,
+        "view": "mix",
+        "track": 5,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 31.20000000006985,
+        "marginP5": 99.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 25692,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 30.400000000023283,
+        "marginP5": 100.86666666673652,
+        "fps": 15
+      },
+      {
+        "ms": 26856,
+        "view": "groove",
+        "track": 7,
+        "xruns": 1241,
+        "horizon": 120,
+        "replyP99": 72.09999999997672,
+        "marginP5": 63.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 27291,
+        "view": "groove",
+        "track": 1,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 97.19999999995343,
+        "marginP5": 40.56666666668995,
+        "fps": 15
+      },
+      {
+        "ms": 27951,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 97.19999999995343,
+        "marginP5": 40.56666666668995,
+        "fps": 15
+      },
+      {
+        "ms": 29038,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 40.40000000002328,
+        "marginP5": 105.46666666659682,
+        "fps": 15
+      },
+      {
+        "ms": 30136,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 35.90000000002328,
+        "marginP5": 106.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 31274,
+        "view": "groove",
+        "track": 3,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 74.59999999997672,
+        "marginP5": 59.09999999997672,
+        "fps": 15
+      },
+      {
+        "ms": 32358,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1241,
+        "horizon": 130,
+        "replyP99": 46.59999999997672,
+        "marginP5": 88.69999999995343,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 1241,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 130,
+      "modules_ms": 2.26,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 4 chain 0",
+          "ms_per_block": 0.19,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        },
+        {
+          "module": "poly",
+          "where": "track 7 chain 0",
+          "ms_per_block": 0.18,
+          "share": 0.02
+        }
+      ]
+    }
+  },
+  "14ee2ba6-napplet": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51807999025/job/160170158215",
+    "binding": "napplet",
+    "revision": "14ee2ba6",
+    "shard": 2,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 4,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 0.19999999999708962,
+        "marginP5": 42.466666666669575,
+        "fps": 15
+      },
+      {
+        "ms": 650,
+        "view": "groove",
+        "track": 2,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 74.80000000000291,
+        "marginP5": -22.233333333342063,
+        "fps": 15
+      },
+      {
+        "ms": 1100,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 74.80000000000291,
+        "marginP5": -21.53333333333042,
+        "fps": 15
+      },
+      {
+        "ms": 2209,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 34.90000000000873,
+        "marginP5": 26.89999999999418,
+        "fps": 15
+      },
+      {
+        "ms": 2424,
+        "view": "mix",
+        "track": 2,
+        "xruns": 32,
+        "horizon": 60,
+        "replyP99": 34.90000000000873,
+        "marginP5": 26.89999999999418,
+        "fps": 15
+      },
+      {
+        "ms": 3304,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 32,
+        "horizon": 60,
+        "replyP99": 31.10000000000582,
+        "marginP5": 26.89999999999418,
+        "fps": 15
+      },
+      {
+        "ms": 3522,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 192,
+        "horizon": 70,
+        "replyP99": 31.10000000000582,
+        "marginP5": 31.69999999999709,
+        "fps": 15
+      },
+      {
+        "ms": 4193,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 69.09999999999127,
+        "marginP5": -0.03333333333042354,
+        "fps": 15
+      },
+      {
+        "ms": 4425,
+        "view": "groove",
+        "track": 3,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 69.09999999999127,
+        "marginP5": -0.03333333333042354,
+        "fps": 15
+      },
+      {
+        "ms": 5502,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 28.40000000000873,
+        "marginP5": 59.5,
+        "fps": 15
+      },
+      {
+        "ms": 6574,
+        "view": "mix",
+        "track": 5,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 25.79999999998836,
+        "marginP5": 66.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 7653,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 14.30000000000291,
+        "marginP5": 70.66666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 8767,
+        "view": "groove",
+        "track": 7,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 25.5,
+        "marginP5": 51.733333333327515,
+        "fps": 30
+      },
+      {
+        "ms": 9840,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 23.39999999999418,
+        "marginP5": 60.10000000000582,
+        "fps": 30
+      },
+      {
+        "ms": 10906,
+        "view": "mix",
+        "track": 1,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 19.5,
+        "marginP5": 71.0666666666754,
+        "fps": 60
+      },
+      {
+        "ms": 11989,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 13.89999999999418,
+        "marginP5": 71.66666666666667,
+        "fps": 60
+      },
+      {
+        "ms": 13106,
+        "view": "groove",
+        "track": 3,
+        "xruns": 192,
+        "horizon": 80,
+        "replyP99": 25.39999999999418,
+        "marginP5": 49.333333333333336,
+        "fps": 60
+      },
+      {
+        "ms": 14179,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 192,
+        "horizon": 70,
+        "replyP99": 20.69999999999709,
+        "marginP5": 64.63333333333624,
+        "fps": 60
+      },
+      {
+        "ms": 15246,
+        "view": "mix",
+        "track": 5,
+        "xruns": 192,
+        "horizon": 70,
+        "replyP99": 20.10000000000582,
+        "marginP5": 60.70000000001164,
+        "fps": 60
+      },
+      {
+        "ms": 16325,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 24.90000000000873,
+        "marginP5": 59.59999999999127,
+        "fps": 60
+      },
+      {
+        "ms": 17437,
+        "view": "groove",
+        "track": 7,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 25.70000000001164,
+        "marginP5": 29.19999999999709,
+        "fps": 30
+      },
+      {
+        "ms": 18294,
+        "view": "groove",
+        "track": 3,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 25.70000000001164,
+        "marginP5": 35.466666666669575,
+        "fps": 30
+      },
+      {
+        "ms": 18513,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 24.70000000001164,
+        "marginP5": 38.966666666669575,
+        "fps": 30
+      },
+      {
+        "ms": 19587,
+        "view": "mix",
+        "track": 1,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 16.59999999999127,
+        "marginP5": 39.766666666672485,
+        "fps": 30
+      },
+      {
+        "ms": 20228,
+        "view": "mix",
+        "track": 4,
+        "xruns": 192,
+        "horizon": 40,
+        "replyP99": 32.40000000000873,
+        "marginP5": 35.06666666666084,
+        "fps": 30
+      },
+      {
+        "ms": 20672,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 192,
+        "horizon": 40,
+        "replyP99": 19.5,
+        "marginP5": 39.066666666675395,
+        "fps": 60
+      },
+      {
+        "ms": 21551,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 26.19999999999709,
+        "marginP5": 10.366666666663756,
+        "fps": 15
+      },
+      {
+        "ms": 21789,
+        "view": "groove",
+        "track": 3,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 26.19999999999709,
+        "marginP5": 10.366666666663756,
+        "fps": 15
+      },
+      {
+        "ms": 22864,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 22.5,
+        "marginP5": 33.666666666666664,
+        "fps": 15
+      },
+      {
+        "ms": 23931,
+        "view": "mix",
+        "track": 5,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 11.10000000000582,
+        "marginP5": 38.866666666678306,
+        "fps": 15
+      },
+      {
+        "ms": 25003,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 11,
+        "marginP5": 41.166666666666664,
+        "fps": 30
+      },
+      {
+        "ms": 26117,
+        "view": "groove",
+        "track": 7,
+        "xruns": 192,
+        "horizon": 50,
+        "replyP99": 34.5,
+        "marginP5": 21.13333333332169,
+        "fps": 30
+      },
+      {
+        "ms": 26757,
+        "view": "groove",
+        "track": 2,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 39.90000000002328,
+        "marginP5": 16.733333333356615,
+        "fps": 15
+      },
+      {
+        "ms": 27188,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 34.5,
+        "marginP5": 25.599999999976717,
+        "fps": 15
+      },
+      {
+        "ms": 28258,
+        "view": "mix",
+        "track": 1,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 21.300000000017462,
+        "marginP5": 44.733333333327515,
+        "fps": 15
+      },
+      {
+        "ms": 29339,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 25.60000000000582,
+        "marginP5": 47.333333333333336,
+        "fps": 30
+      },
+      {
+        "ms": 30454,
+        "view": "groove",
+        "track": 3,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 41.60000000000582,
+        "marginP5": 28.10000000000582,
+        "fps": 30
+      },
+      {
+        "ms": 31534,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 192,
+        "horizon": 60,
+        "replyP99": 24.29999999998836,
+        "marginP5": 43.73333333335662,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 192,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 60,
+      "modules_ms": 1.4,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.13,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 8 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 3 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 4 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        }
+      ]
+    }
+  },
+  "5b374dab-flow": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51825745366/job/160226159554",
+    "binding": "flow",
+    "revision": "5b374dab",
+    "shard": 1,
+    "longTasks": 1,
+    "longest": 66,
+    "samples": [
+      {
+        "ms": 10,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 3.300000000046566,
+        "marginP5": -21.533333333519597,
+        "fps": 15
+      },
+      {
+        "ms": 1218,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 360.39999999990687,
+        "marginP5": -341.4000000001397,
+        "fps": 15
+      },
+      {
+        "ms": 1683,
+        "view": "timeline",
+        "track": 6,
+        "xruns": 360,
+        "horizon": 50,
+        "replyP99": 359.5,
+        "marginP5": -338.5999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 1903,
+        "view": "timeline",
+        "track": 7,
+        "xruns": 1064,
+        "horizon": 70,
+        "replyP99": 359.5,
+        "marginP5": -332.46666666671325,
+        "fps": 15
+      },
+      {
+        "ms": 2120,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 1392,
+        "horizon": 80,
+        "replyP99": 321.70000000018626,
+        "marginP5": -272.33333333333337,
+        "fps": 15
+      },
+      {
+        "ms": 2366,
+        "view": "mix",
+        "track": 1,
+        "xruns": 1392,
+        "horizon": 80,
+        "replyP99": 261.39999999990687,
+        "marginP5": -220.4666666664804,
+        "fps": 15
+      },
+      {
+        "ms": 2586,
+        "view": "mix",
+        "track": 2,
+        "xruns": 1392,
+        "horizon": 90,
+        "replyP99": 198.5,
+        "marginP5": -145.96666666671322,
+        "fps": 15
+      },
+      {
+        "ms": 3498,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 1392,
+        "horizon": 90,
+        "replyP99": 63.60000000009313,
+        "marginP5": 24.600000000093132,
+        "fps": 15
+      },
+      {
+        "ms": 3733,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 1836,
+        "horizon": 110,
+        "replyP99": 63.60000000009313,
+        "marginP5": 24.600000000093132,
+        "fps": 15
+      },
+      {
+        "ms": 3972,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 2372,
+        "horizon": 130,
+        "replyP99": 53.300000000046566,
+        "marginP5": 35.56666666657353,
+        "fps": 15
+      },
+      {
+        "ms": 4212,
+        "view": "tracker",
+        "track": 1,
+        "xruns": 2688,
+        "horizon": 140,
+        "replyP99": 119.80000000004657,
+        "marginP5": -26.333333333333332,
+        "fps": 15
+      },
+      {
+        "ms": 4685,
+        "view": "groove",
+        "track": 3,
+        "xruns": 2688,
+        "horizon": 140,
+        "replyP99": 151.19999999995343,
+        "marginP5": -34.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 4909,
+        "view": "groove",
+        "track": 4,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 151.19999999995343,
+        "marginP5": -34.199999999953434,
+        "fps": 15
+      },
+      {
+        "ms": 5781,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 110.30000000004657,
+        "marginP5": 40.266666666526966,
+        "fps": 15
+      },
+      {
+        "ms": 6882,
+        "view": "mix",
+        "track": 5,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 62.5,
+        "marginP5": 95.60000000009313,
+        "fps": 15
+      },
+      {
+        "ms": 7990,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 62.5,
+        "marginP5": 95.60000000009313,
+        "fps": 15
+      },
+      {
+        "ms": 9141,
+        "view": "groove",
+        "track": 7,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 83.29999999981374,
+        "marginP5": 76.43333333319363,
+        "fps": 15
+      },
+      {
+        "ms": 10242,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 80.89999999990687,
+        "marginP5": 92.20000000018626,
+        "fps": 15
+      },
+      {
+        "ms": 11330,
+        "view": "mix",
+        "track": 1,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 80.89999999990687,
+        "marginP5": 93.9000000001397,
+        "fps": 15
+      },
+      {
+        "ms": 12443,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 41.60000000009313,
+        "marginP5": 123.0999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 13638,
+        "view": "groove",
+        "track": 3,
+        "xruns": 2688,
+        "horizon": 150,
+        "replyP99": 115.4000000001397,
+        "marginP5": 50.03333333328677,
+        "fps": 15
+      },
+      {
+        "ms": 13866,
+        "view": "groove",
+        "track": 4,
+        "xruns": 3060,
+        "horizon": 150,
+        "replyP99": 160,
+        "marginP5": 47.43333333342647,
+        "fps": 15
+      },
+      {
+        "ms": 14083,
+        "view": "groove",
+        "track": 5,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 160,
+        "marginP5": 47.43333333342647,
+        "fps": 15
+      },
+      {
+        "ms": 14747,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 176.69999999995343,
+        "marginP5": -9.100000000093132,
+        "fps": 15
+      },
+      {
+        "ms": 15838,
+        "view": "mix",
+        "track": 5,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 37.10000000009313,
+        "marginP5": 126.30000000004657,
+        "fps": 15
+      },
+      {
+        "ms": 16941,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 41.4000000001397,
+        "marginP5": 127.19999999995343,
+        "fps": 15
+      },
+      {
+        "ms": 18156,
+        "view": "groove",
+        "track": 7,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 68.80000000004657,
+        "marginP5": 95,
+        "fps": 15
+      },
+      {
+        "ms": 19260,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 124.80000000004657,
+        "marginP5": 48.333333333333336,
+        "fps": 15
+      },
+      {
+        "ms": 20344,
+        "view": "mix",
+        "track": 1,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 42.5999999998603,
+        "marginP5": 117.0333333335196,
+        "fps": 15
+      },
+      {
+        "ms": 21443,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 35.39999999990687,
+        "marginP5": 128.96666666671322,
+        "fps": 15
+      },
+      {
+        "ms": 22596,
+        "view": "groove",
+        "track": 3,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 87.60000000009313,
+        "marginP5": 71.56666666657354,
+        "fps": 15
+      },
+      {
+        "ms": 23696,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 3064,
+        "horizon": 150,
+        "replyP99": 60.9000000001397,
+        "marginP5": 98.8666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 23909,
+        "view": "timeline",
+        "track": 1,
+        "xruns": 3064,
+        "horizon": 140,
+        "replyP99": 60.9000000001397,
+        "marginP5": 98.8666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 24775,
+        "view": "mix",
+        "track": 5,
+        "xruns": 3064,
+        "horizon": 140,
+        "replyP99": 36.9000000001397,
+        "marginP5": 121.5999999998603,
+        "fps": 15
+      },
+      {
+        "ms": 25876,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 3064,
+        "horizon": 140,
+        "replyP99": 36.9000000001397,
+        "marginP5": 116.43333333319363,
+        "fps": 15
+      },
+      {
+        "ms": 26093,
+        "view": "tracker",
+        "track": 3,
+        "xruns": 3064,
+        "horizon": 130,
+        "replyP99": 36.700000000186265,
+        "marginP5": 116.43333333319363,
+        "fps": 15
+      },
+      {
+        "ms": 27015,
+        "view": "groove",
+        "track": 7,
+        "xruns": 3064,
+        "horizon": 130,
+        "replyP99": 57.800000000046566,
+        "marginP5": 82.53333333328676,
+        "fps": 15
+      },
+      {
+        "ms": 28111,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 3064,
+        "horizon": 120,
+        "replyP99": 53.5,
+        "marginP5": 75.83333333333333,
+        "fps": 15
+      },
+      {
+        "ms": 29194,
+        "view": "mix",
+        "track": 1,
+        "xruns": 3064,
+        "horizon": 120,
+        "replyP99": 37.300000000046566,
+        "marginP5": 98.16666666666667,
+        "fps": 15
+      },
+      {
+        "ms": 30054,
+        "view": "mix",
+        "track": 5,
+        "xruns": 3064,
+        "horizon": 110,
+        "replyP99": 30.399999999906868,
+        "marginP5": 97.3666666666201,
+        "fps": 15
+      },
+      {
+        "ms": 30281,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 3064,
+        "horizon": 110,
+        "replyP99": 34.60000000009313,
+        "marginP5": 89.39999999990687,
+        "fps": 15
+      },
+      {
+        "ms": 30730,
+        "view": "tracker",
+        "track": 0,
+        "xruns": 3064,
+        "horizon": 120,
+        "replyP99": 82.69999999995343,
+        "marginP5": 45.93333333342647,
+        "fps": 15
+      },
+      {
+        "ms": 31431,
+        "view": "groove",
+        "track": 3,
+        "xruns": 3064,
+        "horizon": 120,
+        "replyP99": 82.69999999995343,
+        "marginP5": 41.96666666671323,
+        "fps": 15
+      },
+      {
+        "ms": 32532,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 3064,
+        "horizon": 120,
+        "replyP99": 57.5,
+        "marginP5": 74.33333333333333,
+        "fps": 15
+      }
+    ],
+    "recent": {
+      "total": 3064,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 120,
+      "modules_ms": 1.82,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.14,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 2 chain 0",
+          "ms_per_block": 0.13,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 4 chain 0",
+          "ms_per_block": 0.13,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 8 chain 0",
+          "ms_per_block": 0.13,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 1 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        }
+      ]
+    }
+  },
+  "5b374dab-napplet": {
+    "job": "https://github.com/sandwichfarm/wubl/actions/runs/51825745366/job/160226159572",
+    "binding": "napplet",
+    "revision": "5b374dab",
+    "shard": 2,
+    "longTasks": 0,
+    "longest": 0,
+    "samples": [
+      {
+        "ms": 9,
+        "view": "groove",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 2.8000000000174623,
+        "marginP5": -0.8999999999941792,
+        "fps": 15
+      },
+      {
+        "ms": 638,
+        "view": "groove",
+        "track": 2,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 74.60000000000582,
+        "marginP5": -23.433333333339153,
+        "fps": 15
+      },
+      {
+        "ms": 1082,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 71.89999999999418,
+        "marginP5": -21.533333333344974,
+        "fps": 15
+      },
+      {
+        "ms": 2160,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 18.199999999982538,
+        "marginP5": 35.766666666672485,
+        "fps": 15
+      },
+      {
+        "ms": 3240,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 14.700000000011642,
+        "marginP5": 40.06666666666084,
+        "fps": 15
+      },
+      {
+        "ms": 4342,
+        "view": "groove",
+        "track": 3,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 30.89999999999418,
+        "marginP5": 20.13333333332169,
+        "fps": 15
+      },
+      {
+        "ms": 5407,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 16.60000000000582,
+        "marginP5": 39.166666666666664,
+        "fps": 15
+      },
+      {
+        "ms": 6466,
+        "view": "mix",
+        "track": 5,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 15.10000000000582,
+        "marginP5": 42.3666666666492,
+        "fps": 30
+      },
+      {
+        "ms": 7536,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 20,
+        "marginP5": 42.3666666666492,
+        "fps": 30
+      },
+      {
+        "ms": 8633,
+        "view": "groove",
+        "track": 7,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 20.10000000000582,
+        "marginP5": 29.10000000000582,
+        "fps": 60
+      },
+      {
+        "ms": 9691,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 0,
+        "horizon": 50,
+        "replyP99": 20.10000000000582,
+        "marginP5": 37.26666666664338,
+        "fps": 30
+      },
+      {
+        "ms": 10537,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 13.200000000011642,
+        "marginP5": 42.46666666665502,
+        "fps": 30
+      },
+      {
+        "ms": 10751,
+        "view": "mix",
+        "track": 1,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 10.10000000000582,
+        "marginP5": 45.23333333335662,
+        "fps": 30
+      },
+      {
+        "ms": 11824,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 0,
+        "horizon": 40,
+        "replyP99": 24.199999999982538,
+        "marginP5": 37.166666666666664,
+        "fps": 60
+      },
+      {
+        "ms": 12039,
+        "view": "tracker",
+        "track": 7,
+        "xruns": 64,
+        "horizon": 50,
+        "replyP99": 24.199999999982538,
+        "marginP5": 36.96666666668413,
+        "fps": 60
+      },
+      {
+        "ms": 12697,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 30.699999999982538,
+        "marginP5": 14.233333333327511,
+        "fps": 15
+      },
+      {
+        "ms": 12923,
+        "view": "groove",
+        "track": 3,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 30.699999999982538,
+        "marginP5": 14.233333333327511,
+        "fps": 15
+      },
+      {
+        "ms": 13983,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 20.20000000001164,
+        "marginP5": 49.43333333333916,
+        "fps": 15
+      },
+      {
+        "ms": 15038,
+        "view": "mix",
+        "track": 5,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 20.20000000001164,
+        "marginP5": 53.133333333321694,
+        "fps": 15
+      },
+      {
+        "ms": 16103,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 11.799999999988358,
+        "marginP5": 53.03333333334498,
+        "fps": 30
+      },
+      {
+        "ms": 17200,
+        "view": "groove",
+        "track": 7,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 21.5,
+        "marginP5": 40.166666666666664,
+        "fps": 30
+      },
+      {
+        "ms": 18265,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 14.89999999999418,
+        "marginP5": 49.93333333331005,
+        "fps": 30
+      },
+      {
+        "ms": 19326,
+        "view": "mix",
+        "track": 1,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 14.89999999999418,
+        "marginP5": 50.80000000001746,
+        "fps": 30
+      },
+      {
+        "ms": 20389,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 13.199999999982538,
+        "marginP5": 52,
+        "fps": 60
+      },
+      {
+        "ms": 21486,
+        "view": "groove",
+        "track": 3,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 19.20000000001164,
+        "marginP5": 37.96666666665502,
+        "fps": 30
+      },
+      {
+        "ms": 22548,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 64,
+        "horizon": 60,
+        "replyP99": 16.29999999998836,
+        "marginP5": 48.6333333333508,
+        "fps": 30
+      },
+      {
+        "ms": 22759,
+        "view": "timeline",
+        "track": 1,
+        "xruns": 64,
+        "horizon": 50,
+        "replyP99": 16.29999999998836,
+        "marginP5": 48.6333333333508,
+        "fps": 30
+      },
+      {
+        "ms": 23602,
+        "view": "mix",
+        "track": 5,
+        "xruns": 64,
+        "horizon": 50,
+        "replyP99": 19.20000000001164,
+        "marginP5": 47.133333333321694,
+        "fps": 30
+      },
+      {
+        "ms": 24665,
+        "view": "tracker",
+        "track": 2,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 8.89999999999418,
+        "marginP5": 40.46666666665502,
+        "fps": 60
+      },
+      {
+        "ms": 25758,
+        "view": "groove",
+        "track": 7,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 21.5,
+        "marginP5": 18.333333333333332,
+        "fps": 60
+      },
+      {
+        "ms": 26816,
+        "view": "timeline",
+        "track": 4,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 21.10000000000582,
+        "marginP5": 24.89999999999418,
+        "fps": 60
+      },
+      {
+        "ms": 27884,
+        "view": "mix",
+        "track": 1,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 14.199999999982538,
+        "marginP5": 26.199999999982538,
+        "fps": 60
+      },
+      {
+        "ms": 28957,
+        "view": "tracker",
+        "track": 6,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 10,
+        "marginP5": 36.166666666666664,
+        "fps": 60
+      },
+      {
+        "ms": 30054,
+        "view": "groove",
+        "track": 3,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 16.10000000000582,
+        "marginP5": 18.60000000000582,
+        "fps": 60
+      },
+      {
+        "ms": 31116,
+        "view": "timeline",
+        "track": 0,
+        "xruns": 64,
+        "horizon": 40,
+        "replyP99": 11,
+        "marginP5": 25.300000000017462,
+        "fps": 30
+      }
+    ],
+    "recent": {
+      "total": 64,
+      "per_second": 0,
+      "pattern": "none",
+      "starving": [],
+      "reading": "no XRUNs in the last few seconds",
+      "budget_ms": 10.67,
+      "horizon_ms": 40,
+      "modules_ms": 1.38,
+      "slowest": [
+        {
+          "module": "poly",
+          "where": "track 1 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 4 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 6 chain 0",
+          "ms_per_block": 0.12,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 5 chain 0",
+          "ms_per_block": 0.11,
+          "share": 0.01
+        },
+        {
+          "module": "poly",
+          "where": "track 7 chain 0",
+          "ms_per_block": 0.11,
+          "share": 0.01
+        }
+      ]
+    }
+  }
+}

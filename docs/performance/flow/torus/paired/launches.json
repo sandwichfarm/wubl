@@ -1,0 +1,12 @@
+[
+  {
+    "file": "paired/receipt-2026-12-26T10-50-45.260Z.json",
+    "launcher": "source/paired/paired.mjs.txt",
+    "exitCode": 1
+  },
+  {
+    "file": "paired/metal-receipt-2026-12-26T10-53-18.162Z.json",
+    "launcher": "source/paired/torus-gpu.mjs.txt",
+    "exitCode": 0
+  }
+]

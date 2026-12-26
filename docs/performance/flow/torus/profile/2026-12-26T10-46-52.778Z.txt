@@ -1,0 +1,43 @@
+PASS  three shapes, voice editing, stereo graph and track output
+PASS  zoom, spin, spatial mode, mute, presets, pin release, concert tuning and live EQ
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  {
+    attached: true,
+    current: true,
+    kind: 'torus',
+    sandbox: 'allow-scripts',
++   status: 'starved'
+-   status: 'streaming'
+  }
+
+    at torusStage (file://<journey>/tests/e2e/fixtures/torus.mjs:16:12)
+    at runNextTicks (node:internal/process/task_queues:65:5)
+    at process.processImmediate (node:internal/timers:541:9)
+    at async file://<journey>/tests/e2e/torus.mjs:236:20 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: {
+    kind: 'torus',
+    status: 'starved',
+    current: true,
+    attached: true,
+    sandbox: 'allow-scripts'
+  },
+  expected: {
+    kind: 'torus',
+    status: 'streaming',
+    current: true,
+    attached: true,
+    sandbox: 'allow-scripts'
+  },
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.14.0

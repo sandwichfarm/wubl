@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+
+const pin = 'c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974'
+
+// Bind the original inert document, including the exact approved header, to the actual mount.
+function inspect(src, dispatch) {
+  const match = src.match(/^([\s\S]*?<head>)/i)
+  const at = src.lastIndexOf('\n;enter(')
+  assert.ok(match && at > 0 && src.endsWith(')})()</script>'), 'unrecognized reviewed bootstrap')
+  const html = match[1] + JSON.parse(src.slice(at + '\n;enter('.length, -')})()</script>'.length))
+  const digest = createHash('sha256').update(html).digest('hex')
+  assert.equal(digest, pin)
+  assert.equal(src.match(/<script data-dispatch="(\w+)"/)?.[1], dispatch)
+  return digest
+}
+
+export async function journey(page, torusStage, dispatch, out) {
+  out.step = 'startup'
+  await page.mouse.click(700, 450)
+  await page.waitForFunction(() => window.__wubl?.studio.ctx)
+  await page.waitForFunction(() => window.__wubl.studio.ctx.state === 'running' &&
+    window.__wubl.devices.length >= 7 && window.__wubl.devices.every(d => d.status === 'streaming'))
+  await page.evaluate(() => {
+    const s = window.__wubl
+    if (s.playing) s.togglePlay()
+    s.track = 4
+    s.deviceSlot = 0
+    s.setLayout(l => ({ ...l, bottom:{ open:true, view:'chain', max:false } }))
+  })
+  out.step = 'add'
+  await page.locator('button[title^="Add torus to "]').click()
+  await page.waitForFunction(() => window.__wubl.devices.some(d => d.kind === 'torus' && d.status === 'streaming'))
+  const id = await page.evaluate(() => window.__wubl.selectedTrack.instrument.id)
+  const node = await page.locator('iframe[data-instance="' + id + '"]').elementHandle()
+  try {
+    out.step = 'identity'
+    out.torus = inspect(await node.getAttribute('srcdoc'), dispatch)
+    const frame = await torusStage(page, id)
+    const click = name => { out.lastControl = name; return frame.getByTestId(name).click() }
+    const snap = () => frame.evaluate(() => window.__torus.snapshotSetup())
+    const privacy = () => frame.evaluate(() => window.__guardReceipt())
+    out.step = 'card'
+    await page.locator('[data-card-ui="' + id + '"]').click()
+    await frame.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds()?.width > 400)
+    out.before = await privacy()
+    out.step = 'window'
+    await click('add-sphere')
+    await page.locator('[data-card-win="' + id + '"]').click()
+    await page.waitForFunction(node => node.getBoundingClientRect().width > 1000, node)
+    assert.equal((await snap()).probes.length, 1)
+    out.step = 'edit'
+    for (const name of ['add-triangle','add-box','merge-3']) await click(name)
+    out.lastControl = 'triangles'
+    const slider = frame.getByTestId('triangles')
+    await slider.fill('12')
+    await slider.press('ArrowRight')
+    await page.waitForFunction(() => window.__wubl.selectedTrack.instrument.params.grid === 13)
+    await slider.press('ArrowLeft')
+    for (const name of ['size-up', 'volume-down-2', 'voice-bell']) await click(name)
+    await page.waitForFunction(() => {
+      const p = window.__wubl.selectedTrack.instrument.params
+      return p.grid === 12 && p.voice === 3 && p.chord === 3
+    })
+    const setup = await snap()
+    out.state = { shapes: setup.probes.map(p => p.shape), voice: setup.probes[2].instrument,
+      volumeDown: setup.probes[2].volume < 0.8, larger: setup.probes[2].scale > 1 }
+    assert.deepEqual(out.state, { shapes: ['sphere','triangle','box'], voice: 'bell', volumeDown: true, larger:true })
+    out.step = 'host echo'
+    const a4 = await frame.evaluate(() => window.__torus.getA4Hz())
+    const next = a4 === 444 ? 440 : 444
+    await page.evaluate(([id, next]) => window.__wubl.setParam(id, 'a4', next), [id, next])
+    await frame.waitForFunction(n => window.__torus.getA4Hz() === n, next)
+    await page.evaluate(() => window.__wubl.undo())
+    await frame.waitForFunction(n => window.__torus.getA4Hz() === n, a4)
+    out.step = 'graphics'
+    const zoom = await frame.evaluate(() => window.__torus.getZoom())
+    await click('zoom-in')
+    await frame.waitForFunction(z => window.__torus.getZoom() < z, zoom)
+    out.step = 'delivery'
+    await frame.waitForFunction(count => window.__guardReceipt().results > count, out.before.results)
+    out.after = await privacy()
+    assert.ok(out.after.clicks > 0 && out.after.keys >= 2 && out.after.results > 0)
+    assert.equal(out.after.exposed, 0)
+    assert.ok(out.after.opaque && out.after.api && out.after.blocked)
+    if (dispatch === 'guarded') {
+      assert.ok(out.before.locked && out.after.locked)
+      assert.equal(out.after.visible, 0)
+    }
+    assert.ok(await node.evaluate((node, id) => node.isConnected && window.__wubl.studio.frameOf(id) === node &&
+      window.__wubl.studio.deviceInfo(id)?.status === 'streaming', id))
+    assert.equal(await torusStage(page, id), frame)
+    out.owners = await page.evaluate(() => window.__torusOwners())
+    assert.deepEqual(out.owners, { frames: 1, windows: 1 })
+    out.step = 'complete'
+  } finally { await node.dispose() }
+}
+

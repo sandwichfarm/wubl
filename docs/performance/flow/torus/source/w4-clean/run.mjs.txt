@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { hash, watchStartup } from './owner.mjs'
+
+const dir = import.meta.dirname
+const w = process.cwd()
+const helper = join(w, 'tests/e2e/fixtures/static-distribution.mjs')
+const fixture = 'b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401'
+const launch = { headless:true, args:['--mute-audio', '--enable-unsafe-swiftshader'] }
+const expected = {
+  W4: {
+    root: resolve(process.env.W4_DIST), dispatch:'guarded',
+    revision:'3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571',
+    tree:'ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a',
+    assets:'48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09',
+  },
+  W3: {
+    root: resolve(process.env.W3_DIST), dispatch:'deferred',
+    revision:'81748594207bc90dd94021ddac05911f2245bc6f',
+    tree:'7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921',
+    assets:'0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb',
+  },
+}
+function verify(label) {
+  const { root, revision, dispatch, tree, assets } = expected[label]
+  const paths = []
+  for (const entry of readdirSync(root,{ recursive:true, withFileTypes:true })) {
+    assert.ok(entry.isFile() || entry.isDirectory(), 'Unexpected asset kind')
+    if (entry.isFile()) paths.push(join(entry.parentPath,entry.name).slice(root.length+1))
+  }
+  const pairs = paths.sort().map(p => [p,hash(readFileSync(join(root,p)))])
+  const scripts = pairs.filter(([p]) => /\.(html|js|css|wasm)$/.test(p))
+  assert.equal(pairs.length, 328)
+  assert.equal(scripts.length, 287)
+  assert.equal(hash(JSON.stringify(pairs)), tree)
+  assert.equal(hash(JSON.stringify(scripts)), assets)
+  return { label, revision, dispatch, tree, assets, count:pairs.length, code:scripts.length }
+}
+
+async function gpu(browser) {
+  const session = await browser.newBrowserCDPSession()
+  try {
+    const { gpu } = await session.send('SystemInfo.getInfo')
+    return { renderer:gpu.auxAttributes?.glRenderer, vendor:gpu.auxAttributes?.glVendor, webgl:gpu.featureStatus?.webgl }
+  } finally { await session.detach() }
+}
+
+async function run(label) {
+  const identity = verify(label)
+  const out = { ...identity, errors:[], events:[], warnings:[], pass:false, step:'launch' }
+  const { distribution } = await import(pathToFileURL(helper).href)
+  const { chromium } = createRequire(join(w,'package.json'))('playwright')
+  const root = expected[label].root
+  const host = await distribution(root,'/')
+  let browser, context, page, owner
+  try {
+    browser = await chromium.launch(launch)
+    out.version = browser.version()
+    context = await browser.newContext({ viewport:{ width:1440, height:900 }, proxy:host.proxy, serviceWorkers:'block' })
+    await host.fence(context)
+    const starter = host.url + '?starter'
+    await context.route(starter, route => {
+      const req = route.request()
+      if (req.url() !== starter || req.method() !== 'GET' || !req.isNavigationRequest() || req.frame().parentFrame()) {
+        host.denied.push('unexpected starter request')
+        return route.abort()
+      }
+      return route.fulfill({ path:join(root,'index.html'), contentType:'text/html' })
+    })
+    page = await context.newPage()
+    page.setDefaultTimeout(9000)
+    page.on('pageerror', e => out.errors.push(e.message.slice(0,320)))
+    page.on('console', m => {
+      if (/torus.*stopped|iframe reloaded/i.test(m.text())) out.warnings.push(m.text().slice(0,320))
+    })
+    out.step = 'starter'
+    await page.goto(starter)
+    owner = await watchStartup(page, out)
+  } catch (e) {
+    out.error = String(e.message).slice(0,800)
+  } finally {
+    try {
+      // Only after the cold journey. No debugger tracing or product hooks.
+      if (browser) out.gpu = await gpu(browser)
+      if (owner) owner()
+      out.denied = host.denied.length
+      out.files = host.served.size
+      assert.equal(out.denied, 0)
+      assert.equal(out.warnings.length, 0)
+      assert.equal(out.errors.length, 0)
+      assert.match(out.gpu?.renderer ?? '', /SwiftShader/i)
+      assert.deepEqual(verify(label), identity)
+      if (owner && !out.error) {
+        out.step = 'complete'
+        out.pass = true
+      }
+    } catch (e) {
+      out.checkError = String(e.message).slice(0,800)
+    } finally {
+      // A context closing after the observation detaches all frames. Freeze the trace first.
+      out.events = out.events.slice()
+      try { await context?.close() } finally { try { await browser?.close() } finally { host.close() } }
+    }
+  }
+  return out
+}
+
+assert.equal(hash(readFileSync(helper)), fixture)
+const action = process.argv[2] ?? '--verify'
+assert.ok(process.argv.length <= 3 && ['--verify','--pair','--w3','--w4'].includes(action))
+const builds = [verify('W4'),verify('W3')]
+if (action === '--verify') {
+  console.log(JSON.stringify(builds))
+} else {
+  const report = { builds, node:process.version, launch, noInit:true, fixture, sources:{}, cases:[] }
+  for (const name of ['run.mjs','owner.mjs']) report.sources[name] = hash(readFileSync(join(dir,name)))
+  const labels = action === '--pair' ? ['W4','W3'] : [action.slice(2).toUpperCase()]
+  const file = join(dir,'receipt-' + new Date().toISOString().replaceAll(':','-') + '.json')
+  const save = flag => writeFileSync(file, JSON.stringify(report,null,2)+'\n', { flag })
+  save('wx')
+  console.log(file)
+  for (const label of labels) {
+    const result = await run(label)
+    report.cases.push(result)
+    save('w')
+    console.log(label, result.step, result.pass ? 'PASS' : 'FAIL')
+    if (!result.pass) process.exitCode = 1
+  }
+}

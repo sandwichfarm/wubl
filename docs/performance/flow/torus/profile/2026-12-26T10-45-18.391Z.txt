@@ -1,0 +1,310 @@
+NAV 2 frameStartedNavigating 61294E http://127.0.0.1:61082/?starter undefined undefined differentDocument
+NAV 2 frameStartedLoading 61294E  undefined undefined undefined
+NAV 9 frameNavigated 61294E http://127.0.0.1:61082/?starter 216EC8 undefined undefined
+NAV 222 frameStoppedLoading 61294E  undefined undefined undefined
+NAV 465 frameAttached 7CDA97  undefined undefined undefined
+NAV 465 frameRequestedNavigation 7CDA97 about:srcdoc undefined initialFrameNavigation undefined
+NAV 465 frameStartedNavigating 7CDA97 about:srcdoc undefined undefined differentDocument
+NAV 465 frameStartedLoading 7CDA97  undefined undefined undefined
+CON 467 log child-init 1798281919268 about:blank
+NAV 467 frameAttached CD58A7  undefined undefined undefined
+NAV 467 frameRequestedNavigation CD58A7 about:srcdoc undefined initialFrameNavigation undefined
+NAV 467 frameStartedNavigating CD58A7 about:srcdoc undefined undefined differentDocument
+NAV 467 frameStartedLoading CD58A7  undefined undefined undefined
+CON 468 log child-init 1798281919269.9 about:blank
+NAV 468 frameAttached D77731  undefined undefined undefined
+NAV 468 frameRequestedNavigation D77731 about:srcdoc undefined initialFrameNavigation undefined
+NAV 468 frameStartedNavigating D77731 about:srcdoc undefined undefined differentDocument
+NAV 468 frameStartedLoading D77731  undefined undefined undefined
+CON 470 log child-init 1798281919271.3 about:blank
+NAV 470 frameAttached 24D88C  undefined undefined undefined
+NAV 470 frameRequestedNavigation 24D88C about:srcdoc undefined initialFrameNavigation undefined
+NAV 470 frameStartedNavigating 24D88C about:srcdoc undefined undefined differentDocument
+NAV 470 frameStartedLoading 24D88C  undefined undefined undefined
+CON 471 log child-init 1798281919273.1 about:blank
+NAV 471 frameAttached DBC026  undefined undefined undefined
+NAV 471 frameRequestedNavigation DBC026 about:srcdoc undefined initialFrameNavigation undefined
+NAV 471 frameStartedNavigating DBC026 about:srcdoc undefined undefined differentDocument
+NAV 472 frameStartedLoading DBC026  undefined undefined undefined
+CON 473 log child-init 1798281919274.6 about:blank
+NAV 473 frameAttached FB6FC1  undefined undefined undefined
+NAV 473 frameRequestedNavigation FB6FC1 about:srcdoc undefined initialFrameNavigation undefined
+NAV 473 frameStartedNavigating FB6FC1 about:srcdoc undefined undefined differentDocument
+NAV 473 frameStartedLoading FB6FC1  undefined undefined undefined
+CON 475 log child-init 1798281919276.3 about:blank
+NAV 475 frameAttached B2ABBB  undefined undefined undefined
+NAV 475 frameRequestedNavigation B2ABBB about:srcdoc undefined initialFrameNavigation undefined
+NAV 475 frameStartedNavigating B2ABBB about:srcdoc undefined undefined differentDocument
+NAV 475 frameStartedLoading B2ABBB  undefined undefined undefined
+CON 476 log child-init 1798281919278.3 about:blank
+CON 479 log child 1798281919268 pagehide #document false 14.299999982118607
+NAV 479 frameNavigated 7CDA97 about:srcdoc 2D476F undefined undefined
+CON 481 log child-init 1798281919268.3 about:srcdoc
+CON 481 log child 1798281919269.9 pagehide #document false 14.400000005960464
+NAV 481 frameNavigated CD58A7 about:srcdoc AA1E7D undefined undefined
+CON 483 log child-init 1798281919270 about:srcdoc
+CON 483 log child 1798281919271.3 pagehide #document false 14.800000011920929
+NAV 483 frameNavigated D77731 about:srcdoc 7D86E4 undefined undefined
+CON 484 log child-init 1798281919271.5 about:srcdoc
+CON 484 log child 1798281919273.1 pagehide #document false 14.699999988079071
+NAV 485 frameNavigated 24D88C about:srcdoc AB56E1 undefined undefined
+CON 486 log child-init 1798281919273.2 about:srcdoc
+CON 486 log child 1798281919274.6 pagehide #document false 14.900000005960464
+NAV 486 frameNavigated DBC026 about:srcdoc AEFAC1 undefined undefined
+CON 488 log child-init 1798281919274.8 about:srcdoc
+CON 488 log child 1798281919276.3 pagehide #document false 15
+NAV 488 frameNavigated FB6FC1 about:srcdoc DF388F undefined undefined
+CON 489 log child-init 1798281919276.5 about:srcdoc
+CON 490 log child 1798281919278.3 pagehide #document false 14.800000011920929
+NAV 490 frameNavigated B2ABBB about:srcdoc 28BB2B undefined undefined
+CON 491 log child-init 1798281919278.4 about:srcdoc
+CON 522 log child 1798281919268.3 DOMContentLoaded #document false 57.19999998807907
+CON 522 log child 1798281919268.3 load #document false 57.30000001192093
+CON 522 log loaded 520.6000000238419 drums undefined 67504 false
+CON 523 log child 1798281919268.3 pageshow #document false 58.5
+NAV 523 frameStoppedLoading 7CDA97  undefined undefined undefined
+CON 524 log child 1798281919270 DOMContentLoaded #document false 56.69999998807907
+CON 524 log child 1798281919270 load #document false 56.79999998211861
+CON 524 log loaded 521.9000000059605 poly undefined 70202 false
+CON 525 log child 1798281919270 pageshow #document false 57
+NAV 525 frameStoppedLoading CD58A7  undefined undefined undefined
+CON 525 log child 1798281919271.5 DOMContentLoaded #document false 55.5
+CON 525 log child 1798281919271.5 load #document false 55.5
+CON 525 log loaded 522.1000000238419 fx-filter undefined 59585 false
+CON 525 log child 1798281919271.5 pageshow #document false 55.69999998807907
+NAV 525 frameStoppedLoading D77731  undefined undefined undefined
+CON 525 log child 1798281919273.2 DOMContentLoaded #document false 54.099999994039536
+CON 525 log child 1798281919273.2 load #document false 54.099999994039536
+CON 525 log loaded 522.4000000059605 poly undefined 70202 false
+CON 525 log child 1798281919273.2 pageshow #document false 54.19999998807907
+NAV 525 frameStoppedLoading 24D88C  undefined undefined undefined
+CON 526 log child 1798281919274.8 DOMContentLoaded #document false 53.70000001788139
+CON 526 log child 1798281919274.8 load #document false 53.80000001192093
+CON 526 log loaded 523.7000000178814 fx-delay undefined 59457 false
+CON 526 log child 1798281919274.8 pageshow #document false 54
+NAV 526 frameStoppedLoading DBC026  undefined undefined undefined
+CON 526 log child 1798281919276.5 DOMContentLoaded #document false 52.29999998211861
+CON 526 log child 1798281919276.5 load #document false 52.39999997615814
+CON 526 log loaded 524 poly undefined 70202 false
+CON 526 log child 1798281919276.5 pageshow #document false 52.5
+NAV 526 frameStoppedLoading FB6FC1  undefined undefined undefined
+CON 526 log child 1798281919278.4 DOMContentLoaded #document false 50.60000002384186
+CON 526 log child 1798281919278.4 load #document false 50.60000002384186
+CON 526 log loaded 524.1000000238419 fx-reverb undefined 59765 false
+CON 526 log child 1798281919278.4 pageshow #document false 50.70000001788139
+NAV 526 frameStoppedLoading B2ABBB  undefined undefined undefined
+NAV 640 frameAttached F37DBF  undefined undefined undefined
+NAV 644 frameRequestedNavigation F37DBF about:srcdoc undefined initialFrameNavigation undefined
+NAV 645 frameStartedNavigating F37DBF about:srcdoc undefined undefined differentDocument
+NAV 645 frameStartedLoading F37DBF  undefined undefined undefined
+CON 648 log child-init 1798281919443.7 about:blank
+CON 654 log child 1798281919443.7 pagehide #document false 13
+NAV 654 frameNavigated F37DBF about:srcdoc 3F0838 undefined undefined
+CON 655 log child-init 1798281919444.6 about:srcdoc
+CON 786 log child 1798281919444.6 DOMContentLoaded #document false 144.69999998807907
+CON 786 log child 1798281919444.6 load #document false 144.90000000596046
+CON 786 log loaded 784.6000000238419 torus undefined 5683361 false
+CON 787 log child 1798281919444.6 pageshow #document false 145.09999999403954
+NAV 787 frameStoppedLoading F37DBF  undefined undefined undefined
+STREAM 848 torus-my4amhfgs
+CON 1922 log port CLOSE 1798281919444.6 at MessagePort.close (<anonymous>:6:95),at v (about:srcdoc:3:16385),at v (about:srcdoc:3:14565),at F (about:srcdoc:3:14721)
+CON 1924 warning [.WebGL-0x12406eecc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+CON 1945 log port CLOSE 1798281919444.6 at MessagePort.close (<anonymous>:6:95),at de.r (about:srcdoc:3:26698),at #k (about:srcdoc:3:23386),at Object.fail (about:srcdoc:3:23183),at about:srcdoc:3:15745,at F (about:srcdoc:3:14665)
+NAV 1945 frameScheduledNavigation F37DBF about:blank undefined scriptInitiated undefined
+NAV 1945 frameRequestedNavigation F37DBF about:blank undefined scriptInitiated undefined
+CON 1945 log child 1798281919444.6 beforeunload #document true 1304
+NAV 1946 frameStartedNavigating F37DBF about:blank undefined undefined differentDocument
+NAV 1946 frameStartedLoading F37DBF  undefined undefined undefined
+CON 1947 warning [.WebGL-0x12406eecc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+CON 1949 log child 1798281919444.6 pagehide #document true 1308.0999999940395
+NAV 1953 frameNavigated F37DBF about:blank ADDA45 undefined undefined
+CON 1955 log child-init 1798281920748.6 about:blank
+CON 1955 log child 1798281920748.6 DOMContentLoaded #document false 9.599999994039536
+CON 1955 log child 1798281920748.6 load #document false 9.699999988079071
+CON 1955 log loaded 1953.4000000059605 torus torus-my4amhfgs 5683361 true
+CON 1955 log removing torus-my4amhfgs 1953.5 at Element.<computed> [as remove] (<anonymous>:29:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 1955 frameStoppedLoading F37DBF  undefined undefined undefined
+CON 1956 log child 1798281920748.6 pagehide #document false 9.900000005960464
+CON 1956 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 1957 frameDetached F37DBF  undefined remove undefined
+NAV 2374 frameAttached AAF6DC  undefined undefined undefined
+NAV 2378 frameRequestedNavigation AAF6DC about:srcdoc undefined initialFrameNavigation undefined
+NAV 2378 frameStartedNavigating AAF6DC about:srcdoc undefined undefined differentDocument
+NAV 2378 frameStartedLoading AAF6DC  undefined undefined undefined
+CON 2381 log child-init 1798281921177.4 about:blank
+CON 2386 log child 1798281921177.4 pagehide #document false 12.100000023841858
+NAV 2387 frameNavigated AAF6DC about:srcdoc 78BC11 undefined undefined
+CON 2388 log child-init 1798281921178 about:srcdoc
+CON 2515 log child 1798281921178 DOMContentLoaded #document false 140.69999998807907
+CON 2516 log child 1798281921178 load #document false 140.7999999821186
+CON 2516 log loaded 2513.9000000059605 torus undefined 5683361 false
+CON 2516 log child 1798281921178 pageshow #document false 141.09999999403954
+NAV 2516 frameStoppedLoading AAF6DC  undefined undefined undefined
+CON 3512 log frameout 1798281921178 4 4 104448
+CON 3512 warning [.WebGL-0x1240083d200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+CON 3539 warning [.WebGL-0x1240083d200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+CON 3540 log frameout 1798281921178 4 5 104960
+CON 3545 log frameout 1798281921178 4 6 105472
+CON 3548 log frameout 1798281921178 4 7 105984
+CON 3548 log frameout 1798281921178 4 8 106496
+CON 3548 log frameout 1798281921178 4 9 107008
+CON 3548 log frameout 1798281921178 4 10 107520
+CON 3548 log frameout 1798281921178 4 11 108032
+CON 3548 log frameout 1798281921178 4 12 108544
+CON 3548 log frameout 1798281921178 4 13 109056
+CON 3548 log frameout 1798281921178 4 14 109568
+CON 3548 log frameout 1798281921178 4 15 110080
+CON 3549 log frameout 1798281921178 4 16 110592
+CON 3549 log frameout 1798281921178 4 17 111104
+CON 3549 log frameout 1798281921178 4 18 111616
+CON 3549 log frameout 1798281921178 4 19 112128
+CON 3549 log frameout 1798281921178 4 20 112640
+CON 3549 log frameout 1798281921178 4 21 113152
+CON 3549 log frameout 1798281921178 4 22 113664
+CON 3557 log frameout 1798281921178 4 23 114176
+CON 3557 log frameout 1798281921178 4 24 114688
+CON 3557 log frameout 1798281921178 4 25 115200
+CON 3557 log frameout 1798281921178 4 26 115712
+CON 3557 log frameout 1798281921178 4 27 116224
+CON 3557 log frameout 1798281921178 4 28 116736
+CON 3557 log frameout 1798281921178 4 29 117248
+CON 3557 log frameout 1798281921178 4 30 117760
+CON 3557 log frameout 1798281921178 4 31 118272
+CON 3558 log frameout 1798281921178 4 32 118784
+CON 3558 log frameout 1798281921178 4 33 119296
+CON 3558 log frameout 1798281921178 4 34 119808
+CON 3558 log frameout 1798281921178 4 35 120320
+CON 3558 log frameout 1798281921178 4 36 120832
+CON 3558 log frameout 1798281921178 4 37 121344
+CON 3558 log frameout 1798281921178 4 38 121856
+CON 3561 log frameout 1798281921178 4 39 122368
+CON 3561 log frameout 1798281921178 4 40 122880
+CON 3561 log frameout 1798281921178 4 41 123392
+CON 3561 log frameout 1798281921178 4 42 123904
+CON 3561 log frameout 1798281921178 4 43 124416
+CON 3561 log frameout 1798281921178 4 44 124928
+CON 3561 log frameout 1798281921178 4 45 125440
+CON 3561 log frameout 1798281921178 4 46 125952
+CON 3561 log frameout 1798281921178 4 47 126464
+CON 3561 log frameout 1798281921178 4 48 126976
+CON 3561 log frameout 1798281921178 4 49 127488
+CON 3561 log frameout 1798281921178 4 50 128000
+CON 3561 log frameout 1798281921178 4 51 128512
+CON 3561 log frameout 1798281921178 4 52 129024
+CON 3561 log frameout 1798281921178 4 53 129536
+CON 3562 log frameout 1798281921178 4 54 130048
+CON 3580 log frameout 1798281921178 4 55 130560
+CON 3580 log frameout 1798281921178 4 56 131072
+CON 3580 log frameout 1798281921178 4 57 131584
+CON 3580 log frameout 1798281921178 4 58 132096
+CON 3588 log frameout 1798281921178 4 59 132608
+CON 3588 log frameout 1798281921178 4 60 133120
+CON 3588 log frameout 1798281921178 4 61 133632
+CON 3588 log frameout 1798281921178 4 62 134144
+CON 3588 log frameout 1798281921178 4 63 134656
+CON 3588 log frameout 1798281921178 4 64 135168
+CON 3588 log frameout 1798281921178 4 65 135680
+CON 3588 log frameout 1798281921178 4 66 136192
+CON 3588 log frameout 1798281921178 4 67 136704
+CON 3589 log frameout 1798281921178 4 68 137216
+CON 3589 log frameout 1798281921178 4 69 137728
+CON 3589 log frameout 1798281921178 4 70 138240
+CON 3589 log frameout 1798281921178 4 71 138752
+CON 3589 log frameout 1798281921178 4 72 139264
+CON 3589 log frameout 1798281921178 4 73 139776
+CON 3595 log frameout 1798281921178 4 74 140288
+CON 3595 log frameout 1798281921178 4 75 140800
+CON 3595 log frameout 1798281921178 4 76 141312
+CON 3595 log frameout 1798281921178 4 77 141824
+CON 3595 log frameout 1798281921178 4 78 142336
+CON 3595 log frameout 1798281921178 4 79 142848
+CON 3595 log frameout 1798281921178 4 80 143360
+CON 3596 log frameout 1798281921178 4 81 143872
+CON 3596 log frameout 1798281921178 4 82 144384
+CON 3596 log frameout 1798281921178 4 83 144896
+CON 3596 log frameout 1798281921178 4 84 145408
+CON 3596 log frameout 1798281921178 4 85 145920
+CON 3596 log frameout 1798281921178 4 86 146432
+CON 3596 log frameout 1798281921178 4 87 146944
+CON 3596 log frameout 1798281921178 4 88 147456
+CON 3596 log frameout 1798281921178 4 89 147968
+CON 3613 log frameout 1798281921178 4 90 148480
+CON 3613 log frameout 1798281921178 4 91 148992
+CON 3613 log frameout 1798281921178 4 92 149504
+CON 3613 log frameout 1798281921178 4 93 150016
+CON 3613 log frameout 1798281921178 4 94 150528
+CON 3613 log frameout 1798281921178 4 95 151040
+CON 3613 log frameout 1798281921178 4 96 151552
+CON 3614 log frameout 1798281921178 4 97 152064
+CON 3614 log frameout 1798281921178 4 98 152576
+CON 3614 log frameout 1798281921178 4 99 153088
+CON 3614 log frameout 1798281921178 4 100 153600
+CON 3614 log frameout 1798281921178 4 101 154112
+CON 3616 log frameout 1798281921178 4 102 154624
+CON 3616 log frameout 1798281921178 4 103 155136
+CON 3620 log frameout 1798281921178 4 104 155648
+CON 3621 log frameout 1798281921178 4 105 156160
+CON 3622 log frameout 1798281921178 4 106 156672
+CON 3624 log frameout 1798281921178 4 107 157184
+CON 3634 log frameout 1798281921178 4 108 157696
+CON 3646 log frameout 1798281921178 4 109 158208
+CON 3656 log frameout 1798281921178 4 110 158720
+CON 3666 log frameout 1798281921178 4 111 159232
+CON 3677 log frameout 1798281921178 4 112 159744
+CON 3688 log frameout 1798281921178 4 113 160256
+CON 3698 log frameout 1798281921178 4 114 160768
+CON 3709 log frameout 1798281921178 4 115 161280
+CON 3720 log frameout 1798281921178 4 116 161792
+CON 3730 log frameout 1798281921178 4 117 162304
+CON 3741 log frameout 1798281921178 4 118 162816
+CON 3751 log frameout 1798281921178 4 119 163328
+CON 3763 log frameout 1798281921178 4 120 163840
+CON 3773 log frameout 1798281921178 4 121 164352
+CON 3784 log frameout 1798281921178 4 122 164864
+CON 3794 log frameout 1798281921178 4 123 165376
+CON 3805 log frameout 1798281921178 4 124 165888
+CON 3815 log frameout 1798281921178 4 125 166400
+CON 3826 log frameout 1798281921178 4 126 166912
+CON 3837 log frameout 1798281921178 4 127 167424
+CON 3848 log frameout 1798281921178 4 128 167936
+CON 3858 log frameout 1798281921178 4 129 168448
+CON 3869 log frameout 1798281921178 4 130 168960
+CON 3880 log frameout 1798281921178 4 131 169472
+CON 3890 log frameout 1798281921178 4 132 169984
+CON 3901 log frameout 1798281921178 4 133 170496
+CON 3911 log frameout 1798281921178 4 134 171008
+CON 3922 log frameout 1798281921178 4 135 171520
+CON 3933 log frameout 1798281921178 4 136 172032
+CON 3943 log frameout 1798281921178 4 137 172544
+CON 3954 log frameout 1798281921178 4 138 173056
+CON 3965 log frameout 1798281921178 4 139 173568
+CON 3976 log frameout 1798281921178 4 140 174080
+CON 3987 log frameout 1798281921178 4 141 174592
+CON 3997 log frameout 1798281921178 4 142 175104
+CON 4007 log frameout 1798281921178 4 143 175616
+CON 4018 log frameout 1798281921178 4 144 176128
+CON 4030 log frameout 1798281921178 4 145 176640
+CON 4040 log frameout 1798281921178 4 146 177152
+CON 4050 log frameout 1798281921178 4 147 177664
+CON 4061 log frameout 1798281921178 4 148 178176
+CON 4071 log frameout 1798281921178 4 149 178688
+CON 4082 log frameout 1798281921178 4 150 179200
+CON 4093 log frameout 1798281921178 4 151 179712
+CON 4103 log frameout 1798281921178 4 152 180224
+CON 4114 log frameout 1798281921178 4 153 180736
+CON 4125 log frameout 1798281921178 4 154 181248
+CON 4135 log frameout 1798281921178 4 155 181760
+CON 4146 log frameout 1798281921178 4 156 182272
+CON 4209 log frameout 1798281921178 4 157 182784
+CON 4209 log frameout 1798281921178 4 158 183296
+CON 4209 log frameout 1798281921178 4 159 183808
+CON 4209 log frameout 1798281921178 4 160 184320
+CON 4209 log frameout 1798281921178 4 161 184832
+file://<journey>/tests/e2e/torus.mjs:112
+  throw Error('diagnostic terminus');
+        ^
+
+Error: diagnostic terminus
+    at file://<journey>/tests/e2e/torus.mjs:112:9
+
+Node.js v26.14.0

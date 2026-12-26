@@ -1,0 +1,7 @@
+full-click-receipt-2026-12-26T11-29-44.080Z.json
+chromium W3 window locator.click: Timeout 16000ms exceeded.
+chromium W4 window locator.click: Timeout 16000ms exceeded.
+full-key-receipt-2026-12-26T11-30-20.260Z.json
+chromium W3 window locator.click: Timeout 16000ms exceeded.
+chromium W4 window locator.click: Timeout 16000ms exceeded.
+click=1 key=1

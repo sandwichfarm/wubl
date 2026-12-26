@@ -1,0 +1,755 @@
+{
+  "revisions": {
+    "runtime": "0d125fb742f6549a13f739204c9c1024bd5c2527",
+    "guests": "73fd8bb55fecdb7022f3adad8d08d6338d8a3704"
+  },
+  "provenance": {
+    "acid": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+    "fx-saturate": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+    "workerBundle": {
+      "file": "chunk-4RBOJUMW.js",
+      "sha256": "d5b311e9588e17ae2aa3867e9c364983e300b74d7c72b814bb14247b4f012abb"
+    }
+  },
+  "chromium": "159.0.8154.6",
+  "recordedChromium": "159.0.8154.6",
+  "hostBytes": 0,
+  "requested": 64,
+  "live": 60,
+  "failed": 4,
+  "revoked": [],
+  "counts": {
+    "acid": {
+      "live": 30,
+      "failed": 2
+    },
+    "fx-saturate": {
+      "live": 30,
+      "failed": 2
+    }
+  },
+  "failures": [
+    {
+      "id": "ref-acid-30",
+      "kind": "acid",
+      "index": 61,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-fx-30",
+      "kind": "fx-saturate",
+      "index": 62,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-acid-31",
+      "kind": "acid",
+      "index": 63,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-fx-31",
+      "kind": "fx-saturate",
+      "index": 64,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    }
+  ],
+  "rows": [
+    {
+      "id": "ref-acid-0",
+      "kind": "acid",
+      "index": 1,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-0",
+      "kind": "fx-saturate",
+      "index": 2,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-1",
+      "kind": "acid",
+      "index": 3,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-1",
+      "kind": "fx-saturate",
+      "index": 4,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-2",
+      "kind": "acid",
+      "index": 5,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-2",
+      "kind": "fx-saturate",
+      "index": 6,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-3",
+      "kind": "acid",
+      "index": 7,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-3",
+      "kind": "fx-saturate",
+      "index": 8,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-4",
+      "kind": "acid",
+      "index": 9,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-4",
+      "kind": "fx-saturate",
+      "index": 10,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-5",
+      "kind": "acid",
+      "index": 11,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-5",
+      "kind": "fx-saturate",
+      "index": 12,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-6",
+      "kind": "acid",
+      "index": 13,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-6",
+      "kind": "fx-saturate",
+      "index": 14,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-7",
+      "kind": "acid",
+      "index": 15,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-7",
+      "kind": "fx-saturate",
+      "index": 16,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-8",
+      "kind": "acid",
+      "index": 17,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-8",
+      "kind": "fx-saturate",
+      "index": 18,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-9",
+      "kind": "acid",
+      "index": 19,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-9",
+      "kind": "fx-saturate",
+      "index": 20,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-10",
+      "kind": "acid",
+      "index": 21,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-10",
+      "kind": "fx-saturate",
+      "index": 22,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-11",
+      "kind": "acid",
+      "index": 23,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-11",
+      "kind": "fx-saturate",
+      "index": 24,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-12",
+      "kind": "acid",
+      "index": 25,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-12",
+      "kind": "fx-saturate",
+      "index": 26,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-13",
+      "kind": "acid",
+      "index": 27,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-13",
+      "kind": "fx-saturate",
+      "index": 28,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-14",
+      "kind": "acid",
+      "index": 29,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-14",
+      "kind": "fx-saturate",
+      "index": 30,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-15",
+      "kind": "acid",
+      "index": 31,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-15",
+      "kind": "fx-saturate",
+      "index": 32,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-16",
+      "kind": "acid",
+      "index": 33,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-16",
+      "kind": "fx-saturate",
+      "index": 34,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-17",
+      "kind": "acid",
+      "index": 35,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-17",
+      "kind": "fx-saturate",
+      "index": 36,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-18",
+      "kind": "acid",
+      "index": 37,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-18",
+      "kind": "fx-saturate",
+      "index": 38,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-19",
+      "kind": "acid",
+      "index": 39,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-19",
+      "kind": "fx-saturate",
+      "index": 40,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-20",
+      "kind": "acid",
+      "index": 41,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-20",
+      "kind": "fx-saturate",
+      "index": 42,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-21",
+      "kind": "acid",
+      "index": 43,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-21",
+      "kind": "fx-saturate",
+      "index": 44,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-22",
+      "kind": "acid",
+      "index": 45,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-22",
+      "kind": "fx-saturate",
+      "index": 46,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-23",
+      "kind": "acid",
+      "index": 47,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-23",
+      "kind": "fx-saturate",
+      "index": 48,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-24",
+      "kind": "acid",
+      "index": 49,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-24",
+      "kind": "fx-saturate",
+      "index": 50,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-25",
+      "kind": "acid",
+      "index": 51,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-25",
+      "kind": "fx-saturate",
+      "index": 52,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-26",
+      "kind": "acid",
+      "index": 53,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-26",
+      "kind": "fx-saturate",
+      "index": 54,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-27",
+      "kind": "acid",
+      "index": 55,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-27",
+      "kind": "fx-saturate",
+      "index": 56,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-28",
+      "kind": "acid",
+      "index": 57,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-28",
+      "kind": "fx-saturate",
+      "index": 58,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-29",
+      "kind": "acid",
+      "index": 59,
+      "ok": true,
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "name": "acid",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-fx-29",
+      "kind": "fx-saturate",
+      "index": 60,
+      "ok": true,
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "name": "fx-saturate",
+      "memory": 4194304
+    },
+    {
+      "id": "ref-acid-30",
+      "kind": "acid",
+      "index": 61,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-fx-30",
+      "kind": "fx-saturate",
+      "index": 62,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-acid-31",
+      "kind": "acid",
+      "index": 63,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    },
+    {
+      "id": "ref-fx-31",
+      "kind": "fx-saturate",
+      "index": 64,
+      "ok": false,
+      "failure": "Wasm launch failed (admission-failed)",
+      "execution": "direct",
+      "digest": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+      "stop": "admission-failed",
+      "diagnostic": {
+        "stage": "guest-instance",
+        "exception": "RangeError",
+        "message": "WebAssembly.Instance(): Out of memory: Cannot allocate Wasm memory for new instance"
+      }
+    }
+  ]
+}

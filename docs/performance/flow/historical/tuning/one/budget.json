@@ -1,0 +1,717 @@
+{
+  "number": 1,
+  "revision": "73fd8bb55fecdb7022f3adad8d08d6338d8a3704",
+  "point": {
+    "kind": "capacity",
+    "arm": "E",
+    "count": 64,
+    "target": "browser"
+  },
+  "hypothesis": "Repeated validation of the same two locally pinned guests leaves additional linear memories in dedicated workers. Reusing the bounded static preflight verdict for verified identical direct bytes should improve successful admissions without sharing guest instances.",
+  "criterion": "Four reversed-order pairs on the original Chromium E64 workload. Require all 64 after launches with matching pins in all pairs and fewer admission failures in at least three, with no contrary result. Keep the 30 s limit and identify any dirty or masked playback separately. Failed loads stay failed and cannot supply paired playback, CPU or speedup claims.",
+  "objective": "admission",
+  "reference": {
+    "built": {
+      "modules": 64,
+      "tracks": 32,
+      "notes": [],
+      "placements": [
+        {
+          "id": "ref-acid-0",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-0",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-1",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-1",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-2",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-2",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-3",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-3",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-4",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-4",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-5",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-5",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-6",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-6",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-7",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-7",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-8",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-8",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-9",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-9",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-10",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-10",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-11",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-11",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-12",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-12",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-13",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-13",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-14",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-14",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-15",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-15",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-16",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-16",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-17",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-17",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-18",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-18",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-19",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-19",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-20",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-20",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-21",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-21",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-22",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-22",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-23",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-23",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-24",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-24",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-25",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-25",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-26",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-26",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-27",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-27",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-28",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-28",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-29",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-29",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-30",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-30",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        },
+        {
+          "id": "ref-acid-31",
+          "kind": "acid",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe"
+          }
+        },
+        {
+          "id": "ref-fx-31",
+          "kind": "fx-saturate",
+          "pin": {
+            "protocol": "flow",
+            "projection": "wasm",
+            "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9"
+          }
+        }
+      ]
+    },
+    "version": "159.0.8154.6",
+    "experiment": {
+      "QUERY": "",
+      "WUBL_SINK_WORKER": "",
+      "WUBL_RUNTIME_WORKER": "",
+      "PROFILE": "",
+      "WEB_TIMING": ""
+    },
+    "buildHash": "42460c9e55036a68ca54fc1994322353f9dae4f2d30093317f3bf3bdaebc5cdf"
+  },
+  "plan": [
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-browser-64-1-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 1
+      },
+      "dir": "before-capacity-browser-64-1-E"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-browser-64-1-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 1
+      },
+      "dir": "after-capacity-browser-64-1-E"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-browser-64-2-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 2
+      },
+      "dir": "after-capacity-browser-64-2-E"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-browser-64-2-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 2
+      },
+      "dir": "before-capacity-browser-64-2-E"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-browser-64-3-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 3
+      },
+      "dir": "before-capacity-browser-64-3-E"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-browser-64-3-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 3
+      },
+      "dir": "after-capacity-browser-64-3-E"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-browser-64-4-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 4
+      },
+      "dir": "after-capacity-browser-64-4-E"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-browser-64-4-E",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "E",
+        "target": "browser",
+        "trial": 4
+      },
+      "dir": "before-capacity-browser-64-4-E"
+    }
+  ],
+  "begin": 1798220255397,
+  "deadline": 1798222055397,
+  "original": "a3ab6f402c99665d12418c6423deaac90cfbb2457d44f7478eec09e372462408",
+  "harnessDigest": "2b708f5c9becfb3f43a4a9037d24ca4630ec5453c2c42ba86a4325ea26ab1e57"
+}

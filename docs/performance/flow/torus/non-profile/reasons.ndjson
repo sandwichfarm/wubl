@@ -1,0 +1,29 @@
+{"event":"meta","origin":"http://127.0.0.1:63400/","mode":"diag-software","chromium":"159.0.8154.6","assets":"8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206","audio":"491c87ab5a93a585195420fa0ce5f4e276104b009dafa7c2cfecbd581d463358","gpu":["--enable-unsafe-swiftshader"]}
+{"event":"parsed","id":"31","mode":"diag-software","length":67072,"line":1,"col":407}
+{"event":"parsed","id":"33","mode":"diag-software","length":69770,"line":1,"col":407}
+{"event":"parsed","id":"35","mode":"diag-software","length":59153,"line":1,"col":407}
+{"event":"parsed","id":"37","mode":"diag-software","length":59025,"line":1,"col":407}
+{"event":"parsed","id":"39","mode":"diag-software","length":59333,"line":1,"col":407}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"31","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"31","lineNumber":2,"columnNumber":14720},"source":"55312bd0d3f9d64e50011374976db8f731d6935163cfb3f7ed7e2809baf04d34"}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"33","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"33","lineNumber":2,"columnNumber":14720},"source":"fa92e3a5a5ded0d647acd9089860259383585f7ecbff84ca94c27ac72e585e1b"}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"35","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"35","lineNumber":2,"columnNumber":14720},"source":"2be8406f4c60c20fcca99b331dea577550c4ed3efb392cad70941ccbed529512"}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"37","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"37","lineNumber":2,"columnNumber":14720},"source":"3fa7e0b47a820e6370fa03677366c1206e335d7c82672191a0ddc7d990940561"}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"39","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"39","lineNumber":2,"columnNumber":14720},"source":"079e8dfe7d5d7237612c7c0ab01889e9414d86df5288b4d9ce020cfd57c35fbc"}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"31","lineNumber":2,"columnNumber":26688}}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"33","lineNumber":2,"columnNumber":26688}}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"35","lineNumber":2,"columnNumber":26688}}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"37","lineNumber":2,"columnNumber":26688}}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"39","lineNumber":2,"columnNumber":26688}}
+{"event":"console","mode":"diag-software","t":588,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":391.2999999821186,\"ms\":162.10000002384186,\"where\":\"long-animation-frame\"}"}
+{"event":"parsed","id":"118","mode":"diag-software","length":5682928,"line":1,"col":408}
+{"event":"console","mode":"diag-software","t":796,"text":"tracehost task {\"label\":\"longtask\",\"start\":655.9000000059605,\"ms\":135,\"where\":\"cross-origin-descendant\",\"container\":\"\"}"}
+{"event":"console","mode":"diag-software","t":802,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":655.5999999940395,\"ms\":136.59999999403954,\"where\":\"long-animation-frame\"}"}
+{"event":"console","mode":"diag-software","t":2040,"text":"[wubl] torus on track 5 stopped: channel closed: Iframe reloaded"}
+{"event":"console","mode":"diag-software","t":2041,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":807.5999999940395,\"ms\":168.40000000596046,\"where\":\"long-animation-frame\"}"}
+{"event":"parsed","id":"148","mode":"diag-software","length":5682928,"line":1,"col":408}
+{"event":"console","mode":"diag-software","t":2588,"text":"tracehost task {\"label\":\"longtask\",\"start\":2470.699999988079,\"ms\":113,\"where\":\"cross-origin-descendant\",\"container\":\"\"}"}
+{"event":"console","mode":"diag-software","t":2593,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":2457.7999999821186,\"ms\":127.10000002384186,\"where\":\"long-animation-frame\"}"}
+{"event":"console","mode":"diag-software","t":3654,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":2623.5,\"ms\":97.59999999403954,\"where\":\"long-animation-frame\"}"}
+{"event":"outcome","mode":"diag-software","first":{"id":"torus-my4aou2qs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"last":{"id":"torus-my4aou2qs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":639},{"event":"nav","no":9,"url":"about:srcdoc","t":653},{"event":"nav","no":9,"url":"about:blank","t":2039},{"event":"detach","no":9,"url":"about:blank","t":2040},{"event":"attach","no":10,"url":"","t":2458},{"event":"nav","no":10,"url":"about:srcdoc","t":2470}]}
+{"event":"opened","mode":"diag-software","displayed":{"id":"torus-my4aou2qs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":639},{"event":"nav","no":9,"url":"about:srcdoc","t":653},{"event":"nav","no":9,"url":"about:blank","t":2039},{"event":"detach","no":9,"url":"about:blank","t":2040},{"event":"attach","no":10,"url":"","t":2458},{"event":"nav","no":10,"url":"about:srcdoc","t":2470}]}
+{"event":"gpu","mode":"diag-software","renderer":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)","vendor":"Google Inc. (Google)","feature":"unavailable_software","devices":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)"]}

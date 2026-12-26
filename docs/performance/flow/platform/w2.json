@@ -1,0 +1,3372 @@
+{
+  "head": "47a0d07af09be4a8eae13d9b162fd82712f02100",
+  "recipe": "f969712a26472f4b883fb89ceaee133805617416",
+  "run": 51928225900,
+  "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900",
+  "jobs": {
+    "linux": {
+      "name": "package (linux-x64)",
+      "id": 160554348675,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/job/160554348675",
+      "conclusion": "success",
+      "started": "2026-12-26T09:37:53Z",
+      "completed": "2026-12-26T09:51:13Z",
+      "artifact": {
+        "id": 17905461103,
+        "name": "wubl-linux-x64-f969712a26472f4b883fb89ceaee133805617416",
+        "sha256": "a4a171e60d985cd2bc10f9a8a5d326c5c17edd8da6b60eda3b5328a96183612a",
+        "bytes": 146083943,
+        "created": "2026-12-26T09:51:11Z",
+        "expires": "2027-01-09T09:51:10Z",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17905461103"
+      },
+      "log": {
+        "bytes": 263776,
+        "sha256": "ca7e0f6ddc565002ed1e751fa83436ecea0b89f2e633d73bf09312ddd59e2112"
+      }
+    },
+    "windows": {
+      "name": "package (windows-x64)",
+      "id": 160554348741,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/job/160554348741",
+      "conclusion": "success",
+      "started": "2026-12-26T09:37:53Z",
+      "completed": "2026-12-26T09:57:13Z",
+      "artifact": {
+        "id": 17906090105,
+        "name": "wubl-windows-x64-f969712a26472f4b883fb89ceaee133805617416",
+        "sha256": "e24219af639c3bb7491d7ff1a1554e17c69d313c77f9d54ec49fb8436b7a1e9f",
+        "bytes": 180016736,
+        "created": "2026-12-26T09:57:03Z",
+        "expires": "2027-01-09T09:57:01Z",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17906090105"
+      },
+      "log": {
+        "bytes": 227846,
+        "sha256": "cdcb7e70ff18414a8f39d49616a86165a7f79d831c8b43fe23141453e1d617a9"
+      }
+    },
+    "image": {
+      "name": "live / image",
+      "id": 160558790393,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/job/160558790393",
+      "conclusion": "success",
+      "started": "2026-12-26T09:51:16Z",
+      "completed": "2026-12-26T09:55:34Z",
+      "artifact": {
+        "id": 17905348543,
+        "name": "live-image-f969712a26472f4b883fb89ceaee133805617416",
+        "sha256": "b9620d31f8af0343b80281385030fda8f7a8a21d41f1fa5d4a9f87f530810b29",
+        "bytes": 618077541,
+        "created": "2026-12-26T09:55:31Z",
+        "expires": "2027-01-02T09:55:24Z",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17905348543"
+      },
+      "log": {
+        "bytes": 265886,
+        "sha256": "a2c8d2b7128840bffa7476a5d33623180c1e9232850c62e28e44ba50868f5f73"
+      }
+    },
+    "bios": {
+      "name": "live / boot (bios)",
+      "id": 160560236893,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/job/160560236893",
+      "conclusion": "success",
+      "started": "2026-12-26T09:55:36Z",
+      "completed": "2026-12-26T10:02:35Z",
+      "artifact": {
+        "id": 17905319041,
+        "name": "iso-boot-bios-f969712a26472f4b883fb89ceaee133805617416",
+        "sha256": "82c3c3b1f27e7e2c9ebb0f52a00c88e8a5b19ad0fdc7a057bc0e3275a7ac5c9b",
+        "bytes": 8251687,
+        "created": "2026-12-26T10:02:34Z",
+        "expires": "2027-01-09T10:02:32Z",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17905319041"
+      },
+      "log": {
+        "bytes": 68736,
+        "sha256": "733fbb711d2aec69367272ae8197dccc4a41b1e1f513c94060a87cdcd7df7780"
+      }
+    },
+    "uefi": {
+      "name": "live / boot (uefi)",
+      "id": 160560236891,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/job/160560236891",
+      "conclusion": "success",
+      "started": "2026-12-26T09:55:36Z",
+      "completed": "2026-12-26T10:00:07Z",
+      "artifact": {
+        "id": 17905252739,
+        "name": "iso-boot-uefi-f969712a26472f4b883fb89ceaee133805617416",
+        "sha256": "e0d1a50adc21016bf055dcd4cf24f3692e9f90254848bcf09da8f9c5c7572492",
+        "bytes": 3922093,
+        "created": "2026-12-26T10:00:05Z",
+        "expires": "2027-01-09T10:00:04Z",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17905252739"
+      },
+      "log": {
+        "bytes": 60631,
+        "sha256": "e2d6f1056dcec6e481b3100417ccc089b1e1c7b69902eda1886e6c9935fb1e3f"
+      }
+    }
+  },
+  "sources": {
+    "platform": {
+      "bytes": 1560,
+      "sha256": "9480a7a11bc1ef9912e9e9f3f7dae0d39d5817772b8d6d1b77384e12b155722c"
+    },
+    "artifacts": {
+      "bytes": 2239,
+      "sha256": "57cc6c09f92a290f47ec35f3c42fda1d51c88b3c630cf3ded6e26015f4a6bead"
+    },
+    "provenance": {
+      "bytes": 1415,
+      "sha256": "c1c8528d96ab0574c97376680608e4da451e436e03fef92dac242b1601c8074b"
+    }
+  },
+  "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "packages": {
+    "linux": {
+      "archive": "wubl-linux-x64.tar.gz",
+      "sha256": "f4972f66105fa31bae548f5576fc28963433abb1f1d2ff1a2fe685e446896a66",
+      "studio": "f7a5e08ef488d50a21f28bfac7c8ca21ceae236ddfdf27835e56d66d40e31c44",
+      "studioArtifact": {
+        "id": 17904173209,
+        "bytes": 14276551,
+        "sha256": "01db1414e8604ea159561312bb8871fb4dd7a75b3a5ecec6dc530db5d252a6ef",
+        "tarSha256": "c59a528a337f6dae0e4d1977b99f0328e66291d9a3c6864e84954ff6d0893e90",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17904173209"
+      },
+      "installs": 2,
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "driver": "simulated",
+      "native": true,
+      "devices": "passed",
+      "reopened": true,
+      "deniedAndReloaded": true,
+      "webMixer": false,
+      "profileChecks": 2,
+      "smokeWavSha256": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce"
+    },
+    "windows": {
+      "archive": "wubl-windows-x64.zip",
+      "sha256": "51fbfc231616c9ec556f3ecd12c714aa0a9e19d731dcf83c1bf7672f739e6ef7",
+      "studio": "f7a5e08ef488d50a21f28bfac7c8ca21ceae236ddfdf27835e56d66d40e31c44",
+      "studioArtifact": {
+        "id": 17904173209,
+        "bytes": 14276551,
+        "sha256": "01db1414e8604ea159561312bb8871fb4dd7a75b3a5ecec6dc530db5d252a6ef",
+        "tarSha256": "c59a528a337f6dae0e4d1977b99f0328e66291d9a3c6864e84954ff6d0893e90",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/51928225900/artifacts/17904173209"
+      },
+      "installs": 2,
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "driver": "simulated",
+      "native": true,
+      "devices": "passed",
+      "reopened": true,
+      "deniedAndReloaded": true,
+      "webMixer": false,
+      "profileChecks": 2,
+      "smokeWavSha256": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce"
+    }
+  },
+  "live": {
+    "bios": {
+      "boots": {
+        "ordinary": {
+          "result": {
+            "firmware": "bios",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 28.88,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1269
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 31.93,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1285
+              },
+              "sound": {
+                "bytes": 1441792,
+                "peak_dbfs": -12.9
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 13.58,
+                  "toram": "512 0",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1243
+                },
+                "peak_guest_mib": 1327
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "23-studio.png",
+            "unplugged": "24-studio-stick-removed.png",
+            "playing": "25-studio-playing.png",
+            "menu_after": "26-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 59.43,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1328
+              },
+              {
+                "wubl": "report",
+                "uptime": 62.48,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 856
+              },
+              {
+                "wubl": "report",
+                "uptime": 65.55,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 857
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 7.44,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 846
+            },
+            {
+              "wubl": "report",
+              "uptime": 10.5,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 900
+            },
+            {
+              "wubl": "report",
+              "uptime": 13.58,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1243
+            },
+            {
+              "wubl": "report",
+              "uptime": 16.64,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1268
+            },
+            {
+              "wubl": "report",
+              "uptime": 19.7,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1308
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.76,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1293
+            },
+            {
+              "wubl": "report",
+              "uptime": 25.82,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1280
+            },
+            {
+              "wubl": "report",
+              "uptime": 28.88,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1269
+            },
+            {
+              "wubl": "report",
+              "uptime": 31.93,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1285
+            },
+            {
+              "wubl": "report",
+              "uptime": 34.99,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1276
+            },
+            {
+              "wubl": "report",
+              "uptime": 38.04,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1294
+            },
+            {
+              "wubl": "report",
+              "uptime": 41.1,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1324
+            },
+            {
+              "wubl": "report",
+              "uptime": 44.15,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1327
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.21,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1313
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.26,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1328
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.32,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1320
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.37,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1317
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.43,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1328
+            },
+            {
+              "wubl": "report",
+              "uptime": 62.48,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 856
+            },
+            {
+              "wubl": "report",
+              "uptime": 65.55,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 857
+            }
+          ],
+          "resultSource": {
+            "bytes": 2881,
+            "sha256": "7b6bfd89e8c552baa796ddb68a6d5515e9d64d5cc07040292b2f936ce1ae5e8a"
+          },
+          "reportSource": {
+            "bytes": 5599,
+            "sha256": "f87d3cce4e41e6c38e7e67607df3b812e83a7b3edea95f2337075f0751b6e530"
+          },
+          "recording": {
+            "bytes": 9714928,
+            "sha256": "f189e1fc7a471f19386223803e8e41df19484925214cf9c1d50fea79a3b88259",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -12.9
+          }
+        },
+        "flow/first": {
+          "result": {
+            "firmware": "bios",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 25.94,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1278
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 29,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1297
+              },
+              "sound": {
+                "bytes": 1437696,
+                "peak_dbfs": -15.7
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 10.65,
+                  "toram": "512 0",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1298
+                },
+                "peak_guest_mib": 1327
+              },
+              "flow": {
+                "rate": 44100,
+                "starts_ms": [
+                  175,
+                  675,
+                  1176,
+                  1676
+                ],
+                "left_drop_db": 18,
+                "right_rise_db": 18
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "23-studio.png",
+            "unplugged": "24-studio-stick-removed.png",
+            "playing": "25-studio-playing.png",
+            "menu_after": "26-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 56.52,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1267
+              },
+              {
+                "wubl": "report",
+                "uptime": 59.57,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 853
+              },
+              {
+                "wubl": "report",
+                "uptime": 62.65,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 854
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 7.58,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 856
+            },
+            {
+              "wubl": "report",
+              "uptime": 10.65,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1298
+            },
+            {
+              "wubl": "report",
+              "uptime": 13.71,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1290
+            },
+            {
+              "wubl": "report",
+              "uptime": 16.77,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1277
+            },
+            {
+              "wubl": "report",
+              "uptime": 19.83,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1270
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.88,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1269
+            },
+            {
+              "wubl": "report",
+              "uptime": 25.94,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1278
+            },
+            {
+              "wubl": "report",
+              "uptime": 29.0,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1297
+            },
+            {
+              "wubl": "report",
+              "uptime": 32.06,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1302
+            },
+            {
+              "wubl": "report",
+              "uptime": 35.12,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1319
+            },
+            {
+              "wubl": "report",
+              "uptime": 38.18,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1327
+            },
+            {
+              "wubl": "report",
+              "uptime": 41.23,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1258
+            },
+            {
+              "wubl": "report",
+              "uptime": 44.29,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1263
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.34,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1262
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.4,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1264
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.46,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1256
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.52,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1267
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.57,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 853
+            },
+            {
+              "wubl": "report",
+              "uptime": 62.65,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 854
+            }
+          ],
+          "resultSource": {
+            "bytes": 3121,
+            "sha256": "dea02cc545d743b6986cd926cc4e0a8b7dd7c1b2afa73647d25dfc4d4fa34608"
+          },
+          "reportSource": {
+            "bytes": 4816,
+            "sha256": "1b21ff03044ed0221729724131a7066a6e196e25806536fa80dff95f743d5df8"
+          },
+          "recording": {
+            "bytes": 9543028,
+            "sha256": "8656a74e64d246cfb98d50435a040fd712aec780deec9b3001ee31983feb9d27",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -15.7,
+            "wholeFileEvents": {
+              "rate": 44100,
+              "starts_ms": [
+                25487,
+                25987,
+                26487,
+                26987
+              ],
+              "left_drop_db": 18.0,
+              "right_rise_db": 17.9
+            }
+          }
+        },
+        "flow/second": {
+          "result": {
+            "firmware": "bios",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 22.97,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1265
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 26.02,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1279
+              },
+              "sound": {
+                "bytes": 1437696,
+                "peak_dbfs": -15.7
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 10.74,
+                  "toram": "512 0",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1270
+                },
+                "peak_guest_mib": 1308
+              },
+              "flow": {
+                "rate": 44100,
+                "starts_ms": [
+                  175,
+                  675,
+                  1176,
+                  1676
+                ],
+                "left_drop_db": 18.1,
+                "right_rise_db": 17.9
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "23-studio.png",
+            "unplugged": "24-studio-stick-removed.png",
+            "playing": "25-studio-playing.png",
+            "menu_after": "26-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 53.54,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1264
+              },
+              {
+                "wubl": "report",
+                "uptime": 56.59,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 863
+              },
+              {
+                "wubl": "report",
+                "uptime": 59.65,
+                "toram": "512 0",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 867
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 7.68,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 854
+            },
+            {
+              "wubl": "report",
+              "uptime": 10.74,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1270
+            },
+            {
+              "wubl": "report",
+              "uptime": 13.8,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1259
+            },
+            {
+              "wubl": "report",
+              "uptime": 16.86,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1266
+            },
+            {
+              "wubl": "report",
+              "uptime": 19.91,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1263
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.97,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1265
+            },
+            {
+              "wubl": "report",
+              "uptime": 26.02,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1279
+            },
+            {
+              "wubl": "report",
+              "uptime": 29.08,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1295
+            },
+            {
+              "wubl": "report",
+              "uptime": 32.14,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1304
+            },
+            {
+              "wubl": "report",
+              "uptime": 35.2,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1308
+            },
+            {
+              "wubl": "report",
+              "uptime": 38.26,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1303
+            },
+            {
+              "wubl": "report",
+              "uptime": 41.32,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1258
+            },
+            {
+              "wubl": "report",
+              "uptime": 44.37,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1259
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.43,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1261
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.49,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1266
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.54,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1264
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.59,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 863
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.65,
+              "toram": "512 0",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 867
+            }
+          ],
+          "resultSource": {
+            "bytes": 3134,
+            "sha256": "2743201919697c24ebf56026c559758390f6aa07daabd294847ac2f6589b7118"
+          },
+          "reportSource": {
+            "bytes": 4600,
+            "sha256": "dae5b6c91dfb55d1a43d36a19213d42dc2a4456c0b7c59bf66a4963cdcea1ac9"
+          },
+          "recording": {
+            "bytes": 9039212,
+            "sha256": "2caa76e9701bacc95f0f9c0c85e44394af9b437284bee15b5728e6f0d23aa420",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -15.7,
+            "wholeFileEvents": {
+              "rate": 44100,
+              "starts_ms": [
+                22660,
+                23160,
+                23661,
+                24161
+              ],
+              "left_drop_db": 17.9,
+              "right_rise_db": 18.1
+            }
+          }
+        },
+        "persistence/first": {
+          "result": {
+            "firmware": "bios",
+            "accel": "kvm",
+            "offline": true,
+            "drive": true,
+            "checks": {
+              "toram": "",
+              "medium": "/dev/sda3",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "sound": {
+                "bytes": 1441792,
+                "peak_dbfs": -12.9
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 9.48,
+                  "toram": "",
+                  "medium": "/dev/sda3",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 732
+                },
+                "peak_guest_mib": 822
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "22-studio.png",
+            "playing": "23-studio-playing.png",
+            "menu_after": "24-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 49.22,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 862
+              },
+              {
+                "wubl": "report",
+                "uptime": 52.28,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 366
+              },
+              {
+                "wubl": "report",
+                "uptime": 55.33,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 366
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 6.4,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 363
+            },
+            {
+              "wubl": "report",
+              "uptime": 9.48,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 732
+            },
+            {
+              "wubl": "report",
+              "uptime": 12.54,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 761
+            },
+            {
+              "wubl": "report",
+              "uptime": 15.59,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 819
+            },
+            {
+              "wubl": "report",
+              "uptime": 18.65,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 792
+            },
+            {
+              "wubl": "report",
+              "uptime": 21.71,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 776
+            },
+            {
+              "wubl": "report",
+              "uptime": 24.76,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 777
+            },
+            {
+              "wubl": "report",
+              "uptime": 27.82,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 807
+            },
+            {
+              "wubl": "report",
+              "uptime": 30.88,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 816
+            },
+            {
+              "wubl": "report",
+              "uptime": 33.94,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 822
+            },
+            {
+              "wubl": "report",
+              "uptime": 37.0,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 843
+            },
+            {
+              "wubl": "report",
+              "uptime": 40.05,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 820
+            },
+            {
+              "wubl": "report",
+              "uptime": 43.11,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 843
+            },
+            {
+              "wubl": "report",
+              "uptime": 46.17,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 837
+            },
+            {
+              "wubl": "report",
+              "uptime": 49.22,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 862
+            },
+            {
+              "wubl": "report",
+              "uptime": 52.28,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 366
+            },
+            {
+              "wubl": "report",
+              "uptime": 55.33,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 366
+            }
+          ],
+          "resultSource": {
+            "bytes": 2200,
+            "sha256": "31c6d032c94ce83195cc074448ade5da54b6ba3c465a09a047fe9ffdef412db2"
+          },
+          "reportSource": {
+            "bytes": 4388,
+            "sha256": "942ff7b9af9c658155a912a2f7747e944a3c920226eacafb3508f539ab838d7c"
+          },
+          "recording": {
+            "bytes": 8343084,
+            "sha256": "0d41c04c4f9bacd6e26bc9292b671f8026c99fae7bd81f5ca0b8a817f745114c",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -12.9
+          }
+        },
+        "persistence/second": {
+          "result": {
+            "firmware": "bios",
+            "accel": "kvm",
+            "offline": true,
+            "drive": true,
+            "checks": {
+              "toram": "",
+              "medium": "/dev/sda3",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "sound": {
+                "bytes": 1437696,
+                "peak_dbfs": -12.9
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 9.68,
+                  "toram": "",
+                  "medium": "/dev/sda3",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 723
+                },
+                "peak_guest_mib": 815
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "21-studio.png",
+            "playing": "22-studio-playing.png",
+            "menu_after": "23-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 46.41,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 839
+              },
+              {
+                "wubl": "report",
+                "uptime": 49.47,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 356
+              },
+              {
+                "wubl": "report",
+                "uptime": 52.53,
+                "toram": "",
+                "medium": "/dev/sda3",
+                "usb": "sda",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 351
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 6.61,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 355
+            },
+            {
+              "wubl": "report",
+              "uptime": 9.68,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 723
+            },
+            {
+              "wubl": "report",
+              "uptime": 12.74,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 752
+            },
+            {
+              "wubl": "report",
+              "uptime": 15.8,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 813
+            },
+            {
+              "wubl": "report",
+              "uptime": 18.85,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 805
+            },
+            {
+              "wubl": "report",
+              "uptime": 21.91,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 784
+            },
+            {
+              "wubl": "report",
+              "uptime": 24.97,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 792
+            },
+            {
+              "wubl": "report",
+              "uptime": 28.03,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 806
+            },
+            {
+              "wubl": "report",
+              "uptime": 31.09,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 793
+            },
+            {
+              "wubl": "report",
+              "uptime": 34.15,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 815
+            },
+            {
+              "wubl": "report",
+              "uptime": 37.24,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 820
+            },
+            {
+              "wubl": "report",
+              "uptime": 40.3,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 819
+            },
+            {
+              "wubl": "report",
+              "uptime": 43.35,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 840
+            },
+            {
+              "wubl": "report",
+              "uptime": 46.41,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 839
+            },
+            {
+              "wubl": "report",
+              "uptime": 49.47,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 356
+            },
+            {
+              "wubl": "report",
+              "uptime": 52.53,
+              "toram": "",
+              "medium": "/dev/sda3",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 351
+            }
+          ],
+          "resultSource": {
+            "bytes": 2205,
+            "sha256": "ffad4573dabd4cef814fea3c0db58d6cc5d3ace2e4182076abde4f9044ebb10b"
+          },
+          "reportSource": {
+            "bytes": 4174,
+            "sha256": "253e3fb41f90eaebd154f10185e1fe16de8e41da5baaffc364d2baf91c323925"
+          },
+          "recording": {
+            "bytes": 7915380,
+            "sha256": "1a94f38cd41c1a7ee72147538be5d2122f57f0737508d76093b048ff99b8b2bc",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -12.9
+          }
+        }
+      },
+      "reopen": {
+        "flow": {
+          "port": 43503,
+          "portSource": {
+            "bytes": 6,
+            "sha256": "afbb04bc7a8b32bfc727c1f33e64af06ce853ae3c65fd4c9f8dcc079be1fb2aa"
+          },
+          "first": {
+            "bytes": 309,
+            "sha256": "1f7c63b80ef75a65a6cd5a5d56068b03dc5abfc5423ecc4c864e2bb1440282c5"
+          },
+          "second": {
+            "bytes": 309,
+            "sha256": "1021eda0eae880b5dd1785a4637d74326c2f301ffc3d2534069b7c54ac894d44"
+          },
+          "previous": {
+            "bytes": 309,
+            "sha256": "1f7c63b80ef75a65a6cd5a5d56068b03dc5abfc5423ecc4c864e2bb1440282c5"
+          }
+        },
+        "persistence": {
+          "port": 46719,
+          "portSource": {
+            "bytes": 6,
+            "sha256": "6dee6fc8ced7563bd5ee07583295d5535d88edf201e55e821d184ba27eda93d3"
+          },
+          "first": {
+            "bytes": 269,
+            "sha256": "858cd19b7c2c74c919e8fb5a14a16a94b4ffb8c68532fa2f30218d7f617e5ea0"
+          },
+          "second": {
+            "bytes": 309,
+            "sha256": "9165438a23d30d74bbf3eeaeaaf9bd26d5ad8fc0fd078f2f460773bbdd93792e"
+          },
+          "previous": {
+            "bytes": 269,
+            "sha256": "858cd19b7c2c74c919e8fb5a14a16a94b4ffb8c68532fa2f30218d7f617e5ea0"
+          }
+        }
+      }
+    },
+    "uefi": {
+      "boots": {
+        "ordinary": {
+          "result": {
+            "firmware": "uefi",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 31.45,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1294
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 34.58,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1288
+              },
+              "sound": {
+                "bytes": 1437696,
+                "peak_dbfs": -12.9
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 15.83,
+                  "toram": "512 1",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1232
+                },
+                "peak_guest_mib": 1339
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "22-studio.png",
+            "unplugged": "23-studio-stick-removed.png",
+            "playing": "24-studio-playing.png",
+            "menu_after": "25-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 59.57,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1339
+              },
+              {
+                "wubl": "report",
+                "uptime": 62.69,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1345
+              },
+              {
+                "wubl": "report",
+                "uptime": 65.8,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 879
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 9.52,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 883
+            },
+            {
+              "wubl": "report",
+              "uptime": 12.69,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 891
+            },
+            {
+              "wubl": "report",
+              "uptime": 15.83,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1232
+            },
+            {
+              "wubl": "report",
+              "uptime": 18.95,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1277
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.08,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1339
+            },
+            {
+              "wubl": "report",
+              "uptime": 25.21,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1317
+            },
+            {
+              "wubl": "report",
+              "uptime": 28.33,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1309
+            },
+            {
+              "wubl": "report",
+              "uptime": 31.45,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1294
+            },
+            {
+              "wubl": "report",
+              "uptime": 34.58,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1288
+            },
+            {
+              "wubl": "report",
+              "uptime": 37.7,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1290
+            },
+            {
+              "wubl": "report",
+              "uptime": 40.85,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1320
+            },
+            {
+              "wubl": "report",
+              "uptime": 43.98,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1336
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.1,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1318
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.22,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1312
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.33,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1343
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.45,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1341
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.57,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1339
+            },
+            {
+              "wubl": "report",
+              "uptime": 62.69,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1345
+            },
+            {
+              "wubl": "report",
+              "uptime": 65.8,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 879
+            }
+          ],
+          "resultSource": {
+            "bytes": 2878,
+            "sha256": "fc402626f846839452e24837559c733a1be98cb52a1dbb99c4f9b57fde67972e"
+          },
+          "reportSource": {
+            "bytes": 5567,
+            "sha256": "33217671ee87305f820237cb19ee8a33bd8759fa97a18625c7a03d825e3f4611"
+          },
+          "recording": {
+            "bytes": 9600592,
+            "sha256": "c420bfee109abad2580b31b6e34b506aced25aad056623a13150b08090d0d2f5",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -12.9
+          }
+        },
+        "flow/first": {
+          "result": {
+            "firmware": "uefi",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 25.58,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1277
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 28.7,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1279
+              },
+              "sound": {
+                "bytes": 1441792,
+                "peak_dbfs": -15.7
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 12.99,
+                  "toram": "512 1",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1188
+                },
+                "peak_guest_mib": 1305
+              },
+              "flow": {
+                "rate": 44100,
+                "starts_ms": [
+                  200,
+                  700,
+                  1201,
+                  1701
+                ],
+                "left_drop_db": 18,
+                "right_rise_db": 18
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "22-studio.png",
+            "unplugged": "23-studio-stick-removed.png",
+            "playing": "24-studio-playing.png",
+            "menu_after": "25-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 56.81,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1253
+              },
+              {
+                "wubl": "report",
+                "uptime": 59.93,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 859
+              },
+              {
+                "wubl": "report",
+                "uptime": 63.04,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 859
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 9.85,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 879
+            },
+            {
+              "wubl": "report",
+              "uptime": 12.99,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1188
+            },
+            {
+              "wubl": "report",
+              "uptime": 16.13,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1291
+            },
+            {
+              "wubl": "report",
+              "uptime": 19.29,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1293
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.43,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1285
+            },
+            {
+              "wubl": "report",
+              "uptime": 25.58,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1277
+            },
+            {
+              "wubl": "report",
+              "uptime": 28.7,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1279
+            },
+            {
+              "wubl": "report",
+              "uptime": 31.82,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1290
+            },
+            {
+              "wubl": "report",
+              "uptime": 34.98,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1300
+            },
+            {
+              "wubl": "report",
+              "uptime": 38.11,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1302
+            },
+            {
+              "wubl": "report",
+              "uptime": 41.23,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1305
+            },
+            {
+              "wubl": "report",
+              "uptime": 44.35,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1259
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.46,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1257
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.58,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1248
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.69,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1255
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.81,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1253
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.93,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 859
+            },
+            {
+              "wubl": "report",
+              "uptime": 63.04,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 859
+            }
+          ],
+          "resultSource": {
+            "bytes": 3123,
+            "sha256": "d03054ec36245621cfde009361a525780bf0dc4cf487a3b50c03841c4f2165af"
+          },
+          "reportSource": {
+            "bytes": 4924,
+            "sha256": "e8a074895ab1c0b787b3e961473da9c4ffe88dcb8e3a7ada5a24fd9f34b1b609"
+          },
+          "recording": {
+            "bytes": 8947764,
+            "sha256": "e49e5f41695b9040b94c1671ad61757eb51b7ad8540e56f356002dc32b4e25d7",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -15.7,
+            "wholeFileEvents": {
+              "rate": 44100,
+              "starts_ms": [
+                22060,
+                22560,
+                23060,
+                23561
+              ],
+              "left_drop_db": 17.9,
+              "right_rise_db": 18.2
+            }
+          }
+        },
+        "flow/second": {
+          "result": {
+            "firmware": "uefi",
+            "accel": "kvm",
+            "offline": true,
+            "drive": false,
+            "checks": {
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "before_removal": {
+                "wubl": "report",
+                "uptime": 25.47,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "sda",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1262
+              },
+              "after_removal": {
+                "wubl": "report",
+                "uptime": 28.59,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1272
+              },
+              "sound": {
+                "bytes": 1437696,
+                "peak_dbfs": -15.7
+              },
+              "processes": {
+                "first": {
+                  "wubl": "report",
+                  "uptime": 12.91,
+                  "toram": "512 1",
+                  "medium": "tmpfs",
+                  "usb": "sda",
+                  "cage": true,
+                  "studio": true,
+                  "engine": true,
+                  "pipewire": true,
+                  "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                  "cards": 1,
+                  "mem_used_mb": 1190
+                },
+                "peak_guest_mib": 1308
+              },
+              "flow": {
+                "rate": 44100,
+                "starts_ms": [
+                  175,
+                  700,
+                  1201,
+                  1676
+                ],
+                "left_drop_db": 17.9,
+                "right_rise_db": 18.1
+              },
+              "closed_with": "ctrl+w"
+            },
+            "menu": "01-boot-menu.png",
+            "edit": "02-boot-menu-edit.png",
+            "studio": "22-studio.png",
+            "unplugged": "23-studio-stick-removed.png",
+            "playing": "24-studio-playing.png",
+            "menu_after": "25-session-menu.png",
+            "reports": [
+              {
+                "wubl": "report",
+                "uptime": 56.62,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": true,
+                "studio": true,
+                "engine": true,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 1260
+              },
+              {
+                "wubl": "report",
+                "uptime": 59.72,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 867
+              },
+              {
+                "wubl": "report",
+                "uptime": 62.84,
+                "toram": "512 1",
+                "medium": "tmpfs",
+                "usb": "",
+                "cage": false,
+                "studio": false,
+                "engine": false,
+                "pipewire": true,
+                "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+                "cards": 1,
+                "mem_used_mb": 866
+              }
+            ]
+          },
+          "reports": [
+            {
+              "wubl": "report",
+              "uptime": 9.75,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": false,
+              "sink": "",
+              "cards": 1,
+              "mem_used_mb": 856
+            },
+            {
+              "wubl": "report",
+              "uptime": 12.91,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1190
+            },
+            {
+              "wubl": "report",
+              "uptime": 16.08,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1263
+            },
+            {
+              "wubl": "report",
+              "uptime": 19.21,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1257
+            },
+            {
+              "wubl": "report",
+              "uptime": 22.35,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1258
+            },
+            {
+              "wubl": "report",
+              "uptime": 25.47,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "sda",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1262
+            },
+            {
+              "wubl": "report",
+              "uptime": 28.59,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1272
+            },
+            {
+              "wubl": "report",
+              "uptime": 31.7,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1284
+            },
+            {
+              "wubl": "report",
+              "uptime": 34.82,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1288
+            },
+            {
+              "wubl": "report",
+              "uptime": 37.93,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1308
+            },
+            {
+              "wubl": "report",
+              "uptime": 41.04,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1304
+            },
+            {
+              "wubl": "report",
+              "uptime": 44.16,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1262
+            },
+            {
+              "wubl": "report",
+              "uptime": 47.27,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1252
+            },
+            {
+              "wubl": "report",
+              "uptime": 50.38,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1252
+            },
+            {
+              "wubl": "report",
+              "uptime": 53.5,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1253
+            },
+            {
+              "wubl": "report",
+              "uptime": 56.62,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": true,
+              "studio": true,
+              "engine": true,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 1260
+            },
+            {
+              "wubl": "report",
+              "uptime": 59.72,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 867
+            },
+            {
+              "wubl": "report",
+              "uptime": 62.84,
+              "toram": "512 1",
+              "medium": "tmpfs",
+              "usb": "",
+              "cage": false,
+              "studio": false,
+              "engine": false,
+              "pipewire": true,
+              "sink": "alsa_output.pci-0000_00_03.0.analog-stereo",
+              "cards": 1,
+              "mem_used_mb": 866
+            }
+          ],
+          "resultSource": {
+            "bytes": 3134,
+            "sha256": "9e0fb2b17dcc92d83b31b86198e9f9166d937ab065e1af877e4b68698e332503"
+          },
+          "reportSource": {
+            "bytes": 4924,
+            "sha256": "d5bcd3da3499c2a7fdd089953df6f73a9f503463d80599089a1f2f644837c192"
+          },
+          "recording": {
+            "bytes": 8935356,
+            "sha256": "8a4bf95b83a32a0b1b380f8e035eb4f2992bd750a540b6dba935d30632a0d75d",
+            "rate": 44100,
+            "wholeFilePeakDbfs": -15.7,
+            "wholeFileEvents": {
+              "rate": 44100,
+              "starts_ms": [
+                21985,
+                22485,
+                22985,
+                23486
+              ],
+              "left_drop_db": 18.0,
+              "right_rise_db": 18.0
+            }
+          }
+        }
+      },
+      "reopen": {
+        "flow": {
+          "port": 43503,
+          "portSource": {
+            "bytes": 6,
+            "sha256": "afbb04bc7a8b32bfc727c1f33e64af06ce853ae3c65fd4c9f8dcc079be1fb2aa"
+          },
+          "first": {
+            "bytes": 309,
+            "sha256": "cde6f95007c49e2b39e913d93871dc6edea0063eca3ca72a99264a5709b23b8d"
+          },
+          "second": {
+            "bytes": 309,
+            "sha256": "1d8e3ac6f4bad2422e6a414ffdae7577ca58445f1dc9166f3c81398ff0cefb32"
+          },
+          "previous": {
+            "bytes": 309,
+            "sha256": "cde6f95007c49e2b39e913d93871dc6edea0063eca3ca72a99264a5709b23b8d"
+          }
+        }
+      }
+    }
+  },
+  "provenance": {
+    "recipe": "f969712a26472f4b883fb89ceaee133805617416",
+    "image": "wubl-live-0.31.0-amd64.iso",
+    "bytes": 618067968,
+    "sha256": "ab15e20bf0999a93a4938013dbf205e3ffa46eb75bba7a61c0b699915258fa59",
+    "linux": {
+      "revision": "f969712a26472f4b883fb89ceaee133805617416",
+      "version": "0.31.0",
+      "archive": "wubl-linux-x64.tar.gz",
+      "sha256": "f4972f66105fa31bae548f5576fc28963433abb1f1d2ff1a2fe685e446896a66",
+      "bytes": 144391604,
+      "studio": "f7a5e08ef488d50a21f28bfac7c8ca21ceae236ddfdf27835e56d66d40e31c44",
+      "helper": "9c77c28f8f9bdadf3f2cd4eac5566196fa50e7da32c87fe78f5f03227d902446",
+      "relay": "9a3d1b6187e14222a589506fd843bca576ac57c9d2d800e69bb21b26913705dc",
+      "verifier": "9b18c005af2d2b673e1c473ea55acffa057ccd4051bfab99eff4366baefb9dba",
+      "modules": [
+        {
+          "path": "assets/community_bg-BI0Id14C.wasm",
+          "sha256": "92b6bddd35585e7af17841826b4fac06833f9dcd9f5d874c703516193e798d84"
+        },
+        {
+          "path": "assets/engine_bg-DmLFEKHP.wasm",
+          "sha256": "84fb9e096faf391c3daa385a948d6848d0039866c9446cfa2d4a3bf1a43cd84d"
+        },
+        {
+          "path": "assets/mixer-9jsxDKOf.wasm",
+          "sha256": "fba25272603312c2a6c553a3c04f36c8402bb1fe1fa0f5426be84857a7b414f8"
+        },
+        {
+          "path": "assets/verification_bg-f0ICozvt.wasm",
+          "sha256": "834354657651204a00c3423d7ecd703b7ffe7bf9f3659a56baede5a7fe1f9e20"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,203 @@
+[
+  {
+    "file": "non-profile/first.ndjson",
+    "mode": "clean",
+    "first": "streaming",
+    "last": "starved",
+    "afterCard": null,
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/first.ndjson",
+    "mode": "init",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1761
+    ]
+  },
+  {
+    "file": "non-profile/first.ndjson",
+    "mode": "clean-trace",
+    "first": "streaming",
+    "last": "starved",
+    "afterCard": null,
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/first.ndjson",
+    "mode": "init-trace",
+    "first": "starved",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1759
+    ]
+  },
+  {
+    "file": "non-profile/first.ndjson",
+    "mode": "noop-trace",
+    "first": "starved",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1716
+    ]
+  },
+  {
+    "file": "non-profile/extended.ndjson",
+    "mode": "clean",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1703
+    ]
+  },
+  {
+    "file": "non-profile/extended.ndjson",
+    "mode": "init",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1819
+    ]
+  },
+  {
+    "file": "non-profile/extended.ndjson",
+    "mode": "observe-trace",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1754
+    ]
+  },
+  {
+    "file": "non-profile/gpu.ndjson",
+    "mode": "clean-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/gpu.ndjson",
+    "mode": "init-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/gpu.ndjson",
+    "mode": "clean-default",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1719
+    ]
+  },
+  {
+    "file": "non-profile/gpu.ndjson",
+    "mode": "clean-software",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/timeline.ndjson",
+    "mode": "clean-software",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1736
+    ]
+  },
+  {
+    "file": "non-profile/timeline.ndjson",
+    "mode": "clean-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/diag.ndjson",
+    "mode": "diag-software",
+    "first": "streaming",
+    "last": "starved",
+    "afterCard": null,
+    "detachedAtMs": [
+      1998,
+      3694
+    ]
+  },
+  {
+    "file": "non-profile/diag.ndjson",
+    "mode": "diag-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/reasons.ndjson",
+    "mode": "diag-software",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      2040
+    ]
+  },
+  {
+    "file": "non-profile/timed.ndjson",
+    "mode": "diag-software",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/timed.ndjson",
+    "mode": "diag-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  },
+  {
+    "file": "non-profile/repeat.ndjson",
+    "mode": "diag-software",
+    "first": "streaming",
+    "last": "starved",
+    "afterCard": null,
+    "detachedAtMs": [
+      1893
+    ]
+  },
+  {
+    "file": "non-profile/repeat.ndjson",
+    "mode": "init-diag-software",
+    "first": "starved",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": [
+      1903
+    ]
+  },
+  {
+    "file": "non-profile/repeat.ndjson",
+    "mode": "diag-metal",
+    "first": "streaming",
+    "last": "streaming",
+    "afterCard": "streaming",
+    "detachedAtMs": []
+  }
+]

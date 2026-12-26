@@ -1,0 +1,179 @@
+NAV 1 frameStartedNavigating ACB6EE http://127.0.0.1:60376/?starter undefined undefined differentDocument
+NAV 2 frameStartedLoading ACB6EE  undefined undefined undefined
+NAV 9 frameNavigated ACB6EE http://127.0.0.1:60376/?starter 2DB9FC undefined undefined
+NAV 223 frameStoppedLoading ACB6EE  undefined undefined undefined
+NAV 465 frameAttached 7A2EB1  undefined undefined undefined
+NAV 465 frameRequestedNavigation 7A2EB1 about:srcdoc undefined initialFrameNavigation undefined
+NAV 465 frameStartedNavigating 7A2EB1 about:srcdoc undefined undefined differentDocument
+NAV 465 frameStartedLoading 7A2EB1  undefined undefined undefined
+CON 466 log child-init 1798281873805.5 about:blank
+NAV 467 frameAttached 0DF327  undefined undefined undefined
+NAV 467 frameRequestedNavigation 0DF327 about:srcdoc undefined initialFrameNavigation undefined
+NAV 467 frameStartedNavigating 0DF327 about:srcdoc undefined undefined differentDocument
+NAV 467 frameStartedLoading 0DF327  undefined undefined undefined
+CON 467 log child-init 1798281873807.4 about:blank
+NAV 468 frameAttached 597B24  undefined undefined undefined
+NAV 468 frameRequestedNavigation 597B24 about:srcdoc undefined initialFrameNavigation undefined
+NAV 468 frameStartedNavigating 597B24 about:srcdoc undefined undefined differentDocument
+NAV 468 frameStartedLoading 597B24  undefined undefined undefined
+CON 469 log child-init 1798281873808.9 about:blank
+NAV 469 frameAttached 57F321  undefined undefined undefined
+NAV 469 frameRequestedNavigation 57F321 about:srcdoc undefined initialFrameNavigation undefined
+NAV 469 frameStartedNavigating 57F321 about:srcdoc undefined undefined differentDocument
+NAV 469 frameStartedLoading 57F321  undefined undefined undefined
+CON 471 log child-init 1798281873810.5 about:blank
+NAV 471 frameAttached 25A44F  undefined undefined undefined
+NAV 471 frameRequestedNavigation 25A44F about:srcdoc undefined initialFrameNavigation undefined
+NAV 471 frameStartedNavigating 25A44F about:srcdoc undefined undefined differentDocument
+NAV 471 frameStartedLoading 25A44F  undefined undefined undefined
+CON 473 log child-init 1798281873812.4 about:blank
+NAV 473 frameAttached 73AC15  undefined undefined undefined
+NAV 473 frameRequestedNavigation 73AC15 about:srcdoc undefined initialFrameNavigation undefined
+NAV 473 frameStartedNavigating 73AC15 about:srcdoc undefined undefined differentDocument
+NAV 473 frameStartedLoading 73AC15  undefined undefined undefined
+CON 474 log child-init 1798281873814.1 about:blank
+NAV 474 frameAttached 4A1D16  undefined undefined undefined
+NAV 474 frameRequestedNavigation 4A1D16 about:srcdoc undefined initialFrameNavigation undefined
+NAV 474 frameStartedNavigating 4A1D16 about:srcdoc undefined undefined differentDocument
+NAV 474 frameStartedLoading 4A1D16  undefined undefined undefined
+CON 476 log child-init 1798281873815.7 about:blank
+CON 479 log child 1798281873805.5 pagehide #document false 14.299999982118607
+NAV 479 frameNavigated 7A2EB1 about:srcdoc C78839 undefined undefined
+CON 480 log child-init 1798281873805.7 about:srcdoc
+CON 481 log child 1798281873807.4 pagehide #document false 14.5
+NAV 481 frameNavigated 0DF327 about:srcdoc 5EEF0A undefined undefined
+CON 482 log child-init 1798281873807.5 about:srcdoc
+CON 483 log child 1798281873808.9 pagehide #document false 15.100000023841858
+NAV 483 frameNavigated 597B24 about:srcdoc 4FDE2B undefined undefined
+CON 484 log child-init 1798281873809 about:srcdoc
+CON 484 log child 1798281873810.5 pagehide #document false 15
+NAV 484 frameNavigated 57F321 about:srcdoc F23F61 undefined undefined
+CON 485 log child-init 1798281873810.7 about:srcdoc
+CON 487 log child 1798281873812.4 pagehide #document false 15.400000005960464
+NAV 488 frameNavigated 25A44F about:srcdoc DF879C undefined undefined
+CON 488 log child-init 1798281873812.5 about:srcdoc
+CON 488 log child 1798281873814.1 pagehide #document false 15.699999988079071
+NAV 488 frameNavigated 73AC15 about:srcdoc 86F5EA undefined undefined
+CON 490 log child-init 1798281873814.3 about:srcdoc
+CON 491 log child 1798281873815.7 pagehide #document false 16.30000001192093
+NAV 491 frameNavigated 4A1D16 about:srcdoc 291232 undefined undefined
+CON 493 log child-init 1798281873815.9 about:srcdoc
+CON 525 log child 1798281873805.7 DOMContentLoaded #document false 60.599999994039536
+CON 525 log child 1798281873805.7 load #document false 60.70000001788139
+CON 525 log loaded 523.4000000059605 drums undefined 67504 false
+CON 526 log child 1798281873805.7 pageshow #document false 61.70000001788139
+NAV 526 frameStoppedLoading 7A2EB1  undefined undefined undefined
+CON 526 log child 1798281873807.5 DOMContentLoaded #document false 60
+CON 526 log child 1798281873807.5 load #document false 60
+CON 526 log loaded 524.5 poly undefined 70202 false
+CON 526 log child 1798281873807.5 pageshow #document false 60.19999998807907
+NAV 526 frameStoppedLoading 0DF327  undefined undefined undefined
+CON 527 log child 1798281873809 DOMContentLoaded #document false 58.69999998807907
+CON 527 log child 1798281873809 load #document false 58.79999998211861
+CON 527 log loaded 524.7999999821186 fx-filter undefined 59585 false
+CON 527 log child 1798281873809 pageshow #document false 58.900000005960464
+NAV 527 frameStoppedLoading 597B24  undefined undefined undefined
+CON 527 log child 1798281873810.7 DOMContentLoaded #document false 57.20000001788139
+CON 527 log child 1798281873810.7 load #document false 57.20000001788139
+CON 527 log loaded 524.9000000059605 poly undefined 70202 false
+CON 527 log child 1798281873810.7 pageshow #document false 57.400000005960464
+NAV 527 frameStoppedLoading 57F321  undefined undefined undefined
+CON 527 log child 1798281873812.5 DOMContentLoaded #document false 55.69999998807907
+CON 527 log child 1798281873812.5 load #document false 55.79999998211861
+CON 527 log loaded 525.1999999880791 fx-delay undefined 59457 false
+CON 527 log child 1798281873812.5 pageshow #document false 55.89999997615814
+NAV 527 frameStoppedLoading 25A44F  undefined undefined undefined
+CON 527 log child 1798281873814.3 DOMContentLoaded #document false 54
+CON 527 log child 1798281873814.3 load #document false 54
+CON 527 log loaded 525.2999999821186 poly undefined 70202 false
+CON 527 log child 1798281873814.3 pageshow #document false 54.20000001788139
+NAV 527 frameStoppedLoading 73AC15  undefined undefined undefined
+CON 527 log child 1798281873815.9 DOMContentLoaded #document false 52.70000001788139
+CON 527 log child 1798281873815.9 load #document false 52.70000001788139
+CON 527 log loaded 525.5 fx-reverb undefined 59765 false
+CON 528 log child 1798281873815.9 pageshow #document false 52.70000001788139
+NAV 528 frameStoppedLoading 4A1D16  undefined undefined undefined
+NAV 655 frameAttached 5F12F3  undefined undefined undefined
+NAV 659 frameRequestedNavigation 5F12F3 about:srcdoc undefined initialFrameNavigation undefined
+NAV 660 frameStartedNavigating 5F12F3 about:srcdoc undefined undefined differentDocument
+NAV 660 frameStartedLoading 5F12F3  undefined undefined undefined
+CON 663 log child-init 1798281873996.1 about:blank
+CON 669 log child 1798281873996.1 pagehide #document false 14.299999982118607
+NAV 669 frameNavigated 5F12F3 about:srcdoc E0C055 undefined undefined
+CON 671 log child-init 1798281873997.1 about:srcdoc
+CON 804 log child 1798281873997.1 DOMContentLoaded #document false 147.69999998807907
+CON 804 log child 1798281873997.1 load #document false 148
+CON 804 log loaded 802 torus undefined 5683361 false
+CON 804 log child 1798281873997.1 pageshow #document false 148.19999998807907
+NAV 804 frameStoppedLoading 5F12F3  undefined undefined undefined
+STREAM 864 torus-my4alid1s
+CON 1937 warning [.WebGL-0x10c06e8d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+NAV 1957 frameScheduledNavigation 5F12F3 about:blank undefined scriptInitiated undefined
+NAV 1958 frameRequestedNavigation 5F12F3 about:blank undefined scriptInitiated undefined
+CON 1958 log child 1798281873997.1 beforeunload #document true 1301.7999999821186
+NAV 1958 frameStartedNavigating 5F12F3 about:blank undefined undefined differentDocument
+NAV 1958 frameStartedLoading 5F12F3  undefined undefined undefined
+CON 1959 warning [.WebGL-0x10c06e8d800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+CON 1962 log child 1798281873997.1 pagehide #document true 1306
+NAV 1966 frameNavigated 5F12F3 about:blank BD7023 undefined undefined
+CON 1967 log child-init 1798281875298.9 about:blank
+CON 1968 log child 1798281875298.9 DOMContentLoaded #document false 10.100000023841858
+CON 1968 log child 1798281875298.9 load #document false 10.200000017881393
+CON 1968 log loaded 1966 torus torus-my4alid1s 5683361 true
+CON 1968 log removing torus-my4alid1s 1966.0999999940395 at Element.<computed> [as remove] (<anonymous>:18:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 1968 frameStoppedLoading 5F12F3  undefined undefined undefined
+CON 1968 log child 1798281875298.9 pagehide #document false 10.400000005960464
+CON 1969 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 1969 frameDetached 5F12F3  undefined remove undefined
+NAV 2389 frameAttached 740154  undefined undefined undefined
+NAV 2394 frameRequestedNavigation 740154 about:srcdoc undefined initialFrameNavigation undefined
+NAV 2394 frameStartedNavigating 740154 about:srcdoc undefined undefined differentDocument
+NAV 2394 frameStartedLoading 740154  undefined undefined undefined
+CON 2397 log child-init 1798281875728.2 about:blank
+CON 2403 log child 1798281875728.2 pagehide #document false 15.599999994039536
+NAV 2403 frameNavigated 740154 about:srcdoc A66599 undefined undefined
+CON 2404 log child-init 1798281875728.8 about:srcdoc
+CON 2535 log child 1798281875728.8 DOMContentLoaded #document false 147.80000001192093
+CON 2536 log child 1798281875728.8 load #document false 148
+CON 2536 log loaded 2533.699999988079 torus undefined 5683361 false
+CON 2536 log child 1798281875728.8 pageshow #document false 148.2000000178814
+NAV 2536 frameStoppedLoading 740154  undefined undefined undefined
+CON 3587 warning [.WebGL-0x10c0085b800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+NAV 3608 frameScheduledNavigation 740154 about:blank undefined scriptInitiated undefined
+NAV 3608 frameRequestedNavigation 740154 about:blank undefined scriptInitiated undefined
+CON 3608 log child 1798281875728.8 beforeunload #document true 1220.800000011921
+NAV 3608 frameStartedNavigating 740154 about:blank undefined undefined differentDocument
+NAV 3609 frameStartedLoading 740154  undefined undefined undefined
+CON 3609 warning [.WebGL-0x10c0085b800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+CON 3611 log child 1798281875728.8 pagehide #document true 1223.5999999940395
+NAV 3613 frameNavigated 740154 about:blank 3C1AA8 undefined undefined
+CON 3614 log child-init 1798281876949.7 about:blank
+CON 3614 log child 1798281876949.7 DOMContentLoaded #document false 5.9000000059604645
+CON 3614 log child 1798281876949.7 load #document false 6.0999999940395355
+CON 3614 log loaded 3612.699999988079 torus torus-my4alid1s 5683361 true
+CON 3614 log removing torus-my4alid1s 3612.7999999821186 at Element.<computed> [as remove] (<anonymous>:18:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 3614 frameStoppedLoading 740154  undefined undefined undefined
+CON 3615 log child 1798281876949.7 pagehide #document false 6.199999988079071
+CON 3615 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 3615 frameDetached 740154  undefined remove undefined
+NAV 4033 frameAttached 20897C  undefined undefined undefined
+NAV 4036 frameRequestedNavigation 20897C about:srcdoc undefined initialFrameNavigation undefined
+NAV 4036 frameStartedNavigating 20897C about:srcdoc undefined undefined differentDocument
+NAV 4036 frameStartedLoading 20897C  undefined undefined undefined
+CON 4040 log child-init 1798281877373.9 about:blank
+CON 4044 log child 1798281877373.9 pagehide #document false 11.5
+NAV 4044 frameNavigated 20897C about:srcdoc 14F99D undefined undefined
+CON 4047 log child-init 1798281877374.4 about:srcdoc
+CON 4241 log child 1798281877374.4 DOMContentLoaded #document false 171.90000000596046
+CON 4241 log child 1798281877374.4 load #document false 172.10000002384186
+CON 4242 log loaded 4203.4000000059605 torus undefined 5683361 false
+CON 4242 log child 1798281877374.4 pageshow #document false 172.2000000178814
+NAV 4242 frameStoppedLoading 20897C  undefined undefined undefined
+file://<journey>/tests/e2e/torus.mjs:101
+  throw Error('diagnostic terminus');
+        ^
+
+Error: diagnostic terminus
+    at file://<journey>/tests/e2e/torus.mjs:101:9
+
+Node.js v26.14.0

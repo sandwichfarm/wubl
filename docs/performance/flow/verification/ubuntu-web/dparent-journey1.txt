@@ -1,0 +1,13 @@
+node tests/e2e/acceptance.mjs --flow --skip-network
+PASS  1 start-up with a real gesture (no autoplay flag)  (ctx suspended→running, devices true, peak 0.414)
+PASS  10 timeline export is byte-identical to the scene sequence it was built from  (6 scenes → 6 markers, 8367482 vs 8367482 samples, peak 19547)
+PASS  10 timeline export is deterministic  (16735008 bytes)
+PASS  4 sequenced onsets are sample-exact through the whole product  (15 onsets, gaps 24000 (want 24000))
+PASS  7 export twice → identical bytes  (1920044 vs 1920044 bytes)
+PASS  all 24 mounted bindings use flow
+PASS  2/6/9 24 devices (8 × poly→delay→reverb) stream  (0 stopped)
+PASS  9 30 s under UI use: underruns  (xruns 0, horizon 50 ms, live 93 ms, flow messages 4497/s)
+PASS  9 main-thread long tasks (>50 ms) during playback  (0 long tasks, max 0 ms)
+PASS  8 autosave survives a reload (clip + param)  ({"notes":2,"name":"KEEP","cutoff":777})
+PASS  8 project file round-trips through SAVE → OPEN  (format wubl.project/1, reopened KEEP)
+PASS  no page errors

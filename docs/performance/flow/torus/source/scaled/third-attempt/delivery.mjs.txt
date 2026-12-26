@@ -1,0 +1,72 @@
+// Called ahead of the original guest observer in a single document-start script.
+// No retained MessagePort or audio, no session API use and no message injection.
+export function observeDelivery() {
+  if (self !== top) {
+    const installed = {
+      ready:document.readyState, hasAPI:typeof window.flow?.define === 'function',
+      locked:Object.getOwnPropertyDescriptor(window,'event')?.configurable === false,
+      scripts:document.scripts.length,
+    }
+    Object.defineProperty(window,'__torusInstall',{ value:Object.freeze(installed) })
+    return
+  }
+  const traffic = new WeakMap()
+  function count(counters) {
+    return event => {
+      if (!event.isTrusted) return
+      if (event.data?.op === 4 && event.data?.data instanceof ArrayBuffer) counters.native++
+      else if (event.data instanceof ArrayBuffer) counters.packed++
+      else counters.other++
+    }
+  }
+  window.addEventListener('message',event => {
+    if (!event.isTrusted || event.data?.type !== 'napplet.hello' || event.ports.length !== 1) return
+    const node = Array.from(document.querySelectorAll('iframe')).find(frame =>
+      frame.title.toLowerCase() === 'torus' && frame.contentWindow === event.source)
+    if (!node) return
+    const current = traffic.get(node) ?? { handoffs:0,native:0,packed:0,other:0 }
+    current.handoffs++
+    traffic.set(node,current)
+    event.ports[0].addEventListener('message',count(current),{ passive:true,capture:true })
+  },{ passive:true,capture:true })
+  Object.defineProperty(window,'__torusTraffic',{ value:node => {
+    const current = traffic.get(node)
+    return current ? { ...current } : null
+  } })
+}
+
+function hostState(node,id) {
+  const { studio,playing } = window.__wubl
+  const info = studio.deviceInfo(id)
+  const health = studio.healthOf(id)
+  const others = studio.health().filter(d => d.id !== id).map(d => d.blocks)
+  return {
+    mounted:node.isConnected && studio.frameOf(id) === node, status:info?.status, state:health.state,
+    transport:info?.hello?.transport, blocks:health.blocks, outstanding:health.outstanding,
+    siblingBlocks:others, arrivals:window.__torusTraffic(node),
+    context:studio.ctx.state, seconds:studio.ctx.currentTime, rate:studio.ctx.sampleRate,
+    audible:studio.audibleFrame, frontier:studio.scheduler.frontier, muted:window.__staticProof.muted,
+    playing,lost:studio.lostBlocks,restarts:studio.audioRestarts,audioError:studio.audioError,
+  }
+}
+
+export async function recordDelivery(binding,phase) {
+  const { out,frame,node,id } = binding
+  const [host,guest] = await Promise.all([
+    node.evaluate(hostState,id).catch(error => ({ unavailable:error.message })),
+    frame.evaluate(() => ({ installed:window.__torusInstall, privacy:window.__guardReceipt() }))
+      .catch(error => ({ unavailable:error.message })),
+  ])
+  out.delivery ??= []
+  out.delivery.push({ phase,host,guest })
+}
+
+export async function observeWait(binding,args) {
+  if (binding.out.step !== 'delivery') return binding.frame.waitForFunction(...args)
+  await recordDelivery(binding,'before-wait')
+  try {
+    return await binding.frame.waitForFunction(...args)
+  } finally {
+    await recordDelivery(binding,'after-wait')
+  }
+}

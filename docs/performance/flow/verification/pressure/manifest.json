@@ -1,0 +1,1355 @@
+{
+  "format": 2,
+  "scope": "post-ready functional controls",
+  "matrixTrials": 0,
+  "optimizationRounds": 0,
+  "revisions": {
+    "W4": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+    "W5": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+    "W8": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4"
+  },
+  "probes": [
+    {
+      "probe": "diagnostic",
+      "path": "sources/reproduce.mjs.gz",
+      "encoding": "gzip",
+      "sha256": "3fd071d3df6c350c01458bc82dc794af422a6bde2b5e831b2d37335e21166557",
+      "bytes": 2418,
+      "source": {
+        "name": "reproduce.mjs",
+        "sha256": "9db42c37791b73f770f98e22af5d92b20d6b4f98ea94259daf05acd04fae4cd3",
+        "bytes": 5675
+      }
+    },
+    {
+      "probe": "events",
+      "path": "sources/events.mjs.gz",
+      "encoding": "gzip",
+      "sha256": "c8c15e6953691e57031ffedf58ade6dfcae4e9964e0aea803794563936befc5b",
+      "bytes": 2934,
+      "source": {
+        "name": "events.mjs",
+        "sha256": "4a9284bb7ac30ed605373a665ad474b7fd81025dd0f8620defab77a76368e4b0",
+        "bytes": 7190
+      }
+    },
+    {
+      "probe": "placement",
+      "path": "sources/events-placement.mjs.gz",
+      "encoding": "gzip",
+      "sha256": "59abac0ec94bbfc511fb047c90ce9aacec61cd3203db9d175945a6521c3adb8e",
+      "bytes": 2951,
+      "source": {
+        "name": "events-placement.mjs",
+        "sha256": "3eb951ab9a6fa3aa0531404a5e75adf98751cbcb0ade394fc71a5e0f7a862c28",
+        "bytes": 7277
+      }
+    },
+    {
+      "probe": "retention",
+      "path": "sources/retention.mjs.gz",
+      "encoding": "gzip",
+      "sha256": "d23139c59e4bb9c8771fae9038a4b1f03ec8707fb9e8e6a365227b381df4ce8b",
+      "bytes": 2481,
+      "source": {
+        "name": "retention.mjs",
+        "sha256": "959734109848d152685160402cd80e66c512b48113a258386dafc60f2c1e4a02",
+        "bytes": 5804
+      }
+    }
+  ],
+  "plans": {
+    "W5": {
+      "expected": [
+        1,
+        4,
+        6
+      ],
+      "actual": [
+        1,
+        4,
+        6
+      ],
+      "missing": [],
+      "exactOrder": true,
+      "incomplete": [],
+      "modifiedFixtures": [],
+      "flagged": []
+    },
+    "W8": {
+      "expected": [
+        1,
+        4,
+        6
+      ],
+      "actual": [
+        1,
+        4,
+        6
+      ],
+      "missing": [],
+      "exactOrder": true,
+      "incomplete": [],
+      "modifiedFixtures": [],
+      "flagged": []
+    }
+  },
+  "rows": [
+    {
+      "id": 1,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "diagnostic",
+      "rate": 1,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:31:00.096Z",
+      "end": "2026-12-26T11:31:03.710Z",
+      "source": "9db42c37791b73f770f98e22af5d92b20d6b4f98ea94259daf05acd04fae4cd3",
+      "condition": "post-ready only, renderer emulation, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/diagnostic-2026-12-26T11-31-00.096Z.json",
+      "integrity": {
+        "originalSha256": "5d7a6b39027fe3e8cd3890d7732c31421bb3437e43d49b6aa47263947f5ec51c",
+        "publishedSha256": "5d7a6b39027fe3e8cd3890d7732c31421bb3437e43d49b6aa47263947f5ec51c",
+        "originalBytes": 21146,
+        "publishedBytes": 21146,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 49.599999994039536,
+          "frame": 143360,
+          "frontier": 145920,
+          "lead": 40,
+          "queued": 36,
+          "jobs": 37,
+          "xruns": 0,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 1,
+        "fullRetentionWindow": null,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 0,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 144384
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13037,
+          "replyDelta": 259,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 36
+        },
+        "eventDetails": null,
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 2,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "diagnostic",
+      "rate": 4,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:31:15.838Z",
+      "end": "2026-12-26T11:31:19.322Z",
+      "source": "9db42c37791b73f770f98e22af5d92b20d6b4f98ea94259daf05acd04fae4cd3",
+      "condition": "post-ready only, renderer emulation, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/diagnostic-2026-12-26T11-31-15.838Z.json",
+      "integrity": {
+        "originalSha256": "e6a9905341402d9dec796ce1aa4407c14b4653b79c6e4454d59dd4463bb2905c",
+        "publishedSha256": "e6a9905341402d9dec796ce1aa4407c14b4653b79c6e4454d59dd4463bb2905c",
+        "originalBytes": 21207,
+        "publishedBytes": 21207,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 77.30000001192093,
+          "frame": 142848,
+          "frontier": 144384,
+          "lead": 50,
+          "queued": 63,
+          "jobs": 65,
+          "xruns": 7,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 1,
+        "fullRetentionWindow": null,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 7,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 142336
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 12898,
+          "replyDelta": 224,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 63
+        },
+        "eventDetails": null,
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 3,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "retention",
+      "rate": 4,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:31:35.424Z",
+      "end": "2026-12-26T11:31:50.856Z",
+      "source": "959734109848d152685160402cd80e66c512b48113a258386dafc60f2c1e4a02",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/retention-2026-12-26T11-31-35.424Z.json",
+      "integrity": {
+        "originalSha256": "1acc30fbfcf944faa0d9b2911c95e3e21a5c689d9d6b2afee7a585a149f3bb99",
+        "publishedSha256": "1acc30fbfcf944faa0d9b2911c95e3e21a5c689d9d6b2afee7a585a149f3bb99",
+        "originalBytes": 35368,
+        "publishedBytes": 35368,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12008.700000017881,
+          "frame": 717312,
+          "frontier": 725504,
+          "lead": 150,
+          "queued": 24,
+          "jobs": 24,
+          "xruns": 14627,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 14627,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 724480
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13028,
+          "replyDelta": 72742,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 24
+        },
+        "eventDetails": null,
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 4,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "retention",
+      "rate": 6,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:31:55.220Z",
+      "end": "2026-12-26T11:32:03.035Z",
+      "source": "959734109848d152685160402cd80e66c512b48113a258386dafc60f2c1e4a02",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/retention-2026-12-26T11-31-55.220Z.json",
+      "integrity": {
+        "originalSha256": "c18043ea51709d38609bdeb6931c00c06c9e884cd3e9f545f24159103d042bb6",
+        "publishedSha256": "c18043ea51709d38609bdeb6931c00c06c9e884cd3e9f545f24159103d042bb6",
+        "originalBytes": 50571,
+        "publishedBytes": 50571,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": true,
+        "playback": false,
+        "position": {
+          "at": 4284.799999982119,
+          "frame": 338432,
+          "frontier": 346624,
+          "lead": 150,
+          "queued": 637,
+          "jobs": 637,
+          "xruns": 56726,
+          "retired": 27,
+          "refused": 0,
+          "ready": 63,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 17,
+        "fullRetentionWindow": false,
+        "stop": {
+          "kind": "op1-vocoder",
+          "key": "4-0",
+          "reason": "render refused: Invalid wubl audio timed event",
+          "observation": {
+            "at": 4203.699999988079,
+            "frame": 338432,
+            "frontier": 346624,
+            "lead": 150,
+            "queued": 790,
+            "jobs": 790,
+            "xruns": 55510,
+            "retired": 27,
+            "refused": 0,
+            "ready": 64,
+            "live": true,
+            "track": true,
+            "complete": true
+          },
+          "totals": {
+            "devices": 64,
+            "repliesAtStart": 13042,
+            "replyDelta": 20086,
+            "offered": 0,
+            "expired": 0,
+            "drops": 27,
+            "outstanding": 790
+          }
+        },
+        "status": {
+          "stops": 1,
+          "streaming": 63,
+          "total": 64,
+          "mismatches": 1,
+          "xruns": 56726,
+          "skipped": 62,
+          "lost": 54,
+          "cancelled": 0,
+          "lastComplete": 322560
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13042,
+          "replyDelta": 20413,
+          "offered": 0,
+          "expired": 0,
+          "drops": 27,
+          "outstanding": 637
+        },
+        "eventDetails": null,
+        "timeout": null,
+        "errors": 0,
+        "flags": [
+          "stop",
+          "playback flag false",
+          "session mismatch"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "retention",
+      "rate": 1,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:32:17.748Z",
+      "end": "2026-12-26T11:32:33.146Z",
+      "source": "959734109848d152685160402cd80e66c512b48113a258386dafc60f2c1e4a02",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/retention-2026-12-26T11-32-17.748Z.json",
+      "integrity": {
+        "originalSha256": "8a0963d5e022cd94dd2673ba91fe6c6d7a7d7cd11daa3b8210732c8cea326e08",
+        "publishedSha256": "8a0963d5e022cd94dd2673ba91fe6c6d7a7d7cd11daa3b8210732c8cea326e08",
+        "originalBytes": 34909,
+        "publishedBytes": 34909,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12005,
+          "frame": 716800,
+          "frontier": 719360,
+          "lead": 40,
+          "queued": 0,
+          "jobs": 0,
+          "xruns": 0,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 0,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 718848
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13051,
+          "replyDelta": 72001,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 0
+        },
+        "eventDetails": null,
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 6,
+      "build": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "probe": "events",
+      "rate": 6,
+      "node": "v26.14.0",
+      "start": "2026-12-26T11:33:12.343Z",
+      "end": "2026-12-26T11:33:28.203Z",
+      "source": "4a9284bb7ac30ed605373a665ad474b7fd81025dd0f8620defab77a76368e4b0",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/events-2026-12-26T11-33-12.343Z.json",
+      "integrity": {
+        "originalSha256": "889766c5c289f597e81186d4a07317f4564659bf54650321a817d8a00040142d",
+        "publishedSha256": "889766c5c289f597e81186d4a07317f4564659bf54650321a817d8a00040142d",
+        "originalBytes": 157215,
+        "publishedBytes": 157215,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12236.699999988079,
+          "frame": 723456,
+          "frontier": 731648,
+          "lead": 150,
+          "queued": 923,
+          "jobs": 945,
+          "xruns": 170743,
+          "retired": 9,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 170743,
+          "skipped": 18,
+          "lost": 9,
+          "cancelled": 0,
+          "lastComplete": 706048
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13050,
+          "replyDelta": 70883,
+          "offered": 0,
+          "expired": 0,
+          "drops": 9,
+          "outstanding": 923
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 9,
+          "staleOffs": 9,
+          "before": 9,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [
+            {
+              "key": "0-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 185.59999999403954,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "8-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 187.5,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "12-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 188.39999997615814,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "16-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 188.5,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "20-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 188.5,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "24-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 189.69999998807907,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "28-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 189.7999999821186,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "32-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 189.7999999821186,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            },
+            {
+              "key": "36-0",
+              "kind": "drums",
+              "blockStart": 149504,
+              "endExclusive": 150016,
+              "message": "Invalid wubl audio timed event",
+              "observationMs": 190.69999998807907,
+              "audibleFrame": 147968,
+              "timings": [
+                {
+                  "t": 149166,
+                  "kind": "off",
+                  "note": 36,
+                  "offset": -338,
+                  "outside": "before",
+                  "decreasing": false
+                }
+              ]
+            }
+          ],
+          "nonIncreasing": [
+            {
+              "key": "4-0",
+              "t0": 146432,
+              "prior": 149504,
+              "frame": 147968,
+              "kind": "op1-vocoder",
+              "change": -3072
+            }
+          ],
+          "reversed": 1,
+          "repeated": 0,
+          "missed": [],
+          "capped": []
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": [
+          "rejected send",
+          "non-increasing start"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "build": "W5",
+      "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+      "probe": "events",
+      "rate": 1,
+      "node": "v26.14.0",
+      "start": "2026-12-26T12:26:34.344Z",
+      "end": "2026-12-26T12:26:50.743Z",
+      "source": "4a9284bb7ac30ed605373a665ad474b7fd81025dd0f8620defab77a76368e4b0",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/events-2026-12-26T12-26-34.344Z.json",
+      "integrity": {
+        "originalSha256": "79aab335ec28c739fec66c06f8e1537ff529dcb112c47d9032be23ab8a960c4b",
+        "publishedSha256": "79aab335ec28c739fec66c06f8e1537ff529dcb112c47d9032be23ab8a960c4b",
+        "originalBytes": 48980,
+        "publishedBytes": 48980,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12006.59999999404,
+          "frame": 732160,
+          "frontier": 734720,
+          "lead": 40,
+          "queued": 35,
+          "jobs": 36,
+          "xruns": 0,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 0,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 733696
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 12943,
+          "replyDelta": 72000,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 35
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": []
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 8,
+      "build": "W5",
+      "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+      "probe": "events",
+      "rate": 4,
+      "node": "v26.14.0",
+      "start": "2026-12-26T12:26:50.925Z",
+      "end": "2026-12-26T12:27:17.662Z",
+      "source": "4a9284bb7ac30ed605373a665ad474b7fd81025dd0f8620defab77a76368e4b0",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/events-2026-12-26T12-26-50.925Z.json",
+      "integrity": {
+        "originalSha256": "af42d70a2eef1041d6b07d306f73ca89ea57f132319319fad77bbc4ba39f6d64",
+        "publishedSha256": "af42d70a2eef1041d6b07d306f73ca89ea57f132319319fad77bbc4ba39f6d64",
+        "originalBytes": 48889,
+        "publishedBytes": 48889,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12017.40000000596,
+          "frame": 716800,
+          "frontier": 724992,
+          "lead": 150,
+          "queued": 40,
+          "jobs": 41,
+          "xruns": 13708,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 13708,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 723456
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 12895,
+          "replyDelta": 72761,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 40
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": []
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 9,
+      "build": "W5",
+      "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+      "probe": "events",
+      "rate": 6,
+      "node": "v26.14.0",
+      "start": "2026-12-26T12:27:17.838Z",
+      "end": "2026-12-26T12:27:33.620Z",
+      "source": "4a9284bb7ac30ed605373a665ad474b7fd81025dd0f8620defab77a76368e4b0",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/events-2026-12-26T12-27-17.838Z.json",
+      "integrity": {
+        "originalSha256": "4f05374b51a547adde4cff77bbdeabcf22fc84b40bb3b29da7b725227165401f",
+        "publishedSha256": "4f05374b51a547adde4cff77bbdeabcf22fc84b40bb3b29da7b725227165401f",
+        "originalBytes": 49256,
+        "publishedBytes": 49256,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12217.200000017881,
+          "frame": 720896,
+          "frontier": 729088,
+          "lead": 150,
+          "queued": 929,
+          "jobs": 945,
+          "xruns": 167788,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 167788,
+          "skipped": 112,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 696320
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 12963,
+          "replyDelta": 64482,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 929
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": []
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 10,
+      "build": "W8",
+      "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+      "probe": "placement",
+      "rate": 1,
+      "node": "v26.14.0",
+      "start": "2026-12-26T14:12:33.496Z",
+      "end": "2026-12-26T14:12:48.848Z",
+      "source": "3eb951ab9a6fa3aa0531404a5e75adf98751cbcb0ade394fc71a5e0f7a862c28",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/placement-2026-12-26T14-12-33.496Z.json",
+      "integrity": {
+        "originalSha256": "9dc1d789312e977b35543c398b6e490b6446a24306578079540936349313b96f",
+        "publishedSha256": "9dc1d789312e977b35543c398b6e490b6446a24306578079540936349313b96f",
+        "originalBytes": 48767,
+        "publishedBytes": 48767,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12009.199999988079,
+          "frame": 716288,
+          "frontier": 718336,
+          "lead": 30,
+          "queued": 0,
+          "jobs": 0,
+          "xruns": 0,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 0,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 717824
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13090,
+          "replyDelta": 71940,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 0
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": [],
+          "placement": {
+            "observed": 64,
+            "workers": [],
+            "inconsistent": []
+          }
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 11,
+      "build": "W8",
+      "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+      "probe": "placement",
+      "rate": 4,
+      "node": "v26.14.0",
+      "start": "2026-12-26T14:12:49.003Z",
+      "end": "2026-12-26T14:13:04.362Z",
+      "source": "3eb951ab9a6fa3aa0531404a5e75adf98751cbcb0ade394fc71a5e0f7a862c28",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/placement-2026-12-26T14-12-49.003Z.json",
+      "integrity": {
+        "originalSha256": "46f454e9a1f019c399e63a3616574a0c6ce7b0e4e2cf9cf11618cd9759f70138",
+        "publishedSha256": "46f454e9a1f019c399e63a3616574a0c6ce7b0e4e2cf9cf11618cd9759f70138",
+        "originalBytes": 48761,
+        "publishedBytes": 48761,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12009.800000011921,
+          "frame": 716800,
+          "frontier": 719360,
+          "lead": 40,
+          "queued": 4,
+          "jobs": 4,
+          "xruns": 7,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 7,
+          "skipped": 0,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 718336
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13109,
+          "replyDelta": 72058,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 4
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": [],
+          "placement": {
+            "observed": 64,
+            "workers": [],
+            "inconsistent": []
+          }
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    },
+    {
+      "id": 12,
+      "build": "W8",
+      "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+      "probe": "placement",
+      "rate": 6,
+      "node": "v26.14.0",
+      "start": "2026-12-26T14:13:04.521Z",
+      "end": "2026-12-26T14:13:20.101Z",
+      "source": "3eb951ab9a6fa3aa0531404a5e75adf98751cbcb0ade394fc71a5e0f7a862c28",
+      "condition": "post-ready renderer pressure, functional retention probe, no scoring",
+      "files": {
+        "apps/desktop/test/session.mjs": "1d2c09216e40f1fa1535f58dd31a15944e7dc9fa9df384bda05554f892d9855f",
+        "tests/bench/sweep/workload-scene.mjs": "0edb16e8e3433971ec4c94e5343602c4e08d84ebfd13efef6a1461a1f6794ab6",
+        "tests/e2e/fixtures/headroom.mjs": "c7a73c50fab71070abd9e5dc3fe7e1179acb64d6c7ea70335ff7d8eb62838b86",
+        "tests/bench/sweep/clock-proof.mjs": "64da730302e9cfbf0826f49b7f925c655fcd9cdc9e24868a320c2e5f5714ce80"
+      },
+      "changedFixtures": [],
+      "path": "raw/placement-2026-12-26T14-13-04.521Z.json",
+      "integrity": {
+        "originalSha256": "98a1d799b760aa132508bdbdddbb9c4791523327c96619086e2218612166834e",
+        "publishedSha256": "98a1d799b760aa132508bdbdddbb9c4791523327c96619086e2218612166834e",
+        "originalBytes": 49189,
+        "publishedBytes": 49189,
+        "redactions": []
+      },
+      "error": null,
+      "result": {
+        "observed": false,
+        "playback": true,
+        "position": {
+          "at": 12145.200000017881,
+          "frame": 717312,
+          "frontier": 725504,
+          "lead": 150,
+          "queued": 624,
+          "jobs": 640,
+          "xruns": 169709,
+          "retired": 0,
+          "refused": 0,
+          "ready": 64,
+          "live": true,
+          "track": true,
+          "complete": true
+        },
+        "traceSamples": 49,
+        "fullRetentionWindow": true,
+        "stop": null,
+        "status": {
+          "stops": 0,
+          "streaming": 64,
+          "total": 64,
+          "mismatches": 0,
+          "xruns": 169709,
+          "skipped": 8,
+          "lost": 0,
+          "cancelled": 0,
+          "lastComplete": 702464
+        },
+        "totals": {
+          "devices": 64,
+          "repliesAtStart": 13090,
+          "replyDelta": 71451,
+          "offered": 0,
+          "expired": 0,
+          "drops": 0,
+          "outstanding": 624
+        },
+        "eventDetails": {
+          "seen": 64,
+          "invalidSends": 0,
+          "staleOffs": 0,
+          "before": 0,
+          "atOrBeyondEnd": 0,
+          "decreasingEvents": 0,
+          "rejected": [],
+          "nonIncreasing": [],
+          "reversed": 0,
+          "repeated": 0,
+          "missed": [],
+          "capped": [],
+          "placement": {
+            "observed": 64,
+            "workers": [],
+            "inconsistent": []
+          }
+        },
+        "timeout": null,
+        "errors": 0,
+        "flags": []
+      }
+    }
+  ],
+  "W8": {
+    "usage": "secondary pressure control",
+    "placementAt": "before playback",
+    "deadlineCompleteness": "not measured",
+    "snapshots": [
+      {
+        "rate": 1,
+        "slots": 64,
+        "saturate": 1,
+        "workerDigests": 0,
+        "latestCompleteStart": 717824,
+        "audibleCursor": 716288,
+        "startMinusCursor": 1536,
+        "queued": 0,
+        "jobs": 0,
+        "starvationDelta": 0,
+        "skippedBlocks": 0
+      },
+      {
+        "rate": 4,
+        "slots": 64,
+        "saturate": 1,
+        "workerDigests": 0,
+        "latestCompleteStart": 718336,
+        "audibleCursor": 716800,
+        "startMinusCursor": 1536,
+        "queued": 4,
+        "jobs": 4,
+        "starvationDelta": 7,
+        "skippedBlocks": 0
+      },
+      {
+        "rate": 6,
+        "slots": 64,
+        "saturate": 1,
+        "workerDigests": 0,
+        "latestCompleteStart": 702464,
+        "audibleCursor": 717312,
+        "startMinusCursor": -14848,
+        "queued": 624,
+        "jobs": 640,
+        "starvationDelta": 169709,
+        "skippedBlocks": 8
+      }
+    ]
+  }
+}

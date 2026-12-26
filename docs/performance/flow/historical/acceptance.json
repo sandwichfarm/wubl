@@ -1,0 +1,18 @@
+[
+  {
+    "binding": "napplet",
+    "xruns": 0,
+    "horizonMs": 30.0,
+    "liveMs": 65.0,
+    "messagesPerSecond": 4502,
+    "gate": 3
+  },
+  {
+    "binding": "flow",
+    "xruns": 0,
+    "horizonMs": 40.0,
+    "liveMs": 75.0,
+    "messagesPerSecond": 4499,
+    "gate": 3
+  }
+]

@@ -1,0 +1,9 @@
+diff --git a/vendor/flow.json b/vendor/flow.json
+index b9054983..5ace92d6 100644
+--- a/vendor/flow.json
++++ b/vendor/flow.json
+@@ -1,3 +1,3 @@
+ {
+-  "revision": "0d125fb742f6549a13f739204c9c1024bd5c2527"
++  "revision": "71874992069f69f76759d7f5665f0b3f2ef11838"
+ }

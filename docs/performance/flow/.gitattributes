@@ -1,0 +1,3 @@
+# Preserve byte-for-byte evidence on platforms with autocrlf enabled.
+* -text
+*.csv whitespace=cr-at-eol

@@ -1,0 +1,122 @@
+{
+  "number": 2,
+  "revision": "5b374dabab54bd3254b82b632c8b513c2dad89ee",
+  "point": {
+    "kind": "capacity",
+    "arm": "D",
+    "count": 64,
+    "target": "desktop"
+  },
+  "hypothesis": "Repeated canonical CBOR conversion of short text keys on each request and result adds avoidable work to every iframe round trip. A direct ASCII map-key path should shorten the tail of replies in the 64-module desktop graph while preserving the wire bytes.",
+  "criterion": "Require four alternating pairs with the same device bytes, validated layouts and strict 40 ms lead. Retain only if steady clean count improves or all four stay clean, paired reply p99 falls at least 5% in median and decreases in three or more pairs, with no clean-to-dirty, startup or median p5 margin regression. Report xruns, missing counters and contradictory results separately. No inferred CPU gain.",
+  "plan": [
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-desktop-64-1-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 1
+      },
+      "dir": "before-capacity-desktop-64-1-D"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-desktop-64-1-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 1
+      },
+      "dir": "after-capacity-desktop-64-1-D"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-desktop-64-2-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 2
+      },
+      "dir": "after-capacity-desktop-64-2-D"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-desktop-64-2-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 2
+      },
+      "dir": "before-capacity-desktop-64-2-D"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-desktop-64-3-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 3
+      },
+      "dir": "before-capacity-desktop-64-3-D"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-desktop-64-3-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 3
+      },
+      "dir": "after-capacity-desktop-64-3-D"
+    },
+    {
+      "side": "after",
+      "job": {
+        "id": "capacity-desktop-64-4-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 4
+      },
+      "dir": "after-capacity-desktop-64-4-D"
+    },
+    {
+      "side": "before",
+      "job": {
+        "id": "capacity-desktop-64-4-D",
+        "series": "capacity",
+        "kind": "capacity",
+        "count": 64,
+        "arm": "D",
+        "target": "desktop",
+        "trial": 4
+      },
+      "dir": "before-capacity-desktop-64-4-D"
+    }
+  ],
+  "begin": 1798221159633,
+  "deadline": 1798222959633,
+  "original": "a3ab6f402c99665d12418c6423deaac90cfbb2457d44f7478eec09e372462408",
+  "harnessDigest": "2b708f5c9becfb3f43a4a9037d24ca4630ec5453c2c42ba86a4325ea26ab1e57"
+}

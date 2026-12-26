@@ -1,0 +1,11 @@
+kind,host,modules,scheduled,cleanFromStart,withSteady,terminalOK,timed,reconciled,strict,strictMain,continuousMemory,cleanStrict,oneRendererExit,issueScansPresent,common,editor,footprintStart,footprintEnd
+capacity,desktop,16,36,33,36,36,36,35,0,0,0,0,36,1,33,31,33,33
+capacity,desktop,32,44,34,44,44,44,42,0,0,0,0,44,2,32,32,32,32
+capacity,desktop,64,44,27,44,44,44,40,0,0,0,0,44,4,25,25,25,25
+capacity,desktop,96,36,12,28,36,28,26,0,0,0,0,28,2,12,11,12,12
+capacity,web,16,36,35,36,36,36,36,0,0,0,0,36,0,35,35,35,35
+capacity,web,32,44,42,44,44,44,40,0,0,0,0,44,4,38,38,38,38
+capacity,web,64,44,36,44,42,42,34,0,0,0,0,44,8,29,29,29,29
+capacity,web,96,36,16,36,30,36,29,4,4,4,0,32,2,15,15,15,15
+sustained,desktop,64,12,1,12,12,12,11,0,0,0,0,12,1,1,1,1,1
+sustained,web,64,12,8,12,9,12,8,0,0,0,0,12,1,5,5,5,5

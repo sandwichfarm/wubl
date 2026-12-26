@@ -1,0 +1,140 @@
+{
+  "release": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+  "verification": "38d48ff0ec39a441ead89155e2627b00d7862f23",
+  "input": "0c7073ed235df9900ce05deafdd91a6d6ba999d6436c3a077ac3dfe3e9a1c465",
+  "script": "8772004c4175ed0502f7868133f8585c38f9a3347c2169a4b57700f9e881412e",
+  "runs": [
+    {
+      "tag": "previous",
+      "layout": "d3c574ca9ac25395d781ff2bdc161aac8b7ca52fc11051d80f4d10a40e80b420",
+      "preload": "016545d6f3247260d6b9858c22f2af653d9e21af89af323115c3dfc795447fc8",
+      "script": "41cab934e50f85fd0e5c4e0949d1f53ed1bf08d7b5d489fb80461c6ae65dd74d",
+      "sources": 22,
+      "identity": {
+        "hash": "18e225aa353baabca510085484f0949c7a3335e776e199d2fd264217d5c4671c",
+        "offset": 26830,
+        "length": 34167,
+        "total": 61001,
+        "source": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+        "document": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+        "first": 168,
+        "last": 192,
+        "dspLines": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "counters": "8bfb08d367bc423471e5046ba64571f0c8497b7cbe45afc084ebba66b345874f"
+      },
+      "summary": {
+        "lines": {
+          "total": 713,
+          "covered": 368,
+          "skipped": 0,
+          "pct": 51.61
+        },
+        "statements": {
+          "total": 972,
+          "covered": 468,
+          "skipped": 0,
+          "pct": 48.14
+        },
+        "functions": {
+          "total": 171,
+          "covered": 88,
+          "skipped": 0,
+          "pct": 51.46
+        },
+        "branches": {
+          "total": 1087,
+          "covered": 347,
+          "skipped": 0,
+          "pct": 31.92
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": "Unknown"
+        }
+      },
+      "raw": "121c6b8ada475ba2cd96f60752e7caf1f2e00c910449938a7230cc66ff4b1147",
+      "census": "3e54288caa4410ceaf5c19e8c6b8151529c9b3e464a9da4539705027df1c7390"
+    },
+    {
+      "tag": "worker-only",
+      "layout": "d3c574ca9ac25395d781ff2bdc161aac8b7ca52fc11051d80f4d10a40e80b420",
+      "preload": "f869ee75d2f4732b78451cd2c460635b6ffecf234765b9120a0eba9dc824166f",
+      "script": "41cab934e50f85fd0e5c4e0949d1f53ed1bf08d7b5d489fb80461c6ae65dd74d",
+      "sources": 22,
+      "identity": {
+        "hash": "18e225aa353baabca510085484f0949c7a3335e776e199d2fd264217d5c4671c",
+        "offset": 26830,
+        "length": 34167,
+        "total": 61001,
+        "source": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+        "document": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+        "first": 168,
+        "last": 192,
+        "dspLines": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "counters": "8c41f8fe7ca140d0a14bf3f26a4cd18b2c2529e1d5c61f5dd5509ef2f0c3d4e1"
+      },
+      "summary": {
+        "lines": {
+          "total": 713,
+          "covered": 368,
+          "skipped": 0,
+          "pct": 51.61
+        },
+        "statements": {
+          "total": 972,
+          "covered": 468,
+          "skipped": 0,
+          "pct": 48.14
+        },
+        "functions": {
+          "total": 171,
+          "covered": 88,
+          "skipped": 0,
+          "pct": 51.46
+        },
+        "branches": {
+          "total": 1087,
+          "covered": 346,
+          "skipped": 0,
+          "pct": 31.83
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": "Unknown"
+        }
+      },
+      "raw": "6fc1142a99fea20b96b593bc74aab9ed9e99f6bf79a9a6b3688eb76f304cd89f",
+      "census": "18e06c5fba079b44b1ba18c02eeed0f0998d730e99f8dfdf7676c96a6339befc"
+    }
+  ],
+  "changes": [
+    {
+      "point": [
+        "devices/fx-saturate/src/device.ts",
+        "b",
+        "7",
+        0,
+        95,
+        56,
+        95,
+        70
+      ],
+      "hit": true,
+      "now": false
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+revision,binding,earlierMs,laterMs,earlierView,laterView,earlierTrack,laterTrack,delta
+dparent,napplet,3290,3513,tracker,tracker,6,7,224
+dparent,napplet,20734,20952,tracker,tracker,6,7,16
+w3,flow,2320,2542,mix,mix,1,2,228
+w3,flow,3463,3696,tracker,tracker,6,7,320
+w3,flow,7968,8193,tracker,tracker,2,3,252
+w3,napplet,2219,2437,mix,mix,1,2,36
+w3,napplet,3339,3561,tracker,tracker,6,7,224
+w4,flow,3280,3501,tracker,tracker,6,7,224
+w4,napplet,3313,3531,tracker,tracker,6,7,124
+w4,napplet,18659,18880,timeline,timeline,4,5,64
+w8,flow,3313,3529,tracker,tracker,6,7,104
+w8,flow,20713,20928,tracker,tracker,6,7,32
+w8,napplet,3338,3563,tracker,tracker,6,7,268
+w8,napplet,17715,17936,groove,groove,7,0,120

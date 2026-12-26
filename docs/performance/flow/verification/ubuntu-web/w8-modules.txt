@@ -1,0 +1,35 @@
+node tests/e2e/production-modules.mjs
+PASS  fx-eq streams
+PASS  fx-comp streams
+PASS  fx-saturate streams
+PASS  fx-transient streams
+PASS  fx-imager streams
+PASS  fx-convolve streams
+PASS  fx-limit streams
+PASS  all seven sit on track 5 in order  (["fx-eq","fx-comp","fx-saturate","fx-transient","fx-imager","fx-convolve","fx-limit"])
+PASS  the chain plays with no underruns  (xruns +0)
+PASS  the chain makes sound  (track peak 0.180)
+PASS  the EQ surface is shown at 560 × 280  ({"x":399,"y":609,"width":514,"height":257})
+PASS  the EQ settings reached the module  ({"lc_on":1,"lc_f":40,"ls_g":-3,"ls_f":120,"p1_f":300,"p1_g":-4,"p1_q":1.4,"p2_f":900,"p2_g":3,"p2_q":0.8,"p3_f":3200,"p3_g":-6,"p3_q":4,"p3_dyn":-6,"p3_thr":-30,"hs_f":9000,"hs_g":4,"hc_on":1,"hc_f":1)
+PASS  the limiter surface is HTML in the module frame
+PASS  driven 18 dB hot, the limiter shows gain reduction  (GR MAX -12.8 dB, bar matrix(1, 0, 0, 0.231, 0, 0))
+PASS  its output stays under the -1 dBTP ceiling  (OUT -1.1 dB)
+PASS  it reads loudness (integrated LUFS)  (LIMIT CEILING -1.0 dBTP · GR MAX -12.8 IN 4.5 GR -5.5 OUT -1.1 INPUT 18.0dB CEILING -1.00 RELEASE 120ms MIX 100% LUFS ↺ INTEGRATED -11.1 SHORT-TERM -7.5 MOMENTARY -8.3)
+INFO  fx-eq: pass ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-eq passes  (fx-eq pass)
+INFO  fx-comp: pass ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-comp passes  (fx-comp pass)
+INFO  fx-saturate: warn ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:warn","determinism:pass","blocks:pass"]
+FAIL  BENCH › TEST: fx-saturate passes  (fx-saturate warn)
+INFO  fx-transient: pass ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-transient passes  (fx-transient pass)
+INFO  fx-imager: pass ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-imager passes  (fx-imager pass)
+INFO  fx-convolve: warn ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:warn","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-convolve passes or warns  (fx-convolve warn)
+INFO  fx-limit: pass ["silence:pass","dc:pass","clicks:pass","aliasing:pass","response:pass","dry:pass","stability:pass","level:pass","cpu:pass","determinism:pass","blocks:pass"]
+PASS  BENCH › TEST: fx-limit passes  (fx-limit pass)
+INFO  verdicts {"fx-eq":"pass","fx-comp":"pass","fx-saturate":"warn","fx-transient":"pass","fx-imager":"pass","fx-convolve":"warn","fx-limit":"pass"}
+PASS  no module stopped
+PASS  no page errors
+production-modules failed with exit code 1

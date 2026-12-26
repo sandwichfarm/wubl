@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { watchFirst, hash } from './owner.mjs'
+
+const events = { attach:'frameattached', nav:'framenavigated', detach:'framedetached' }
+
+function replay(nav) {
+  const page = new EventEmitter()
+  page.mainFrame = () => page
+  const frames = new Map()
+  const check = watchFirst(page, [])
+  for (const { event, no, url } of nav) {
+    if (!frames.has(no)) frames.set(no, {
+      parentFrame: () => page, isDetached: () => false, value:'', url() { return this.value },
+    })
+    const frame = frames.get(no)
+    frame.value = url
+    page.emit(events[event], frame)
+  }
+  assert.equal(check(), frames.values().next().value)
+}
+
+for (const [file, digest, preserved] of [
+  ['extended','83882a3ae6fa2c1ca9ff2dfd05f282f5989e9641bc2df41fd53ca40d90c41901',[]],
+  ['gpu','0c3aea27bbb417222a6b6b53dd4a2ef2fb34b940d893c07b0b99e0a86a6687f8',['clean-metal','init-metal','clean-software']],
+]) {
+  const bytes = readFileSync(new URL('../non-profile/' + file + '.ndjson', import.meta.url))
+  assert.equal(hash(bytes), digest)
+  const rows = bytes.toString().trim().split('\n').map(line => JSON.parse(line)).filter(r => r.event === 'outcome')
+  assert.equal(rows.length, file === 'gpu' ? 4 : 3)
+  for (const row of rows) test(file + ' ' + row.mode, () => {
+    assert.equal(row.first.status, 'streaming')
+    assert.equal(row.last.status, 'streaming')
+    assert.equal(row.first.id, row.last.id)
+    if (preserved.includes(row.mode)) replay(row.nav)
+    else assert.throws(() => replay(row.nav), /exactly one new frame/)
+  })
+}
+
+test('a later good srcdoc or status cannot replace the first navigation', () => {
+  const add = { event:'attach', no:1, url:'' }
+  const go = { event:'nav', no:1, url:'about:srcdoc' }
+  const blank = { ...go, url:'about:blank' }
+  const detach = { ...go, event:'detach' }
+  for (const seq of [[],[add],[add,blank],[add,go,go],[add,go,detach],[add,go,blank,go]]) {
+    assert.throws(() => replay(seq))
+  }
+})

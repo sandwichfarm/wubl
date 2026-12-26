@@ -1,0 +1,171 @@
+import { FlowPeer, hello, identity, render, until } from './flow-peer.ts';
+import { start } from './sink-placement.ts';
+import { expect, it, vi } from 'vitest';
+import { installGuest } from '@sandwichfarm/flow/guest';
+import { Op } from '@sandwichfarm/flow/types';
+import { encodeValue } from '@sandwichfarm/flow/cbor';
+import { decodeNativeAudioWork, type Block } from '@wubl/protocol';
+import { SinkWorkerCore } from '../src/sink-worker-core.ts';
+import type { WorkerHostMessage } from '../src/worker-protocol.ts';
+
+const block = { track: 0, t0: 1234, frames: 512, bpm: 130, playing: true, direct: false };
+const parentBytes = 4 << 20;
+const values = [11, 22, 33];
+const markers = [201, 202, 203, 204];
+
+function event(t: number, bytes: Uint8Array) {
+  return { kind: 'data', t, data: { fields: [bytes] } };
+}
+
+function fixture(t: number) {
+  const parent = new Uint8Array(parentBytes).fill(55);
+  [0, 455, 459, parent.length - 1].forEach((index, i) => { parent[index] = markers[i]!; });
+  parent.set(values, 456);
+  return { parent, events: [event(t, parent.subarray(456, 459))] };
+}
+
+function field(value: unknown): Uint8Array {
+  const { events } = value as { events: readonly ReturnType<typeof event>[] };
+  const bytes = events[0]?.data.fields[0];
+  if (!(bytes instanceof Uint8Array)) throw new Error('expected nested event bytes');
+  return bytes;
+}
+
+function checkSpan(bytes: Uint8Array, full: boolean) {
+  expect([...bytes]).toEqual(values);
+  expect(bytes.byteLength).toBe(3);
+  expect(bytes.byteOffset).toBe(full ? 456 : 0);
+  expect(bytes.buffer.byteLength).toBe(full ? parentBytes : 3);
+  if (full) {
+    const parent = new Uint8Array(bytes.buffer);
+    expect([parent[0], parent[455], parent[459], parent.at(-1)]).toEqual(markers);
+  }
+}
+
+// Keep the fixture's reviewed binding, but replace its scripted peer with the
+// live FLOW guest endpoint and decode inside the actual process callback.
+async function instrument(host: ReturnType<typeof start>) {
+  const peer = new FlowPeer({ reviewed: true, silent: true });
+  const port = peer.pair.port2;
+  port.onmessage = null;
+  const packets: ArrayBuffer[] = [], fields: Uint8Array[] = [], destinations: Float32Array[] = [];
+  port.addEventListener('message', ({ data }) => {
+    if (data.op === Op.Work && data.data === undefined && data.auxiliary === undefined) packets.push(data.meta);
+  });
+  const guest = installGuest(port, undefined, 'guarded');
+  guest.define(identity, {
+    open() { if (!guest.signal(hello)) throw new Error('introduction refused'); },
+    process(work) {
+      const job = decodeNativeAudioWork(work);
+      if (job.events.length) fields.push(field(job));
+      destinations.push(job.destination);
+      job.destination.fill(0.25);
+    },
+  });
+  const handle = await peer.mount(host);
+  const control = host['worker'];
+  if (!(control instanceof MessagePort)) throw new Error('test requires the real private sink channel');
+  return { handle, control, packets, fields, destinations };
+}
+
+it.each(['sink', 'combined'] as const)('compares chain and single-device event backing at each %s boundary', async mode => {
+  const host = start(mode);
+  try {
+    const { handle, control, packets, fields } = await instrument(host);
+    const incomingChain = vi.spyOn(SinkWorkerCore.prototype, 'start');
+    const incomingDevice = vi.spyOn(SinkWorkerCore.prototype, 'device');
+    const returned: Uint8Array[] = [];
+    control.addEventListener('message', ({ data }: MessageEvent<WorkerHostMessage>) => {
+      if (data.t === 'pull' || data.t === 'device') returned.push(field(data.payload));
+    });
+    const first = fixture(block.t0), second = fixture(block.t0 + block.frames);
+    const done = vi.fn(), normal: Float32Array[] = [];
+    handle.onMessage(value => {
+      const row = value as Block;
+      if (row.type === 'block' && row.pcm instanceof Float32Array) normal.push(row.pcm);
+    });
+    expect(host.sendChain([{ handle, events: first.events }], block, done)).toBe(true);
+    first.parent.fill(0);
+    await until(() => expect(done).toHaveBeenCalledOnce());
+    expect(done.mock.calls[0]![0].pcm.byteLength).toBe(4096);
+    handle.send({ ...render, t0: block.t0 + block.frames, frames: block.frames, events: second.events });
+    second.parent.fill(0);
+    await until(() => expect(normal.length).toBe(1));
+    expect(normal[0]!.byteLength).toBe(4096);
+
+    expect(incomingChain).toHaveBeenCalledOnce();
+    expect(incomingDevice).toHaveBeenCalledOnce();
+    const chain = field(incomingChain.mock.calls[0]![1][0]);
+    const individual = field(incomingDevice.mock.calls[0]![1]);
+    checkSpan(chain, true);
+    checkSpan(individual, false);
+    expect(chain.buffer).not.toBe(first.parent.buffer);
+    expect(individual.buffer).not.toBe(second.parent.buffer);
+    expect(returned).toHaveLength(mode === 'sink' ? 2 : 0);
+    if (mode === 'sink') {
+      checkSpan(returned[0]!, true);
+      checkSpan(returned[1]!, false);
+      expect(returned[0]!.buffer).not.toBe(chain.buffer);
+      expect(returned[1]!.buffer).not.toBe(individual.buffer);
+    }
+    expect(packets).toHaveLength(2);
+    expect(fields).toHaveLength(2);
+    for (const [i, packet] of packets.entries()) {
+      const t = block.t0 + i * block.frames;
+      const expected = encodeValue({ bpm: 130, playing: true, events: [event(t, Uint8Array.from(values))] });
+      expect(packet).toBeInstanceOf(ArrayBuffer);
+      expect(packet.byteLength).toBe(58);
+      expect(new Uint8Array(packet)).toEqual(expected);
+      checkSpan(fields[i]!, false);
+    }
+  } finally { host.dispose(); }
+});
+
+it.each([true, false])('tracks exact PCM through direct mixer transfer=%s and callback delivery', async transfer => {
+  const host = start('combined'), mixer = new MessageChannel();
+  try {
+    const { handle, control, destinations } = await instrument(host);
+    const attached = vi.spyOn(SinkWorkerCore.prototype, 'attachMixer');
+    const results = vi.spyOn(SinkWorkerCore.prototype, 'result');
+    const mixed: Float32Array[] = [], received: Float32Array[] = [];
+    mixer.port2.onmessage = ({ data }) => mixed.push(data.data);
+    control.addEventListener('message', ({ data }: MessageEvent<WorkerHostMessage>) => {
+      if (data.t === 'done' && data.pcm) received.push(data.pcm);
+    });
+    host.attachMixer(mixer.port1, transfer);
+    await until(() => expect(attached).toHaveBeenCalledOnce());
+    const post = vi.spyOn(attached.mock.calls[0]![0], 'postMessage');
+    const stages = [{ handle, events: [] }], direct = vi.fn(), callback = vi.fn();
+    expect(host.sendChain(stages, { ...block, direct: true, token: 7 }, direct)).toBe(true);
+    await until(() => expect(direct).toHaveBeenCalledOnce());
+    await until(() => expect(mixed.length).toBe(1));
+    expect(direct.mock.calls[0]![0]).not.toHaveProperty('pcm');
+    expect(post).toHaveBeenCalledOnce();
+    const [body, list] = post.mock.calls[0]!;
+    if (!Array.isArray(list)) throw new Error('expected a transfer list');
+    const sent = (results.mock.calls[0]![2] as Block).pcm;
+    if (!(sent instanceof Float32Array)) throw new Error('missing validated direct block');
+    expect(body.data).toBe(sent);
+    expect(list.length).toBe(transfer ? 1 : 0);
+    if (transfer) expect(list[0]).toBe(sent.buffer);
+    expect(sent.buffer.byteLength).toBe(transfer ? 0 : 4096);
+    if (!transfer) sent.fill(-1);
+    expect(mixed[0]!.buffer.byteLength).toBe(4096);
+    expect(mixed[0]!.every(value => value === 0.25)).toBe(true);
+
+    expect(host.sendChain(stages, { ...block, t0: block.t0 + block.frames }, callback)).toBe(true);
+    await until(() => expect(callback).toHaveBeenCalledOnce());
+    expect(results.mock.calls.map(row => row[3])).toEqual([true, true]);
+    expect((results.mock.calls[1]![2] as { pcm: Float32Array }).pcm.buffer.byteLength).toBe(0);
+    expect(received).toHaveLength(1);
+    expect(callback.mock.calls[0]![0].pcm).toBe(received[0]);
+    expect(received[0]!.buffer.byteLength).toBe(4096);
+    expect(received[0]!.every(value => value === 0.25)).toBe(true);
+    expect(destinations.map(view => view.byteLength)).toEqual([0, 0]);
+    expect(post).toHaveBeenCalledOnce();
+  } finally {
+    host.dispose();
+    mixer.port1.close();
+    mixer.port2.close();
+  }
+});

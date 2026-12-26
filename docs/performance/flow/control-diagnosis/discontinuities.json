@@ -1,0 +1,41 @@
+{
+  "drain_end_quanta": 13606,
+  "epochs": [
+    {
+      "afterDrainQuanta": 658,
+      "afterDrainWords": 11458,
+      "cursor": 1940352.0,
+      "delta": -128.0,
+      "expected": 1940480,
+      "generation": 2,
+      "quantum": 14264,
+      "readAfterMs": 38039,
+      "readBeforeMs": 38034,
+      "reason": 2,
+      "word": 723067,
+      "writes": 114116
+    },
+    {
+      "afterDrainQuanta": 659,
+      "afterDrainWords": 11776,
+      "cursor": 1940608.0,
+      "delta": 128.0,
+      "expected": 1940480.0,
+      "generation": 3,
+      "quantum": 14265,
+      "readAfterMs": 38039,
+      "readBeforeMs": 38039,
+      "reason": 2,
+      "word": 723385,
+      "writes": 114116
+    }
+  ],
+  "job_gate": "failed",
+  "marksChecked": 6,
+  "overflow": false,
+  "quanta": 14498,
+  "row": "memory-2-M-64",
+  "sha256": "1c5e4b98b952eb02304906c481b835156fdb10a9d0cc1438a627cc351fea11d0",
+  "unavailable": 0,
+  "written": 115972
+}

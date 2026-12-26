@@ -1,0 +1,29 @@
+{
+  "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+  "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+  "roots": {
+    "plan.json": "e042f8206abbde6d0b034c380d9fe2be5073f9923932467e63355eea81cf16eb",
+    "report.json": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1",
+    "journal.json": "7f258254d94f1a182895f6d7c322ba197b749e3351d47272a739f4bcf3c937c8"
+  },
+  "modules": {
+    "process-report.mjs": "9f62d72bc09e2382a0afa63205b63d1845c6625810e1c2d907c35e4db3b3831b",
+    "process-read.mjs": "48eeb3da9f8f4eef7bfce393ab0a670ba46bdac75952829b2c98fdf8e9416b9c",
+    "process-marks.mjs": "96c74d3ced11d462374a7717ee109031a3f99d8b9699328f08e34ac7b2a8673e",
+    "process-link.mjs": "404aa183cb21fa113d6e5575c41e302c0509783d46d204f752ba2a0596959538",
+    "process-exposure.mjs": "b4b0a3347dece7525d9cbaf87938079970d874693a11cbc78811489576efdadc",
+    "process-lifetime.mjs": "8185bc3364e33ea8da28a4ad984dbb24dd40ad571ddd4a7b83d1e5c4d3631b00",
+    "process-window.mjs": "f6419c16462028a7a943fc619ae020928db0611292bec71a5b1e926e2dd805d0",
+    "process-role.mjs": "03d3cd4ec18762ac9f8578281ad3e16e3877ccf78bbdcb39f9e45f79b0cd5430",
+    "process-main.mjs": "7ff9d440004b813934af830f29371bcededb8cc4a2c4ebb270f315fb8cfcda5d",
+    "capacity-observation.mjs": "c4e9ccb699690300913512f3090dd5bdca3b6984d5d7c3c89eac370a1742277d",
+    "capacity-columns.mjs": "830798ad354971650ce1f609c7fa624862380472dffbabe7549dd8598775172e",
+    "capacity-coverage.mjs": "d7ffe794c40f61c3cd6c1ac6e3794c867dd5e2de611a71cea7d7f79f11712051",
+    "capacity-windows.mjs": "d6341bf123c96715871880695aab1378ba89e48ebbf1c13603b62aaee673bb92",
+    "capacity-signal.mjs": "23fdd5f649251c55d079908127041db0b821934a885c9d16a85ae522446fc6b8",
+    "capacity-reference.mjs": "0cab023317f2e180d5774ed70866de572de78818d731217d4ea4a721e9c1eb39",
+    "capacity-edges.mjs": "4a3e48beb01dc813dbeb5dd892bb65883bd9d802a7cab593871ae902cf2ab30b",
+    "plan.mjs": "2060b69efdb5605fb3e37662200730c7f6ed62c63e1f1161702d35d058077723",
+    "order.mjs": "e06cef93e9940dd1a36518e196c4e27c2803e81558791c38929faefe2218da07"
+  }
+}

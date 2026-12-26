@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+
+const pinned = '2b07799d68c1e95994364196012446d8bcb95b474eb7f9bffb5f3c2fd133def6'
+const call = 'r(c.body,c.transfers)'
+const hash = source => createHash('sha256').update(source).digest('hex')
+
+// Query no callback parameters, activation records or MessagePort fields.
+function install() {
+  let visits = 0, visible = 0, exposed = 0, errors = 0
+  const trace = Object.freeze({
+    count() {
+      try {
+        const event = window.event
+        if (event !== undefined) visible++
+        if (event instanceof MessageEvent || event?.target instanceof MessagePort ||
+            event?.currentTarget instanceof MessagePort) exposed++
+        visits++
+      } catch {
+        errors++
+      }
+      return false
+    },
+    read() { return { visits, visible, exposed, errors } },
+  })
+  Object.defineProperty(window,'__torusNativeSite',{ value:trace })
+}
+
+function identify(src,dispatch) {
+  const opening = '<script data-dispatch="' + dispatch + '">'
+  const begin = src.indexOf(opening)
+  assert.ok(begin >= 0 && begin === src.lastIndexOf(opening) && src.endsWith('</script>'))
+  const start = begin + opening.length
+  const program = src.slice(start,-'</script>'.length)
+  const first = program.indexOf('\n') + 1
+  const end = program.lastIndexOf('\n;enter(')
+  assert.ok(first > 0 && end > first && program.startsWith('(()=>{const enter=Document.prototype.write.bind(document);'))
+  const bootstrap = program.slice(first,end)
+  assert.equal(hash(bootstrap),pinned)
+  const position = bootstrap.indexOf(call)
+  assert.equal(position,16239)
+  assert.equal(position,bootstrap.lastIndexOf(call))
+  const line = src.slice(0,start + first + position).split(/\r\n|\r|\n/)
+  return { program, lineNumber:line.length-1, columnNumber:line.at(-1).length }
+}
+
+async function sessionFor(binding) {
+  const context = binding.page.context()
+  try {
+    return await context.newCDPSession(binding.frame)
+  } catch (error) {
+    if (!error.message.includes('This frame does not have a separate CDP session')) throw error
+    return context.newCDPSession(binding.page)
+  }
+}
+
+async function readInline(session,expected,site) {
+  const candidates = []
+  site.expectLength = expected.length
+  site.srcdoc = []
+  function parsed(info) {
+    if (info.url === 'about:srcdoc' && info.length > 20000 && site.srcdoc.length < 24) {
+      site.srcdoc.push({ length:info.length,line:info.startLine,column:info.startColumn })
+    }
+    if (info.length === expected.length && (!info.url || info.url === 'about:srcdoc')) candidates.push(info)
+  }
+  session.on('Debugger.scriptParsed',parsed)
+  await session.send('Debugger.enable')
+  session.off('Debugger.scriptParsed',parsed)
+  site.candidates = candidates.length
+  const matches = []
+  for (const { scriptId } of candidates) {
+    const { scriptSource } = await session.send('Debugger.getScriptSource',{ scriptId })
+    if (scriptSource === expected) matches.push(scriptId)
+  }
+  assert.equal(matches.length,1,'Expected one byte-matched mounted bootstrap')
+  site.script = hash(expected)
+  return matches[0]
+}
+
+async function selectCall(session,scriptId,source,site) {
+  const { lineNumber,columnNumber } = source
+  const start = { scriptId,lineNumber,columnNumber }
+  const end = { scriptId,lineNumber,columnNumber:columnNumber+call.length }
+  const { locations } = await session.send('Debugger.getPossibleBreakpoints',{ start,end })
+  site.locations = locations.map(({ lineNumber,columnNumber,type }) => ({ lineNumber,columnNumber,type }))
+  const calls = locations.filter(p => p.type === 'call' && p.lineNumber === lineNumber &&
+    p.columnNumber >= columnNumber && p.columnNumber < end.columnNumber)
+  assert.equal(calls.length,1,'Expected exactly one native send call position')
+  const location = { ...start,columnNumber:calls[0].columnNumber }
+  const condition = '(globalThis.__torusNativeSite.count(), false)'
+  const { actualLocation } = await session.send('Debugger.setBreakpoint',{ location,condition })
+  assert.deepEqual(actualLocation,location)
+  site.position = { lineNumber,columnNumber:location.columnNumber }
+}
+
+export async function inspectSendSite(binding) {
+  const { node,frame,out } = binding
+  const site = out.site = { bootstrap:pinned, pauses:0 }
+  const source = identify(await node.getAttribute('srcdoc'),out.dispatch)
+  await frame.evaluate(install)
+  const session = await sessionFor(binding)
+  session.on('Debugger.paused',() => {
+    site.pauses++
+    void session.send('Debugger.resume').catch(error => { site.resumeError = error.message })
+  })
+  try {
+    const id = await readInline(session,source.program,site)
+    await selectCall(session,id,source,site)
+    return async () => {
+      try { await session.send('Debugger.disable') } finally { await session.detach() }
+    }
+  } catch (error) {
+    await session.detach()
+    throw error
+  }
+}

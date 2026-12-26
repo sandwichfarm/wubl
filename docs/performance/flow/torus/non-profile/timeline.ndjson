@@ -1,0 +1,47 @@
+{"event":"meta","origin":"http://127.0.0.1:64424/","mode":"clean-software","chromium":"159.0.8154.6","assets":"8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206","audio":"491c87ab5a93a585195420fa0ce5f4e276104b009dafa7c2cfecbd581d463358","gpu":["--enable-unsafe-swiftshader"]}
+{"event":"console","mode":"clean-software","t":1736,"text":"[wubl] torus on track 5 stopped: channel closed: Iframe reloaded"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"ThreadControllerImpl::RunTask","t":81.6,"ms":109.7,"cat":"toplevel"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"ParseHTML","t":81.6,"ms":109.7,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"EvaluateScript","t":96.1,"ms":95.3,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"ParseHTML","t":115.2,"ms":75.9,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"EvaluateScript","t":128.7,"ms":62.4,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"ThreadControllerImpl::RunTask","t":244.2,"ms":1075.1,"cat":"toplevel"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"FireAnimationFrame","t":245.5,"ms":98.1,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"FunctionCall","t":245.5,"ms":98.1,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"GLES2::ReadPixels","t":345.7,"ms":973.4,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"ImplementationBase::WaitForCmd","t":345.7,"ms":973.3,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"CommandBufferHelper::Finish","t":345.7,"ms":973.3,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"CommandBufferProxyImpl::WaitForGetOffset","t":345.7,"ms":973.3,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"ThreadControllerImpl::RunTask","t":372.4,"ms":946.5,"cat":"toplevel"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"Scheduler::RunTask","t":372.4,"ms":946.5,"cat":"gpu,toplevel.flow"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"GpuChannel::ExecuteDeferredRequest","t":372.4,"ms":946.5,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"WebGL","t":372.4,"ms":946.5,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"CommandBuffer::Flush","t":372.4,"ms":946.5,"cat":"gpu,toplevel.flow"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"CommandBufferStub::OnAsyncFlush","t":372.4,"ms":946.5,"cat":"gpu"}
+{"event":"long","mode":"clean-software","thread":"CrGpuMain","eventName":"CommandBufferService:PutChanged","t":372.4,"ms":946.4,"cat":"gpu"}
+{"event":"timer","mode":"clean-software","thread":"CrRendererMain","id":5,"start":242.5,"fire":1321.1,"delayMs":1078.548,"requestedMs":0,"frame":"44990FCC6121904D536D52B216853E65"}
+{"event":"long","mode":"clean-software","thread":"ThreadPoolForegroundWorker","eventName":"ThreadPool_RunTask","t":1345.8,"ms":336.4,"cat":"toplevel"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"FireAnimationFrame","t":1860.4,"ms":67,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-software","thread":"CrRendererMain","eventName":"FunctionCall","t":1860.4,"ms":67,"cat":"devtools.timeline"}
+{"event":"traced","mode":"clean-software","start":true,"count":25739}
+{"event":"outcome","mode":"clean-software","first":{"id":"torus-my4aqg3bs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"last":{"id":"torus-my4aqg3bs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":450},{"event":"nav","no":9,"url":"about:srcdoc","t":461},{"event":"nav","no":9,"url":"about:blank","t":1735},{"event":"detach","no":9,"url":"about:blank","t":1736},{"event":"attach","no":10,"url":"","t":2155},{"event":"nav","no":10,"url":"about:srcdoc","t":2168}]}
+{"event":"opened","mode":"clean-software","displayed":{"id":"torus-my4aqg3bs","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":450},{"event":"nav","no":9,"url":"about:srcdoc","t":461},{"event":"nav","no":9,"url":"about:blank","t":1735},{"event":"detach","no":9,"url":"about:blank","t":1736},{"event":"attach","no":10,"url":"","t":2155},{"event":"nav","no":10,"url":"about:srcdoc","t":2168}]}
+{"event":"gpu","mode":"clean-software","renderer":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)","vendor":"Google Inc. (Google)","feature":"unavailable_software","devices":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)"]}
+{"event":"meta","origin":"http://127.0.0.1:64424/","mode":"clean-metal","chromium":"159.0.8154.6","assets":"8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206","audio":"491c87ab5a93a585195420fa0ce5f4e276104b009dafa7c2cfecbd581d463358","gpu":["--enable-gpu","--use-angle=metal"]}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"ThreadControllerImpl::RunTask","t":82.9,"ms":113.2,"cat":"toplevel"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"ParseHTML","t":82.9,"ms":113.2,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"EvaluateScript","t":97.1,"ms":99,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"ParseHTML","t":118.4,"ms":77.4,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"EvaluateScript","t":131.9,"ms":63.8,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"ThreadControllerImpl::RunTask","t":219.3,"ms":50.9,"cat":"toplevel"}
+{"event":"timer","mode":"clean-metal","thread":"CrRendererMain","id":3,"start":219,"fire":270.3,"delayMs":51.322,"requestedMs":0,"frame":"93ADF40538D0D40FD0FEBEB1BE419C95"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"ThreadControllerImpl::RunTask","t":272.1,"ms":59.7,"cat":"toplevel"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"FireAnimationFrame","t":273.3,"ms":56.3,"cat":"devtools.timeline"}
+{"event":"long","mode":"clean-metal","thread":"CrRendererMain","eventName":"FunctionCall","t":273.3,"ms":56.3,"cat":"devtools.timeline"}
+{"event":"timer","mode":"clean-metal","thread":"CrRendererMain","id":4,"start":270.4,"fire":333.6,"delayMs":63.148,"requestedMs":0,"frame":"93ADF40538D0D40FD0FEBEB1BE419C95"}
+{"event":"long","mode":"clean-metal","thread":"ThreadPoolForegroundWorker","eventName":"ThreadPool_RunTask","t":345.1,"ms":338.4,"cat":"toplevel"}
+{"event":"long","mode":"clean-metal","thread":"ThreadPoolForegroundWorker","eventName":"ThreadPool_RunTask","t":1290.4,"ms":46.8,"cat":"toplevel"}
+{"event":"traced","mode":"clean-metal","start":true,"count":72358}
+{"event":"outcome","mode":"clean-metal","first":{"id":"torus-my4aqj45s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"last":{"id":"torus-my4aqj45s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":484},{"event":"nav","no":9,"url":"about:srcdoc","t":496}]}
+{"event":"opened","mode":"clean-metal","displayed":{"id":"torus-my4aqj45s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":484},{"event":"nav","no":9,"url":"about:srcdoc","t":496}]}
+{"event":"gpu","mode":"clean-metal","renderer":"ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Version 15.6 (Build 24G84))","vendor":"Google Inc. (Apple)","feature":"enabled","devices":["ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Version 15.6 (Build 24G84))"]}

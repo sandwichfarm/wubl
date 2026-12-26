@@ -1,0 +1,177 @@
+frame debug 0 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ]
+]
+frame debug 10 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r',
+    'torus-my4ajm78s'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ],
+  [ 'torus-my4ajm78s', 'about:srcdoc', false ]
+]
+frame debug 40 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r',
+    'torus-my4ajm78s'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ],
+  [ 'torus-my4ajm78s', 'about:srcdoc', true ]
+]
+frame debug 150 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r',
+    'torus-my4ajm78s'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ],
+  [ 'torus-my4ajm78s', 'about:srcdoc', true ]
+]
+frame debug 500 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r',
+    'torus-my4ajm78s'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ],
+  [ 'torus-my4ajm78s', 'about:srcdoc', true ]
+]
+frame debug 1000 false {
+  tag: 'IFRAME',
+  src: '',
+  instance: 'torus-my4ajm78s',
+  url: 5683361,
+  current: false,
+  connected: false,
+  nodes: [
+    'drums-my4ajlw8g',
+    'poly-my4ajlw8h',
+    'fx-filter-my4ajlw8i',
+    'poly-my4ajlw8j',
+    'fx-delay-my4ajlw8k',
+    'poly-my4ajlw8q',
+    'fx-reverb-my4ajlw8r',
+    'torus-my4ajm78s'
+  ]
+}
+children [
+  [ 'drums-my4ajlw8g', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8h', 'about:srcdoc', false ],
+  [ 'fx-filter-my4ajlw8i', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8j', 'about:srcdoc', false ],
+  [ 'fx-delay-my4ajlw8k', 'about:srcdoc', false ],
+  [ 'poly-my4ajlw8q', 'about:srcdoc', false ],
+  [ 'fx-reverb-my4ajlw8r', 'about:srcdoc', false ],
+  [ 'torus-my4ajm78s', 'about:srcdoc', true ]
+]
+file://<journey>/tests/e2e/fixtures/attached-frame.mjs:14
+  throw new Error('No attached child frame belongs to the selected iframe');
+        ^
+
+Error: No attached child frame belongs to the selected iframe
+    at findOwner (file://<journey>/tests/e2e/fixtures/attached-frame.mjs:14:9)
+    at async attachedFrame (file://<journey>/tests/e2e/fixtures/attached-frame.mjs:28:27)
+    at async torusStage (file://<journey>/tests/e2e/fixtures/torus.mjs:17:19)
+    at async file://<journey>/tests/e2e/torus.mjs:70:17
+
+Node.js v26.14.0

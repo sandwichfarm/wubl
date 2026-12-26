@@ -1,0 +1,6 @@
+PASS  three shapes, voice editing, stereo graph and track output
+PASS  zoom, spin, spatial mode, mute, presets, pin release, concert tuning and live EQ
+PASS  named setup, preset undo/redo, encoder undo, window reopen, project reload and no network traffic
+PASS  Torus steps, tracker timing, quantize, undo and identical headless stereo bounces
+PASS  Once keeps the live voice and audio across two wraps, then rearms on relaunch
+PASS  Torus stage follows the loop, snapshots, live REC, replay without feedback, save and reload

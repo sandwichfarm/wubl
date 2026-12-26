@@ -1,0 +1,1417 @@
+{
+  "version": 1,
+  "wubl": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+  "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+  "recorderHz": 48000,
+  "quantum": 128,
+  "totals": {
+    "failedTraces": 13,
+    "pairs": 18,
+    "stereo": 3,
+    "nonzeroStereo": 2,
+    "wideBefore": 137,
+    "wideAfter": 23
+  },
+  "traces": [
+    {
+      "slot": 174,
+      "id": "capacity-64-web-3-F",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "25f7ee86b52ac3b7ba2439ce7d10d9fdacc32906c514087efa2b771970ecaf80",
+        "web-failed.json": "b89651d977560366f5807185c6aca2eb59c889337a6dae5a7f343d3b8573e62d",
+        "graph-failed.json": "042d5ab975ebece3dfad3e7dbaa22c4c65017002873d49f9495bb1552ac7d0ff",
+        "raw.jsonl": "bbc7e78215fd82e9ca108e32a6e40217f5435545b845c019f227c4a4b1f4765c"
+      },
+      "raw": "0bea7f0c7f8d8fafcabd320de1e245e50db6ee631967702c657703663091ed9c",
+      "quanta": 6670,
+      "writes": 53373,
+      "start": 120064,
+      "cursor": 973824,
+      "marks": [
+        [
+          "play",
+          2,
+          120320,
+          1
+        ],
+        [
+          "steady-start",
+          756,
+          216832,
+          1
+        ],
+        [
+          "steady-end",
+          6380,
+          936704,
+          1
+        ],
+        [
+          "drain-end",
+          6478,
+          949248,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "drain",
+          "ordinal": 6470,
+          "wordOffsets": [
+            590554,
+            590872
+          ],
+          "omitted": 948224,
+          "repeated": 948096,
+          "next": 948352,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            6,
+            0,
+            5
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 32,
+          "lastLead": 1792,
+          "expired": 0,
+          "wideBefore": 29,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 948224,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 32
+          }
+        }
+      ]
+    },
+    {
+      "slot": 275,
+      "id": "capacity-16-web-4-E",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "1a15c24da056a0afb3cfa3f1634901465e347886af5da7f9153371b0f7353354",
+        "web-failed.json": "6f46fb5c1dddf7d454724424c14954130228697fbb94431949767eef4afed5e3",
+        "graph-failed.json": "4629d3e05faa18ac3d3d36bcd359789ff4078e74545bbc0c049d29b2cfade845",
+        "raw.jsonl": "b36060beedc5901f23cc2729b7d4d1035f72bc1f0bf217cd621e214a89c4be83"
+      },
+      "raw": "ebe4eb3bf007d61adf5aa20fc8f93bfedeacd6578d28de64e15bc70bb6076e90",
+      "quanta": 6668,
+      "writes": 13336,
+      "start": 111872,
+      "cursor": 965376,
+      "marks": [
+        [
+          "play",
+          2,
+          112128,
+          1
+        ],
+        [
+          "steady-start",
+          756,
+          208640,
+          3
+        ],
+        [
+          "steady-end",
+          6382,
+          928768,
+          3
+        ],
+        [
+          "drain-end",
+          6478,
+          941056,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "startup",
+          "ordinal": 475,
+          "wordOffsets": [
+            127138,
+            127712
+          ],
+          "omitted": 172672,
+          "repeated": 172544,
+          "next": 172800,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            0,
+            6,
+            0
+          ],
+          "sampleEvidence": "nonzero stereo equal",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 8,
+          "lastLead": 2432,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 172544,
+            "devices": 16,
+            "committed": 16,
+            "submittedLanes": 8
+          }
+        }
+      ]
+    },
+    {
+      "slot": 311,
+      "id": "capacity-64-web-4-D",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "d88ba073935a24d8edd15f6752209a522d4b562031d85f028b82f404f7897ccb",
+        "web-failed.json": "90aacb52c11dc2745beb2252c6501da4ba2b000ebbb091036362d16116ff757f",
+        "graph-failed.json": "c3e1e977763bf0e6507fc547c10643f27112ab593843611ec9a50462660a0421",
+        "raw.jsonl": "da0e5b3f8a0fd84b2b0b8f6161bff15bfbf481b17a69f4734ea318e137f65edc"
+      },
+      "raw": "4b730cd106822ee834807303bd5a699e53041c9c050bd44659ffce3721494479",
+      "quanta": 6686,
+      "writes": 53494,
+      "start": 135424,
+      "cursor": 991232,
+      "marks": [
+        [
+          "play",
+          14,
+          137216,
+          1
+        ],
+        [
+          "steady-start",
+          768,
+          233728,
+          1
+        ],
+        [
+          "steady-end",
+          6394,
+          953856,
+          3
+        ],
+        [
+          "drain-end",
+          6490,
+          966144,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 2125,
+          "wordOffsets": [
+            521699,
+            522116
+          ],
+          "omitted": 407424,
+          "repeated": 407296,
+          "next": 407552,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            1,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            1664,
+            384,
+            384,
+            1536,
+            1536
+          ],
+          "earlyAccepted": 29,
+          "lastLead": 128,
+          "expired": 3,
+          "wideBefore": 0,
+          "wideAfter": 11,
+          "plan": {
+            "planFrame": 407040,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 32
+          }
+        }
+      ]
+    },
+    {
+      "slot": 321,
+      "id": "editor-settled-web-1-C",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "270b39cee374dde60b7a253fae34b43c04bfc96737ba0adfc6b78eb2713fd125",
+        "web-failed.json": "3e7d0e09e9ec77eff6927cf4007209d005819fff65a899422973a028dad8e182",
+        "graph-failed.json": "1dd7afdbccea0dd5692bd3da0799a1c611d4d345d728f763df01f9a363ef2f4d",
+        "raw.jsonl": "1123fadc24ab46b27668ecae38e1cbd704f535ffa0b3de02463e27429e95b1a9"
+      },
+      "raw": "83a8ddbd7b2e00cb43c9dda46e21990e45fdada5cde923090921b18e45a817e3",
+      "quanta": 113318,
+      "writes": 1076506,
+      "start": 129024,
+      "cursor": 14633728,
+      "marks": [
+        [
+          "play",
+          0,
+          129024,
+          1
+        ],
+        [
+          "steady-start",
+          688,
+          217088,
+          1
+        ],
+        [
+          "steady-end",
+          113190,
+          14617344,
+          11
+        ],
+        [
+          "drain-end",
+          113294,
+          14630656,
+          11
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 12059,
+          "wordOffsets": [
+            703466,
+            703892
+          ],
+          "omitted": 1672576,
+          "repeated": 1672448,
+          "next": 1672704,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2432,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 12,
+          "plan": {
+            "planFrame": 1672192,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        },
+        {
+          "phase": "steady",
+          "ordinal": 20571,
+          "wordOffsets": [
+            861911,
+            862229
+          ],
+          "omitted": 2762112,
+          "repeated": 2761984,
+          "next": 2762240,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            6,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2432,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 2761728,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        },
+        {
+          "phase": "steady",
+          "ordinal": 50395,
+          "wordOffsets": [
+            1414699,
+            1415017
+          ],
+          "omitted": 6579584,
+          "repeated": 6579456,
+          "next": 6579712,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            0,
+            6,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2432,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 6579200,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        },
+        {
+          "phase": "steady",
+          "ordinal": 71664,
+          "wordOffsets": [
+            1809023,
+            1809341
+          ],
+          "omitted": 9302016,
+          "repeated": 9301888,
+          "next": 9302144,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            6,
+            0,
+            5
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2048,
+          "expired": 0,
+          "wideBefore": 2,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 9302016,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        },
+        {
+          "phase": "steady",
+          "ordinal": 82713,
+          "wordOffsets": [
+            2014344,
+            2014662
+          ],
+          "omitted": 10716288,
+          "repeated": 10716160,
+          "next": 10716416,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2176,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 10716160,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 323,
+      "id": "editor-settled-web-1-A",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "f7dc510e323bb399d822a6512d8434cf78ad7a00d8e5f18fb4828acdc262e104",
+        "web-failed.json": "2f1d2919106b0f9b8bfd8877092b52ce223996a45e8815b72e262e3ec26a9268",
+        "graph-failed.json": "4d5b350ae9fcf95063d91e6a91c51a622c43557c9eb84eef531269a96190f13c",
+        "raw.jsonl": "83faa4c7065f0cdd52e8e3b35732b2387118c3d620d6832071ce9e83fe44b42d"
+      },
+      "raw": "26699f3fc9e33d2b3f913f9c3e0ea17a96d38566abdc639785d0745837dde870",
+      "quanta": 113318,
+      "writes": 1076464,
+      "start": 130048,
+      "cursor": 14634752,
+      "marks": [
+        [
+          "play",
+          0,
+          130048,
+          1
+        ],
+        [
+          "steady-start",
+          688,
+          218112,
+          1
+        ],
+        [
+          "steady-end",
+          113190,
+          14618368,
+          3
+        ],
+        [
+          "drain-end",
+          113294,
+          14631680,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 32143,
+          "wordOffsets": [
+            1075407,
+            1075725
+          ],
+          "omitted": 4244352,
+          "repeated": 4244224,
+          "next": 4244480,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            6,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2176,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 4243968,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 349,
+      "id": "editor-adaptive-web-1-I",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "2954900ab93afdc43f1d082222116e7600da2b581db627056dc2fa2e2c5f2964",
+        "web-failed.json": "8697c16c705fc1b87b5c0b480dcedc25cbc5306aee7df44f89c732afe6d01572",
+        "graph-failed.json": "80a3df7c6c3bb9c93eb1ef6bf0e30f9fe2e399e5458c4f005d4d3dbcc84f9aa5",
+        "raw.jsonl": "c2359694085436e23e60234a45d3dc14e67848952e0b8c5e2cce63dbbc16e6b6"
+      },
+      "raw": "64dae3c76427dff0b39e541fb2caa6f8fbbaa7b32649d269c891a37eaf3634e6",
+      "quanta": 6904,
+      "writes": 1725,
+      "start": 87296,
+      "cursor": 971008,
+      "marks": [
+        [
+          "play",
+          0,
+          87296,
+          1
+        ],
+        [
+          "steady-start",
+          5256,
+          760064,
+          3
+        ],
+        [
+          "steady-end",
+          6804,
+          958208,
+          3
+        ],
+        [
+          "drain-end",
+          6902,
+          970752,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "startup",
+          "ordinal": 3835,
+          "wordOffsets": [
+            1017539,
+            1018113
+          ],
+          "omitted": 578176,
+          "repeated": 578048,
+          "next": 578304,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            6,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "silent stereo equal",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 1,
+          "lastLead": 1664,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 578048,
+            "devices": 2,
+            "committed": 2,
+            "submittedLanes": 1
+          }
+        }
+      ],
+      "inputs": {
+        "noteWindows": 12,
+        "validTrack": 12,
+        "validMaster": 12,
+        "faults": [],
+        "xruns": 0,
+        "lost": 0,
+        "unavailable": 12
+      }
+    },
+    {
+      "slot": 360,
+      "id": "editor-immediate-web-2-D",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "cf7f75fed0375bf38f61ceb528201f5c10615cf31f555611ff21533367622fb6",
+        "web-failed.json": "61c85c87bad569172bb773a2e0a2379e9c7d0187d79c52bfff3101b1b645f566",
+        "graph-failed.json": "ba6197c4aa8daeb5863f50f0300d210c0cb930c7be63ab92c5a902d5a3088e7c",
+        "raw.jsonl": "afc19131c657b1e60d7aed74594736ab696dcaa53ff2f1ac851b45d3fd8a4186"
+      },
+      "raw": "4c8cf9f5c879a719d8ef97465c5202ead9d740a13f0beb1e66d38ed944c0ea05",
+      "quanta": 9794,
+      "writes": 93092,
+      "start": 50176,
+      "cursor": 1303808,
+      "marks": [
+        [
+          "play",
+          0,
+          50176,
+          1
+        ],
+        [
+          "steady-start",
+          688,
+          138240,
+          1
+        ],
+        [
+          "steady-end",
+          9690,
+          1290496,
+          3
+        ],
+        [
+          "drain-end",
+          9788,
+          1303040,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 4509,
+          "wordOffsets": [
+            563794,
+            564112
+          ],
+          "omitted": 627328,
+          "repeated": 627200,
+          "next": 627456,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            5,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 1920,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 627200,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 378,
+      "id": "editor-settled-web-2-A",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "bb0786a81d1b2f0ef53893a467c0e27cb2c134a23d5b95e5082fd80b79a38b71",
+        "web-failed.json": "369d3cb65b037b183f5b8aaf167bb5c368f1647f8e354e7a627b869d072cb4b3",
+        "graph-failed.json": "e74a8cb17cbf77aca3a2cdeadf078bb14ffae4fddad245ef6ffb2fa668daf008",
+        "raw.jsonl": "ae1c64409933c4eac89798b1bccfba241c21a8f3f2987d0ed70fce6f4f4cab52"
+      },
+      "raw": "47bd1674502974075f80be832b43224e0d934d5f54bdcce855abea07a648556e",
+      "quanta": 113318,
+      "writes": 1076472,
+      "start": 130048,
+      "cursor": 14634752,
+      "marks": [
+        [
+          "play",
+          0,
+          130048,
+          1
+        ],
+        [
+          "steady-start",
+          688,
+          218112,
+          1
+        ],
+        [
+          "steady-end",
+          113192,
+          14618624,
+          3
+        ],
+        [
+          "drain-end",
+          113296,
+          14631936,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 56586,
+          "wordOffsets": [
+            1528313,
+            1528631
+          ],
+          "omitted": 7373056,
+          "repeated": 7372928,
+          "next": 7373184,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            6,
+            0,
+            5
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2304,
+          "expired": 0,
+          "wideBefore": 37,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 7372800,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 391,
+      "id": "editor-locked-web-3-I",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "6b07f36e4f7972d501d3b8dc5d373363aba8917f1eadb59e843008369e883c2e",
+        "web-failed.json": "4919343183ee62a18a93dca790b1be0d415c3c429274664d048c0f9595af8956",
+        "graph-failed.json": "edcf5bc05a165e839614b328fdea4447694e0ac76bf396813839c60f3fa72814",
+        "raw.jsonl": "3fbe12aed6904dd611b0cf9e1e7e18578c26b02a50a0d70b0f0d1e4d99cc5afe"
+      },
+      "raw": "413af581e3fc864e23a120af68c6a813fd68eb9e569e7ad4edc15029c4684062",
+      "quanta": 6994,
+      "writes": 1749,
+      "start": 88064,
+      "cursor": 983296,
+      "marks": [
+        [
+          "play",
+          0,
+          88064,
+          1
+        ],
+        [
+          "steady-start",
+          5256,
+          760832,
+          1
+        ],
+        [
+          "steady-end",
+          6896,
+          970752,
+          3
+        ],
+        [
+          "drain-end",
+          6992,
+          983040,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 6272,
+          "wordOffsets": [
+            1663967,
+            1664541
+          ],
+          "omitted": 890880,
+          "repeated": 890752,
+          "next": 891008,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            5,
+            0,
+            6
+          ],
+          "sampleEvidence": "nonzero stereo equal",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 1,
+          "lastLead": 2304,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 890880,
+            "devices": 2,
+            "committed": 2,
+            "submittedLanes": 1
+          }
+        }
+      ],
+      "inputs": {
+        "noteWindows": 12,
+        "validTrack": 12,
+        "validMaster": 11,
+        "faults": [
+          {
+            "index": 8,
+            "start": 885760,
+            "frames": 14400,
+            "press": 889856,
+            "onset": 889878,
+            "release": 893440,
+            "issue": "incomplete-capture",
+            "covered": 5120,
+            "faults": 73
+          }
+        ],
+        "xruns": 0,
+        "lost": 0,
+        "unavailable": 12
+      }
+    },
+    {
+      "slot": 405,
+      "id": "editor-settled-web-3-D",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "242ba8e5e0a5f78aa22f63604258446ec6827c1a3dc64d657ade38c1203ff70e",
+        "web-failed.json": "25bb9a4c94ae20a8f675489b358be76db2cf0d31c459941706377de16c2f33ed",
+        "graph-failed.json": "3bf2eb975016c5cc5241d97014c7b5bdf53e1544f4bbac6c4b96fd18103b80e8",
+        "raw.jsonl": "b3df8f3cb0221d48a827af60c48dcc5143bc150c04ddb5f342db56c2ec53e381"
+      },
+      "raw": "81668976180920d6ee60241339759abae03fe5e38f2202bded5b1ad4b32fda39",
+      "quanta": 113318,
+      "writes": 1076513,
+      "start": 125952,
+      "cursor": 14630656,
+      "marks": [
+        [
+          "play",
+          0,
+          125952,
+          1
+        ],
+        [
+          "steady-start",
+          690,
+          214272,
+          1
+        ],
+        [
+          "steady-end",
+          113192,
+          14614528,
+          3
+        ],
+        [
+          "drain-end",
+          113296,
+          14627840,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 2398,
+          "wordOffsets": [
+            524987,
+            525305
+          ],
+          "omitted": 432896,
+          "repeated": 432768,
+          "next": 433024,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            5,
+            0,
+            6
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2560,
+          "expired": 0,
+          "wideBefore": 36,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 432640,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 407,
+      "id": "editor-settled-web-3-C",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "39e2b8f46f792fb544889e51a20abb9852cca5c1777d3c14eb1ecb151c5c0478",
+        "web-failed.json": "746f287aa005b90ad38369027603d6433be4dfc19aa2aa7fa4824a98b5158492",
+        "graph-failed.json": "a13390801f882f57327432d034e7cc91257de1471dbc68c3d30c82339df2120a",
+        "raw.jsonl": "481dc726be13e100c716ec38abf07420cb58931adcb2b80093e41215fa1b142d"
+      },
+      "raw": "5d296582c0639b879617aa575e86dc39e22692dd10f4248ecd894b144ee0ba79",
+      "quanta": 113316,
+      "writes": 1076502,
+      "start": 129536,
+      "cursor": 14633984,
+      "marks": [
+        [
+          "play",
+          2,
+          129792,
+          1
+        ],
+        [
+          "steady-start",
+          688,
+          217600,
+          1
+        ],
+        [
+          "steady-end",
+          113190,
+          14617856,
+          5
+        ],
+        [
+          "drain-end",
+          113294,
+          14631168,
+          5
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 27712,
+          "wordOffsets": [
+            993412,
+            993730
+          ],
+          "omitted": 3676672,
+          "repeated": 3676544,
+          "next": 3676800,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            6,
+            0,
+            5
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2048,
+          "expired": 0,
+          "wideBefore": 1,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 3676672,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        },
+        {
+          "phase": "steady",
+          "ordinal": 83797,
+          "wordOffsets": [
+            2032440,
+            2032758
+          ],
+          "omitted": 10855552,
+          "repeated": 10855424,
+          "next": 10855680,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            6,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2432,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 10855424,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": 408,
+      "id": "editor-settled-web-3-A",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "4158b5d2fe59720e7f31fd3815b87fff32c0b29506184165cdcd75f0ff1a9ec3",
+        "web-failed.json": "273906e402fafa295f41b14185a7bdf70269b67b6eb7e77dae6fc648c46756e5",
+        "graph-failed.json": "18093e73f836c4f05b5469787f7bf173fc8649f41b51103ce63956fbd84a1d71",
+        "raw.jsonl": "c410ea7210dae6b72a5dc86507ee9719ab8c8da10b01c1c152fcf4262efd88a2"
+      },
+      "raw": "5d7244627f607675f5e90834924685bd11cd3aa57441b83fb3d7a75f5dfd2421",
+      "quanta": 113318,
+      "writes": 1076485,
+      "start": 129536,
+      "cursor": 14634240,
+      "marks": [
+        [
+          "play",
+          0,
+          129536,
+          1
+        ],
+        [
+          "steady-start",
+          690,
+          217856,
+          1
+        ],
+        [
+          "steady-end",
+          113192,
+          14618112,
+          3
+        ],
+        [
+          "drain-end",
+          113296,
+          14631424,
+          3
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "steady",
+          "ordinal": 98895,
+          "wordOffsets": [
+            2311224,
+            2311542
+          ],
+          "omitted": 12788096,
+          "repeated": 12787968,
+          "next": 12788224,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            6,
+            0,
+            5,
+            0
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 38,
+          "lastLead": 2176,
+          "expired": 0,
+          "wideBefore": 0,
+          "wideAfter": 0,
+          "plan": {
+            "planFrame": 12787712,
+            "devices": 64,
+            "committed": 64,
+            "submittedLanes": 38
+          }
+        }
+      ]
+    },
+    {
+      "slot": "diagnostics",
+      "id": "diagnostics",
+      "verdict": "failed",
+      "hashes": {
+        "web-failed.bin.gz": "5c1163ef5ba6da63e50919f393730ecf3f78f4f112af8cdfccd20dc19c1a5365",
+        "web-failed.json": "2982358c149b6ae6139818506d3c5553bc7ae538a863c501dc16f0eff92da681"
+      },
+      "raw": "1c5e4b98b952eb02304906c481b835156fdb10a9d0cc1438a627cc351fea11d0",
+      "quanta": 14498,
+      "writes": 115972,
+      "start": 114688,
+      "cursor": 1970432,
+      "marks": [
+        [
+          "play",
+          2,
+          114944,
+          1
+        ],
+        [
+          "steady-start",
+          762,
+          212224,
+          1
+        ],
+        [
+          "steady-end",
+          13512,
+          1844224,
+          1
+        ],
+        [
+          "drain-end",
+          13606,
+          1856256,
+          1
+        ]
+      ],
+      "decoder": "rejected",
+      "events": [
+        {
+          "phase": "after-drain",
+          "ordinal": 14264,
+          "wordOffsets": [
+            723067,
+            723385
+          ],
+          "omitted": 1940480,
+          "repeated": 1940352,
+          "next": 1940608,
+          "frameLedgerDelta": [
+            0,
+            0,
+            -128,
+            0,
+            0
+          ],
+          "wallIntervalsMs": [
+            0,
+            5,
+            0,
+            5
+          ],
+          "sampleEvidence": "aggregate only",
+          "samePeakEnergySilentClips": true,
+          "expectedMissingFrames": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "earlyAccepted": 32,
+          "lastLead": 2048,
+          "expired": 0,
+          "wideBefore": 32,
+          "wideAfter": 0,
+          "plan": null
+        }
+      ]
+    }
+  ]
+}

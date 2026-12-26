@@ -1,0 +1,4162 @@
+{
+  "start": "2026-12-26T22:21:53.008Z",
+  "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+  "dist": {
+    "tree": "a8ba989ab7bad2b2545de1575f9caabbc1ea566ef2355f5211fe681aa843d635",
+    "assets": "f6ebbf116d77bdee39e2eb4aff31347ee6c7683a0d11bf9f28174edf61f8efc2",
+    "files": 328,
+    "entries": 287
+  },
+  "inputs": {
+    "run.mjs": "6c27b5b2fd605f82680f191ac21eb70522c031d41021a8d238698abdc1efaae1",
+    "observe.mjs": "343efea75df29da185332bca9e0465d11bfba0c8228745082d983dfd6c5cc95d",
+    "geometry.mjs": "3a3ce275a4ea34be4139131688c9f2e774f0758dafb17b232fd0ee146211b4cb",
+    "steps.mjs": "7e9745f1c06c418adf6472c3547a5a351bdff0e32dacc4817635a454115740ab"
+  },
+  "fixed": {
+    "static-distribution.mjs": "b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401",
+    "static-probe.mjs": "cd389f4e280a7d4875ec77347d0a99b552e49fcd09351efc15cf2eff1fe1a96d",
+    "torus.mjs": "a6f462544d1cb24acd18e95488221cac80573a5be21b7273df2e12faef33cf96",
+    "attached-frame.mjs": "a8b1fc67263b0656f20e0d5d97e8ceff79d574fd001609c697f707dcb589f1d1"
+  },
+  "launch": {
+    "channel": "chromium",
+    "headless": true,
+    "args": [
+      "--mute-audio",
+      "--use-mock-keychain",
+      "--autofill-server-url=about:blank"
+    ]
+  },
+  "node": "v26.14.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "playwright": "1.65.1",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "phase": "verified",
+  "inputsTrace": [
+    {
+      "name": "fullscreen-toggle",
+      "phase": "blur",
+      "geometry": [
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        }
+      ],
+      "hover": true,
+      "after": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 0,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      }
+    },
+    {
+      "name": "fullscreen-toggle",
+      "phase": "enter",
+      "geometry": [
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        }
+      ],
+      "hover": true,
+      "after": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      }
+    },
+    {
+      "name": "fullscreen-toggle",
+      "phase": "exit",
+      "geometry": [
+        {
+          "local": {
+            "point": [
+              1408.40625,
+              34
+            ],
+            "center": [
+              1408.40625,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 1384.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1432,
+              "bottom": 60,
+              "left": 1384.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1408,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 1440,
+              "height": 900,
+              "top": 0,
+              "right": 1440,
+              "bottom": 900,
+              "left": 0
+            },
+            "transform": "none",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1408,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "HTML",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1408,
+              34
+            ],
+            "center": [
+              1408.40625,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 1384.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1432,
+              "bottom": 60,
+              "left": 1384.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1408,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 1440,
+              "height": 900,
+              "top": 0,
+              "right": 1440,
+              "bottom": 900,
+              "left": 0
+            },
+            "transform": "none",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1408,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "HTML",
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "local": {
+            "point": [
+              1408.40625,
+              34
+            ],
+            "center": [
+              1408.40625,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 1384.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1432,
+              "bottom": 60,
+              "left": 1384.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1408,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 1440,
+              "height": 900,
+              "top": 0,
+              "right": 1440,
+              "bottom": 900,
+              "left": 0
+            },
+            "transform": "none",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1408,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "HTML",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1408,
+              34
+            ],
+            "center": [
+              1408.40625,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 1384.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1432,
+              "bottom": 60,
+              "left": 1384.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1408,
+              34
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 1440,
+              "height": 900,
+              "top": 0,
+              "right": 1440,
+              "bottom": 900,
+              "left": 0
+            },
+            "transform": "none",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1408,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "HTML",
+                false
+              ]
+            ]
+          }
+        }
+      ],
+      "hover": true,
+      "after": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "true",
+        "label": "Exit fullscreen"
+      }
+    },
+    {
+      "name": "fullscreen-toggle",
+      "phase": "reenter",
+      "geometry": [
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        },
+        {
+          "local": {
+            "point": [
+              1148.40625,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "host": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          },
+          "actual": {
+            "point": [
+              1148,
+              34
+            ],
+            "center": [
+              1148.40625,
+              34
+            ],
+            "viewport": [
+              1180,
+              740
+            ],
+            "box": {
+              "x": 1124.8125,
+              "y": 8,
+              "width": 47.1875,
+              "height": 52,
+              "top": 8,
+              "right": 1172,
+              "bottom": 60,
+              "left": 1124.8125
+            },
+            "id": "fullscreen-toggle",
+            "connected": true,
+            "unique": true,
+            "expected": true,
+            "enabled": true,
+            "visible": true,
+            "hit": "BUTTON",
+            "control": "fullscreen-toggle",
+            "direct": true,
+            "stack": [
+              [
+                "BUTTON",
+                "fullscreen-toggle"
+              ],
+              [
+                "CANVAS",
+                null
+              ],
+              [
+                "MAIN",
+                null
+              ],
+              [
+                "DIV",
+                null
+              ],
+              [
+                "BODY",
+                null
+              ],
+              [
+                "HTML",
+                null
+              ]
+            ]
+          },
+          "last": {
+            "point": [
+              1279,
+              121
+            ],
+            "viewport": [
+              1440,
+              900
+            ],
+            "box": {
+              "x": 131,
+              "y": 87,
+              "width": 1180,
+              "height": 740,
+              "top": 87,
+              "right": 1311,
+              "bottom": 827,
+              "left": 131
+            },
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "scale": [
+              1,
+              1
+            ],
+            "origin": "0px 0px",
+            "inverse": [
+              1148,
+              34
+            ],
+            "simple": true,
+            "connected": true,
+            "owner": true,
+            "identity": true,
+            "kind": "torus",
+            "status": "streaming",
+            "owners": {
+              "frames": 1,
+              "windows": 1
+            },
+            "sandbox": "allow-scripts",
+            "hit": true,
+            "element": "IFRAME",
+            "visible": true,
+            "stack": [
+              [
+                "IFRAME",
+                true
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ],
+              [
+                "SPAN",
+                false
+              ],
+              [
+                "DIV",
+                false
+              ]
+            ]
+          }
+        }
+      ],
+      "hover": true,
+      "after": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "phase": "guarded",
+      "guest": {
+        "clicks": [],
+        "blurs": 0,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      },
+      "host": {
+        "added": 1,
+        "removed": 0,
+        "attached": 1,
+        "closed": 0,
+        "requests": [],
+        "native": [],
+        "changes": [],
+        "errors": [],
+        "binding": [
+          "flow",
+          "iframe"
+        ],
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": false,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    },
+    {
+      "phase": "blur",
+      "guest": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      },
+      "host": {
+        "added": 1,
+        "removed": 0,
+        "attached": 1,
+        "closed": 0,
+        "requests": [
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": false,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "native": [],
+        "changes": [],
+        "errors": [],
+        "binding": [
+          "flow",
+          "iframe"
+        ],
+        "blur": {
+          "trusted": true,
+          "focused": true,
+          "active": true,
+          "target": true
+        },
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": false,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    },
+    {
+      "phase": "enter",
+      "guest": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "true",
+        "label": "Exit fullscreen"
+      },
+      "host": {
+        "added": 1,
+        "removed": 0,
+        "attached": 1,
+        "closed": 0,
+        "requests": [
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": false,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "native": [
+          {
+            "name": "requestFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "changes": [
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "errors": [],
+        "binding": [
+          "flow",
+          "iframe"
+        ],
+        "blur": {
+          "trusted": true,
+          "focused": true,
+          "active": true,
+          "target": true
+        },
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    },
+    {
+      "phase": "exit",
+      "guest": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "false",
+        "label": "Enter fullscreen"
+      },
+      "host": {
+        "added": 1,
+        "removed": 0,
+        "attached": 1,
+        "closed": 0,
+        "requests": [
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": false,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": false,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "native": [
+          {
+            "name": "requestFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "name": "exitFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "changes": [
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "errors": [],
+        "binding": [
+          "flow",
+          "iframe"
+        ],
+        "blur": {
+          "trusted": true,
+          "focused": true,
+          "active": true,
+          "target": true
+        },
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    },
+    {
+      "phase": "reenter",
+      "guest": {
+        "clicks": [
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          },
+          {
+            "trusted": true,
+            "active": true,
+            "focused": true,
+            "button": 0,
+            "protected": true
+          }
+        ],
+        "blurs": 1,
+        "enabled": false,
+        "owns": false,
+        "pressed": "true",
+        "label": "Exit fullscreen"
+      },
+      "host": {
+        "added": 1,
+        "removed": 0,
+        "attached": 1,
+        "closed": 0,
+        "requests": [
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": false,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": false,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "same": true,
+            "enabled": true,
+            "received": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            },
+            "checked": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "native": [
+          {
+            "name": "requestFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "name": "exitFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "name": "requestFullscreen",
+            "correct": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "changes": [
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "none",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                131,
+                87,
+                1180,
+                740
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          },
+          {
+            "trusted": true,
+            "state": {
+              "owners": {
+                "frames": 1,
+                "windows": 1
+              },
+              "selected": true,
+              "connected": true,
+              "original": true,
+              "streaming": true,
+              "current": "owner",
+              "active": true,
+              "focused": true,
+              "visible": true,
+              "viewport": [
+                1440,
+                900
+              ],
+              "bounds": [
+                0,
+                0,
+                1440,
+                900
+              ],
+              "registered": true,
+              "aborted": false,
+              "sandbox": "allow-scripts",
+              "allowFullscreen": false
+            }
+          }
+        ],
+        "errors": [],
+        "binding": [
+          "flow",
+          "iframe"
+        ],
+        "blur": {
+          "trusted": true,
+          "focused": true,
+          "active": true,
+          "target": true
+        },
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "pass": true,
+  "browser": "159.0.8154.6",
+  "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+  "navigations": 0,
+  "focusTarget": {
+    "point": [
+      20,
+      17
+    ],
+    "hit": true
+  },
+  "detached": true,
+  "final": {
+    "added": 1,
+    "removed": 1,
+    "attached": 1,
+    "closed": 1,
+    "requests": [
+      {
+        "same": true,
+        "enabled": true,
+        "received": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        },
+        "checked": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": false,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "same": true,
+        "enabled": true,
+        "received": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        },
+        "checked": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "same": true,
+        "enabled": false,
+        "received": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        },
+        "checked": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "same": true,
+        "enabled": true,
+        "received": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        },
+        "checked": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    ],
+    "native": [
+      {
+        "name": "requestFullscreen",
+        "correct": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "name": "exitFullscreen",
+        "correct": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "name": "requestFullscreen",
+        "correct": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "name": "exitFullscreen",
+        "correct": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": false,
+          "connected": true,
+          "original": true,
+          "streaming": false,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": false,
+          "aborted": true,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    ],
+    "changes": [
+      {
+        "trusted": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "trusted": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "none",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            131,
+            87,
+            1180,
+            740
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "trusted": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": true,
+          "connected": true,
+          "original": true,
+          "streaming": true,
+          "current": "owner",
+          "active": true,
+          "focused": true,
+          "visible": true,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            1440,
+            900
+          ],
+          "registered": true,
+          "aborted": false,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      },
+      {
+        "trusted": true,
+        "state": {
+          "owners": {
+            "frames": 1,
+            "windows": 1
+          },
+          "selected": false,
+          "connected": false,
+          "original": false,
+          "streaming": false,
+          "current": "none",
+          "active": true,
+          "focused": false,
+          "visible": false,
+          "viewport": [
+            1440,
+            900
+          ],
+          "bounds": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "registered": false,
+          "aborted": true,
+          "sandbox": "allow-scripts",
+          "allowFullscreen": false
+        }
+      }
+    ],
+    "errors": [],
+    "binding": [
+      "flow",
+      "iframe"
+    ],
+    "blur": {
+      "trusted": true,
+      "focused": true,
+      "active": true,
+      "target": true
+    },
+    "closing": {
+      "owners": {
+        "frames": 1,
+        "windows": 1
+      },
+      "selected": false,
+      "connected": true,
+      "original": true,
+      "streaming": false,
+      "current": "owner",
+      "active": true,
+      "focused": true,
+      "visible": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "bounds": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "registered": true,
+      "aborted": false,
+      "sandbox": "allow-scripts",
+      "allowFullscreen": false
+    },
+    "closedState": {
+      "owners": {
+        "frames": 1,
+        "windows": 1
+      },
+      "selected": false,
+      "connected": true,
+      "original": true,
+      "streaming": false,
+      "current": "owner",
+      "active": true,
+      "focused": true,
+      "visible": true,
+      "viewport": [
+        1440,
+        900
+      ],
+      "bounds": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "registered": false,
+      "aborted": true,
+      "sandbox": "allow-scripts",
+      "allowFullscreen": false
+    },
+    "state": {
+      "owners": {
+        "frames": 1,
+        "windows": 1
+      },
+      "selected": false,
+      "connected": false,
+      "original": false,
+      "streaming": false,
+      "current": "none",
+      "active": true,
+      "focused": false,
+      "visible": false,
+      "viewport": [
+        1440,
+        900
+      ],
+      "bounds": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "registered": false,
+      "aborted": true,
+      "sandbox": "allow-scripts",
+      "allowFullscreen": false
+    }
+  },
+  "muted": true,
+  "observed": true,
+  "served": 27,
+  "denied": 0,
+  "finished": "2026-12-26T22:21:57.404Z"
+}

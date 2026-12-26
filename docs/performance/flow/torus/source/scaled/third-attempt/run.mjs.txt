@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { observeTorus } from '../guard-compare/observe.mjs'
+import { journey } from '../guard-compare/journey.mjs'
+import { diagnose } from '../guard-compare/diagnose.mjs'
+import { observeDelivery } from './delivery.mjs'
+import { checkedStage } from './dispatch.mjs'
+
+const args = process.argv.slice(2)
+assert.equal(args.length,2,'Run in the Wubl checkout with W3_DIST W4_DIST')
+const labels = ['W3','W4']
+const dirs = args.map(dir => resolve(dir))
+const launch = { channel:'chromium', headless:true,
+  args:['--mute-audio','--use-mock-keychain','--autofill-server-url=about:blank'] }
+const expected = [
+  { tree:'7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921',
+    assets:'0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb' },
+  { tree:'ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a',
+    assets:'48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09' },
+]
+const digest = value => createHash('sha256').update(value).digest('hex')
+const fileHash = file => digest(readFileSync(file))
+
+function verify(dir,index) {
+  const paths = []
+  for (const entry of readdirSync(dir,{ recursive:true, withFileTypes:true })) {
+    assert.ok(entry.isDirectory() || entry.isFile(),'Unexpected file type')
+    if (entry.isFile()) paths.push(relative(dir,join(entry.parentPath,entry.name)).replaceAll('\\','/'))
+  }
+  const all = paths.sort().map(p => [p,fileHash(join(dir,p))])
+  const scripts = all.filter(([p]) => /\.(html|js|css|wasm)$/.test(p))
+  assert.equal(all.length,328)
+  assert.equal(scripts.length,287)
+  const tree = digest(JSON.stringify(all)), assets = digest(JSON.stringify(scripts))
+  assert.deepEqual({ tree,assets },expected[index])
+  return { label:labels[index], tree,assets,count:scripts.length,files:all.length }
+}
+
+const builds = dirs.map(verify)
+const fixtures = resolve('tests/e2e/fixtures')
+const inputs = {}
+for (const name of ['run.mjs','dispatch.mjs','geometry.mjs','routing.mjs','delivery.mjs','../guard-compare/observe.mjs',
+  '../guard-compare/journey.mjs','../guard-compare/torus-paired.mjs','../guard-compare/attached-frame.mjs',
+  '../guard-compare/diagnose.mjs']) inputs[name] = fileHash(join(import.meta.dirname,name))
+for (const name of ['static-distribution.mjs','static-probe.mjs']) inputs[name] = fileHash(join(fixtures,name))
+assert.equal(inputs['static-distribution.mjs'],'b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401')
+assert.equal(inputs['static-probe.mjs'],'cd389f4e280a7d4875ec77347d0a99b552e49fcd09351efc15cf2eff1fe1a96d')
+assert.equal(inputs['../guard-compare/journey.mjs'],'7b3d2b401709115cd7f8061e30f65f1a54f50404ac480cb1155b4829d9a09076')
+
+assert.equal(inputs['../guard-compare/observe.mjs'],'34a3f308a4762bd5512a38ee8dc55836ccef2df4eff4a40b84f6d087a1396b06')
+const local = createRequire(resolve('package.json'))
+const { chromium } = local('playwright')
+const { distribution } = await import(pathToFileURL(join(fixtures,'static-distribution.mjs')).href)
+const { observeStudio } = await import(pathToFileURL(join(fixtures,'static-probe.mjs')).href)
+const file = join(import.meta.dirname,'receipt-' + new Date().toISOString().replaceAll(':','-') + '.json')
+const report = { builds, node:process.version, playwright:local('playwright/package.json').version,
+  launch, inputs, startup:'Shift', placementFrames:4, hoverFrames:2, mouseDelayMs:40, cases:[], qualified:false }
+const save = (flag = 'w') => writeFileSync(file,JSON.stringify(report,null,2)+'\n',{ flag })
+
+async function openPage(context,host,dir,out) {
+  await host.fence(context)
+  const starter = host.url + '?starter'
+  await context.route(starter,route => {
+    const req = route.request()
+    if (req.url() !== starter || req.method() !== 'GET' || !req.isNavigationRequest() || req.frame().parentFrame()) {
+      host.denied.push('unexpected starter request')
+      return route.abort()
+    }
+    return route.fulfill({ path:join(dir,'index.html'),contentType:'text/html' })
+  })
+  await context.addInitScript(observeStudio)
+  await context.addInitScript({ content:'(' + observeDelivery + ')();\n(' + observeTorus + ')();' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(16000)
+  page.on('pageerror', e => out.errors.push(e.message))
+  page.on('crash', () => out.errors.push('page crashed'))
+  return page
+}
+
+async function run(index) {
+  const out = { engine:'chromium',build:labels[index],dispatch:index ? 'guarded' : 'deferred',
+    errors:[],pass:false,step:'launch' }
+  report.cases.push(out)
+  let host,browser,context,page,controls
+  try {
+    host = await distribution(dirs[index],'/')
+    browser = await chromium.launch(launch)
+    out.version = browser.version()
+    context = await browser.newContext({ viewport:{ width:1440,height:900 }, proxy:host.proxy, serviceWorkers:'block' })
+    page = await openPage(context,host,dirs[index],out)
+    out.step = 'navigation'
+    await page.goto(host.url + '?starter')
+    controls = checkedStage(page,out)
+    await journey(page,controls.stage,out.dispatch,out)
+    controls.verify()
+    out.muted = await page.evaluate(() => window.__staticProof.muted)
+    assert.equal(out.muted,true)
+    assert.deepEqual(out.errors,[])
+    assert.deepEqual(host.denied,[])
+    assert.deepEqual(verify(dirs[index],index),builds[index])
+    out.pass = true
+  } catch (e) {
+    out.error = e.message
+    out.trace = e.stack?.replaceAll(import.meta.dirname,'<probe>')
+    if (page && !page.isClosed()) {
+      out.diagnostic = await diagnose(page,out.lastControl).catch(error => ({ unavailable:error.message }))
+    }
+  } finally {
+    out.denied = host?.denied.length
+    out.refusals = host?.denied.slice()
+    save()
+    try { await controls?.release() } finally {
+      try { await context?.close() } finally { try { await browser?.close() } finally { host?.close() } }
+    }
+  }
+  console.log(out.build,out.step,out.pass ? 'PASS' : 'FAIL')
+  return out
+}
+
+save('wx')
+console.log(file)
+const before = await run(0)
+const after = await run(1)
+if (before.pass && after.pass) {
+  try {
+    assert.equal(before.version,after.version)
+    assert.deepEqual(before.state,after.state)
+    after.paired = report.qualified = true
+  } catch (e) { report.pairError = e.message }
+}
+save()
+if (!report.qualified) process.exitCode = 1

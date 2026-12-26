@@ -1,0 +1,665 @@
+kind,target,count,pair,arm,window,total,clean,dirty,invalid,incomplete,outside40,matched,matchedClean,matchedDirty,confirmedClean,repeatedlyDirty,unmatched,unmatchedTrials,issues,pointIssues,highestClean,firstHigherRepeatedDirty,mixedCounts,nonmonotoneCounts,gaps
+capacity,browser,16,AI,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AI,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,DI,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,16,DI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,DI,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,DI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,CI,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,CI,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AD,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,16,AD,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,CD,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,16,CD,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,AB,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AB,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AB,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AB,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,BC,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,BC,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,BC,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,BC,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,DE,D,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,64,,,
+capacity,browser,16,DE,E,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,,,16 32,,
+capacity,browser,16,DE,D,steady,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,,,64 96
+capacity,browser,16,DE,E,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,32,,16,,64 96
+capacity,browser,16,DF,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,DF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,DF,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,16,DF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,IW,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IW,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IM,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IM,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,IM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,EW,E,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,96,,16 32,,
+capacity,browser,16,EW,W,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,96,,,,
+capacity,browser,16,EW,E,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,96,,16,,
+capacity,browser,16,EW,W,steady,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,96,,,,
+capacity,browser,16,FM,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,16,FM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,16,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,16,FM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,16,AW,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AW,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AM,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AM,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,16,AE,A,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,16,AE,E,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,64,,16 32,,96
+capacity,browser,16,AE,A,steady,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,16,AE,E,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,64,,16,,96
+capacity,browser,16,AF,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AF,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,AF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CE,C,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,16,CE,E,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,64,,16 32,,96
+capacity,browser,16,CE,C,steady,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,16,CE,E,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,64,,16,,96
+capacity,browser,16,CF,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CF,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,16,CF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AI,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AI,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,DI,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,32,DI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,DI,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,DI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,CI,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,CI,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AD,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,32,AD,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,CD,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,64,,,
+capacity,browser,32,CD,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,AB,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AB,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AB,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AB,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,BC,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,BC,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,BC,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,BC,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,DE,D,fromStart,4,4,0,0,0,0,3,3,0,true,false,0,,0,,32,64,,,
+capacity,browser,32,DE,E,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,,,16 32,,
+capacity,browser,32,DE,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,DE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,16,,64 96
+capacity,browser,32,DF,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,DF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,DF,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,,,64 96
+capacity,browser,32,DF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,IW,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IW,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IM,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IM,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,IM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,EW,E,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,96,,16 32,,
+capacity,browser,32,EW,W,fromStart,4,4,0,0,0,0,3,3,0,true,false,0,,0,,96,,,,
+capacity,browser,32,EW,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,16,,
+capacity,browser,32,EW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,32,FM,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,32,FM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,32,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,32,FM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,32,AW,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AW,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AM,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AM,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,32,AE,A,fromStart,4,4,0,0,0,0,3,3,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AE,E,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,64,,16 32,,96
+capacity,browser,32,AE,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16,,96
+capacity,browser,32,AF,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AF,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,AF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CE,C,fromStart,4,4,0,0,0,0,3,3,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CE,E,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,64,,16 32,,96
+capacity,browser,32,CE,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16,,96
+capacity,browser,32,CF,C,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CF,C,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,CF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,browser,32,RI,R,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,32,RI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,32,RI,R,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,32,RI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,32,IP,I,fromStart,4,4,0,0,0,0,3,3,0,true,false,0,,0,,64,,,,
+capacity,browser,32,IP,P,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,,,32 64,,
+capacity,browser,32,IP,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,32,IP,P,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64
+capacity,browser,64,AI,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AI,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,DI,D,fromStart,4,0,3,1,0,1,3,0,3,false,true,1,4,0,,32,64,,,
+capacity,browser,64,DI,I,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,DI,D,steady,4,0,1,1,2,1,1,0,1,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,DI,I,steady,4,4,0,0,0,0,1,1,0,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,CI,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,CI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,CI,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,CI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AD,A,fromStart,4,3,1,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,64,AD,D,fromStart,4,0,3,1,0,1,3,0,3,false,true,1,4,0,,32,64,,,
+capacity,browser,64,AD,A,steady,4,3,1,0,0,0,1,1,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,64,AD,D,steady,4,0,1,1,2,1,1,0,1,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,CD,C,fromStart,4,3,1,0,0,0,3,3,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,64,CD,D,fromStart,4,0,3,1,0,1,3,0,3,false,true,1,4,0,,32,64,,,
+capacity,browser,64,CD,C,steady,4,3,1,0,0,0,1,1,0,false,false,1,4,0,,32,,64,,64 96
+capacity,browser,64,CD,D,steady,4,0,1,1,2,1,1,0,1,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,AB,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AB,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AB,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AB,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,BC,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,BC,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,BC,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,BC,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,DE,D,fromStart,4,0,3,1,0,1,3,0,3,false,true,1,4,0,,32,64,,,
+capacity,browser,64,DE,E,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,,,16 32,,
+capacity,browser,64,DE,D,steady,4,0,1,1,2,1,1,0,1,false,false,1,4,0,,32,,,,64 96
+capacity,browser,64,DE,E,steady,4,4,0,0,0,0,1,1,0,false,false,1,4,0,,32,,16,,64 96
+capacity,browser,64,DF,D,fromStart,4,0,3,1,0,1,2,0,2,false,false,2,3 4,0,,32,,,,64 96
+capacity,browser,64,DF,F,fromStart,4,3,0,1,0,1,2,2,0,false,false,2,3 4,0,,32,,64,,64 96
+capacity,browser,64,DF,D,steady,4,0,1,1,2,1,1,0,1,false,false,2,3 4,0,,32,,,,64 96
+capacity,browser,64,DF,F,steady,4,3,0,1,0,1,1,1,0,false,false,2,3 4,0,,32,,64,,64 96
+capacity,browser,64,IW,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IW,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IM,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IM,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,IM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,EW,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,16 32,,
+capacity,browser,64,EW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,64,EW,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,16,,
+capacity,browser,64,EW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,64,FM,F,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,96,,64,,
+capacity,browser,64,FM,M,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,3,0,,96,,,,
+capacity,browser,64,FM,F,steady,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,96,,64,,
+capacity,browser,64,FM,M,steady,4,4,0,0,0,0,3,3,0,false,false,1,3,0,,96,,,,
+capacity,browser,64,AW,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AW,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AM,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AM,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,96
+capacity,browser,64,AE,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 32,,96
+capacity,browser,64,AE,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,AE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16,,96
+capacity,browser,64,AF,A,fromStart,4,3,1,0,0,0,3,2,1,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,AF,F,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,AF,A,steady,4,3,1,0,0,0,3,2,1,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,AF,F,steady,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,CE,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,CE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 32,,96
+capacity,browser,64,CE,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64 96
+capacity,browser,64,CE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16,,96
+capacity,browser,64,CF,C,fromStart,4,3,1,0,0,0,3,2,1,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,CF,F,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,CF,C,steady,4,3,1,0,0,0,3,2,1,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,CF,F,steady,4,3,0,1,0,1,3,3,0,false,false,1,3,0,,32,,64,,64 96
+capacity,browser,64,RI,R,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,64,RI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,64,RI,R,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,64,RI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,64,PI,P,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32 64,,
+capacity,browser,64,PI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+capacity,browser,64,PI,P,steady,4,3,0,0,1,0,3,3,0,false,false,0,,0,,32,,64,,64
+capacity,browser,64,PI,I,steady,4,4,0,0,0,0,3,3,0,true,false,0,,0,,64,,,,
+capacity,browser,96,AI,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AI,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,DI,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,64,,,
+capacity,browser,96,DI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,DI,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,DI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,CI,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,CI,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AD,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AD,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,64,,,
+capacity,browser,96,AD,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AD,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,CD,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CD,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,64,,,
+capacity,browser,96,CD,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CD,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,AB,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AB,B,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AB,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AB,B,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,BC,B,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,BC,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,BC,B,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,BC,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,DE,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,64,,,
+capacity,browser,96,DE,E,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,,,16 32,,
+capacity,browser,96,DE,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,DE,E,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,16,,64 96
+capacity,browser,96,DF,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,DF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,DF,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,,,64 96
+capacity,browser,96,DF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,IW,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IW,W,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IW,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IW,W,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IM,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IM,M,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IM,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,IM,M,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,EW,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,16 32,,
+capacity,browser,96,EW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,96,EW,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,16,,
+capacity,browser,96,EW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,96,FM,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,96,FM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,96,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,,
+capacity,browser,96,FM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,,,
+capacity,browser,96,AW,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AW,W,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AW,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AW,W,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AM,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AM,M,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AM,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AM,M,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,,,96
+capacity,browser,96,AE,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AE,E,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 32,,96
+capacity,browser,96,AE,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AE,E,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16,,96
+capacity,browser,96,AF,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AF,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,AF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CE,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CE,E,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 32,,96
+capacity,browser,96,CE,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CE,E,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16,,96
+capacity,browser,96,CF,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CF,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,browser,96,CF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+sustained,browser,64,AI,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,AI,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,DI,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,,,,,
+sustained,browser,64,DI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,DI,D,steady,4,0,0,0,4,0,0,0,0,false,false,0,,0,,,,,,
+sustained,browser,64,DI,I,steady,4,4,0,0,0,0,0,0,0,false,false,0,,0,,,,,,
+sustained,browser,64,AD,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,,,
+sustained,browser,64,AD,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,,,,,
+sustained,browser,64,AD,A,steady,4,4,0,0,0,0,0,0,0,false,false,0,,0,,,,,,
+sustained,browser,64,AD,D,steady,4,0,0,0,4,0,0,0,0,false,false,0,,0,,,,,,
+capacity,desktop,16,AI,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,AI,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,DI,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,DI,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,CI,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,CI,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,16,AD,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,AD,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,CD,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CD,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,CD,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CD,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,16,AB,A,fromStart,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,,,32 64,,
+capacity,desktop,16,AB,B,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,32,,16 64,,64 96
+capacity,desktop,16,AB,A,steady,4,4,0,0,0,0,3,3,0,false,false,1,4,0,,,,32 64,,
+capacity,desktop,16,AB,B,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,32,,16 64,,64 96
+capacity,desktop,16,BC,B,fromStart,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,32,,16 64,,64 96
+capacity,desktop,16,BC,C,fromStart,4,3,1,0,0,0,3,2,1,false,false,1,4,0,,,,16 32 64,,
+capacity,desktop,16,BC,B,steady,4,3,0,1,0,1,3,3,0,false,false,1,4,0,,32,,16 64,,64 96
+capacity,desktop,16,BC,C,steady,4,3,1,0,0,0,3,2,1,false,false,1,4,0,,,,16 32 64,,
+capacity,desktop,16,DE,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,DE,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,DF,D,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,DF,D,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,64,32,,32
+capacity,desktop,16,DF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,16,IW,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,IW,W,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,IW,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,IW,W,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,IM,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,IM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,IM,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,16,IM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,EW,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,EW,W,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,EW,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,EW,W,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,FM,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,32 64,64,
+capacity,desktop,16,FM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,64,
+capacity,desktop,16,FM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,AW,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AW,W,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,AW,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AW,W,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,16,AM,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AM,M,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,AM,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AM,M,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,16,AE,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,AE,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,AF,A,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AF,A,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,AF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,16,CE,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,CE,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,16,CF,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CF,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,16,CF,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,16,CF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,32,AI,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AI,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,AI,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AI,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,DI,D,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DI,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,DI,D,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DI,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,CI,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CI,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,CI,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CI,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,32,AD,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AD,D,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,AD,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AD,D,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,CD,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CD,D,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,CD,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CD,D,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,32,AB,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32 64,,
+capacity,desktop,32,AB,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,32,AB,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32 64,,
+capacity,desktop,32,AB,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,32,BC,B,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,32,BC,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,BC,B,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,32,BC,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,DE,D,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,DE,D,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,DF,D,fromStart,4,2,2,0,0,0,3,2,1,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DF,F,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,DF,D,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,64,32,,32
+capacity,desktop,32,DF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,32,IW,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,IW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,IW,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,IW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,IM,I,fromStart,4,3,1,0,0,0,3,2,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,IM,M,fromStart,4,2,1,0,1,0,3,2,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,IM,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,96
+capacity,desktop,32,IM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,EW,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,EW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,EW,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,EW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,FM,F,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,96,,32 64,64,
+capacity,desktop,32,FM,M,fromStart,4,2,1,0,1,0,3,2,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,64,
+capacity,desktop,32,FM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,AW,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,AW,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,32,AM,A,fromStart,4,3,1,0,0,0,3,2,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AM,M,fromStart,4,2,1,0,1,0,3,2,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,AM,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,32,AE,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,AE,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,AF,A,fromStart,4,3,1,0,0,0,3,2,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AF,F,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AF,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,AF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,32,CE,C,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CE,E,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,CE,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CE,E,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,32,CF,C,fromStart,4,3,1,0,0,0,3,3,0,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CF,F,fromStart,4,3,0,0,1,0,3,3,0,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,32,CF,C,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,32,CF,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64 96
+capacity,desktop,32,RI,R,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64
+capacity,desktop,32,RI,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,
+capacity,desktop,32,RI,R,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,32,,64,,64
+capacity,desktop,32,RI,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,
+capacity,desktop,32,IP,I,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,64,,32,32,
+capacity,desktop,32,IP,P,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,,,32 64,,
+capacity,desktop,32,IP,I,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32,,
+capacity,desktop,32,IP,P,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,,,32 64,,
+capacity,desktop,64,AI,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,AI,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,DI,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,DI,D,steady,4,0,3,0,1,0,3,0,3,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DI,I,steady,4,4,0,0,0,0,3,3,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,CI,C,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,16 32 64,,
+capacity,desktop,64,CI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,CI,C,steady,4,1,1,0,2,0,2,1,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,64,CI,I,steady,4,4,0,0,0,0,2,2,0,false,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,64,AD,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AD,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,AD,A,steady,4,3,1,0,0,0,3,3,0,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AD,D,steady,4,0,3,0,1,0,3,0,3,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,CD,C,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,16 32 64,,
+capacity,desktop,64,CD,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,CD,C,steady,4,1,1,0,2,0,2,1,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,64,CD,D,steady,4,0,3,0,1,0,2,0,2,false,false,0,,0,,16,,32,,32 64 96
+capacity,desktop,64,AB,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32 64,,
+capacity,desktop,64,AB,B,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,64,AB,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,,,32 64,,
+capacity,desktop,64,AB,B,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,64,BC,B,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,64,BC,C,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,16 32 64,,
+capacity,desktop,64,BC,B,steady,4,3,1,0,0,0,2,2,0,false,false,0,,0,,32,,16 64,,64 96
+capacity,desktop,64,BC,C,steady,4,1,1,0,2,0,2,1,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,64,DE,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DE,E,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,DE,D,steady,4,0,3,0,1,0,3,0,3,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DE,E,steady,4,3,1,0,0,0,3,2,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,DF,D,fromStart,4,0,4,0,0,0,4,0,4,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DF,F,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,DF,D,steady,4,0,3,0,1,0,3,0,3,false,true,0,,0,,16,64,32,,32
+capacity,desktop,64,DF,F,steady,4,2,2,0,0,0,3,2,1,false,false,0,,0,,32,,64,,64 96
+capacity,desktop,64,IW,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,IW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,IW,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,IW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,IM,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,IM,M,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,IM,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,96
+capacity,desktop,64,IM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,EW,E,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,EW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,EW,E,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,EW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,FM,F,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,96,,32 64,64,
+capacity,desktop,64,FM,M,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,FM,F,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,96,,64,64,
+capacity,desktop,64,FM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,AW,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AW,W,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,AW,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AW,W,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,16 96,16,96
+capacity,desktop,64,AM,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AM,M,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,AM,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,64,AE,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AE,E,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,AE,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AE,E,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,AF,A,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AF,F,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AF,A,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,AF,F,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,32,,64,,64 96
+capacity,desktop,64,CE,C,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,16 32 64,,
+capacity,desktop,64,CE,E,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,CE,C,steady,4,1,1,0,2,0,2,1,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,64,CE,E,steady,4,3,1,0,0,0,2,2,0,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,64,CF,C,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,16 32 64,,
+capacity,desktop,64,CF,F,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,16,,32 64,,32 64 96
+capacity,desktop,64,CF,C,steady,4,1,1,0,2,0,2,1,1,false,false,0,,0,,,,16 32 64,,
+capacity,desktop,64,CF,F,steady,4,2,2,0,0,0,2,1,1,false,false,0,,0,,32,,64,,64 96
+capacity,desktop,64,RI,R,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64
+capacity,desktop,64,RI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,
+capacity,desktop,64,RI,R,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64,,64
+capacity,desktop,64,RI,I,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,
+capacity,desktop,64,PI,P,fromStart,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,32 64,,
+capacity,desktop,64,PI,I,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,64,,32,32,
+capacity,desktop,64,PI,P,steady,4,1,0,0,3,0,1,1,0,false,false,0,,0,,,,32 64,,
+capacity,desktop,64,PI,I,steady,4,4,0,0,0,0,1,1,0,false,false,0,,0,,,,32,,
+capacity,desktop,96,AI,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,AI,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,DI,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,DI,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,CI,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CI,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,CI,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CI,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32,,32 64 96
+capacity,desktop,96,AD,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AD,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,AD,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AD,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,CD,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CD,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,CD,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CD,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32,,32 64 96
+capacity,desktop,96,AB,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,32 64,,
+capacity,desktop,96,AB,B,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,16 64,,64 96
+capacity,desktop,96,AB,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,32 64,,
+capacity,desktop,96,AB,B,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,16 64,,64 96
+capacity,desktop,96,BC,B,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,16 64,,64 96
+capacity,desktop,96,BC,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,BC,B,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,32,,16 64,,64 96
+capacity,desktop,96,BC,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,DE,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DE,E,fromStart,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,DE,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DE,E,steady,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,DF,D,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,DF,D,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,64,32,,32
+capacity,desktop,96,DF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,desktop,96,IW,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,IW,W,fromStart,4,2,2,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 96,16,96
+capacity,desktop,96,IW,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,IW,W,steady,4,2,2,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 96,16,96
+capacity,desktop,96,IM,I,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,IM,M,fromStart,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,IM,I,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,64,,32,32,96
+capacity,desktop,96,IM,M,steady,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,EW,E,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,96,EW,W,fromStart,4,2,2,0,0,0,4,2,2,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,96,EW,E,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,32,,64 96,,64 96
+capacity,desktop,96,EW,W,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,64,,16 96,16,96
+capacity,desktop,96,FM,F,fromStart,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,32 64,64,
+capacity,desktop,96,FM,M,fromStart,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,FM,F,steady,4,4,0,0,0,0,4,4,0,true,false,0,,0,,96,,64,64,
+capacity,desktop,96,FM,M,steady,4,3,1,0,0,0,4,3,1,false,false,0,,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,AW,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AW,W,fromStart,4,2,2,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 96,16,96
+capacity,desktop,96,AW,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AW,W,steady,4,2,2,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,64,,16 96,16,96
+capacity,desktop,96,AM,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AM,M,fromStart,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,AM,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AM,M,steady,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64 96,,32 64 96
+capacity,desktop,96,AE,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AE,E,fromStart,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,AE,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AE,E,steady,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,AF,A,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AF,A,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,AF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+capacity,desktop,96,CE,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CE,E,fromStart,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,CE,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CE,E,steady,4,3,1,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64 96,,64 96
+capacity,desktop,96,CF,C,fromStart,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CF,F,fromStart,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,16,,32 64,,32 64 96
+capacity,desktop,96,CF,C,steady,4,0,0,4,0,4,0,0,0,false,false,4,1 2 3 4,0,,,,16 32 64,,
+capacity,desktop,96,CF,F,steady,4,4,0,0,0,0,0,0,0,false,false,4,1 2 3 4,0,,32,,64,,64 96
+sustained,desktop,64,AI,A,fromStart,4,0,3,0,1,0,2,0,2,false,false,0,,0,,,,,,
+sustained,desktop,64,AI,I,fromStart,4,1,2,0,1,0,2,1,1,false,false,0,,0,,,,64,,
+sustained,desktop,64,AI,A,steady,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,64,,
+sustained,desktop,64,AI,I,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,,,64,,
+sustained,desktop,64,DI,D,fromStart,4,0,4,0,0,0,3,0,3,false,true,0,,0,,,,,,
+sustained,desktop,64,DI,I,fromStart,4,1,2,0,1,0,3,1,2,false,false,0,,0,,,,64,,
+sustained,desktop,64,DI,D,steady,4,0,4,0,0,0,4,0,4,false,true,0,,0,,,,,,
+sustained,desktop,64,DI,I,steady,4,2,2,0,0,0,4,2,2,false,false,0,,0,,,,64,,
+sustained,desktop,64,AD,A,fromStart,4,0,3,0,1,0,3,0,3,false,true,0,,0,,,,,,
+sustained,desktop,64,AD,D,fromStart,4,0,4,0,0,0,3,0,3,false,true,0,,0,,,,,,
+sustained,desktop,64,AD,A,steady,4,1,3,0,0,0,4,1,3,false,true,0,,0,,,,64,,
+sustained,desktop,64,AD,D,steady,4,0,4,0,0,0,4,0,4,false,true,0,,0,,,,,,

@@ -1,0 +1,271 @@
+[
+  {
+    "file": "profile/2026-12-26T10-41-50.695Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:41:50.695Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/fixtures/flow.mjs": "5e8582a9a2c254783286cdeb66e01f4bd656bbaa64b6fedf616a2bb54c42ed6c",
+      "tests/e2e/fixtures/modules.mjs": "39bb56756834329934b6f15cee3e6895242fa90517c1ef4bdb1273aa65ec1fba",
+      "tests/coverage/web-modules.mjs": "92798a6b815b2a2bf80f4cb2d5968387a3fae31e5e54e2c91312cb38f67dd2a4",
+      "tests/coverage/web-controls.mjs": "62e1022dceec21503e8e1782ed897e5da34cf22a5ad49f52c88d5eed9a374a1f",
+      "tests/coverage/web-torus.mjs": "464f27a4378ccb1661f5f86b895f76d5d674f6e6aebb6701fbd448eee341d276",
+      "tests/coverage/web-torus-gestures.mjs": "4f40a688f2b1d22f456707b5cf35d83ea3092c895b6c124ade8324c26d46eb1d",
+      "tests/coverage/web-prism.mjs": "3f64cf201c63a779b51080386f9dd229d2710b099a8e27ceb6f3641ee1b216f8"
+    },
+    "mode": "web-modules",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 2.795285041,
+          "scripts": 0
+        },
+        {
+          "name": "web-modules",
+          "status": 0,
+          "seconds": 34.011237667,
+          "scripts": 20
+        },
+        {
+          "name": "controls-flow",
+          "status": 0,
+          "seconds": 13.759392417000003,
+          "scripts": 20
+        }
+      ],
+      "guestScripts": 22
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-43-04.573Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:43:04.573Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/torus.mjs": "dfa1b59f6f9dcc83b13624e58541c134a0640316c44e8fd85ce844ed9080c75d",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 7.168138957999999,
+          "scripts": 0
+        }
+      ],
+      "guestScripts": 0
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-43-24.763Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:43:24.763Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/torus.mjs": "937133e95855b7fca53500ad040b3071d967362ce1418f3e10918d1fd1987baf",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 2.946462,
+          "scripts": 0
+        }
+      ],
+      "guestScripts": 0
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-44-32.929Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:44:32.929Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/torus.mjs": "c8dac41241bc38a299053dcc298ec83036deeba8bc4eda22a63c29189175ccb0",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 4.6010209159999995,
+          "scripts": 0
+        }
+      ],
+      "guestScripts": 0
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-45-06.009Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:45:06.009Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/torus.mjs": "82ad18522b12796fded06b873473106a1e91d591ce768c80b0a5fa12c7d8c4ec",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 4.602566083000001,
+          "scripts": 0
+        }
+      ],
+      "guestScripts": 0
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-45-18.391Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:45:18.391Z",
+    "assets": "8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "4d1b5c3c98178d58642584e039732d5b9a89f29191026b08b6a0504bfcf26051",
+      "scripts/coverage/web-journeys.mjs": "3f82e135e972734293790149e6d9664b5d47a04295d0c99c107c8b2f3533a7c0",
+      "scripts/coverage/web-profile.mjs": "d91272eef3abb62818195cdd20272e0a519372be2646b34436bbd591444214d0",
+      "tests/e2e/torus.mjs": "a7a15eeaffbffb91227ee227c00c5a97eb7a925a8c0bffc87118aeff61891855",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 4.572598666999999,
+          "scripts": 0
+        }
+      ],
+      "guestScripts": 0
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-46-52.778Z.txt",
+    "exitCode": 1,
+    "timeUtc": "2026-12-26T10:46:52.778Z",
+    "assets": "55f1a3a30e9354f9dc41fd1248794eeb5dee5803770618b6a24c58749f14996b",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "af232833e5912ca02d8d10c5ce78b418e809b5cb",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "e11f8ba81f41b74d11a8bcd347237a8521e1afb2a1e2201c8bf9fd2cf45dfa6e",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "016545d6f3247260d6b9858c22f2af653d9e21af89af323115c3dfc795447fc8",
+      "scripts/coverage/web-journeys.mjs": "7f9e8c7072fb04890c670a448c42ec8391586b6aac6527b91509efed409cc11e",
+      "scripts/coverage/web-profile.mjs": "2513a36fb52f5a41dbb1528578283cb237290c40feadab3bafbde49d39efc196",
+      "tests/e2e/torus.mjs": "dfa1b59f6f9dcc83b13624e58541c134a0640316c44e8fd85ce844ed9080c75d",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 1,
+          "seconds": 18.794489334,
+          "scripts": 0
+        },
+        {
+          "name": "controls-torus",
+          "status": 0,
+          "seconds": 16.874766166999997,
+          "scripts": 13
+        }
+      ],
+      "guestScripts": 12
+    }
+  },
+  {
+    "file": "profile/2026-12-26T10-48-12.136Z.txt",
+    "exitCode": 0,
+    "timeUtc": "2026-12-26T10:48:12.136Z",
+    "assets": "55f1a3a30e9354f9dc41fd1248794eeb5dee5803770618b6a24c58749f14996b",
+    "base": "81748594207bc90dd94021ddac05911f2245bc6f",
+    "harnessHead": "2501e24d964a7ec61998a8d271a17744dc01bd29",
+    "harnessFileHashes": {
+      "tests/e2e/fixtures/torus.mjs": "a6f462544d1cb24acd18e95488221cac80573a5be21b7273df2e12faef33cf96",
+      "apps/studio/test/preview.mjs": "e7e8fc5756f3ba885a88520be22a39ad09dbdd53450fe1fc158ec7a9eed8a524",
+      "scripts/coverage/web-cdp.mjs": "016545d6f3247260d6b9858c22f2af653d9e21af89af323115c3dfc795447fc8",
+      "scripts/coverage/web-journeys.mjs": "7f9e8c7072fb04890c670a448c42ec8391586b6aac6527b91509efed409cc11e",
+      "scripts/coverage/web-profile.mjs": "2513a36fb52f5a41dbb1528578283cb237290c40feadab3bafbde49d39efc196",
+      "tests/e2e/torus.mjs": "dfa1b59f6f9dcc83b13624e58541c134a0640316c44e8fd85ce844ed9080c75d",
+      "tests/e2e/torus-sequence.mjs": "a8ba38815691c4e6f4c4a33141815673815b526bbc9706110a73ce2d26811e7b"
+    },
+    "mode": "torus",
+    "node": "v26.14.0",
+    "receipt": {
+      "results": [
+        {
+          "name": "torus",
+          "status": 0,
+          "seconds": 33.002180459,
+          "scripts": 13
+        },
+        {
+          "name": "controls-torus",
+          "status": 0,
+          "seconds": 16.19465625,
+          "scripts": 13
+        }
+      ],
+      "guestScripts": 12
+    }
+  }
+]

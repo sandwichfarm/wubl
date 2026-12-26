@@ -1,0 +1,5 @@
+target,count,priority,appGain,appMargin,appCoverage,appP99,appP01,capacityPreserved,sustainedDirection,applicationCPU,routeMainGain,routeTotalPreserved,routeMargin,routeCoverage,routeP99,routeP01,routePoint,practicalRoute
+browser,64,primary,unverified,not-met,not-met,not-met,met,met,unverified,not-met,unverified,unverified,not-met,met,not-met,met,not-met,not-met
+browser,32,secondary,unverified,not-met,met,not-met,not-met,,,,unverified,unverified,met,met,met,met,unverified,
+desktop,64,primary,unverified,not-met,not-met,met,met,met,unverified,not-met,unverified,unverified,unverified,unverified,met,met,unverified,unverified
+desktop,32,secondary,unverified,not-met,not-met,not-met,met,,,,unverified,unverified,not-met,not-met,met,met,not-met,

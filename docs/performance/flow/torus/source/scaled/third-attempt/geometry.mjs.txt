@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+
+// Both functions run in their own document. No control is focused, scrolled or clicked here.
+function guestGeometry(element, args) {
+  const box = element.getBoundingClientRect()
+  const center = [box.left + box.width / 2, box.top + box.height / 2]
+  const [x, y] = args.point ?? center
+  const css = getComputedStyle(element)
+  const hit = document.elementFromPoint(x, y)
+  const control = hit?.closest('button,input')
+  const ids = [...document.querySelectorAll('[data-testid]')].filter(el => el.dataset.testid === args.name)
+  const input = args.name === 'triangles'
+  return {
+    point:[x,y], center, viewport:[innerWidth,innerHeight], box:box.toJSON(),
+    id:element.dataset.testid, connected:element.isConnected,
+    unique:ids.length === 1 && ids[0] === element,
+    expected:input ? element instanceof HTMLInputElement && element.type === 'range' :
+      element instanceof HTMLButtonElement,
+    enabled:!element.matches(':disabled') && !element.closest('[inert],[aria-disabled="true"]'),
+    visible:element.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true }) &&
+      css.pointerEvents !== 'none' && box.width > 0 && box.height > 0,
+    hit:hit?.tagName ?? null, control:control?.dataset.testid ?? null,
+    direct:control === element && element.contains(hit) &&
+      x >= box.left && x < box.right && y >= box.top && y < box.bottom,
+    stack:document.elementsFromPoint(x,y).slice(0,6).map(el => [el.tagName,el.getAttribute('data-testid')]),
+  }
+}
+
+function parentGeometry(node, args) {
+  const box = node.getBoundingClientRect()
+  const css = getComputedStyle(node)
+  const m = new DOMMatrixReadOnly(css.transform === 'none' ? undefined : css.transform)
+  const [w,h] = args.viewport
+  const sx = box.width / w, sy = box.height / h
+  const x = Math.round(box.left + args.center[0] * sx)
+  const y = Math.round(box.top + args.center[1] * sy)
+  const top = document.elementFromPoint(x,y)
+  const hit = top === node && x >= box.left && x < box.right && y >= box.top && y < box.bottom
+  const owner = window.__wubl.studio.frameOf(args.id)
+  const info = window.__wubl.studio.deviceInfo(args.id)
+  return {
+    point:[x,y], viewport:[innerWidth,innerHeight], box:box.toJSON(),
+    transform:css.transform, scale:[sx,sy], origin:css.transformOrigin,
+    inverse:[(x-box.left)/sx, (y-box.top)/sy],
+    // Studio lays out an undecorated frame at its declared size with a positive scale.
+    simple:m.is2D && m.b === 0 && m.c === 0 && m.a > 0 && m.d > 0 &&
+      w === node.offsetWidth && h === node.offsetHeight && w === node.clientWidth && h === node.clientHeight &&
+      node.clientLeft === 0 && node.clientTop === 0 &&
+      Math.abs(m.a-sx) < 0.0001 && Math.abs(m.d-sy) < 0.0001,
+    connected:node.isConnected && !!node.contentWindow, owner:node === owner,
+    id:node.dataset.instance, kind:info?.kind, status:info?.status, owners:window.__torusOwners(),
+    sandbox:node.getAttribute('sandbox'), hit, element:top?.tagName ?? null,
+    visible:node.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true }) &&
+      css.pointerEvents !== 'none' && !node.closest('[inert]') && box.width > 0 && box.height > 0,
+    stack:document.elementsFromPoint(x,y).slice(0,6).map(el => [el.tagName,el.getAttribute('data-instance')]),
+  }
+}
+
+function requireGuest(g,name) {
+  assert.equal(g.id,name,'Control identity changed')
+  assert.ok(g.connected && g.unique && g.expected && g.enabled && g.visible, 'Control is not actionable')
+  assert.ok(g.direct, 'Guest point is covered, clipped or outside the intended control')
+}
+
+function requireParent(h,id) {
+  assert.ok(h.connected && h.owner && h.id === id && h.kind === 'torus', 'Torus owner changed')
+  assert.deepEqual(h.owners,{ frames:1, windows:1 })
+  assert.equal(h.sandbox,'allow-scripts')
+  assert.ok(h.simple && h.visible, 'Frame is hidden, inert or has unsupported geometry')
+  assert.ok(h.hit, 'Host point is covered or outside the Torus frame')
+}
+
+// Check again at the actual rounded host coordinate, including its inverse inside the guest.
+// Both computations use the displayed size, not the untransformed Playwright element box.
+export async function inspectPosition(binding, target, step) {
+  const { node, id, live } = binding
+  const sample = {}
+  step.geometry.push(sample)
+  live()
+  const first = sample.local = await target.evaluate(guestGeometry,{ name:step.name })
+  requireGuest(first,step.name)
+  const args = { id, center:first.center, viewport:first.viewport }
+  const host = sample.host = await node.evaluate(parentGeometry,args)
+  requireParent(host,id)
+  const actual = sample.actual = await target.evaluate(guestGeometry,{ name:step.name, point:host.inverse })
+  requireGuest(actual,step.name)
+  assert.deepEqual(actual.viewport,first.viewport,'Guest viewport moved')
+  assert.deepEqual(actual.center,first.center,'Control moved before dispatch')
+  const last = sample.last = await node.evaluate(parentGeometry,args)
+  requireParent(last,id)
+  assert.deepEqual(last.box,host.box,'Host geometry changed')
+  assert.deepEqual(last.point,host.point,'Host point changed')
+  live()
+  return last.point
+}

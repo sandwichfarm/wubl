@@ -1,0 +1,69 @@
+id,kind,target,modules,arm,trial,observation,mountStreaming,mountStarved,mountLoading,mountStopped,finalStreaming,peak,silentTracks,xruns,record,sha256
+capacity-browser-64-1-E,capacity,browser,64,E,1,admission,60,0,0,4,,,,,capacity-browser-64-1-E/raw.jsonl,4469261d5990a17d29ca62ce34ea556e4a3b9cc822592326ed02c0061628cda3
+capacity-desktop-64-1-E,capacity,desktop,64,E,1,admission,62,0,0,2,,,,,capacity-desktop-64-1-E/raw.jsonl,f1f1d9fca39480789cc6c7b6b09334948dd196a28b8cc651aa26afba2e248caf
+capacity-browser-96-1-A,capacity,browser,96,A,1,silent output,96,0,0,0,1,0,48,192816,capacity-browser-96-1-A/raw.jsonl,5351c00f2b342849eeb3e6960f24856f43aa7031d350ab5e758814d0df99a0d0
+capacity-browser-96-1-B,capacity,browser,96,B,1,silent output,96,0,0,0,11,0,48,182832,capacity-browser-96-1-B/raw.jsonl,778ce9990abdf91f7e08d70f328178ac20a0f9f146cb9f8a31b2d0e65c202347
+capacity-browser-96-1-C,capacity,browser,96,C,1,silent output,96,0,0,0,4,0,48,208384,capacity-browser-96-1-C/raw.jsonl,9514815d79fa0cf72d97d54d203e0ec5108d603e90a95d9311b5ae8de2e8c94b
+capacity-browser-96-1-D,capacity,browser,96,D,1,silent output,96,0,0,0,3,0,48,45184,capacity-browser-96-1-D/raw.jsonl,b12f69df8c484c662dde82650f4738f5f2f16797a85df68451d4249087d3c110
+capacity-browser-96-1-E,capacity,browser,96,E,1,admission,61,0,0,35,,,,,capacity-browser-96-1-E/raw.jsonl,a473850287b3246f530e65f8632b62ac02d51365548d875be32785b1a549521e
+capacity-browser-96-1-F,capacity,browser,96,F,1,mixed observation,96,0,0,0,96,0.0614408403635025,0,0,capacity-browser-96-1-F/raw.jsonl,48f83ad356284987b51c38989452de90e2851f94fae65d2274a0cf0e63d71714
+capacity-desktop-96-1-A,capacity,desktop,96,A,1,silent output,96,0,0,0,14,0,48,157440,capacity-desktop-96-1-A/raw.jsonl,0dcd769e5b52b8c53f4bbeaa3e1df42805179bb501870ae439f6c7061e2f0787
+capacity-desktop-96-1-B,capacity,desktop,96,B,1,silent output,96,0,0,0,20,0,48,145392,capacity-desktop-96-1-B/raw.jsonl,f484800e48a3b791f74e1dcd0cc2753e6c37fffc44348f644ab1ad2db1d2f87e
+capacity-desktop-96-1-C,capacity,desktop,96,C,1,readiness,25,71,0,0,,,,,capacity-desktop-96-1-C/raw.jsonl,e23af7cbef261c4845e2c88660ccb123ffc717ecc276a0641f7c6e9c8b0423b8
+capacity-desktop-96-1-D,capacity,desktop,96,D,1,readiness,40,56,0,0,,,,,capacity-desktop-96-1-D/raw.jsonl,c39c6ba7750b089dbfa4ea2af7c691bc947755fdd05146e091a5cf752bb07190
+capacity-desktop-96-1-E,capacity,desktop,96,E,1,admission,61,0,0,35,,,,,capacity-desktop-96-1-E/raw.jsonl,ba47d0ae8076cdfbbc2794bbd34b6c51f495a960ec6e27ad2cce0cde4277dbbc
+capacity-desktop-96-1-F,capacity,desktop,96,F,1,mixed observation,96,0,0,0,96,0.061440858989953995,0,0,capacity-desktop-96-1-F/raw.jsonl,437db0e080de02ca5d8cdf9ae15a139c04dcc35a674b82cb3ae3c7692166ed85
+capacity-browser-64-2-E,capacity,browser,64,E,2,admission,60,0,0,4,,,,,capacity-browser-64-2-E/raw.jsonl,f2c038fd38fd8b173417d6b45911327fec09305068f85f26d74c7521354a9793
+capacity-desktop-64-2-E,capacity,desktop,64,E,2,admission,61,0,0,3,,,,,capacity-desktop-64-2-E/raw.jsonl,bd66ae899cdbff1442342326cf03063b58ea1277d43367f95a3f4d03759cda0f
+capacity-browser-96-2-F,capacity,browser,96,F,2,mixed observation,96,0,0,0,96,0.0614408403635025,0,0,capacity-browser-96-2-F/raw.jsonl,15dacf6cf8cfbd3bd263828be61466cff221b3784ca56c5e57392ea529425e36
+capacity-browser-96-2-E,capacity,browser,96,E,2,admission,61,0,0,35,,,,,capacity-browser-96-2-E/raw.jsonl,5820192b5a58a2773432fb48912c34175b00280e68d47be09cc1b1083071de18
+capacity-browser-96-2-D,capacity,browser,96,D,2,silent output,96,0,0,0,3,0,48,45120,capacity-browser-96-2-D/raw.jsonl,03f3f32c904a26044e37e14a0d160b631dbfd42ce951d475c4354793b62b4dcd
+capacity-browser-96-2-C,capacity,browser,96,C,2,silent output,96,0,0,0,3,0,48,166167,capacity-browser-96-2-C/raw.jsonl,fd2e00f39f22620ca254770ee1a4e9c8bd1d169f099ffb23012b7d626fddc8e6
+capacity-browser-96-2-B,capacity,browser,96,B,2,silent output,96,0,0,0,4,0,48,187248,capacity-browser-96-2-B/raw.jsonl,1ea2f605b765dd95ed8e39c1fcbfc0ffc23ee5d645a52487df80b60df70f9706
+capacity-browser-96-2-A,capacity,browser,96,A,2,silent output,96,0,0,0,0,0,48,192048,capacity-browser-96-2-A/raw.jsonl,4abdeddb61ac6a4a3ec48296029c56ec94c757993b686bb49e0dfcda18467ade
+capacity-desktop-96-2-F,capacity,desktop,96,F,2,mixed observation,96,0,0,0,96,0.061440858989953995,0,0,capacity-desktop-96-2-F/raw.jsonl,76a97fd53775c3e99da124f3468b94006b7667f3c9262662f284bc2376775283
+capacity-desktop-96-2-E,capacity,desktop,96,E,2,admission,62,0,0,34,,,,,capacity-desktop-96-2-E/raw.jsonl,620753a3655f046684d58e74cbe3e2ae2fe42cb8f1b9e2911f3f811ec2f4c07e
+capacity-desktop-96-2-D,capacity,desktop,96,D,2,readiness,42,54,0,0,,,,,capacity-desktop-96-2-D/raw.jsonl,ee2dd561b54b5f6f97ddf674ec9f25373880745bad6f72309a84922e5b00470a
+capacity-desktop-96-2-C,capacity,desktop,96,C,2,readiness,31,65,0,0,,,,,capacity-desktop-96-2-C/raw.jsonl,5a38bd97b5307f4b4acb71a8a9689dafd6291b00f93c83244680f2a53d66c9a5
+capacity-desktop-96-2-B,capacity,desktop,96,B,2,silent output,96,0,0,0,26,0,48,145728,capacity-desktop-96-2-B/raw.jsonl,910a76f3878990e5e1582cc0d143ed0d57d26b227c70b0840c4fd99b0fe50344
+capacity-desktop-96-2-A,capacity,desktop,96,A,2,silent output,96,0,0,0,24,0,48,150720,capacity-desktop-96-2-A/raw.jsonl,9557f24778d4abcf620fee89cc22d35416c853839d014410c0d5c979bd10c585
+capacity-browser-64-3-E,capacity,browser,64,E,3,admission,61,0,0,3,,,,,capacity-browser-64-3-E/raw.jsonl,4eb4fe2e2eb1d6ab2980b4a3a86c33711ce6a77e00b92a4965acbb1fbe8896a1
+capacity-desktop-64-3-E,capacity,desktop,64,E,3,admission,60,0,0,4,,,,,capacity-desktop-64-3-E/raw.jsonl,3f27dc5cde179eac8375844518f0aeb39690359f97ec663c7fece2d9b50f6562
+capacity-browser-96-3-D,capacity,browser,96,D,3,silent output,94,2,0,0,4,0,48,45056,capacity-browser-96-3-D/raw.jsonl,95e16f4b0c8c4b7e205e26166331382131c5b458e7dd946f27375dcd879f2be5
+capacity-browser-96-3-E,capacity,browser,96,E,3,admission,61,0,0,35,,,,,capacity-browser-96-3-E/raw.jsonl,a2b2fff9cfeb0286e0da074b25e344b48658693538ca96f77b34366ad16d36d4
+capacity-browser-96-3-F,capacity,browser,96,F,3,mixed observation,96,0,0,0,96,0.0614408403635025,0,0,capacity-browser-96-3-F/raw.jsonl,2b576f385a23d6827bf271cbe3f0d7cabbb432d7bd5254ec7c4ecb9765bb1725
+capacity-browser-96-3-A,capacity,browser,96,A,3,silent output,96,0,0,0,14,0,48,209808,capacity-browser-96-3-A/raw.jsonl,d9b95c4db60731d7f5234543e997cdb0071e7d2537c6a726042e0237efef7022
+capacity-browser-96-3-B,capacity,browser,96,B,3,silent output,96,0,0,0,0,0,48,194928,capacity-browser-96-3-B/raw.jsonl,973ff49d48727f7dba390d39b057fd2a0faa098febc0fea19991664ae054b207
+capacity-browser-96-3-C,capacity,browser,96,C,3,silent output,96,0,0,0,4,0,48,185856,capacity-browser-96-3-C/raw.jsonl,e0e987b985aec01aafb89a0c6799246fb034e0c36a826c95e4f1f628113ddd7b
+capacity-desktop-96-3-D,capacity,desktop,96,D,3,readiness,36,60,0,0,,,,,capacity-desktop-96-3-D/raw.jsonl,8b67183cec2bf33d4df7edb90dd4a00572e369715957c5351923df537c5aa3f9
+capacity-desktop-96-3-E,capacity,desktop,96,E,3,admission,62,0,0,34,,,,,capacity-desktop-96-3-E/raw.jsonl,f635fc599f5dddfe26375c905806299610028342c8296cd707c2172e54377dae
+capacity-desktop-96-3-F,capacity,desktop,96,F,3,mixed observation,96,0,0,0,96,0.061440858989953995,0,0,capacity-desktop-96-3-F/raw.jsonl,eafde0024598b6030c971b6c538213c32aa8f95581ba9553044447356981cf44
+capacity-desktop-96-3-A,capacity,desktop,96,A,3,silent output,96,0,0,0,10,0,48,159312,capacity-desktop-96-3-A/raw.jsonl,586d0b8805b5fbe3971a321ec1e7db002f33a0f58211c022c33800786a70bfda
+capacity-desktop-96-3-B,capacity,desktop,96,B,3,silent output,96,0,0,0,23,0,48,161040,capacity-desktop-96-3-B/raw.jsonl,d4cef15b1ad6a3698fa7d2cc1f819e0b29997308cd2de6c4bc3681884c79e0cf
+capacity-desktop-96-3-C,capacity,desktop,96,C,3,readiness,28,50,18,0,,,,,capacity-desktop-96-3-C/raw.jsonl,246e3bbfa07d9d4c69915d04905d41ba7d1ecbd27a08a1cecc6bf1375c66986b
+capacity-browser-96-4-C,capacity,browser,96,C,4,silent output,95,1,0,0,3,0,48,191488,capacity-browser-96-4-C/raw.jsonl,59f77db788a1c5440aba8da0924693ad65006945e8cb95cb08508d35700bcfa3
+capacity-browser-96-4-B,capacity,browser,96,B,4,silent output,96,0,0,0,17,0,48,200208,capacity-browser-96-4-B/raw.jsonl,b0b0c589036964f11d1ded6b766b9f7876850b75fabe9a8353e863e8c9301ba0
+capacity-browser-96-4-A,capacity,browser,96,A,4,silent output,96,0,0,0,5,0,48,185712,capacity-browser-96-4-A/raw.jsonl,0adc28f49312cb8e72745c95a2b4b09cbc154f7b15b568d5ad18c692738eb695
+capacity-browser-96-4-F,capacity,browser,96,F,4,mixed observation,96,0,0,0,96,0.0600724071264267,0,0,capacity-browser-96-4-F/raw.jsonl,9108b4bd4cff99002ded9a0c144664f85ebb9c3bcc79bafd3600d07af3ec9441
+capacity-browser-96-4-E,capacity,browser,96,E,4,admission,60,0,0,36,,,,,capacity-browser-96-4-E/raw.jsonl,027d81ffb6a2dddef12ca6afb5674751ba378fbd536c01578607572205f20311
+capacity-browser-96-4-D,capacity,browser,96,D,4,silent output,96,0,0,0,3,0,48,45120,capacity-browser-96-4-D/raw.jsonl,8683db10a2fe85b6863a9477be4534cf093c00e0c0478e2f2d6ef9c38b013705
+capacity-desktop-96-4-C,capacity,desktop,96,C,4,readiness,27,69,0,0,,,,,capacity-desktop-96-4-C/raw.jsonl,972b71e00d37ff6524a501f786922387dd174a468f82a8cbf0ef2579fe1869a5
+capacity-desktop-96-4-B,capacity,desktop,96,B,4,silent output,96,0,0,0,29,0,48,165648,capacity-desktop-96-4-B/raw.jsonl,c49c393708d8e7c5c51f49d023722fdb02a01f1caa3772554a2e8aed75515e74
+capacity-desktop-96-4-A,capacity,desktop,96,A,4,silent output,96,0,0,0,11,0,46,134400,capacity-desktop-96-4-A/raw.jsonl,03a7b4233d5b7c6e2c1094e89600dbe229c13319a2266ba2a88548d66b364f51
+capacity-desktop-96-4-F,capacity,desktop,96,F,4,mixed observation,96,0,0,0,96,0.061440858989953995,0,0,capacity-desktop-96-4-F/raw.jsonl,7aaf511b2e4bef3d971d74677b30c9d869aabca9ff9dd534f3f335167dbedc97
+capacity-desktop-96-4-E,capacity,desktop,96,E,4,admission,61,0,0,35,,,,,capacity-desktop-96-4-E/raw.jsonl,ffe6762b85e05f7e53c032c6b5ae9e969009c149fe77d31006edf404ac2cb518
+capacity-desktop-96-4-D,capacity,desktop,96,D,4,readiness,10,86,0,0,,,,,capacity-desktop-96-4-D/raw.jsonl,497115a75d59f4370edba4c418bdb5b8d074d3ad5cd672f9364ad24bd0a7f918
+capacity-browser-64-4-E,capacity,browser,64,E,4,admission,60,0,0,4,,,,,capacity-browser-64-4-E/raw.jsonl,221661ca66e3f7827c8ca29240479567a6ca99f030f9b622b2a8259f64b2d8b9
+capacity-desktop-64-4-E,capacity,desktop,64,E,4,admission,60,0,0,4,,,,,capacity-desktop-64-4-E/raw.jsonl,01699b6245d4b625dddd63e515c7659258c89fe2a9bf61cf681f4a093cd9252e
+workload-browser-1-D,workload,browser,64,D,1,summed input,,,,,36,,,2802429,workload-browser-1-D-launch/raw.jsonl,8ec455f3d2638a10c9993beeb8fc2134d234226fa3bf4e25cf0debefe9e4bf78
+workload-desktop-1-D,workload,desktop,64,D,1,summed input,,,,,36,,,2801276,workload-desktop-1-D-launch/raw.jsonl,1f0e32f9d0f63d7f9995f5034c49cd9fa841e0d816e72e21805563c521b5fb56
+workload-browser-2-D,workload,browser,64,D,2,summed input,,,,,36,,,2801391,workload-browser-2-D-launch/raw.jsonl,72f192cadb2be1034df39320f95112fc7080f0559647c1d50ded6882555a125a
+workload-desktop-2-D,workload,desktop,64,D,2,summed input,,,,,36,,,2801024,workload-desktop-2-D-launch/raw.jsonl,e9525459140189a723ad64e97137cee2e1373e1fb82ead922397ca0966e720cf
+workload-browser-3-D,workload,browser,64,D,3,summed input,,,,,36,,,2854327,workload-browser-3-D-launch/raw.jsonl,4686bab176b9ff6fd95c5efca286482f6b8ece8befb8f5973c26f38083ced49c
+workload-desktop-3-D,workload,desktop,64,D,3,summed input,,,,,36,,,2801342,workload-desktop-3-D-launch/raw.jsonl,9702a36e32460026b9422b8794c45c670d1f532694cba2c9c40c79d80dc40c13
+startup-browser-1-D,startup,browser,64,D,1,summed input,,,,,36,,,13457,startup-browser-1-D-launch/raw.jsonl,901e71688ee80f316c652065d7e577dc642fb68deaa656d8bb026fff2247ec3a
+startup-desktop-1-D,startup,desktop,64,D,1,summed input,,,,,36,,,11822,startup-desktop-1-D-launch/raw.jsonl,50de8eaeaaf50c599c88239eac6dfb428fc5fb4adfe14ad8d37efb64424ee36d
+startup-browser-2-D,startup,browser,64,D,2,summed input,,,,,36,,,13475,startup-browser-2-D-launch/raw.jsonl,ddcade6f9306fb3e3fa52031f6b68f6d1c786a0510288756bca2d1d11e0878f9
+startup-desktop-2-D,startup,desktop,64,D,2,summed input,,,,,36,,,11822,startup-desktop-2-D-launch/raw.jsonl,9649900af30617180ce7e6869f8ce7f79618ba83ad0e1c40f0bd701275e3bd52
+startup-browser-3-D,startup,browser,64,D,3,summed input,,,,,36,,,13463,startup-browser-3-D-launch/raw.jsonl,478d900e2779c98b48ade34788c0cb1c9da6f385b4607b7763fd8622c975ab44
+startup-desktop-3-D,startup,desktop,64,D,3,summed input,,,,,36,,,11822,startup-desktop-3-D-launch/raw.jsonl,42c74346b3efd950a1dcaf9237aff460a3ce6b0a1445a84a932ca7c340732073

@@ -1,0 +1,47 @@
+page warning [.WebGL-0x12c0703f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+device status {"instanceId":"torus-my4ak1ujs","kind":"torus","pin":{"protocol":"flow","projection":"iframe","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974"},"track":4,"slot":0,"status":"streaming","hello":{"name":"torus","role":"instrument","type":"hello","color":"#3dfff2","pages":[{"name":"TORUS","params":["voice","a4","grid","chord"]},{"name":"SOUND","params":["sp
+page warning [.WebGL-0x12c0703f600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+page log removing torus-my4ak1ujs 2294.7000000178814 at Element.<computed> [as remove] (<anonymous>:7:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+page warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  {
++   attached: false,
+-   attached: true,
+    current: true,
+    kind: 'torus',
+    sandbox: 'allow-scripts',
++   status: 'stopped'
+-   status: 'streaming'
+  }
+
+    at torusStage (file://<journey>/tests/e2e/fixtures/torus.mjs:16:12)
+    at runNextTicks (node:internal/process/task_queues:65:5)
+    at process.processImmediate (node:internal/timers:541:9)
+    at async file://<journey>/tests/e2e/torus.mjs:84:17 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: {
+    kind: 'torus',
+    status: 'stopped',
+    current: true,
+    attached: false,
+    sandbox: 'allow-scripts'
+  },
+  expected: {
+    kind: 'torus',
+    status: 'streaming',
+    current: true,
+    attached: true,
+    sandbox: 'allow-scripts'
+  },
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
