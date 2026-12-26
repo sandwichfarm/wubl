@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { throughFrames } from './web-frame-targets.mjs';
 import { observePage, watchChildren } from './web-profile.mjs';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
@@ -46,12 +47,15 @@ async function observe(page) {
   const cdp = await page.context().newCDPSession(page);
   const sample = await observePage(cdp);
   const children = [];
-  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(cdp, children, { blobs: processor }) : undefined;
+  const errors = [];
+  const targets = processor ? throughFrames(cdp, errors) : cdp;
+  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(targets, children, { blobs: processor }) : undefined;
   const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
   await start();
   const flush = async (final = false) => {
     if (page.isClosed()) return;
     await snapshot?.(final);
+    if (errors.length) throw new AggregateError(errors, 'Frame profiling failed');
     if (!inline && page.url() === 'about:blank') return;
     const values = (await sample()).filter(script => inline || assets.test(script.url) || script.url === 'about:srcdoc');
     for (const { realm, result } of children.splice(0)) {

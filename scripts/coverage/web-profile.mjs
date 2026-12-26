@@ -88,8 +88,9 @@ export async function watchChildren(cdp, profiles, { blobs = false } = {}) {
     await send(sessionId, 'Profiler.enable');
     // Playwright may already have resumed the new worker. Preserve first
     // activation for identity only. Line credit still requires block counters.
-    if (blobs && targetInfo.type === 'worker') await send(sessionId, 'Profiler.getBestEffortCoverage');
-    await send(sessionId, 'Profiler.startPreciseCoverage', detailed);
+    const startup = blobs && targetInfo.type === 'worker' ? send(sessionId, 'Profiler.getBestEffortCoverage') : undefined;
+    // Queue these in order, without a debugger round trip between the two.
+    await Promise.all([startup, send(sessionId, 'Profiler.startPreciseCoverage', detailed)]);
     if (sessions.has(sessionId)) active.add(sessionId);
     await send(sessionId, 'Runtime.runIfWaitingForDebugger');
   });
