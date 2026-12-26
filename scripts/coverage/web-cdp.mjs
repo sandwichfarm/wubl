@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
-import { throughFrames } from './web-frame-targets.mjs';
+import { guestScript, throughFrames } from './web-frame-targets.mjs';
 import { observePage, watchChildren } from './web-profile.mjs';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
@@ -57,7 +57,7 @@ async function observe(page) {
     await snapshot?.(final);
     if (errors.length) throw new AggregateError(errors, 'Frame profiling failed');
     if (!inline && page.url() === 'about:blank') return;
-    const values = (await sample()).filter(script => inline || assets.test(script.url) || script.url === 'about:srcdoc');
+    const values = (await sample()).filter(script => inline || assets.test(script.url) || guestScript(script));
     for (const { realm, result } of children.splice(0)) {
       for (const script of result) {
         const blob = processor && realm === 'worker' && script.url.startsWith('blob:');

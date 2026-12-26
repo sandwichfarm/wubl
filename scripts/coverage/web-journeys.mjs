@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { digest } from './web-guests.mjs';
+import { guestScript } from './web-frame-targets.mjs';
 import { fixtureNames, fixtureTarget, fixtureMap, prepareFixtures } from './web-fixtures.mjs';
 import { controls } from '../../tests/coverage/studio/paths.mjs';
 import { journeyCommand } from '../studio-journeys.mjs';
@@ -142,8 +143,9 @@ export function mergeSnapshots(target) {
   const seen = new Set();
   for (const file of readdirSync(snapshots)) {
     const scripts = JSON.parse(gunzipSync(readFileSync(join(snapshots, file))));
-    for (const { hash, ...script } of scripts) {
-      if (script.url === 'about:srcdoc') {
+    for (const profile of scripts) {
+      const { hash, ...script } = profile;
+      if (guestScript(profile)) {
         merge(guests, hash, script);
         continue;
       }

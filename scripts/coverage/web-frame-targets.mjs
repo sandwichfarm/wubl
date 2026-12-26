@@ -2,6 +2,40 @@
 // before its worker starts. Keep Chromium's native session ids for every target.
 import { EventEmitter } from 'node:events';
 
+const sha256 = /^[a-f0-9]{64}$/;
+
+// Document.write creates a separate anonymous script. Chromium reports its
+// caller at parse time. Never attribute all anonymous scripts in a page to a
+// guest. The registry still has to match the inner script's own digest.
+function sourceOwner(parsed) {
+  const { executionContextAuxData: context, executionContextId, hasSourceURL, hash } = parsed;
+  if (!context?.isDefault || !context.frameId || !executionContextId || hasSourceURL || !sha256.test(hash)) return;
+  return { frame: context.frameId, context: executionContextId, hash };
+}
+
+export function pageScripts(cdp) {
+  const scripts = new Map(), parents = new Map();
+  cdp.on('Debugger.scriptParsed', parsed => {
+    const { scriptId, hash, url, stackTrace } = parsed;
+    scripts.set(scriptId, { hash });
+    parents.delete(scriptId);
+    const owner = sourceOwner(parsed);
+    if (!owner) return;
+    if (url === 'about:srcdoc') parents.set(scriptId, owner);
+    const caller = stackTrace?.callFrames?.[0];
+    if (url !== '' || caller?.url !== 'about:srcdoc') return;
+    const parent = parents.get(caller.scriptId);
+    if (parent?.frame === owner.frame && parent.context === owner.context) {
+      scripts.set(scriptId, { hash, srcdocParent: parent.hash });
+    }
+  });
+  return script => ({ ...script, ...scripts.get(script.scriptId) });
+}
+
+export function guestScript({ url, hash, srcdocParent }) {
+  return url === 'about:srcdoc' || (url === '' && sha256.test(hash) && sha256.test(srcdocParent));
+}
+
 const activate = {
   autoAttach: true, waitForDebuggerOnStart: true, flatten: false,
   filter: [{ type: 'iframe' }, { type: 'worker' }, { type: 'worklet' }],

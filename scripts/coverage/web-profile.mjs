@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../../apps/desktop/server.cjs';
 import { ready, starter, exportScene } from '../../apps/desktop/test/session.mjs';
+import { pageScripts } from './web-frame-targets.mjs';
 
 const detailed = { callCount: true, detailed: true };
 
@@ -120,13 +121,12 @@ export async function watchChildren(cdp, profiles, { blobs = false } = {}) {
 }
 
 export async function observePage(cdp) {
-  const hashes = new Map();
-  cdp.on('Debugger.scriptParsed', ({ scriptId, hash }) => hashes.set(scriptId, hash));
+  const describe = pageScripts(cdp);
   await cdp.send('Debugger.enable');
   await cdp.send('Profiler.enable');
   return async () => {
     const { result } = await cdp.send('Profiler.takePreciseCoverage');
-    return result.map(script => ({ ...script, hash: hashes.get(script.scriptId) }));
+    return result.map(describe);
   };
 }
 
