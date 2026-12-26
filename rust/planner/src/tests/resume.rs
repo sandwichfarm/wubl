@@ -214,6 +214,122 @@ fn an_imported_fractional_launch_boundary_cannot_cut_a_note_in_the_previous_bloc
 }
 
 #[test]
+fn continuous_tempo_changes_keep_the_song_clock_without_replaying_attacks() {
+    let mut p = Planner::new(48000., 512.);
+    let mut r = revision(1);
+    r.bpm = 60.;
+    r.tempo = Some(vec![TempoPoint {
+        tick: 0.,
+        bpm: 60.,
+        ramp: None,
+    }]);
+    p.revise(r);
+    p.lane(0, &[81., 0., 0., 1000., 0.]);
+    p.set_clip(0, 0, Some(plain(960.)), &[10., 4., 60., 1., 0.]);
+    p.play(None);
+    assert_eq!(events(&mut p), [(500., On(60., 1.))]);
+    p.set_bpm(240.);
+    // Tick 11 anchors the live edit at 550. Its inverse maps the boundary
+    // back to tick 8. The score resumes at 60 BPM there, as in the JS engine.
+    let block = next(&mut p);
+    assert_eq!(block.song, [(512., 8.)]);
+    assert_eq!(block.notes[0].len(), 1);
+    assert_eq!(block.notes[0][0].t, 812.);
+    assert_eq!(block.notes[0][0].payload, Off(60.));
+}
+
+#[test]
+fn a_tempo_rebase_cannot_repeat_an_attack_in_a_later_block() {
+    let mut p = Planner::new(48000., 512.);
+    let mut r = revision(1);
+    r.bpm = 20.;
+    r.tempo = Some(vec![TempoPoint {
+        tick: 0.,
+        bpm: 20.,
+        ramp: None,
+    }]);
+    p.revise(r);
+    p.lane(0, &[81., 0., 0., 1000., 0.]);
+    p.set_clip(
+        0,
+        0,
+        Some(plain(960.)),
+        &[5., 1., 60., 1., 0., 11., 1., 61., 1., 0.],
+    );
+    p.play(None);
+    assert!(events(&mut p).is_empty());
+    assert_eq!(events(&mut p), [(750., On(60., 1.)), (900., Off(60.))]);
+    assert!(events(&mut p).is_empty());
+    p.set_bpm(300.);
+    // At 1536 the edit anchors tick 11 at 1650. Restoring the score tempo
+    // now spans several blocks before the position reaches tick 11 again.
+    for _ in 0..3 {
+        assert!(events(&mut p).is_empty());
+    }
+    assert_eq!(events(&mut p), [(3190., On(61., 1.)), (3340., Off(61.))]);
+    p.stop(&base);
+    p.play(None);
+    assert!(events(&mut p).is_empty());
+    assert_eq!(events(&mut p), [(4334., On(60., 1.)), (4484., Off(60.))]);
+}
+
+fn rebased_with_held_voice() -> Planner {
+    let mut p = Planner::new(48000., 512.);
+    let mut r = revision(1);
+    r.bpm = 20.;
+    r.quantum = 1.;
+    r.tempo = Some(vec![TempoPoint {
+        tick: 0.,
+        bpm: 20.,
+        ramp: None,
+    }]);
+    p.revise(r);
+    p.lane(0, &[81., 0., 0., 1000., 0.]);
+    p.set_clip(
+        0,
+        0,
+        Some(plain(960.)),
+        &[5., 20., 60., 1., 0., 100., 1., 65., 1., 0.],
+    );
+    p.play(None);
+    assert!(events(&mut p).is_empty());
+    assert_eq!(events(&mut p), [(750., On(60., 1.))]);
+    assert!(events(&mut p).is_empty());
+    p.set_bpm(300.);
+    assert!(events(&mut p).is_empty());
+    p
+}
+
+#[test]
+fn a_seek_during_clock_catchup_uses_the_new_song_source_immediately() {
+    let mut p = rebased_with_held_voice();
+    p.seek(100.);
+    assert_eq!(
+        events(&mut p),
+        [(2140., Off(60.)), (2140., On(65., 1.)), (2290., Off(65.))]
+    );
+}
+
+#[test]
+fn a_slot_change_during_clock_catchup_does_not_inherit_the_previous_note_floor() {
+    let mut p = rebased_with_held_voice();
+    p.set_clip(0, 1, Some(plain(96.)), &[0., 1., 72., 1., 0.]);
+    p.launch(0, Some(1));
+    assert_eq!(
+        events(&mut p),
+        [(2140., Off(60.)), (2140., On(72., 1.)), (2290., Off(72.))]
+    );
+}
+
+#[test]
+fn a_stop_queued_before_a_gap_cannot_escape_the_resumed_block() {
+    let mut p = rebased_with_held_voice();
+    p.launch(0, None);
+    p.set_frontier(2560.);
+    assert_eq!(events(&mut p), [(2590., Off(60.))]);
+}
+
+#[test]
 fn a_faster_segment_never_schedules_ticks_before_its_own_anchor() {
     let mut p = Planner::new(48000., 512.);
     let mut r = revision(1);

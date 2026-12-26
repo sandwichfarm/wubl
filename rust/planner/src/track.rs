@@ -74,6 +74,9 @@ pub(crate) struct TrackState {
     pub timeline: bool,
     pub torus: Option<World>,
     pub since: f64,
+    /// Only the current source has already played these attacks. When
+    /// the song clock moves back, keep cuts and transitions on the clock.
+    pub notes_from: f64,
     pub held: Held,
     pub checked_lane: Option<(usize, u64)>,
     pub rr: RoundRobin,
@@ -93,6 +96,7 @@ impl Default for TrackState {
             timeline: true,
             torus: None,
             since: 0.,
+            notes_from: 0.,
             held: Held::default(),
             checked_lane: None,
             rr: RoundRobin::default(),

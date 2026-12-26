@@ -64,6 +64,7 @@ impl Planner {
         for i in 0..self.tracks.len() {
             let state = &mut self.tracks[i];
             state.since = 0.;
+            state.notes_from = 0.;
             state.rr.clear();
             state.record(self.clock.frontier, None, 0.);
         }
@@ -116,7 +117,12 @@ impl Planner {
     pub fn set_bpm(&mut self, bpm: f64) {
         let bpm = bpm.clamp(MIN_BPM, MAX_BPM);
         if self.playing() {
-            self.clock.switch(self.clock.first(self.frontier()), bpm);
+            let tick = self.clock.first(self.frontier());
+            for i in 0..self.tracks.len() {
+                let state = &mut self.tracks[i];
+                state.notes_from = state.notes_from.max(tick);
+            }
+            self.clock.switch(tick, bpm);
         } else {
             self.clock.segment.bpm = bpm;
         }

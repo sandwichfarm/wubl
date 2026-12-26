@@ -90,8 +90,14 @@ impl Planner {
 
     fn advance(&mut self, end: f64, beats: bool, base: Base<'_>, mut jumped: bool) {
         let steps = !self.score.steps.is_empty();
-        // Compute the first playable tick before applying any tempo step.
-        let mut from = self.clock.first(self.frontier());
+        // A faster live tempo can move the song position back relative to
+        // the first uncommitted tick. Preserve the continuous clock used by
+        // the score without replaying notes already sent in the last block.
+        let mut from = if jumped {
+            self.clock.first(self.frontier())
+        } else {
+            self.clock.position(self.frontier())
+        };
         loop {
             self.scenes.apply_exact(&self.score, &mut self.tracks, from);
             if steps {
@@ -347,6 +353,7 @@ impl TrackWindow<'_> {
         self.release(Release::Cut(at));
         self.release(Release::Before(at));
         self.state.since = at;
+        self.state.notes_from = at;
     }
 
     fn launch(&mut self, q: Pending, at: f64) {
@@ -370,6 +377,7 @@ impl TrackWindow<'_> {
     }
 
     fn source(&mut self, mut range: Range<f64>) {
+        range.start = range.start.max(self.state.notes_from);
         if self.state.timeline {
             range.start = range.start.max(self.song_from);
         }
