@@ -4,9 +4,12 @@ import loaded from '../src/generated/bindings/engine.js';
 import { MASTER_RING, RINGS, RING_RETURNS, RING_TRACKS, type RoutingGains } from '../src/mix.ts';
 import { MixGraph, NO_LATENCY, RETURN_A, RETURN_B, type MixPlan } from '../src/routing.ts';
 
-// engine.js already loaded the release instance synchronously. Inspect only
+// engine.js already loaded this build's instance synchronously. Inspect only
 // its own externrefs, never heap liveness, collection timing or Vec capacity.
 const engine = await loaded();
+it('inspects the selected engine instance in both release and coverage runs', () => {
+  expect('capture_profile' in engine).toBe(Boolean(process.env.WUBL_PROFILES));
+});
 const Plane = Float32Array;
 const frames = 512;
 const samples = frames * 2;

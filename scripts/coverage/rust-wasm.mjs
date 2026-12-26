@@ -44,7 +44,9 @@ function buildModules({ crates, temp, env }) {
 function collect({ temp, tests, env }) {
   const profiles = join(temp, 'profiles');
   mkdirSync(profiles);
-  const files = globSync('packages/*/src/generated/*.js', { cwd: temp });
+  // The graph copy census inspects the binding loaded by the wrapper. Resolve
+  // both imports to this build, so the census sees the instrumented instance.
+  const files = globSync('packages/*/src/generated/**/*.js', { cwd: temp });
   const bindings = Object.fromEntries(files.map(f => [join(root, f), join(temp, f)]));
   const worklet = join(temp, 'packages/worklet/src/generated/mixer.wasm');
   const extra = existsSync(worklet) ? { WUBL_COVERAGE_WORKLET: worklet } : {};
