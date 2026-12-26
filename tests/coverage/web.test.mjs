@@ -34,7 +34,7 @@ test('line accounting includes additions but never deletion-only hunks', () => {
 });
 
 test('QuickJS keeps exact template locations and rejects stale or incomplete records', () => {
-  const file = 'apps/studio/src/agent/flow-instrument.ts';
+  const file = 'packages/host/src/flow-instrument.ts';
   const text = readFileSync(file, 'utf8');
   const template = instrumentTemplate(text);
   const { identity, record, hash } = template;

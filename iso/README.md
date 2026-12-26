@@ -57,7 +57,9 @@ The packaged Rust mixer uses a simulated output clock. Its report in `desktop/fl
 the four projection pairings, reference PCM and export hashes, the restored pins and the recorded
 gain changes. Only the fixture's port and database files go into the temporary Live profile.
 
-The BIOS job boots once more into RAM, removes the virtual USB stick and plays this song offline.
+The BIOS and UEFI jobs each boot into RAM twice with the same disposable data disk. Each boot
+removes the virtual USB stick before playing this song offline. The test checks the seeded port
+and verifies that the second boot rotated the first boot's IndexedDB log.
 Acid alternates left and right at 120 BPM. The left track runs Wasm Acid through iframe Saturate.
 The right runs iframe Acid through Wasm Saturate. Between each track's two notes, the left insert
 drops 18 dB and the right rises 18 dB. The test checks the order, spacing and relative levels at
@@ -68,10 +70,12 @@ the guest. The desktop report checks each loaded projection against its saved ar
 On a Linux host with KVM and e2fsprogs, use the matching desktop artifact and verified image.
 
 ```sh
-iso/test/flow-live.sh iso/out/wubl-live-*.iso linux/desktop/flow-live.json test-results/iso/bios/flow
+iso/test/flow-live.sh iso/out/wubl-live-*.iso linux/desktop/flow-live.json test-results/iso/bios/flow bios
+iso/test/flow-live.sh iso/out/wubl-live-*.iso linux/desktop/flow-live.json test-results/iso/uefi/flow uefi
 ```
 
-In `flow/result.json`, `checks.flow` records note onsets and both gain changes. The QEMU WAV
+In `flow/first/result.json` and `flow/second/result.json`, `checks.flow` records note onsets
+and both gain changes. The QEMU WAV
 recording tests playback through the guest OS. It gives no measurement of physical audio latency.
 
 ### Evidence artifacts

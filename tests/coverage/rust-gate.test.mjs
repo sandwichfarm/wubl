@@ -53,6 +53,7 @@ function report(options = {}) {
   ];
   return {
     selection, complete: true, failures: [], results, sourceLines: sourceCoverage(results),
+    functions: Object.fromEntries(inventory.flatMap(pkg => pkg.files).map(file => [file, [[1, 2]]])),
     supplemental: supplementalCoverage(results, supplemental),
   };
 }
@@ -72,9 +73,10 @@ test('guest gates require complete native and Wasm counts independently', () => 
   const native = profile('native-flow-guests', packages, {});
   const wasm = { ...profile('wasm', packages, {}), snapshots: 1, tests: ['abi.test.mjs'], modules };
   const verify = (results, status = {}) => requireGuests({
-    complete: true, failures: [], sourceLines: sourceCoverage(results), results, ...status,
+    complete: true, failures: [], sourceLines: sourceCoverage(results), results, functions: { [files[0]]: [[1, 1]] }, ...status,
   }, packages, modules);
   verify([native, wasm]);
+  assert.throws(() => verify([native, wasm], { functions: { [files[0]]: [[4, 5]] } }), /without LLVM mapping/);
   assert.throws(() => verify([native]), /guest target/);
   assert.throws(() => verify([native, wasm], { complete: false }), /Incomplete/);
   assert.throws(() => verify([native, { ...wasm, snapshots: 0 }]), /profiles/);
@@ -157,6 +159,7 @@ test('requires a native mapping for the desktop verifier and counts any Wasm lin
   const data = report();
   const file = 'rust/verification/src/stdio.rs';
   const verifier = { mode: 'native-rust', name: 'wubl-verification', files: [file] };
+  data.functions[file] = [[1, 2]];
   const scope = [...inventory, verifier];
   const [studio, native] = data.results;
   const absent = { crate: verifier.name, file, status: 'no LLVM mapping' };

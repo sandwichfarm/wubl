@@ -12,7 +12,7 @@ const detailed = { callCount: true, detailed: true };
 // Chrome can return a worker's first coverage delta before scriptParsed.
 // Keep that delta private to the target and script until the digest arrives.
 // Script ids repeat across workers, and subsequent samples reset V8's counts.
-function childCapture(realm, profiles) {
+function childCapture(realm, profiles, blobs) {
   const hashes = new Map(), pending = new Map();
   function parsed({ scriptId, hash }) {
     hashes.set(scriptId, hash);
@@ -21,12 +21,13 @@ function childCapture(realm, profiles) {
     pending.delete(scriptId);
     profiles.push({ realm, result });
   }
-  function measured(scripts) {
+  function measured(scripts, activation) {
     const result = [];
-    for (const script of scripts) {
+    for (const sample of scripts) {
+      const script = activation ? { ...sample, activation: true } : sample;
       const { scriptId, url } = script;
       const hash = hashes.get(scriptId);
-      if (hash || !/^https?:/.test(url)) result.push({ ...script, hash });
+      if (hash || !/^https?:/.test(url) && !(blobs && url.startsWith('blob:'))) result.push({ ...script, hash });
       else {
         if (!pending.has(scriptId)) pending.set(scriptId, []);
         pending.get(scriptId).push(script);
@@ -45,7 +46,7 @@ function childCapture(realm, profiles) {
 
 // Playwright exposes a CDP session for the page. A child worker or AudioWorklet
 // needs its own profiler and may disappear before the page finishes exporting.
-export async function watchChildren(cdp, profiles) {
+export async function watchChildren(cdp, profiles, { blobs = false } = {}) {
   const sessions = new Map();
   const active = new Set();
   const waiting = new Map();
@@ -55,7 +56,7 @@ export async function watchChildren(cdp, profiles) {
     const id = ++serial;
     const message = JSON.stringify({ id, method, params });
     const ack = Promise.withResolvers();
-    waiting.set(id, { sessionId, resolve: ack.resolve });
+    waiting.set(id, { sessionId, method, resolve: ack.resolve });
     try {
       await cdp.send('Target.sendMessageToTarget', { sessionId, message });
       await ack.promise;
@@ -71,8 +72,9 @@ export async function watchChildren(cdp, profiles) {
     const session = sessions.get(sessionId);
     if (error) errors.push(Error(error.message));
     if (method === 'Debugger.scriptParsed') session?.parsed(params);
-    if (result?.result?.length) session?.measured(result.result);
-    waiting.get(id)?.resolve();
+    const request = waiting.get(id);
+    if (result?.result?.length) session?.measured(result.result, request?.method === 'Profiler.getBestEffortCoverage');
+    request?.resolve();
   });
   cdp.on('Target.detachedFromTarget', ({ sessionId }) => {
     sessions.get(sessionId)?.verify(errors);
@@ -81,9 +83,12 @@ export async function watchChildren(cdp, profiles) {
     for (const request of waiting.values()) if (request.sessionId === sessionId) request.resolve();
   });
   cdp.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
-    sessions.set(sessionId, childCapture(targetInfo.type, profiles));
+    sessions.set(sessionId, childCapture(targetInfo.type, profiles, blobs));
     await send(sessionId, 'Debugger.enable');
     await send(sessionId, 'Profiler.enable');
+    // Playwright may already have resumed the new worker. Preserve first
+    // activation for identity only. Line credit still requires block counters.
+    if (blobs && targetInfo.type === 'worker') await send(sessionId, 'Profiler.getBestEffortCoverage');
     await send(sessionId, 'Profiler.startPreciseCoverage', detailed);
     if (sessions.has(sessionId)) active.add(sessionId);
     await send(sessionId, 'Runtime.runIfWaitingForDebugger');

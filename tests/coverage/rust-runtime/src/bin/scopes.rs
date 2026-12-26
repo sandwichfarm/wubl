@@ -1,10 +1,13 @@
-//! Report explicit test-only spans without modifying source or instrumentation.
+//! Report test-only spans and executable Rust independently of LLVM mappings.
 //! A mixed cfg such as any(test, target_arch = "wasm32") stays in production.
 
 use std::{env, fs, path::Path};
 
 use proc_macro2::Span;
-use syn::{Attribute, ImplItemFn, ItemFn, ItemImpl, ItemMod, spanned::Spanned, visit::Visit};
+use syn::{
+    Attribute, ImplItemFn, ItemFn, ItemImpl, ItemMod, ItemTrait, TraitItemFn, spanned::Spanned,
+    visit::Visit,
+};
 
 fn test_only(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
@@ -21,11 +24,16 @@ fn test_only(attrs: &[Attribute]) -> bool {
 struct Scopes<'a> {
     path: &'a Path,
     spans: Vec<(usize, usize)>,
+    functions: Vec<(usize, usize)>,
 }
 
 impl Scopes<'_> {
     fn record(&mut self, span: Span) {
         self.spans.push((span.start().line, span.end().line));
+    }
+
+    fn function(&mut self, span: Span) {
+        self.functions.push((span.start().line, span.end().line));
     }
 
     fn external_module(&self, item: &ItemMod) {
@@ -42,7 +50,7 @@ impl Scopes<'_> {
         for candidate in [module.with_extension("rs"), module.join("mod.rs")] {
             if candidate.is_file() {
                 let text = fs::read_to_string(&candidate).unwrap();
-                println!("{}\t1\t{}", candidate.display(), text.lines().count());
+                println!("{}\t1\t{}\ttest", candidate.display(), text.lines().count());
             }
         }
     }
@@ -71,12 +79,35 @@ impl<'ast> Visit<'ast> for Scopes<'_> {
     fn visit_item_fn(&mut self, item: &'ast ItemFn) {
         if test_only(&item.attrs) {
             self.record(item.span());
+        } else {
+            self.function(item.span());
+            syn::visit::visit_item_fn(self, item);
         }
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast ImplItemFn) {
         if test_only(&item.attrs) {
             self.record(item.span());
+        } else {
+            self.function(item.span());
+            syn::visit::visit_impl_item_fn(self, item);
+        }
+    }
+
+    fn visit_item_trait(&mut self, item: &'ast ItemTrait) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+        } else {
+            syn::visit::visit_item_trait(self, item);
+        }
+    }
+
+    fn visit_trait_item_fn(&mut self, item: &'ast TraitItemFn) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+        } else if item.default.is_some() {
+            self.function(item.span());
+            syn::visit::visit_trait_item_fn(self, item);
         }
     }
 }
@@ -89,14 +120,19 @@ fn main() {
         let mut scopes = Scopes {
             path,
             spans: Vec::new(),
+            functions: Vec::new(),
         };
+        println!("{}\t1\t{}\tsource", path.display(), source.lines().count());
         if test_only(&file.attrs) {
             scopes.spans.push((1, source.lines().count()));
         } else {
             scopes.visit_file(&file);
         }
         for (start, end) in scopes.spans {
-            println!("{}\t{start}\t{end}", path.display());
+            println!("{}\t{start}\t{end}\ttest", path.display());
+        }
+        for (start, end) in scopes.functions {
+            println!("{}\t{start}\t{end}\tfunction", path.display());
         }
     }
 }
@@ -117,12 +153,20 @@ impl Project {
   fn real() {}
 }
 #[tokio::test]
-async fn relay() {}"#;
+async fn relay() {}
+trait Rule {
+    fn declaration();
+    fn defaulted() { fn nested() {} }
+    #[cfg(test)] fn fixture() {}
+}
+#[cfg(test)] trait Fixture { fn fake() {} }"#;
         let mut scopes = Scopes {
             path: Path::new("lib.rs"),
             spans: Vec::new(),
+            functions: Vec::new(),
         };
         scopes.visit_file(&syn::parse_file(source).unwrap());
-        assert_eq!(scopes.spans, [(2, 5), (7, 7), (10, 11)]);
+        assert_eq!(scopes.spans, [(2, 5), (7, 7), (10, 11), (15, 15), (17, 17)]);
+        assert_eq!(scopes.functions, [(1, 1), (8, 8), (14, 14), (14, 14)]);
     }
 }

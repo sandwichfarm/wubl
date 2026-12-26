@@ -91,13 +91,17 @@ test('reject an unknown rate and malformed or non-stereo QEMU recordings', () =>
   }
 });
 
-test('the FLOW boot cannot report software emulation, an online guest or an empty profile', t => {
+test('the FLOW boot requires KVM, an offline guest, a disposable profile and USB removal', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'flow-boot-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   writeFileSync(join(cwd, 'empty.img'), '');
   const base = [resolve('iso/test/boot.mjs'), '--iso', 'unused.iso', '--flow'];
   const disk = ['--data-image', 'empty.img'];
-  for (const flags of [['--offline', '--accel', 'tcg', ...disk], ['--accel', 'kvm', ...disk], ['--offline', '--accel', 'kvm']]) {
+  const kvm = ['--offline', '--accel', 'kvm'];
+  for (const flags of [
+    ['--offline', '--accel', 'tcg', ...disk], ['--accel', 'kvm', ...disk], kvm,
+    [...kvm, ...disk, '--keep-stick'], [...kvm, ...disk, '--drive-mode'],
+  ]) {
     const run = spawnSync(process.execPath, [...base, ...flags], { cwd, env: { PATH: '' }, encoding: 'utf8' });
     assert.equal(run.status, 1);
     assert.match(run.stderr, /--flow requires/);

@@ -11,6 +11,7 @@ import { build } from 'esbuild';
 import { parseAstAsync } from 'vite';
 import { browserCoverage, sourceCoverage, verifyEmbeddedMap } from './web-map.mjs';
 import { digest } from './source-identity.mjs';
+import { collectProcessor } from './web-processor.mjs';
 
 function snapshots({ root, out, script, env }) {
   const directory = mkdtempSync(join(out, 'snapshots-'));
@@ -26,6 +27,14 @@ function snapshots({ root, out, script, env }) {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+export async function flowProcessorCoverage({ root, out, sources, pins, directory }) {
+  const samples = snapshots({
+    root, out, script: 'tests/e2e/flow-processor.mjs',
+    env: { WUBL_V8_REALMS: '1', WUBL_V8_PROCESSOR: '1', WUBL_ENGINES: 'chromium', WUBL_DIST: directory },
+  });
+  return collectProcessor({ root, out, sources, pins }, samples);
 }
 
 export async function flowHostCoverage({ root, out, sources }) {

@@ -15,8 +15,8 @@ const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] }
 const artifacts = mkdtempSync(join(tmpdir(), 'wubl-cli-'));
 const options = { browser, protocol: 'flow', budgetMs: 25 };
 
-async function check(file, applicationPin, name) {
-  const report = await runConformance(file, { ...options, applicationPin });
+async function check(file, applicationPin, name, currentSdk) {
+  const report = await runConformance(file, { ...options, applicationPin, currentSdk });
   assert.equal(report.ok, true, JSON.stringify(report.wubl.checks.filter(row => !row.ok)));
   assert.equal(report.protocol, 'flow');
   assert.equal(report.module.name, name);
@@ -59,10 +59,10 @@ try {
   assert.ok(historical.ok);
   assert.equal(historical.protocol, 'napplet');
   assert.equal(historical.module.transport, 'legacy');
-  for (const id of ['acid', 'sampler']) {
+  for (const id of ['acid', 'sampler', 'bow']) {
     const file = join(artifacts, id + '.html');
     writeFileSync(file, BUNDLED_DEVICES.find(device => device.id === id).html);
-    await check(file, BUNDLED_DEVICE_PINS[id], id);
+    await check(file, BUNDLED_DEVICE_PINS[id], id, id !== 'acid');
   }
   for (const [id, pin] of Object.entries(BUNDLED_WASM_PINS)) {
     const file = join(artifacts, id + '.wasm');

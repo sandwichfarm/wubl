@@ -14,10 +14,11 @@ import { build } from 'vite';
 import { desktopCoverage } from './web-desktop.mjs';
 import { componentCoverage, guestCoverage, unminifiedGuests, verifyRegistries } from './web-guests.mjs';
 import { collectJourneys, flowJourneys } from './web-journeys.mjs';
-import { flowConformance, flowHostCoverage } from './web-flow.mjs';
+import { flowConformance, flowHostCoverage, flowProcessorCoverage } from './web-flow.mjs';
 import { instrumentCoverage } from './web-instrument.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
+import { checkPolicies, policyAsset } from './web-policy.mjs';
 import { inventory, markdown, summary, uncoveredLines } from './web-report.mjs';
 import { sourceIdentity, verifyIdentity } from './source-identity.mjs';
 import { changedFiles } from './changed-files.mjs';
@@ -96,9 +97,10 @@ async function buildBrowser(app, directory, plugins = []) {
 }
 
 async function measureUnminified(released) {
-  const { devices, plugin } = await unminifiedGuests(root, released);
+  const { devices, plugin, verify } = await unminifiedGuests(root, released);
   const directory = join(out, 'guest-bundle');
   await buildBrowser('studio', directory, [plugin]);
+  const policy = verify();
   const traces = await collectJourneys({
     root, directory, devices, sources: sources.sources, out: join(out, 'guest-logs'),
     diagnostic: true, names: ['web-modules', 'torus', 'controls-torus'],
@@ -111,7 +113,7 @@ async function measureUnminified(released) {
     if (run.status !== 0) failures.push({ name: run.name, status: run.status, log: 'guest-logs/' + run.name + '.log' });
     return { ...run, name: 'unminified ' + run.name };
   });
-  return { map, measured, unmeasured, runs };
+  return { map, measured, unmeasured, runs, policy };
 }
 
 async function viewTests() {
@@ -153,10 +155,16 @@ async function journeyTests(directory) {
     const trace = await checkTorusLifecycle(root);
     maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);
     Object.assign(maps, await flowHostCoverage({ ...sources, out }));
-    const { map, measured, unmeasured, runs } = await measureUnminified(devices);
+    const processor = await flowProcessorCoverage({ ...sources, out, pins, directory });
+    maps.processorWorker = processor.map;
+    evidence.processor = processor.identity;
+    const release = await policyAsset(root, devices, true);
+    const { map, measured, unmeasured, runs, policy } = await measureUnminified(devices);
+    checkPolicies(release.identity, policy, processor.identity);
+    evidence.policy = release.identity;
     maps.unminifiedGuest = map;
     evidence.runs.push(...runs);
-    evidence.unminified = { measured, unmeasured };
+    evidence.unminified = { measured, unmeasured, policy };
   }
   return { profile: traces.profile, maps, evidence };
 }

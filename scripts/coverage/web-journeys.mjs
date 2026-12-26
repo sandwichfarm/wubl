@@ -30,11 +30,12 @@ const additional = {
   'flow-studio': 'tests/e2e/flow-studio.mjs',
   'flow-acid': 'tests/e2e/flow-acid.mjs',
   'flow-authoring': 'tests/e2e/flow-authoring.mjs',
+  'flow-history': 'tests/e2e/flow-history.mjs',
   'web-actions': 'tests/coverage/web-actions.mjs',
   'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs',
 };
 export const flowJourneys = [
-  'flow-studio', 'flow-acid', 'flow-authoring', 'controls-flow',
+  'flow-studio', 'flow-acid', 'flow-authoring', 'flow-history', 'controls-flow',
   'torus', 'controls-torus', 'web-modules', 'site',
 ];
 const expanded = [...new Set([...journeys, ...extra, ...fixtureNames, ...flowJourneys])];

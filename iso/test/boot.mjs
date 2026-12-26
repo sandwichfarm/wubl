@@ -31,8 +31,8 @@ const dataImage = opt['data-image'] && resolve(opt['data-image']);
 if (dataImage && (dataImage.includes(',') || !lstatSync(dataImage).isFile())) {
   throw new Error('--data-image must be a disposable regular file with no commas in its path');
 }
-if (opt.flow && !(dataImage && opt.offline && opt.accel === 'kvm')) {
-  throw new Error('--flow requires --data-image, --offline and --accel kvm');
+if (opt.flow && (!dataImage || !opt.offline || opt.accel !== 'kvm' || opt['keep-stick'] || opt['drive-mode'])) {
+  throw new Error('--flow requires --data-image, --offline, --accel kvm and removal of the boot drive');
 }
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });

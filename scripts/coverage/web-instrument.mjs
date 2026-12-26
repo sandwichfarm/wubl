@@ -3,20 +3,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseStrictDocument } from '@sandwichfarm/flow/strict';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
-import { build } from 'esbuild';
 import instrumentation from 'istanbul-lib-instrument';
-import { chromium } from 'playwright';
-import { FLOW_INSTRUMENT } from '../../apps/studio/src/agent/flow-instrument.ts';
+import { FLOW_INSTRUMENT, readModuleDocument } from '@wubl/host/authoring';
+import { runRestricted } from '../../tests/fixtures/restricted.mjs';
 import { digest } from './source-identity.mjs';
 
-const file = 'apps/studio/src/agent/flow-instrument.ts';
-const origin = 'https://wubl.invalid/';
-const body = '<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; connect-src \'none\'"><body hidden></body>';
+const file = 'packages/host/src/flow-instrument.ts';
 
 export function instrumentTemplate(text) {
-  const { source } = parseStrictDocument(FLOW_INSTRUMENT);
+  const { source } = readModuleDocument(FLOW_INSTRUMENT);
   assert.equal(text.split(FLOW_INSTRUMENT).length, 2, 'Expected one exact template literal');
   assert.equal(text.split(source).length, 2, 'Ambiguous script offsets');
   assert.doesNotMatch(source, /\b(?:istanbul|v8|c8)\s+ignore\b/);
@@ -37,7 +33,7 @@ export function instrumentTemplate(text) {
   const trace = 'device:event.id==="trace"?JSON.stringify(__probe.files[' + JSON.stringify(file) + ']):null';
   const script = 'const __probe = {};\n' + code.replace(device, () => trace);
   const html = FLOW_INSTRUMENT.replace(source, () => script);
-  assert.equal(parseStrictDocument(html).source, script);
+  assert.equal(readModuleDocument(html).source, script);
   return {
     html, hash, record: JSON.parse(JSON.stringify(tool.lastFileCoverage())),
     identity: { source: digest(source), document: digest(FLOW_INSTRUMENT), diagnostic: digest(html) },
@@ -63,30 +59,12 @@ export function readCounters({ hash, record }, observed) {
   return { ...record, s: observed.s, f: observed.f, b: observed.b };
 }
 
-async function exercise(page, html) {
-  return page.evaluate(request => window.exercise(request), { html, digest: digest(html) });
-}
-
 async function compare(root, template) {
-  const { outputFiles } = await build({
-    entryPoints: [join(root, 'tests/coverage/instrument-browser.mjs')],
-    nodePaths: [join(root, 'packages/conformance/node_modules')],
-    bundle: true, write: false, format: 'iife', target: 'es2022', legalComments: 'none',
-  });
-  const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
-  try {
-    const page = await browser.newPage({ serviceWorkers: 'block' });
-    await page.route(/^https?:/, route => route.request().url() === origin
-      ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
-    await page.goto(origin);
-    await page.addScriptTag({ content: outputFiles[0].text });
-    const original = await exercise(page, FLOW_INSTRUMENT);
-    const measured = await exercise(page, template.html);
-    const record = JSON.parse(measured.final.state.device);
-    measured.final.state.device = null;
-    assert.deepEqual(measured, original, 'Instrumentation changed strict guest behavior');
-    return { record, original };
-  } finally { await browser.close(); }
+  const [original, measured] = await runRestricted(root, [{ html: FLOW_INSTRUMENT }, { html: template.html }]);
+  const record = JSON.parse(measured.final.state.device);
+  measured.final.state.device = null;
+  assert.deepEqual(measured, original, 'Instrumentation changed strict guest behavior');
+  return { record, original };
 }
 
 function validate({ hello, initial, clamped, final, block }) {

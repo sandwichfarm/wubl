@@ -20,7 +20,10 @@ export function sourceIdentity(root, paths) {
 
 export function verifyIdentity(identity, root, paths) {
   const current = sourceIdentity(root, paths);
-  if (current.sha256 === identity.sha256) return;
+  if (current.sha256 === identity.sha256) {
+    assert.deepEqual(identity.files, current.files, 'Source inventory differs from its digest');
+    return;
+  }
   const files = new Set([...Object.keys(current.files), ...Object.keys(identity.files)]);
   const changed = [...files].filter(path => current.files[path]?.sha256 !== identity.files[path]?.sha256);
   assert.fail('Sources changed during coverage collection. Rerun after edits to ' + changed.join(', '));

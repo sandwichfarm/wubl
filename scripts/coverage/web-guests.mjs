@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'esbuild';
-import { normalizePath } from 'vite';
 import { buildModule, bundleOptions } from '../../packages/cli/src/build.ts';
-import { builtins, devicePins } from '../device-registry.ts';
+import { builtins } from '../device-registry.ts';
+import { diagnosticRegistry } from './web-policy.mjs';
 import { sourceCoverage, verifyEmbeddedMap } from './web-map.mjs';
 import { digest } from './source-identity.mjs';
 
@@ -49,16 +49,7 @@ export async function unminifiedGuests(root, released) {
     assert.notEqual(device.hash, hash, 'Unexpected identical release and diagnostic bytes for ' + id);
     devices.push({ ...device, protocol, projection });
   }
-  const generated = normalizePath(join(root, 'apps/studio/src/generated'));
-  const plugin = {
-    name: 'unminified-guests', enforce: 'pre',
-    load(id) {
-      const path = normalizePath(id);
-      if (path === generated + '/devices.ts') return 'export const BUNDLED_DEVICES = ' + JSON.stringify(devices) + ';';
-      if (path === generated + '/device-pins.ts') return devicePins(devices);
-    },
-  };
-  return { devices, plugin };
+  return diagnosticRegistry(root, devices);
 }
 
 async function scriptMap(root, device, minify) {

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# A separate offline RAM boot. Only a synthetic two-track project goes on
+# Two offline RAM boots. Only a synthetic two-track project goes on
 # the temporary data disk. The ISO and the earlier boot cases stay unchanged.
 set -euo pipefail
+source iso/test/persistence.sh
 image=${1:?expected a live ISO}
 fixture=${2:?expected flow-live.json from the matching Linux desktop smoke}
 out=${3:?expected an evidence directory}
+firmware=${4:-bios}
+[[ $firmware == bios || $firmware == uefi ]] || { echo 'Choose bios or uefi' >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 disk=$work/data.img
@@ -25,10 +28,16 @@ debugfs -w -f "$work/owner" "$disk"
 (
   cd "$work/tree"
   find wubl -print | while IFS= read -r entry; do
-    debugfs -R "stat /$entry" "$disk" | grep -Eq 'User: +1000 +Group: +1000'
+    # Read the complete report under pipefail and match the full group ID.
+    debugfs -R "stat /$entry" "$disk" | grep -E 'User: +1000 +Group: +1000([[:space:]]|$)' >/dev/null
     if [[ -f $entry ]]; then debugfs -R "cat /$entry" "$disk" | cmp "$entry" -; fi
   done
 )
 
-node iso/test/boot.mjs --iso "$image" --firmware bios --accel kvm --offline \
-  --flow --data-image "$disk" --out "$out"
+# Each --flow boot verifies USB removal and the mixed waveform independently.
+# A fresh database on a different port cannot qualify as a replay of this seed.
+profile_boots "$image" "$out" "$disk" "$firmware" --flow
+if [[ $(<"$work/tree/wubl/profile/studio-port") != "$(<"$out/first/studio-port.log")" ]]; then
+  echo 'Live did not reopen the seeded Studio port' >&2
+  exit 1
+fi

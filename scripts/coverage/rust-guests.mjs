@@ -6,7 +6,8 @@ import { basename, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { guestLink, guestModules } from '../../flow-guests/build.mjs';
 import { changedFiles } from './changed-files.mjs';
-import { checkLines, checkTarget } from './rust-gate.mjs';
+import { checkFunctionMaps, checkLines, checkTarget } from './rust-gate.mjs';
+import { changedFunctions } from './rust-audit.mjs';
 import { sourceCoverage, unmappedSources } from './rust-lines.mjs';
 import { nativeReport, readScopes } from './rust-native.mjs';
 import { describe, inventoryFiles } from './rust-report.mjs';
@@ -91,6 +92,7 @@ export function requireGuests(report, packages, expectedModules) {
   checkLines('guest union', sourceLines, results);
   checkLines('guest native', sourceLines.native, results.filter(r => r !== wasm));
   checkLines('guest Wasm', sourceLines.wasm, [wasm]);
+  checkFunctionMaps(report, packages);
 }
 
 function runCoverage(temp, revision) {
@@ -104,11 +106,12 @@ function runCoverage(temp, revision) {
     ['native', options => nativeReport({ ...options, directory, crates })],
     ['wasm', wasmGuests],
   ];
-  const report = collect({ temp, suites, files, scopes });
+  const report = collect({ temp, suites, files, scopes: scopes.tests });
   verifyIdentity(identity, root, inventoryFiles(inventory(directory)).map(f => f.path));
   const sourceLines = sourceCoverage(report.results, changes);
   const compiler = output('rustc', ['+' + toolchain, '-vV']).trim();
   const evidence = { ...report, base, head, identity, compiler, toolchain, sourceLines, wasmOptLevel: 1 };
+  evidence.functions = changedFunctions(scopes, changes);
   evidence.unmappedChanges = unmappedSources(report.results, identity, changes);
   writeFileSync(join(out, 'summary.json'), JSON.stringify(evidence, null, 2) + '\n');
   writeFileSync(join(out, 'summary.md'), markdown(evidence));

@@ -37,6 +37,8 @@ Three distinct production source-line counts must each be nonzero and exactly 10
 
 The studio and worklet count in `sourceLines.wasm` stays separate, as do the raw LLVM counts. The gate checks the complete crate and file inventory against Cargo and the checkout, including sources without mappings. [The target rules](./rust-gate.mjs) identify declaration modules, test scopes and files that define functions for just one target. Every emitted production mapping still counts. Linux and macOS compile different audio paths, so the gate uses each runner’s own mapped line numbers and requires the audio sources on both.
 
+The syntax visitor also inventories new and modified functions independently of LLVM. The `functions` field records their source spans, including implementation methods and trait defaults with bodies. Each production span needs at least one LLVM location in the collected targets. An omitted function fails even when every emitted line in the file ran. This additional check also applies to the FLOW guest gate. Distinct source lines, missed regions and per-instantiation function totals remain visible separately.
+
 ## How to read the report
 
 - Each target lists mapped files, unmapped files, raw totals, production totals, and individual crate and file counts. `allNative` combines the shared workspace and the two desktop packages. Wasm results are separate because adding them would count shared source twice.

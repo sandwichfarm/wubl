@@ -12,6 +12,7 @@ import { standaloneReport, wasmReport } from './rust-wasm.mjs';
 import { wasmTests } from '../rust/modules.mjs';
 import { coverageInventory, requireCoverage, requireFullSelection } from './rust-gate.mjs';
 import { changedFiles } from './changed-files.mjs';
+import { changedFunctions } from './rust-audit.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -93,7 +94,7 @@ function collect({ env, scopes }) {
   return { results, failures, supplemental };
 }
 
-function publish({ results, failures, supplemental }, { base, head, changes, identity }) {
+function publish({ results, failures, supplemental }, { base, head, changes, identity, functions }) {
   const native = results.filter(r => r.mode.startsWith('native-'));
   const allNative = native.length ? combine(native.map(r => r.production)) : undefined;
   const compiler = output('rustc', ['+' + toolchain, '-vV']).trim();
@@ -101,7 +102,7 @@ function publish({ results, failures, supplemental }, { base, head, changes, ide
   const sourceLines = sourceCoverage(results, changes);
   const report = {
     complete: !failures.length, failures, selection, base, head, toolchain, compiler, driver, allNative, sourceLines, results,
-    identity, unmappedChanges: unmappedSources([...results, ...supplemental], identity, changes),
+    identity, functions, unmappedChanges: unmappedSources([...results, ...supplemental], identity, changes),
     supplemental: supplementalCoverage(results, supplemental, changes),
   };
   writeFileSync(join(out, 'summary.json'), JSON.stringify(report, null, 2) + '\n');
@@ -137,7 +138,8 @@ try {
   const revision = changesSince(values.base, sources);
   revision.identity = sourceIdentity(root, sources.map(f => f.path));
   const scopes = readScopes(sources.map(f => f.path), env);
-  const measurements = collect({ env, scopes });
+  revision.functions = changedFunctions(scopes, revision.changes);
+  const measurements = collect({ env, scopes: scopes.tests });
   verifyIdentity(revision.identity, root, inventoryFiles(crates).map(f => f.path));
   publish(measurements, revision);
 } finally {

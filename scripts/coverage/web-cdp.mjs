@@ -8,6 +8,7 @@ import { observePage, watchChildren } from './web-profile.mjs';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
 const inline = process.env.WUBL_V8_INLINE === '1';
+const processor = process.env.WUBL_V8_PROCESSOR === '1';
 const assets = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/assets\//;
 const launch = chromium.launch.bind(chromium);
 const active = new Map();
@@ -45,7 +46,7 @@ async function observe(page) {
   const cdp = await page.context().newCDPSession(page);
   const sample = await observePage(cdp);
   const children = [];
-  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(cdp, children) : undefined;
+  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(cdp, children, { blobs: processor }) : undefined;
   const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
   await start();
   const flush = async (final = false) => {
@@ -54,7 +55,10 @@ async function observe(page) {
     if (!inline && page.url() === 'about:blank') return;
     const values = (await sample()).filter(script => inline || assets.test(script.url) || script.url === 'about:srcdoc');
     for (const { realm, result } of children.splice(0)) {
-      for (const script of result) if (assets.test(script.url)) values.push({ ...script, realm });
+      for (const script of result) {
+        const blob = processor && realm === 'worker' && script.url.startsWith('blob:');
+        if (assets.test(script.url) || blob) values.push({ ...script, realm });
+      }
     }
     if (values.length) {
       writeFileSync(join(directory, ++serial + '.json.gz'), gzipSync(JSON.stringify(values), { level: 1 }));
@@ -71,6 +75,7 @@ async function observe(page) {
       await page.waitForTimeout(ms);
     };
   };
+  if (processor) page[Symbol.for('wubl.coverage.sample')] = () => flush();
   active.set(page, flush);
   before(page, 'reload', flush);
   before(page, 'goto', flush);

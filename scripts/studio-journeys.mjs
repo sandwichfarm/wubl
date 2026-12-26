@@ -13,7 +13,7 @@ const journeys = [
   'freeze', 'instruments', 'agent-delegation', 'xruns', 'performance', 'settings', 'export-dialog',
   'export-failure', 'render-controls', 'render-worker', 'nostr', 'licensing', 'discovery-world',
   'discover-previews', 'hashtree', 'keystore', 'feed', 'profile', 'publish-audio',
-  ...controls.keys(), 'op1', 'flow-acceptance',
+  ...controls.keys(), 'op1', 'flow-acceptance', 'flow-history',
 ];
 
 const usage = `node scripts/studio-journeys.mjs [--shard=1/4] [--skip-network] [--list]
