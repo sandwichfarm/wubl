@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Guest, configure } from '../../../../flow-guests/tests/guest.mjs';
+import { Guest, configure } from '../../../../flow-guests/device/tests/guest.mjs';
 
 const first = { type: 'sample.chunk', id: 'take', serial: 1, frames: 2, offset: 0 };
 const last = { ...first, offset: 1 };
@@ -15,7 +15,8 @@ function accepted(guest, chunk) {
 // so the receiver must independently reject them before returning credit.
 export function assertSampleRejections(bytes) {
   const module = new WebAssembly.Module(bytes);
-  let rejected = 0;
+  assert.throws(() => new Guest(module, 44100), /operation 1 failed with code -1$/);
+  let rejected = 1;
   function reject(prefix, meta, data = frame, code = -2) {
     const guest = new Guest(module);
     guest.signal(configure());

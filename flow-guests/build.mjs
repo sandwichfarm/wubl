@@ -7,10 +7,13 @@ import { dirname, join } from 'node:path';
 
 export const guestModules = [['acid', 'acid.wasm'], ['saturate', 'fx-saturate.wasm']];
 export const guestLink = ['-C', 'link-arg=--initial-memory=4194304', '-C', 'link-arg=--max-memory=4194304'];
+const cwd = import.meta.dirname;
+const root = dirname(cwd);
+const dependency = join(root, 'vendor', 'flow');
 
 // Cargo hashes an external path dependency's absolute directory into Rust
 // symbol names. Give the same pinned SDK a stable workspace-relative path.
-function linkGuest(cwd, dependency) {
+function linkGuest() {
   const sdk = join(dependency, 'crates', 'flow-guest');
   const alias = join(cwd, 'target', 'flow-guest');
   mkdirSync(join(cwd, 'target'), { recursive: true });
@@ -19,10 +22,7 @@ function linkGuest(cwd, dependency) {
 }
 
 // Rust embeds panic locations, including absolute paths for path dependencies.
-function portableBuild(cwd) {
-  const root = dirname(cwd);
-  const dependency = join(root, 'vendor', 'flow');
-  linkGuest(cwd, dependency);
+export function portableEnvironment() {
   const inherited = process.env.CARGO_ENCODED_RUSTFLAGS ?? process.env.RUSTFLAGS?.trim().split(/\s+/).join('\x1f');
   const flags = [
     inherited,
@@ -34,8 +34,8 @@ function portableBuild(cwd) {
 }
 
 if (import.meta.main) {
-  const cwd = import.meta.dirname;
-  const env = portableBuild(cwd);
+  linkGuest();
+  const env = portableEnvironment();
   const target = 'wasm32-unknown-unknown';
   const dist = join(cwd, 'dist');
   mkdirSync(dist, { recursive: true });

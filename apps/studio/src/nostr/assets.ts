@@ -1,7 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SAMPLE_ID, SAMPLE_RATE } from '@wubl/engine';
-import { item, kinds, limit, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { item, kinds, limit, moduleProtocol, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { localKind } from '../module-kind.ts';
 import { ALL_RIGHTS_RESERVED } from '../licenses/catalogue.ts';
 import { assetKey } from './ledger.ts';
@@ -145,11 +145,11 @@ type LocalPublication = Extract<NonNullable<ProjectAssetsInput['modules']>[numbe
 function moduleEvents(m: LocalPublication, license: string, owner: string, createdAt?: number): UnsignedEvent[] {
   const template = licensed({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, license);
   if (m.projection === 'wasm') {
-    if (m.protocol !== 'flow' || template.kind !== kinds.wasm) throw new Error('inconsistent Wasm publication');
+    if (template.kind !== kinds.wasm || m.protocol !== moduleProtocol(template)) throw new Error('inconsistent Wasm publication');
     return [template];
   }
   const manifest = tagManifest(template, m.role);
-  const selector = manifest.tags.find(t => t[0] === 'T')?.[1] ?? 'napplet';
+  const selector = moduleProtocol(manifest);
   if (selector !== (m.protocol ?? 'napplet')) throw new Error('module publication changed protocol');
   // A FLOW module is itself discoverable and loadable by immutable event ID.
   if (selector === 'flow') return [manifest];

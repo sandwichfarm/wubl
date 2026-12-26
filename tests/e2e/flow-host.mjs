@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { build, preview } from 'vite';
+import { packageBoundary } from '@wubl/host/build';
 import { rustModules } from '../../apps/studio/wasm.ts';
 import { exerciseSurface } from './flow-host-surface.mjs';
 import { exerciseHistoricalTorus } from './flow-host-legacy.mjs';
@@ -22,9 +22,8 @@ async function bundle() {
   await build({
     ...config,
     base: './',
-    resolve: { alias: { '@wubl/host': createRequire(resolve('apps/studio/package.json')).resolve('@wubl/host') } },
-    plugins: [rustModules()],
-    worker: { format: 'es', plugins: () => [rustModules()] },
+    plugins: [rustModules(), packageBoundary()],
+    worker: { format: 'es', plugins: () => [rustModules(), packageBoundary()] },
     build: {
       target: 'es2022', outDir, emptyOutDir: false, copyPublicDir: false,
       minify: saved ? false : 'oxc', sourcemap: saved ? 'hidden' : false,

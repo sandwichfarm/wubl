@@ -1,4 +1,4 @@
-use crate::rings::bit;
+use crate::rings::{Rings, bit};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 use wubl_mixer::{MASTER_RING, RING_RETURNS, RING_TRACKS, RINGS};
@@ -130,8 +130,9 @@ impl GroupTree {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Layout {
     pub(crate) inputs: [u128; RINGS],
+    pub(crate) readers: [u8; RINGS],
     direct: Vec<u8>,
-    groups: Vec<u8>,
+    group_count: usize,
     returns: Vec<u8>,
     master: bool,
     pub(crate) consumers: Vec<u8>,
@@ -142,7 +143,20 @@ impl Layout {
     /// Also used when the host supplies a cloned MixPlan across a worker.
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(constructor))]
     pub fn new(out: &[i16], direct: &[u8], groups: &[u8], returns: &[u8], master: bool) -> Self {
-        let mut consumers = groups.to_vec();
+        // A cloned plan must still have at most one consumer per ring. Keep
+        // the first occurrence in dependency order, never a return or master.
+        let capacity = groups.len().min(RING_TRACKS) + returns.len().min(RING_RETURNS);
+        let mut consumers = Vec::with_capacity(capacity + usize::from(master));
+        let mut seen = [false; RING_TRACKS];
+        for &ring in groups {
+            if let Some(active) = seen.get_mut(ring as usize)
+                && !*active
+            {
+                *active = true;
+                consumers.push(ring);
+            }
+        }
+        let group_count = consumers.len();
         for (r, &live) in returns.iter().take(RING_RETURNS).enumerate() {
             if live != 0 {
                 consumers.push((RING_TRACKS + r) as u8);
@@ -158,10 +172,19 @@ impl Layout {
                 inputs[target] |= bit(ring);
             }
         }
+        // Group and master readers are fixed for the life of the plan.
+        // A send can open or close on a gain ramp, so it joins at schedule.
+        let mut readers = [0; RINGS];
+        for &bus in &consumers {
+            for source in Rings(inputs[bus as usize]) {
+                readers[source] += 1;
+            }
+        }
         Self {
             inputs,
+            readers,
             direct: direct.to_vec(),
-            groups: groups.to_vec(),
+            group_count,
             returns: returns.to_vec(),
             master,
             consumers,
@@ -169,7 +192,7 @@ impl Layout {
     }
 
     pub fn groups(&self) -> Vec<u8> {
-        self.groups.clone()
+        self.consumers[..self.group_count].to_vec()
     }
 
     pub fn returns(&self) -> Vec<u8> {

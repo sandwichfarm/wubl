@@ -3,6 +3,9 @@
   "version": "0.31.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./host": "./src/audio-flow-host.ts"
+  },
   "dependencies": { "@sandwichfarm/flow": "link:../../vendor/flow" }
 }

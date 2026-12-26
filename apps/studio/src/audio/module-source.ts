@@ -1,5 +1,6 @@
 import { findModule, type DevicePin, type DeviceRef, type Project } from '@wubl/engine';
-import { isNappletAddress, type DeviceHost, type DeviceMountOptions } from '@wubl/host';
+import { isNappletAddress, workerEligible as reviewedWorker, type DeviceHost, type DeviceMountOptions } from '@wubl/host';
+import { archivePermit, bindArchive, readArchivedBuiltin } from '@wubl/host/archive';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { BUNDLED_WASM } from '../generated/wasm-devices.ts';
 import { builtinPin } from '../builtin-projection.ts';
@@ -36,11 +37,13 @@ async function bundledSource(address: string, pin?: DevicePin | null): Promise<M
     if (!old) throw new Error('original module is unavailable');
     return { address, title: old.title, hash: old.hash, html: old.html, protocol: 'napplet', projection: 'iframe' };
   }
+  if (pin && !samePin(pin, builtinPin(address, pin.projection))) return readArchivedBuiltin(address, pin);
   const { title, html, hash } = device;
   if (pin?.projection !== 'wasm') return { address, title, hash, html, protocol: 'flow', projection: 'iframe' };
   const compiled = BUNDLED_WASM[address];
   if (!compiled) throw new Error('compiled module is unavailable');
-  return { address, title, hash: compiled.hash, wasm: compiled.wasm.slice(), protocol: 'flow', projection: 'wasm' };
+  // The generated getter decodes a fresh private allocation for every open.
+  return { address, title, hash: compiled.hash, wasm: compiled.wasm, protocol: 'flow', projection: 'wasm' };
 }
 
 /** Keep signed transport data out of the editor. Only the exact processor bytes may be mounted. */
@@ -49,6 +52,7 @@ async function externalSource(address: string, resolve: Resolve, pin?: DevicePin
     const d = await (pin ? resolve(address, pin) : resolve(address));
     const { title, hash, dTag, eventId, fromCopy } = d;
     const base = { address, title, hash, dTag, eventId, ...(fromCopy ? { fromCopy } : {}) };
+    // Signed resolution shares its cache with later users. Never give a caller that backing.
     return d.projection === 'wasm'
       ? { ...base, wasm: d.wasm.slice(), protocol: 'flow', projection: 'wasm' }
       : { ...base, html: d.html, protocol: d.protocol, projection: 'iframe' };
@@ -71,22 +75,46 @@ export async function processorSource(kind: string, resolve: Resolve, pin?: Devi
   return source;
 }
 
+/** Only the current reviewed document may opt into its separate processor worker. */
+export function workerEligible({ kind, pin }: Pick<DeviceRef, 'kind' | 'pin'>): boolean {
+  return !!pin && samePin(pin, builtinPin(kind, 'iframe')) && reviewedWorker(pin.hash);
+}
+
+function currentGrant(src: ModuleSource) {
+  if (src.protocol !== 'flow') return;
+  const builtin = BUNDLED_DEVICES.find(d => d.id === src.address);
+  if (!builtin) return;
+  const pin = builtinPin(src.address, src.projection);
+  if (!pin || src.hash !== pin.hash || src.eventId !== undefined || src.dTag !== undefined || src.fromCopy)
+    throw new Error('device pin mismatch');
+  return { hash: pin.hash, interactive: builtin.interactive };
+}
+
+type Admission = Pick<DeviceMountOptions, 'timeoutMs' | 'signal' | 'placement'>;
+
 /** Quarantine and playback admit the same source through the same independent built-in pin. */
-export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSource, rate: number, admission: Pick<DeviceMountOptions, 'timeoutMs' | 'signal'>) {
+export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSource, rate: number, admission: Admission) {
   const { address, protocol = 'napplet', projection, hash, title, dTag } = src;
-  const { signal, timeoutMs } = admission;
-  const builtin = BUNDLED_DEVICES.find(d => d.id === address);
-  const pin = builtin && protocol === 'flow' ? builtinPin(address, projection) : undefined;
+  const { signal, timeoutMs, placement } = admission;
+  const archived = archivePermit(src);
+  const grant = archived ?? currentGrant(src);
+  if (placement === 'worker' && (archived || !workerEligible({ kind: address, pin: pinOf(src) })))
+    throw new Error('ineligible processor placement');
   // Only the original Torus on a live track predates Studio-mediated motion requests.
   const legacy = address === 'torus' && src.protocol === 'napplet' && timeoutMs === undefined
     ? await historicalDevice(address) : undefined;
   const legacyInteractivePin = legacy?.interactive && legacy.hash === hash && legacy.html === src.html ? legacy.hash : undefined;
   const options: DeviceMountOptions = {
-    title, hash, dTag, protocol, rate, signal, applicationPin: pin?.hash, legacyInteractivePin,
-    interactive: protocol === 'flow' ? builtin?.interactive : !!legacyInteractivePin,
+    title, hash, dTag, protocol, rate, signal, applicationPin: grant?.hash, legacyInteractivePin,
+    interactive: protocol === 'flow' ? grant?.interactive : !!legacyInteractivePin,
+    placement: projection === 'wasm' ? undefined : placement,
     ...(timeoutMs === undefined ? {} : { timeoutMs, callerTimed: true }),
   };
-  return host.mount(id, projection === 'wasm' ? src.wasm : src.html, options);
+  const mounting = host.mount(id, projection === 'wasm' ? src.wasm : src.html, options);
+  if (!archived) return mounting;
+  const handle = await mounting;
+  bindArchive(src, handle);
+  return handle;
 }
 
 /** Verification can outlive several edits to the same slot. Cancel stale admissions and launch only the final choice. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PARITY } from '../../../apps/studio/src/agent/parity.ts';
-import { FLOW_INSTRUMENT } from '../../../apps/studio/src/agent/flow-instrument.ts';
+import { FLOW_INSTRUMENT } from '@wubl/host/authoring';
 import { moduleBuilder } from '../instrument.mjs';
 
 // A historical editable instrument with the same control surface as the HTML example.

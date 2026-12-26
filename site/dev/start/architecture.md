@@ -17,9 +17,17 @@ studio page (apps/studio)
                                                  └── historical Napplet frame
 ```
 
-`scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
+`scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
 
 [Standalone FLOW](https://flow.wubl.one/) supplies ordered work, cancellation, limits and a private port. The [`wubl.audio/1` profile](/protocol/standalone) supplies the stereo format and device controls. Studio owns routing, state, permissions and scheduling. The original INC measurements in `docs/01-architecture.md` describe the earlier experiment.
+
+## Follow a buffer
+
+The host selects the port format when the session opens. On the current path, control messages keep their own encoding. Audio travels in separate buffers with the request or result. A reviewed HTML device writes into a fresh, zeroed destination. The host checks it and uses a Float32 view of the same bytes. With no remaining reader it can transfer the entire allocation directly to an effect.
+
+A send, a sidechain, a recording tap and a dry blend can all extend the lifetime of those samples. The graph finishes synchronous reads first and reserves a snapshot where a later consumer still needs one. A summed main with a sample above ±4 also needs private evidence for unchanged bypass. A borrowed slice cannot expose the rest of the original allocation.
+
+An interpreted document executes in a private heap. A compiled device uses its own checked memory regions. Moving data across those boundaries requires isolation copies. The graph sees the same intervals and validated samples on either side. A block enters the final mix only after the required stages have completed.
 
 ## The shell owns the clock
 
@@ -83,13 +91,17 @@ Studio checks the selected protocol, projection and exact bytes before mounting 
 - **WebAssembly** uses a supervised worker with private memory and a bounded mailbox. Unpinned code is metered. The host can select the interpreter explicitly for reference checks. A compiled device can ask Studio to draw a surface. Acid supports pointer and arrow-key filter edits. Saturate uses the ordinary parameter controls.
 - **Historical Napplet Web** keeps Kehto’s sandbox, experimental NAP-FLOW and the guest adapter for older callbacks. An absent Web selector remains historical. See [publishing](/tooling/publishing) for how signed selectors work.
 
-The [reviewed list](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the archived historical registry. A project pins the selected version. Reopening never silently changes implementation.
+The [reviewed list](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the historical registry. A project pins the selected version. A compatible archived built-in can load on demand from the packaged collection. Reopening never silently changes implementation.
+
+The bounded worker trial covers one separately authorized pair of a reviewed Saturate document and its JavaScript processor. At 32 or more eligible effects, a fresh graph can place up to four of them in dedicated supervised workers. They continue to use the same keyboard controls and ordered calls. A user edit, signature or project field cannot authorize this placement. Restricted HTML always stays under interpretation.
 
 Studio owns sensor consent and fullscreen. The visible Torus stage can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
 
 ## The host package
 
 `@wubl/host` (`packages/host/src`) exposes one device API to the static web build, desktop and Live. The WebAssembly used to build the host engine is independent of each guest’s implementation.
+
+Studio accesses authoring checks through `@wubl/host/authoring`, historical built-ins through `@wubl/host/archive` and embedded artifacts through `@wubl/host/artifact`. The registry generators use `@wubl/host/build`. The underlying FLOW ports, frame policies, encoders and mailbox operations stay in packages.
 
 | Export | Does |
 |---|---|

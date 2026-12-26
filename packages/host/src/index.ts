@@ -1,26 +1,31 @@
 /** One admitted processor per private route. A channel key never grants a guest access. */
 import { StageNotice, pruneDue, sinkExpired, sinkExpiry, stageNotice } from '@wubl/engine/lifecycle';
 import { engineWorker } from '@wubl/engine/worker';
-import { flowPayload, WUBL_FLOW } from '@wubl/protocol';
+import { WUBL_FLOW } from '@wubl/protocol';
 import { createShellBridge } from '@kehto/shell';
 import { attachControl, nullAdapter, type ShellBridge } from './napplet-adapter.ts';
 import { ownedBuffer } from './pcm.ts';
-import { createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
+import { createDelivery, createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
 import { DeviceFlows, type DeviceNotice, type DeviceTransport, type RenderControl } from './device-flow.ts';
-import { handOff, record, renderInterval } from './device-payload.ts';
+import { record, readRenderInterval, workerEnvelope } from './device-payload.ts';
 import { RuntimeDeviceClient } from './runtime-device-flows.ts';
 import { openMixerRoute, resolveStages, validChainRequest, type ChainStageRequest } from './sink-chain-request.ts';
 import { prepareFlow } from './flow-mount.ts';
-import { checkLegacyInteraction, message, registerDevice, sha256Hex, type DeviceMountOptions, type Pending } from './device-registration.ts';
+import {
+  assertBinding, checkLegacyInteraction, message, registerDevice, settleRegistration, sha256Hex,
+  type DeviceMountOptions, type Pending,
+} from './device-registration.ts';
 import { DeviceSamples } from './device-samples.ts';
 import { prepareDeviceFrame } from './sink-frame.ts';
-import { recoverRoutes, restoreRoute } from './sink-reconnect.ts';
+import { recoverRoutes } from './sink-reconnect.ts';
 import { SinkMonitor } from './sink-monitor.ts';
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
 import { readWorkerMessage, type HostWorkerMessage, type WorkerHostMessage } from './worker-protocol.ts';
 
 export { checkedBlock } from './pcm.ts';
-export type { DeviceHandle } from './device-handle.ts';
+export { workerEligible } from './flow-placement.ts';
+export { checkDeviceAudio } from './device-trial.ts';
+export { listenDevice, type DeviceHandle } from './device-handle.ts';
 export { sha256Hex, type DeviceMountOptions } from './device-registration.ts';
 export { resolveDevice, verifyDevice, assertEventMatches, isNappletAddress, DEFAULT_RELAYS, type ResolvedDevice, type DeviceCopy, type ArtifactPin, DeviceUnavailableError } from './resolve.ts';
 
@@ -35,7 +40,8 @@ export class DeviceHost {
   private readonly adapter: ReturnType<typeof nullAdapter>;
   private readonly bridge: ShellBridge;
   private readonly local = new DeviceFlows(notice => this.receive(notice));
-  private flows: DeviceTransport = this.local;
+  private page?: DeviceFlows;
+  private flows: DeviceFlows | RuntimeDeviceClient = this.local;
   private readonly routes = new Map<string, DeviceRoute>();
   private readonly pending = new Map<string, Pending>();
   private seq = 0;
@@ -49,6 +55,7 @@ export class DeviceHost {
   private readonly retired = new Map<string, number>();
   private chainSeq = 0;
   private readonly normal = new Map<string, number>();
+  private readonly remoteInterval = { t0: 0, frames: 0 };
   private offlineEpoch = 0;
   private readonly activeChannels = new Map<string, number>();
   private lastPrune = 0;
@@ -63,9 +70,9 @@ export class DeviceHost {
       idle: () => !this.chains.size && !this.normal.size,
     });
     this.adapter = nullAdapter(this.local, () => this.flows === this.local);
-    this.local.chainResult = (id, channel, payload) => {
+    this.local.chainResult = (id, channel, payload, validated) => {
       const buffer = ownedBuffer(record(payload)?.pcm);
-      this.worker?.postMessage({ t: 'result', id, channel, payload } satisfies HostWorkerMessage, buffer ? [buffer] : []);
+      this.worker?.postMessage({ t: 'result', id, channel, payload, validated } satisfies HostWorkerMessage, buffer ? [buffer] : []);
     };
     this.local.chainFailure = (id, channel, error) => {
       this.worker?.postMessage({ t: 'failure', id, channel, error } satisfies HostWorkerMessage);
@@ -123,12 +130,8 @@ export class DeviceHost {
   /** The admission decision precedes guest execution. An omitted selector is historical. */
   async mount(instanceId: string, source: string | Uint8Array, options: DeviceMountOptions): Promise<DeviceHandle> {
     options = { ...options };
-    const { protocol = 'napplet', title, hash, applicationPin, dTag } = options;
-    if (protocol !== 'napplet' && protocol !== 'flow') throw new Error('unsupported device protocol');
-    if (protocol === 'flow' && !hash) throw new Error('FLOW requires a pinned device digest');
-    if (protocol === 'napplet' && (typeof source !== 'string' || applicationPin !== undefined))
-      throw new Error('invalid historical device binding');
-    if (applicationPin !== undefined && applicationPin !== hash) throw new Error('device pin mismatch');
+    assertBinding(source, options);
+    const { protocol = 'napplet', title, hash, dTag } = options;
     const legacyInteractive = options.legacyInteractivePin !== undefined;
     if (legacyInteractive) await checkLegacyInteraction(source, options);
     const digest = hash ?? await sha256Hex(String(source));
@@ -141,16 +144,25 @@ export class DeviceHost {
       prepare: events => protocol === 'napplet' && typeof source === 'string'
         ? prepareDeviceFrame({ ...common, bridge: this.bridge, adapter: this.adapter, windows: this.legacyWindows,
           html: source, title, dTag, interactive: legacyInteractive && !options.callerTimed })
-        : prepareFlow({ ...common, source, options, generation, events, transport: this.flows }),
+        : prepareFlow({ ...common, source, options, generation, events, transport: this.flows,
+          page: typeof source === 'string' && !options.applicationPin && (this.worker || this.flows !== this.local) ? this.strictPage() : undefined }),
       install: route => this.install(route, instanceId, options),
       report: (route, payload) => this.receive({ t: 'message', channel: route.channelId, payload }),
       close: (route, reason) => this.closeRoute(route, reason),
     });
   }
 
+  /** A worker cannot acknowledge a restricted display until the page accepts
+   * every accompanying effect. Bind this strict session on the page at launch. */
+  private strictPage() {
+    this.page ??= new DeviceFlows(notice => this.receive(notice, this.page));
+    this.page.control({ t: 'cancelOffline', epoch: this.offlineEpoch });
+    return this.page;
+  }
+
   private install(route: DeviceRoute, instanceId: string, options: DeviceMountOptions) {
     this.routes.set(route.channelId, route);
-    if (options.callerTimed) this.renderControl({ t: 'callerTimed', channel: route.channelId });
+    if (options.callerTimed) this.renderControl({ t: 'callerTimed', channel: route.channelId }, route.presentation.page);
     const handle = createDeviceHandle({ instanceId, route,
       send: (r, payload, move) => this.sendRoute(r, payload, move),
       close: r => this.closeRoute(r),
@@ -159,21 +171,11 @@ export class DeviceHost {
     return handle;
   }
 
-  private receive(notice: DeviceNotice) {
-    if (notice.t === 'opened') {
-      const { previous, channel, windowId } = notice;
-      const accepted = previous ? restoreRoute(this.routes, windowId, previous, channel)
-        : this.pending.get(windowId)?.resolve(channel);
-      if (!accepted) this.flows.close(channel);
-      return;
-    }
-    if (notice.t === 'refused') {
-      if (!notice.previous) this.pending.get(notice.windowId)?.reject(new Error(notice.reason));
-      else {
-        const route = this.routes.get(notice.previous);
-        if (route?.windowId === notice.windowId) this.closeRoute(route, 'sink worker recovery failed: ' + notice.reason);
-      }
-      return;
+  private receive(notice: DeviceNotice, owner = this.flows): boolean | void {
+    if (notice.t === 'opened' || notice.t === 'refused') {
+      return settleRegistration(notice, {
+        pending: this.pending, routes: this.routes, owner, close: (route, reason) => this.closeRoute(route, reason),
+      });
     }
     const route = this.routes.get(notice.channel);
     if (!route) return;
@@ -185,26 +187,14 @@ export class DeviceHost {
       return;
     }
     if (notice.t0 !== undefined && !this.settleNormal(route, notice.t0)) return;
-    if (notice.t !== 'message') return;
-    // A worker can already have posted the result when the page cancels.
-    // Retire its reservation above, even if a new render reuses the clock.
-    if (notice.offlineEpoch !== undefined && notice.offlineEpoch !== this.offlineEpoch) return;
-    this.deliver(route, notice.payload);
+    if (notice.t === 'message' || notice.t === 'block') return this.deliver(route, notice);
   }
 
-  private deliver(route: DeviceRoute, payload: unknown) {
-    if (route.presentation.present) {
-      try { if (route.presentation.present(payload)) return; }
-      catch (error) { this.closeRoute(route, message(error)); return; }
-    }
-    if (route.message) route.message(payload);
-    else if (route.buffer.length < 256) route.buffer.push(payload);
-    else this.closeRoute(route, 'device inbox overflow');
-  }
+  private readonly deliver = createDelivery(() => this.offlineEpoch, (route, reason) => this.closeRoute(route, reason));
 
   private settleNormal(route: DeviceRoute, t0: number) {
     // Direct requests are already accounted for by the local FLOW service.
-    if (!this.worker && this.flows === this.local) return true;
+    if (route.presentation.page || !this.worker && this.flows === this.local) return true;
     const key = route.channelId + ':' + t0;
     const count = this.normal.get(key);
     if (!count) return false;
@@ -216,8 +206,9 @@ export class DeviceHost {
   }
 
   /** Follow the same queue as render requests, including during worker startup. */
-  private renderControl(command: RenderControl) {
-    if (!this.worker) return this.flows.control(command);
+  private renderControl(command: RenderControl, page?: DeviceTransport) {
+    if (command.t === 'cancelOffline') this.page?.control(command);
+    if (page || !this.worker) return (page ?? this.flows).control(command);
     try { this.worker.postMessage(command); }
     catch { this.workerFailed('render control unavailable'); }
   }
@@ -227,31 +218,37 @@ export class DeviceHost {
 
   private sendRoute(route: DeviceRoute, value: unknown, handOffInput: boolean): void {
     if (route.reconnecting || route.disposed) throw new Error('device flow is reconnecting or closed');
+    const page = route.presentation.page;
     if (route.identity.protocol === 'flow' && record(value)?.type === 'sample.load') {
       route.uploads ??= new DeviceSamples(
-        chunk => this.flows.upload(route.channelId, chunk),
+        chunk => (page ?? this.flows).upload(route.channelId, chunk),
         () => this.closeRoute(route, 'sample transfer timed out'),
       );
       try { value = route.uploads.stage(value); }
       catch (error) { this.closeRoute(route, message(error)); throw error; }
     }
-    if (!this.worker && this.flows === this.local) return this.local.send(route.channelId, value, handOffInput);
+    if (page) return page.send(route.channelId, value, handOffInput);
+    const owner = this.worker ?? this.flows;
+    if (owner instanceof DeviceFlows) return owner.send(route.channelId, value, handOffInput);
+    this.sendRemote(route, value, handOffInput, owner);
+  }
+
+  private sendRemote(route: DeviceRoute, value: unknown, move: boolean, owner: Worker | MessagePort | RuntimeDeviceClient) {
     const channel = route.channelId;
-    const interval = renderInterval(value);
-    const key = interval && channel + ':' + interval.t0;
+    const key = readRenderInterval(value, this.remoteInterval) && channel + ':' + this.remoteInterval.t0;
+    const { payload, transfer } = workerEnvelope(value, route.identity.protocol === 'flow', move, key ? this.remoteInterval : undefined);
+    if (route.disposed || route.reconnecting || route.channelId !== channel || owner !== (this.worker ?? this.flows))
+      throw new Error('device flow changed during admission');
     if (key) {
-      // Reserve credit before moving input into an asynchronous worker queue.
+      // Caller getters can spend the final credit while the envelope is built.
       if (route.queuedRenders + (this.activeChannels.get(channel) ?? 0) >= WUBL_FLOW.capacity) throw new Error('device pull refused');
       const now = Date.now();
       if ((this.retired.get(key) ?? 0) <= now) this.retired.delete(key);
       if (this.inFlight.has(key) || this.retired.has(key)) throw new Error('render conflicts with a worker chain');
       this.prune(now);
     }
-    const payload = route.identity.protocol === 'flow' ? value : flowPayload(value);
-    if (this.worker) {
-      const buffer = handOffInput ? handOff(payload) : undefined;
-      this.worker.postMessage({ t: 'device', channel, payload } satisfies HostWorkerMessage, buffer ? [buffer] : []);
-    } else this.flows.send(channel, payload, handOffInput);
+    if (owner instanceof RuntimeDeviceClient) owner.send(channel, payload, transfer);
+    else owner.postMessage({ t: 'device', channel, payload } satisfies HostWorkerMessage, transfer);
     if (key) {
       route.queuedRenders++;
       this.normal.set(key, (this.normal.get(key) ?? 0) + 1);
@@ -274,7 +271,7 @@ export class DeviceHost {
     catch (error) { console.warn('[wubl] worker retirement failed', error); }
     // A success may already be queued on the return port. Retire our callbacks synchronously.
     for (const [id, job] of this.chains) if (job.channels.includes(channel)) this.finishChain(id, { ms: [], error: 'channel closed' });
-    try { this.flows.close(channel); }
+    try { (route.presentation.page ?? this.flows).close(channel); }
     catch (error) { console.warn('[wubl] device flow teardown failed', error); }
     this.sinkMonitor.stopWhenIdle();
     route.presentation.dispose();
@@ -320,6 +317,7 @@ export class DeviceHost {
     const resolved = resolveStages(stages, handle => {
       const route = this.handles.get(handle);
       if (!route || route.reconnecting || route.disposed || this.routes.get(route.channelId) !== route) return null;
+      if (route.presentation.page || route.identity.protocol === 'flow' && route.reports !== false) return null;
       const active = this.activeChannels.get(route.channelId) ?? 0;
       if (active >= 32 || route.queuedRenders + active >= WUBL_FLOW.capacity) return null;
       return { channel:route.channelId };
@@ -476,7 +474,7 @@ export class DeviceHost {
       catch { return this.runtimeLost('device render control unavailable'); }
     }
     recoverRoutes(reason, {
-      routes: [...this.routes.values()],
+      routes: [...this.routes.values()].filter(route => !route.presentation.page),
       normalKeys: this.normal.keys(),
       finishWork: () => this.finishWork(reason),
       reopen: channel => {

@@ -1,5 +1,6 @@
 import type { DevicePin, Project } from '@wubl/engine';
 import { DeviceUnavailableError, resolveDevice, verifyDevice, type ArtifactPin, type ResolvedDevice } from '@wubl/host';
+import { hasLegacyWebSelector } from '@wubl/nostr/web-selector';
 import { addressRelays } from '../nostr/address-relays.ts';
 import { loadAddressCopy, saveAddressCopy, type AddressCopy } from '../modules.ts';
 import { addressRefs, MAX_MODULE_BYTES } from '../song-file.ts';
@@ -17,16 +18,6 @@ export function eventPin(pin?: DevicePin): ArtifactPin | undefined {
   return { eventId, protocol, projection, hash };
 }
 
-/** Only unpinned Web publications can use the historical stopped-slot behavior. */
-function legacyWeb(copy: AddressCopy): boolean {
-  const { kind, tags } = copy.event;
-  if (kind !== 5129 && kind !== 15129 && kind !== 35129) return false;
-  if (!Array.isArray(tags) || !tags.every(Array.isArray)) return false;
-  const selectors = tags.filter(t => t[0] === 'T');
-  const first = selectors[0];
-  return !selectors.length || (selectors.length === 1 && first?.length === 2 && first[1] === 'napplet');
-}
-
 /** Check the signed identity and pin before a song import can update a kept copy. */
 export async function keepSignedCopies(project: Project, copies: ReadonlyMap<string, AddressCopy>) {
   const refs = new Map(addressRefs(project).map(r => [r.key, r]));
@@ -39,7 +30,7 @@ export async function keepSignedCopies(project: Project, copies: ReadonlyMap<str
     const verified = await verifyDevice(address, copy, pin).catch(async error => {
       // Preserve an unrelated copy already on disk. A referenced failure must never fall back to it.
       if (!ref && await loadAddressCopy(address)) return null;
-      if (!ref || pin || !legacyWeb(copy)) throw error;
+      if (!ref || pin || !hasLegacyWebSelector(copy.event)) throw error;
       // Confirm against the same archive before recording a refusal across project saves.
       // A transient verifier failure alone must not disable an otherwise valid instrument.
       return verifyDevice(address, copy).catch(reason => {

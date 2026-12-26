@@ -5,6 +5,10 @@ use crate::{
 };
 use wubl_mixer::{RING_TRACKS, RINGS, mix_ramp};
 
+#[cfg(target_arch = "wasm32")]
+use crate::planes::Accumulator;
+use crate::planes::{Output, Planes};
+
 #[derive(Default)]
 struct Gains {
     rings: Vec<f32>,
@@ -55,9 +59,9 @@ pub(crate) struct Block {
     pub sources: Vec<u8>,
     pub pending: u128,
     frames: usize,
-    used: u128,
+    readers: [u8; RINGS],
     buses: Vec<Bus>,
-    pcm: [Vec<f32>; RINGS],
+    pub planes: Planes,
     start: Gains,
     end: Gains,
     keys: Vec<f64>,
@@ -73,9 +77,9 @@ impl Block {
             sources: Vec::new(),
             pending: 0,
             frames: 0,
-            used: 0,
+            readers: [0; RINGS],
             buses: Vec::new(),
-            pcm: std::array::from_fn(|_| Vec::new()),
+            planes: Planes::new(),
             start: Gains::default(),
             end: Gains::default(),
             keys: Vec::new(),
@@ -93,7 +97,9 @@ impl Block {
         self.sources.clear();
         self.sources.extend_from_slice(sources);
         self.pending = mask(sources) | mask(&plan.consumers);
-        self.used = 0;
+        self.readers = plan.readers;
+        #[cfg(target_arch = "wasm32")]
+        self.planes.views.reset();
         self.buses.clear();
         for &consumer in &plan.consumers {
             let ring = consumer as usize;
@@ -126,11 +132,11 @@ impl Block {
                     let send = send_index(source, bus.ring);
                     if s0[send] > 0. || s1.get(send).is_some_and(|&gain| gain > 0.) {
                         bus.inputs |= bit(source);
+                        self.readers[source] += 1;
                     }
                 }
                 bus.waiting = bus.inputs;
             }
-            self.used |= bus.inputs;
         }
     }
 
@@ -138,16 +144,14 @@ impl Block {
         self.pending & bit(ring) != 0
     }
 
-    /// Retain the single owned snapshot only when this producer feeds a sum.
-    pub fn finish(&mut self, ring: usize, write: impl FnOnce(&mut Vec<f32>, usize)) -> bool {
+    pub fn finish(&mut self, ring: usize, write: impl FnOnce(&mut Planes, usize)) -> bool {
         if !self.wants(ring) {
             return false;
         }
         self.pending &= !bit(ring);
-        if self.used & bit(ring) != 0 {
-            let pcm = &mut self.pcm[ring];
-            pcm.clear();
-            write(pcm, self.frames * 2);
+        if self.readers[ring] != 0 {
+            self.planes.clear(ring);
+            write(&mut self.planes, self.frames * 2);
         }
         true
     }
@@ -161,7 +165,54 @@ impl Block {
         None
     }
 
-    pub fn sum(&self, bus: usize, inputs: u128, delays: &mut DelayBank) -> Vec<f32> {
+    fn delay(&self, source: usize, bus: usize) -> i32 {
+        if self.delay_out.is_empty() {
+            0
+        } else if is_return(bus) {
+            self.delay_sends[send_index(source, bus)]
+        } else {
+            self.delay_out[source]
+        }
+    }
+
+    /// A moving gain or compensated edge uses the resident Rust kernel.
+    /// An idle return's latency alone must not force PCM through linear memory.
+    #[cfg(target_arch = "wasm32")]
+    pub fn select(&mut self, kernel: Option<&Accumulator>) {
+        self.planes.views.kernel = kernel.cloned();
+        let ramp = !self.end.rings.is_empty();
+        if !ramp && self.delay_out.is_empty() {
+            return;
+        }
+        for bus in &self.buses {
+            let ring = bus.ring;
+            if Rings(bus.inputs).any(|s| {
+                self.delay(s, ring) > 0
+                    || (ramp && self.start.edge(s, ring) != self.end.edge(s, ring))
+            }) {
+                self.planes.views.reserve(ring, bus.inputs);
+            }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn settle(&mut self, source: usize) {
+        self.planes.views.settle(source, self.frames * 2);
+    }
+
+    pub fn sum(&mut self, bus: usize, inputs: u128, delays: &mut DelayBank) -> Output {
+        #[cfg(target_arch = "wasm32")]
+        if self.planes.views.direct(bus) {
+            let dst = Output::new_with_length((self.frames * 2) as u32);
+            for source in Rings(inputs) {
+                delays.forget_edge(self.key(source), self.key(bus));
+                self.readers[source] -= 1;
+                let last = self.readers[source] == 0;
+                self.planes
+                    .contribute(source, &dst, self.start.edge(source, bus), last);
+            }
+            return dst;
+        }
         let mut dst = vec![0.; self.frames * 2];
         let end = if self.end.rings.is_empty() {
             &self.start
@@ -169,23 +220,15 @@ impl Block {
             &self.end
         };
         for source in Rings(inputs) {
-            let pcm = self.pcm[source].as_slice();
-            let input = if self.delay_out.is_empty() {
-                pcm
-            } else {
-                let delay = if is_return(bus) {
-                    self.delay_sends[send_index(source, bus)]
-                } else {
-                    self.delay_out[source]
-                };
-                delays.edge(
-                    (self.key(source), self.key(bus)),
-                    self.t0,
-                    delay,
-                    pcm,
-                    self.frames,
-                )
-            };
+            self.readers[source] -= 1;
+            let pcm = self.planes.samples(source);
+            let input = delays.edge(
+                (self.key(source), self.key(bus)),
+                self.t0,
+                self.delay(source, bus),
+                pcm,
+                self.frames,
+            );
             if !input.is_empty() {
                 mix_ramp(
                     dst.as_chunks_mut::<2>().0,
@@ -195,6 +238,9 @@ impl Block {
                 );
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        return Output::from(dst.as_slice());
+        #[cfg(not(target_arch = "wasm32"))]
         dst
     }
 }

@@ -1,6 +1,7 @@
+import type { Result } from '@sandwichfarm/flow/types';
 import { checkReport, MAX_REPORT_ENTRIES, MAX_REPORT_TEXT, PERFORMER_MODES, REPORT_KINDS } from './index.ts';
-import type { ReportEntry, ReportMessage } from './index.ts';
-import { finite, integer, requireAudio } from './audio-flow-fields.ts';
+import type { Hello, ReportEntry, ReportMessage } from './index.ts';
+import { finite, integer, record, requireAudio } from './audio-flow-fields.ts';
 import { bytes } from './audio-flow-pcm.ts';
 
 const FORMAT = 'utf16le/1';
@@ -67,5 +68,14 @@ export function deviceReport(meta: Record<string, unknown>, data?: Uint8Array): 
   requireAudio(packed ? !!data?.byteLength : meta.format === undefined && !data?.byteLength, 'report format');
   const report = checkReport(packed ? { ...meta, entries: unpack(meta.entries, data!) } : meta);
   if (typeof report === 'string') throw new TypeError(report);
+  return report;
+}
+
+/** Only a declared report for this exact interval can accompany a native result.
+ * The caller commits the validated reports and PCM together after all checks. */
+export function decodeAudioReport(meta: unknown, data: Uint8Array | undefined, hello: Hello | undefined,
+  result: Pick<Result, 'start' | 'count'>): ReportMessage {
+  const report = hello?.reports === true && record(meta) && meta.type === 'report' ? deviceReport(meta, data) : undefined;
+  if (!report || report.t0 !== result.start || report.frames !== result.count) throw new TypeError('invalid processor effect');
   return report;
 }

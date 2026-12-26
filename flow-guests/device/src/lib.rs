@@ -1,8 +1,15 @@
 //! Wubl 0.6 processors over FLOW. The host stamps all events in sample frames.
 mod controls;
+mod panel;
 mod render;
+mod surface;
 
-pub use controls::{Param, Patch, page, strings};
+pub use controls::{Param, Patch};
+pub use panel::{Page, Panel};
+pub use surface::{Drawing, Gesture, SurfaceReply};
+
+#[doc(hidden)]
+pub use flow_guest::export as export_processor;
 use flow_guest::{Block, Error, Offer, Processor, Result, Signal, Value, map};
 
 pub enum Note<'a> {
@@ -17,19 +24,54 @@ pub trait Module: Sized {
     const OFFLINE_SPANS: bool = false;
 
     fn params() -> Vec<(Self::Control, Param)>;
-    fn description(params: Vec<Value>) -> Value;
+    fn panel() -> Panel;
     fn new(rate: f64) -> Self;
     fn param(&mut self, key: Self::Control, value: f64);
     fn panic(&mut self);
     fn note(&mut self, _note: Note<'_>) {}
     fn sample(&mut self, input: [f64; 2]) -> [f64; 2];
 
-    fn surface(&mut self, _event: &Value, _patch: &Patch<Self::Control>) -> Option<Value> {
+    fn surface(
+        &mut self,
+        _event: Gesture<'_>,
+        _patch: &Patch<Self::Control>,
+    ) -> Option<SurfaceReply> {
         None
     }
 }
 
+/// Register one instrument or effect. A conflicting DSP role fails at build time.
+///
+/// ```
+/// wubl_flow_device::register!(instrument wubl_flow_acid::Acid, "acid");
+/// ```
+///
+/// ```compile_fail,E0080
+/// wubl_flow_device::register!(effect wubl_flow_acid::Acid, "acid");
+/// ```
+#[macro_export]
+macro_rules! register {
+    (instrument $module:ty, $name:literal) => {
+        $crate::register!(@binding $module, $name, "instrument", false);
+    };
+    (effect $module:ty, $name:literal) => {
+        $crate::register!(@binding $module, $name, "effect", true);
+    };
+    (@binding $module:ty, $name:literal, $role:literal, $effect:literal) => {
+        const _: () = assert!(<$module as $crate::Module>::EFFECT == $effect);
+        $crate::export_processor!(
+            $crate::Audio<$module>,
+            profile = "wubl.audio/1",
+            name = $name,
+            role = $role,
+            max_bytes = 65536
+        );
+    };
+}
+
+#[doc(hidden)]
 pub struct Audio<D: Module> {
+    rate: u32,
     patch: Patch<D::Control>,
     block_frames: u32,
     dsp: Option<D>,
@@ -38,7 +80,6 @@ pub struct Audio<D: Module> {
 impl<D: Module> Audio<D> {
     fn configure(&mut self, message: &Value) -> Result<Value> {
         let number = |name| message.get(name).and_then(Value::as_u32);
-        let rate = number("sampleRate").filter(|n| (8000..=768000).contains(n));
         let size = number("blockFrames").filter(|n| (1..=8192).contains(n));
         let protocol = message.get("protocol").and_then(Value::as_str);
         if !protocol.is_some_and(|s| s.split('.').next() == Some("0"))
@@ -47,26 +88,35 @@ impl<D: Module> Audio<D> {
         {
             return Err(Error::Unsupported);
         }
-        // Studio can reconfigure an existing instance for a different export rate.
-        let mut dsp = D::new(rate.ok_or(Error::Invalid)?.into());
+        // Changing the frame clock requires a fresh session. Validate before
+        // allocating DSP state or resetting any existing delay history.
+        if number("sampleRate") != Some(self.rate) {
+            return Err(Error::Invalid);
+        }
+        let frames = size.ok_or(Error::Invalid)?;
+        let mut dsp = D::new(self.rate.into());
         self.patch.apply(&mut dsp);
-        self.block_frames = size.ok_or(Error::Invalid)?;
+        self.block_frames = frames;
         self.dsp = Some(dsp);
         Ok(map! { "type" => "ready" })
     }
 }
 
 impl<D: Module> Processor for Audio<D> {
-    fn open(_offer: Offer) -> Result<(Self, Value)> {
+    fn open(offer: Offer) -> Result<(Self, Value)> {
+        if !(8000..=768000).contains(&offer.rate) {
+            return Err(Error::Invalid);
+        }
         let mut patch = Patch(D::params());
         let params = patch
             .0
             .iter_mut()
             .map(|(_, p)| p.take_description())
             .collect();
-        let hello = D::description(params);
+        let hello = panel::hello::<D>(params);
         Ok((
             Self {
+                rate: offer.rate,
                 patch,
                 block_frames: 0,
                 dsp: None,
@@ -100,10 +150,9 @@ impl<D: Module> Processor for Audio<D> {
             }
             Some("surface") => {
                 let event = message.get("event").ok_or(Error::Invalid)?;
-                Ok(self
-                    .dsp
-                    .as_mut()
-                    .and_then(|dsp| dsp.surface(event, &self.patch)))
+                Ok(Gesture::read(event)
+                    .and_then(|input| self.dsp.as_mut()?.surface(input, &self.patch))
+                    .map(|reply| reply.0))
             }
             _ => Ok(None),
         }

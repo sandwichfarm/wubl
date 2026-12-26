@@ -16,6 +16,7 @@
  * playback.
  */
 import { mixDevice, sendParam, type Arrangement } from './arrangement.ts';
+import { busInput } from './bus-input.ts';
 import { dbToGain, MASTER_RING, mixInto, RING_RETURNS, RING_TRACKS, RINGS, routingGains, type RoutingGains } from './mix.ts';
 import { BusGraph, GroupTree, Layout } from './generated/engine.js';
 import { BUS_FX, emptyReturns, MAX_RETURNS, RETURN_NAMES, stripFields, TRACK_FX, type Bus, type DeviceRef, type Project, type Send, type Track } from './project.ts';
@@ -411,7 +412,9 @@ const NO_DELAYS = new Int32Array();
  * dispatches one bus at a time so synchronous replies may re-enter `done`.
  */
 export class MixGraph {
-  private readonly graph = new BusGraph();
+  private readonly graph = new BusGraph(busInput);
+  private readonly delayed = new Set<number>();
+  private latest = -Infinity;
 
   constructor(private readonly out: {
     readonly start: (chain: number, t0: number, pcm: Float32Array) => void;
@@ -419,6 +422,7 @@ export class MixGraph {
 
   open(t0: number, frames: number, sources: readonly number[], plan: MixPlan, g0: RoutingGains, g1: RoutingGains = g0, lat: MixLatency = NO_LATENCY): void {
     if (!plan.busy) return;
+    this.latest = Math.max(this.latest, t0);
     const id = this.graph.begin(t0, frames, sources.slice(), layout(plan));
     if (lat.any || lat.delayKeys) {
       this.graph.align(id, lat.delayKeys?.slice() ?? [], lat.any ? lat.out : NO_DELAYS, lat.any ? lat.sends : NO_DELAYS);
@@ -426,11 +430,14 @@ export class MixGraph {
     this.start(t0, RINGS, this.graph.schedule(id, g0.rings, g0.sends, g0 === g1 ? NO_RAMP : g1.rings, g0 === g1 ? NO_RAMP : g1.sends));
   }
 
-  wants(i: number, t0: number): boolean { return this.graph.wants(i, t0); }
+  // Direct graphs usually never open a block. Earlier replies can still
+  // belong to an old plan, including after a reorder or a seek.
+  wants(i: number, t0: number): boolean { return t0 <= this.latest && this.graph.wants(i, t0); }
 
-  /** Rust owns any samples needed by deferred sums before the host transfers the original. */
-  done(i: number, t0: number, pcm: Float32Array | null, _transferAfter = false): void {
-    this.start(t0, i, this.graph.done(i, t0, pcm));
+  /** A non-moving span must stay immutable through the final asynchronous
+   * reader. A moving one can detach as soon as synchronous starts drain. */
+  done(i: number, t0: number, pcm: Float32Array | null, transferAfter = false): void {
+    this.start(t0, i, this.graph.done(i, t0, pcm, transferAfter));
   }
 
   /** A stopped source contributes silence to each affected block. */
@@ -443,16 +450,23 @@ export class MixGraph {
   }
 
   dropBefore(frame: number): void { this.graph.drop_before(frame); }
-  clear(): void { this.graph.clear(); }
+  clear(): void {
+    this.latest = -Infinity;
+    this.delayed.clear();
+    this.graph.clear();
+  }
   get size(): number { return this.graph.size(); }
 
   /** Direct strips keep their source identity when no delay applies. */
   delayDirect(ring: number, t0: number, pcm: Float32Array, frames: number, lat: MixLatency): Float32Array {
-    if (!lat.any) return pcm;
+    const delay = lat.any ? lat.out[ring]! : 0;
+    if (!delay && !this.delayed.size) return pcm;
     const key = lat.delayKeys?.[ring] ?? ring;
-    const delay = lat.out[ring]!;
-    if (delay > 0) return this.graph.delay_direct(key, t0, pcm, frames, delay);
-    this.graph.forget_direct(key);
+    if (delay > 0) {
+      this.delayed.add(key);
+      return this.graph.delay_direct(key, t0, pcm, frames, delay);
+    }
+    if (this.delayed.delete(key)) this.graph.forget_direct(key);
     return pcm;
   }
 

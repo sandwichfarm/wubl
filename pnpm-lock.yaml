@@ -43,6 +43,15 @@ importers:
       '@vitest/istanbul-lib-coverage':
         specifier: 2.2.0
         version: 2.2.0
+      '@wubl/cli':
+        specifier: workspace:*
+        version: link:packages/cli
+      '@wubl/host':
+        specifier: workspace:*
+        version: link:packages/host
+      '@wubl/nostr':
+        specifier: workspace:*
+        version: link:packages/nostr
       ast-v8-to-istanbul:
         specifier: 1.1.1
         version: 1.1.1
@@ -109,9 +118,6 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
-      '@sandwichfarm/flow':
-        specifier: link:../../vendor/flow
-        version: link:../../vendor/flow
       '@sigport/core':
         specifier: 0.1.1
         version: 0.1.1(@capacitor/core@9.2.0)(nostr-wasm@0.1.0)(typescript@6.0.3)

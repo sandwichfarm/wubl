@@ -3,11 +3,15 @@ use crate::{Module, Note, Patch, identifier};
 use flow_guest::{Block, Error, Result, Value};
 
 const STEREO: usize = 8;
-const OFFLINE_BLOCK: u32 = 512;
-const OFFLINE_LIMIT: u32 = 8 * OFFLINE_BLOCK;
+const STANDARD_BLOCK: u32 = 512;
+const OFFLINE_LIMIT: u32 = 8 * STANDARD_BLOCK;
 
 fn flag(meta: &Value, key: &str) -> bool {
     meta.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+fn valid_tempo(bpm: f64) -> bool {
+    bpm > 0.0 && bpm <= 9_007_199_254_740_991.0
 }
 
 fn validate_clock(meta: &Value) -> Result<()> {
@@ -20,7 +24,7 @@ fn validate_clock(meta: &Value) -> Result<()> {
         .get("bpm")
         .and_then(Value::as_f64)
         .ok_or(Error::Invalid)?;
-    if bpm <= 0.0 || meta.get("playing").and_then(Value::as_bool).is_none() {
+    if !valid_tempo(bpm) || meta.get("playing").and_then(Value::as_bool).is_none() {
         return Err(Error::Invalid);
     }
     Ok(())
@@ -39,6 +43,10 @@ fn audio<'a, D: Module>(meta: &Value, raw: &'a [u8], frames: u32) -> Result<&'a 
     } else {
         0
     };
+    checked_main::<D>(raw, count, sidechain)
+}
+
+fn checked_main<D: Module>(raw: &[u8], count: usize, sidechain: usize) -> Result<&[u8]> {
     if count > 0 && !D::EFFECT || raw.len() != count + sidechain {
         return Err(Error::Invalid);
     }
@@ -57,7 +65,7 @@ fn audio<'a, D: Module>(meta: &Value, raw: &'a [u8], frames: u32) -> Result<&'a 
 
 fn check_span<D: Module>(meta: &Value, frames: u32, block: u32, events: &[Value]) -> Result<()> {
     let valid = D::OFFLINE_SPANS
-        && block == OFFLINE_BLOCK
+        && block == STANDARD_BLOCK
         && meta.get("offlineBlockFrames").and_then(Value::as_u32) == Some(block)
         && flag(meta, "offline")
         && !flag(meta, "recording")
@@ -140,6 +148,17 @@ pub(crate) fn process<D: Module>(
         return Err(Error::Invalid);
     }
     let meta = meta.ok_or(Error::Invalid)?;
+    // A scalar denotes only a playing, event-free, unrecorded live interval.
+    // The host selects this form using its own current-build approval.
+    if let Some(bpm) = meta.as_f64() {
+        if count != STANDARD_BLOCK || !valid_tempo(bpm) {
+            return Err(Error::Invalid);
+        }
+        let bytes = if input.is_empty() { 0 } else { output.len() };
+        let main = checked_main::<D>(input, bytes, 0)?;
+        render(dsp, main, output, 0, output.len());
+        return Ok(());
+    }
     validate_clock(&meta)?;
     let input = audio::<D>(&meta, input, count)?;
     let events = meta

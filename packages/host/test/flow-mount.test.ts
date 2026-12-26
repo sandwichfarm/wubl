@@ -5,6 +5,7 @@ import { mountIframe } from '@sandwichfarm/flow/iframe';
 import { mountWasm } from '@sandwichfarm/flow/wasm';
 import type { FrameBinding } from '@sandwichfarm/flow/types';
 import { DeviceHost, sha256Hex } from '../src/index.ts';
+import { registerDevice } from '../src/device-registration.ts';
 import { prepareFlowSurface } from '../src/flow-surface.ts';
 import { RuntimeDeviceClient } from '../src/runtime-device-flows.ts';
 
@@ -18,6 +19,20 @@ function delayMount() {
   vi.mocked(mountIframe).mockReturnValueOnce(pending);
   return { resolve, reject };
 }
+
+it('never accepts a presentation report before a complete registration', async () => {
+  const report = vi.fn();
+  const registration = registerDevice({
+    windowId: 'w', options: { title: 'Tone' }, hash, pending: new Map(), report,
+    install: vi.fn(), close: vi.fn(),
+    prepare(events) {
+      events.report({ type: 'param', id: 'volume', value: 0.4 });
+      throw new Error('incomplete registration');
+    },
+  });
+  await expect(registration).rejects.toThrow('incomplete registration');
+  expect(report).not.toHaveBeenCalled();
+});
 
 it('refuses missing pins, conflicting projections and unknown selectors before launch', async () => {
   const host = createHost();
@@ -44,6 +59,7 @@ it('denies privileged historical controls without verified bytes and explicit pl
   await expect(host.mount('b', html, { ...options, hash })).rejects.toThrow(reason);
   await expect(host.mount('c', html, { ...options, interactive: false })).rejects.toThrow(reason);
   await expect(host.mount('d', html, { ...options, protocol: 'flow' })).rejects.toThrow(reason);
+  await expect(host.mount('signed', html, { ...options, dTag: '' })).rejects.toThrow(reason);
   expect(fixture.register).not.toHaveBeenCalled();
   const claimed = await host.mount('e', html, { title: 'torus', interactive: true });
   expect(claimed.hash).toBe(pin);

@@ -199,6 +199,16 @@ it('leaves encoder chords and global keys in Studio and validates the whole prop
   f.dispose();
 });
 
+it('stops a validated multi-parameter gesture immediately when the first edit disposes its surface', () => {
+  const f = mount();
+  f.start();
+  f.show();
+  f.fire('keydown', { key: 'ArrowRight' });
+  f.param.mockImplementationOnce(f.dispose);
+  expect(f.receive(edits)).toBe(true);
+  expect(f.param).toHaveBeenCalledExactlyOnceWith('cutoff', 100);
+});
+
 it('bounds allocations before insertion and releases failed mounts', () => {
   expect(() => mount({ w: 2049 })).toThrow('dimensions');
   expect(() => mount({ unavailable: true })).toThrow('Canvas unavailable');

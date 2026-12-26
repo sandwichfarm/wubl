@@ -2,12 +2,8 @@
 use crate::Module;
 use flow_guest::{Error, Result, Value, map};
 
-pub fn strings(items: &[&str]) -> Value {
+pub(super) fn strings(items: &[&str]) -> Value {
     Value::Array(items.iter().copied().map(Value::from).collect())
-}
-
-pub fn page(name: &str, ids: &[&str]) -> Value {
-    map! { "name" => name, "params" => strings(ids) }
 }
 
 pub struct Param {
@@ -31,13 +27,33 @@ impl Param {
         }
     }
 
-    pub fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+
+    pub fn exponential(self) -> Self {
+        self.with("curve", "exp")
+    }
+
+    pub fn unit(self, unit: &str) -> Self {
+        self.with("unit", unit)
+    }
+
+    pub fn step(self, step: f64) -> Self {
+        self.with("step", step)
+    }
+
+    pub fn options(self, options: &[&str]) -> Self {
+        self.with("options", strings(options))
+    }
+
+    fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.extras.push((key.to_owned(), value.into()));
         self
     }
 
     /// The editor fields travel once, in Ready.description.
-    pub fn take_description(&mut self) -> Value {
+    pub(crate) fn take_description(&mut self) -> Value {
         let mut fields = vec![
             ("id".into(), self.id.into()),
             ("name".into(), self.name.into()),
@@ -64,12 +80,12 @@ impl<K: Copy + PartialEq> Patch<K> {
             .iter()
             .find(|(k, _)| *k == key)
             .expect("declared control");
-        param.value
+        param.value()
     }
 
     pub(crate) fn apply(&self, dsp: &mut impl Module<Control = K>) {
         for (key, p) in &self.0 {
-            dsp.param(*key, p.value);
+            dsp.param(*key, p.value());
         }
     }
 
@@ -113,7 +129,7 @@ impl<K: Copy + PartialEq> Patch<K> {
             let (key, p) = &mut self.0[index];
             p.set(value);
             if let Some(dsp) = dsp.as_deref_mut() {
-                dsp.param(*key, p.value);
+                dsp.param(*key, p.value());
             }
         }
         Ok(())

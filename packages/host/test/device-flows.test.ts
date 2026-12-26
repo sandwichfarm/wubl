@@ -200,10 +200,32 @@ it('rejects duplicate chain pulls, invalid job signals and commands after the ro
   flows.cancel(1, 'expired');
   await vi.waitFor(() => expect(peer.messages.at(-1)).toMatchObject({ type: 'flow.cancel', reason: 'expired' }));
   handle.close();
+  flows.upload(channel);
+  flows.control({ t: 'callerTimed', channel });
   expect(() => flows.send(channel, render)).toThrow('device flow closed');
   expect(() => flows.reopen(channel)).toThrow('no longer live');
   expect(() => flows.sendFromHost(channel, render)).not.toThrow();
   expect(peer.pulls).toHaveLength(1);
+});
+
+it('returns a refused historical registration slot without detaching or spending subsequent credit', async () => {
+  const { handle, host, peer } = await processor();
+  const route = host['handles'].get(handle)!;
+  const stream = host['local']['streams'].get(route.channelId)!;
+  const legacy = stream.handle;
+  if (!('outstanding' in legacy)) throw new Error('test requires a legacy handle');
+  // Reserve independently of the scheduler to exercise a refusal at the binding.
+  const ids = Array.from({ length: WUBL_FLOW.capacity }, () => legacy.pull(0, 1, null));
+  expect(legacy.outstanding).toBe(WUBL_FLOW.capacity);
+  const input = Float32Array.of(0, 0.25);
+  expect(() => handle.send({ ...render, input }, true)).toThrow('device pull refused');
+  expect(input.byteLength).toBe(8);
+  expect(stream.inUse).toBe(0);
+  expect(legacy.cancel(ids[0]!)).toBe(true);
+  handle.send({ ...render, input }, true);
+  expect(input.byteLength).toBe(0);
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(WUBL_FLOW.capacity + 1));
+  host.dispose();
 });
 
 it('settles a failed asynchronous send against its own registration only', async () => {
@@ -265,6 +287,10 @@ it('does not process notices or move input after losing the runtime device contr
   const receive = vi.fn(), failed = vi.fn();
   const runtime = new RuntimeDeviceClient(port1, receive, failed);
   const request = { ...render, input: Float32Array.of(0.5, 0.75) };
+  const borrowed = new Promise(resolve => { port2.onmessage = ({ data }) => resolve(data); });
+  runtime.send('one', request);
+  expect(request.input.byteLength).toBe(8);
+  expect(await borrowed).toMatchObject({ payload: { input: Float32Array.of(0.5, 0.75) } });
   const expected = new Promise(resolve => { port2.onmessage = ({ data }) => resolve(data); });
   runtime.send('one', request, true);
   expect(request.input.byteLength).toBe(0);

@@ -118,7 +118,10 @@ function presentation(canvas: HTMLCanvasElement, options: SurfaceOptions, signal
       checkEdits(changes, params);
       gestures--;
       if (submitted) submitted--;
-      if (active()) for (const { id, value } of changes) param(id, value);
+      for (const { id, value } of changes) {
+        if (!active()) break;
+        param(id, value);
+      }
     }
     if (list) {
       // Wasm calls and their replies are ordered. Discard unused gesture credits.

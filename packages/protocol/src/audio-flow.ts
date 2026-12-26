@@ -8,8 +8,8 @@ import { bytes, interval, plane, readPcm, stereo, STEREO_BYTES, validPcm, writeB
 export const AUDIO_PROFILE = 'wubl.audio/1';
 
 type Timing = Omit<Render, 'type' | 't0' | 'frames' | 'input' | 'sidechain'>;
-type Metadata = Timing & { hasInput?: true; hasSidechain?: true };
-type AudioRender = Timing & { type: 'render'; t0: number; frames: number; input?: Float32Array; sidechain?: Float32Array };
+export type Metadata = Timing & { hasInput?: true; hasSidechain?: true };
+export type AudioRender = Timing & { type: 'render'; t0: number; frames: number; input?: Float32Array; sidechain?: Float32Array };
 
 function validZone(event: Record<string, unknown>): boolean {
   return identifier(event.sample) && integer(event.start, 0) && integer(event.frames, 1)
@@ -30,7 +30,7 @@ function validEvent(e: Record<string, unknown>): boolean {
   }
 }
 
-function checkEvents(events: unknown, start: number, count: number): asserts events is readonly DeviceEvent[] {
+export function checkEvents(events: unknown, start: number, count: number): asserts events is readonly DeviceEvent[] {
   requireAudio(Array.isArray(events), 'events');
   let previous = start;
   for (const event of events) {
@@ -39,7 +39,7 @@ function checkEvents(events: unknown, start: number, count: number): asserts eve
   }
 }
 
-function timing(source: Record<string, unknown>, start: number, count: number): Timing {
+export function timing(source: Record<string, unknown>, start: number, count: number): Timing {
   const { bpm, playing, events, offline, recording, offlineBlockFrames } = source;
   requireAudio(finite(bpm) && bpm > 0 && typeof playing === 'boolean', 'clock');
   checkEvents(events, start, count);
@@ -49,6 +49,7 @@ function timing(source: Record<string, unknown>, start: number, count: number): 
     requireAudio(offlineBlockFrames === size && offline && !recording && !events.length && !source.hasSidechain
       && count > size && count <= size * MAX_OFFLINE_BLOCKS && count % size === 0, 'offline span');
   }
+  if (!offline && !recording && !offlineBlockFrames) return { bpm, events, playing };
   return {
     events, bpm, playing,
     ...(offline && { offline }),
@@ -58,37 +59,44 @@ function timing(source: Record<string, unknown>, start: number, count: number): 
 }
 
 // Only outgoing events can have explicit undefined fields, for example in module-defined data.
-function metadata(render: Record<string, unknown>, start: number, count: number): Metadata {
-  const meta = timing(render, start, count);
+export function metadata(render: Record<string, unknown>, start: number, count: number, hello?: Hello): Metadata {
+  let meta = timing(render, start, count);
   if (!meta.events.length) return meta;
   const events = flowPayload(meta.events);
-  if (events === meta.events) return meta;
-  checkEvents(events, start, count);
-  return { ...meta, events };
+  if (events !== meta.events) {
+    checkEvents(events, start, count);
+    meta = { ...meta, events };
+  }
+  if (hello && !hello.samples) requireAudio(!meta.events.some(event => event.kind === 'zone'), 'undeclared sample player');
+  return meta;
 }
 
-function capabilities(meta: Metadata, hello: Hello): void {
-  requireAudio(!meta.hasInput || hello.role === 'effect', 'instrument input');
-  requireAudio(!meta.hasSidechain || hello.sidechain, 'undeclared sidechain');
-  requireAudio(!meta.offlineBlockFrames || hello.offlineSpans, 'undeclared offline span');
-  if (!hello.samples) requireAudio(!meta.events.some(event => event.kind === 'zone'), 'undeclared sample player');
-}
-
-/** The shell owns both source buffers. Snapshot the planes in input, sidechain order. */
-export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input: Uint8Array; meta: Metadata; bypass?: DataView } {
-  requireAudio(record(render) && render.type === 'render', 'render');
-  const { t0: start, frames: count, input: main, sidechain: side } = render;
-  requireAudio(typeof start === 'number' && typeof count === 'number', 'interval');
-  interval(start, count);
-  requireAudio(main === undefined || stereo(main, count), 'effect input');
-  const sidechain = stereo(side, count) && validPcm(side) ? side : undefined;
-  const meta = metadata(render, start, count);
+export function declarePlanes(meta: Metadata, main: boolean, sidechain: boolean, hello?: Hello): void {
   if (main) meta.hasInput = true;
   if (sidechain) {
     requireAudio(!meta.offlineBlockFrames, 'offline sidechain');
     meta.hasSidechain = true;
   }
-  if (hello) capabilities(meta, hello);
+  if (!hello) return;
+  requireAudio(!meta.hasInput || hello.role === 'effect', 'instrument input');
+  requireAudio(!meta.hasSidechain || hello.sidechain, 'undeclared sidechain');
+  requireAudio(!meta.offlineBlockFrames || hello.offlineSpans, 'undeclared offline span');
+}
+
+export function renderFields(render: unknown): asserts render is Record<string, unknown> & { t0: number; frames: number } {
+  requireAudio(record(render) && render.type === 'render', 'render');
+  requireAudio(typeof render.t0 === 'number' && typeof render.frames === 'number', 'interval');
+}
+
+/** The shell owns both source buffers. Snapshot the planes in input, sidechain order. */
+export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input: Uint8Array; meta: Metadata; bypass?: DataView } {
+  renderFields(render);
+  const { t0: start, frames: count, input: main, sidechain: side } = render;
+  interval(start, count);
+  requireAudio(main === undefined || stereo(main, count), 'effect input');
+  const meta = metadata(render, start, count, hello);
+  const sidechain = stereo(side, count) && validPcm(side) ? side : undefined;
+  declarePlanes(meta, !!main, !!sidechain, hello);
   const outputBytes = count * STEREO_BYTES;
   const input = new Uint8Array((Number(!!main) + Number(!!sidechain)) * outputBytes);
   const view = new DataView(input.buffer);
@@ -98,13 +106,18 @@ export function encodeAudioWork(render: unknown, hello?: Hello): Work & { input:
   return { start, count, input, outputBytes, meta, bypass };
 }
 
-/** One bad sidechain is silence. A declared plane with missing bytes breaks the record. */
-export function decodeAudioWork(block: WorkBlock): AudioRender {
-  const { start, count, meta } = block;
+export function planeFlags(meta: unknown, start: number, count: number): asserts meta is Record<string, unknown> {
   interval(start, count);
   requireAudio(record(meta), 'work metadata');
   const { hasInput, hasSidechain } = meta;
   requireAudio((hasInput === undefined || hasInput === true) && (hasSidechain === undefined || hasSidechain === true), 'plane flags');
+}
+
+/** One bad sidechain is silence. A declared plane with missing bytes breaks the record. */
+export function decodeAudioWork(block: WorkBlock): AudioRender {
+  const { start, count, meta } = block;
+  planeFlags(meta, start, count);
+  const { hasInput, hasSidechain } = meta;
   const size = count * STEREO_BYTES;
   bytes(block.output, size);
   const view = bytes(block.input, (Number(!!hasInput) + Number(!!hasSidechain)) * size);
@@ -117,10 +130,15 @@ export function decodeAudioWork(block: WorkBlock): AudioRender {
   return result;
 }
 
-function duration(ms: unknown): { ms: number } | undefined {
+export function durationValue(ms: unknown): number | undefined {
   if (ms === undefined) return;
   requireAudio(finite(ms) && ms >= 0, 'render duration');
-  return { ms };
+  return ms;
+}
+
+function duration(value: unknown): { ms: number } | undefined {
+  const ms = durationValue(value);
+  if (ms !== undefined) return { ms };
 }
 
 /** Copy a synchronous DSP answer into the projection's borrowed result span. */

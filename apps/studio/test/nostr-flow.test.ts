@@ -53,9 +53,19 @@ it('retains the original and forks each binding onto its own address, ledger and
   expect(historical.map(e => e.kind)).toEqual([kinds.manifest, kinds.module]);
   expect(historical[0]!.tags.some(t => t[0] === 'T')).toBe(false);
   const event = flow.build(owner.pubkey)[0]!;
-  expect(event.tags).toContainEqual(['d', 'flow-tone-' + hash(html).slice(0, 16)]);
-  expect(event.tags).toContainEqual(['T', 'flow']);
-  expect(event.tags).toContainEqual(['x', hash(html)]);
+  const license = ['license', 'LicenseRef-All-Rights-Reserved'];
+  const topics = [['t', 'wubl'], ['t', 'wubl-effect']];
+  expect(placePublication(event, [SERVER_S], false).tags).toEqual([
+    ['d', 'flow-tone-' + hash(html).slice(0, 16)], ['x', hash(html)], ['title', 'Tone'],
+    ['T', 'flow'], license, ...topics, ['server', SERVER_S],
+  ]);
+  const file = compiled.build(owner.pubkey)[0]!;
+  expect(placePublication(file, [SERVER_S], false).tags).toEqual([
+    ['x', hash(wasm)], ['title', 'Tone'], ['m', 'application/wasm'], ['flow', 'wasm/1'],
+    ...topics, license, ['url', SERVER_S + '/' + hash(wasm)],
+  ]);
+  expect(() => checkModuleTarget(flow.key, { ...event, tags: [...event.tags, ['flow', 'wasm/1']] })).toThrow(/ambiguous/);
+  expect(() => checkModuleTarget(compiled.key, { ...file, tags: [...file.tags, ['T', 'flow']] })).toThrow(/descriptor/);
   expect(historical[0]!.tags).not.toContainEqual(event.tags.find(t => t[0] === 'd'));
   for (const kind of modules) {
     const preset = assets.find(a => a.key === 'preset:' + kind + ':CLEAN')!;

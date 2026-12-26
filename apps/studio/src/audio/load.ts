@@ -32,13 +32,15 @@ export interface PerformanceReport {
   readonly adaptiveQuality: boolean;
   readonly reduced: number;
   readonly calibration: 'pending' | 'ready' | 'unavailable';
+  /** Active modules with no live timing. Their tracks cannot be ranked by measured cost. */
+  readonly unmeasured?: number;
   readonly tracks: readonly { track: number; ms: number }[];
 }
 
 interface Reference { poly: number; transport: number }
 const KEY = 'wubl:audio-calibration';
 // Bump whenever the bundled reference patch or transport measurement changes.
-const CALIBRATION_VERSION = 'poly4-v4';
+const CALIBRATION_VERSION = 'poly4-local-transfer-v5';
 const EXPIRES = 30 * 24 * 3600_000;
 const sane = (r?: Reference): r is Reference => !!r && Number.isFinite(r.poly) && r.poly > 0 && r.poly < 100
   && Number.isFinite(r.transport) && r.transport > 0 && r.transport < 50;
@@ -58,12 +60,12 @@ export class Calibration {
   reference: Reference = { poly: 0.13, transport: 0.02 };
   private cancel?: () => void;
 
-  run(sampleRate: number, frames: number, force = false, onChange?: (state: PerformanceReport['calibration']) => void): void {
+  run(sampleRate: number, frames: number, force = false, onChange?: (state: PerformanceReport['calibration']) => void, route = 'web'): void {
     this.cancel?.();
     this.state = 'pending';
     const finish = (state: PerformanceReport['calibration']) => { this.state = state; onChange?.(state); };
     const nav = globalThis.navigator;
-    const fingerprint = [CALIBRATION_VERSION, sampleRate, frames, nav?.hardwareConcurrency ?? 1, nav?.userAgent ?? ''].join('/');
+    const fingerprint = [CALIBRATION_VERSION, route, sampleRate, frames, nav?.hardwareConcurrency ?? 1, nav?.userAgent ?? ''].join('/');
     try {
       const measured = readReference(localStorage.getItem(KEY), fingerprint, Date.now());
       if (measured && !force) { this.reference = measured; finish('ready'); return; }
@@ -139,7 +141,7 @@ export class LoadGovernor {
   private readonly mainThreadSamples = new Window();
   private mainThreadAt = -Infinity;
   private stalled = false;
-  private readonly pending = new Map<number, { start: number; left: number; partial?: boolean }>();
+  private readonly pending = new Map<number, { start: number; left: number; audition: boolean; partial?: boolean }>();
   afterDelivery?: () => void;
   retiredMeasurements = 0;
   private readonly byKind = new Map<string, number>();
@@ -205,13 +207,13 @@ export class LoadGovernor {
     this.mainThreadSamples.push(elapsedMs / (advancedFrames * 1000 / this.rate));
   }
 
-  begin(t0: number, start: number, rings: number) {
+  begin(t0: number, start: number, rings: number, audition = false) {
     if (!rings) return;
     if (this.pending.size >= 256 && !this.pending.has(t0)) {
       this.pending.delete(this.pending.keys().next().value!);
       this.stalled = true;
     }
-    this.pending.set(t0, { start, left: rings });
+    this.pending.set(t0, { start, left: rings, audition });
   }
 
   /** All sources closed while stopped. Their remaining deliveries can no longer arrive. */
@@ -237,9 +239,11 @@ export class LoadGovernor {
     this.afterDelivery?.();
   }
 
-  inFlightSince(first: number) {
+  inFlightSince(first: number, auditionFrom = first) {
     let count = 0;
-    for (const t0 of this.pending.keys()) if (t0 >= first) count++;
+    for (const t0 of this.pending.keys()) {
+      if (t0 >= first || (t0 >= auditionFrom && this.pending.get(t0)!.audition)) count++;
+    }
     return count;
   }
 
@@ -282,11 +286,19 @@ export class LoadGovernor {
   private measureModules(modules: ModuleCost[]) {
     const tracks = new Map<number, number>();
     const costs = new Map<string, { total: number; n: number }>();
+    let incomplete: Set<number> | undefined;
+    let unmeasured = 0;
     let dsp = 0;
     let reduced = 0;
     for (const { track, kind, ms, reduced: lower, defaultTier, defaultMs } of modules) {
-      const value = Number.isFinite(ms) ? Math.max(0, ms) : 0;
-      const bounded = Math.min(this.blockMs, value);
+      if (lower) reduced++;
+      if (!Number.isFinite(ms) || ms < 0) {
+        unmeasured++;
+        (incomplete ??= new Set()).add(track);
+        dsp += this.calibration.reference.poly;
+        continue;
+      }
+      const bounded = Math.min(this.blockMs, ms);
       // Keep actual utilization honest across every rendered device, but only use
       // unreduced samples to estimate the default tier of a newly added module.
       if (!lower && defaultTier !== false) {
@@ -296,12 +308,12 @@ export class LoadGovernor {
         costs.set(kind, cost);
       }
       dsp += bounded;
-      tracks.set(track, (tracks.get(track) ?? 0) + value);
-      if (lower) reduced++;
+      tracks.set(track, (tracks.get(track) ?? 0) + ms);
     }
+    if (incomplete) for (const track of incomplete) tracks.delete(track);
     this.byKind.clear();
     for (const [kind, { total, n }] of costs) this.byKind.set(kind, total / n);
-    return {dsp, tracks, reduced};
+    return {dsp, tracks, reduced, unmeasured};
   }
 
   private displayRate(now: number, hot: boolean, load: number) {
@@ -346,7 +358,7 @@ export class LoadGovernor {
     this.lastTick = now;
     const { horizon, locked, xruns } = observation;
     const ref = this.calibration.reference;
-    const {dsp, tracks, reduced} = this.measureModules(modules);
+    const {dsp, tracks, reduced, unmeasured} = this.measureModules(modules);
     if (now - this.lastReply > 1500) { this.replies.clear(); this.margins.clear(); }
     const replies = this.replies.sorted();
     const replyP99 = percentile(replies, 0.99);
@@ -371,7 +383,7 @@ export class LoadGovernor {
     this.report = {
       active: true, load, headroom: Math.max(0, 1 - load), renderer, mainThread, stalled: this.stalled, fps: this.fps, replyP99, marginP5, ...native.timing,
       browserOutput: observation.browserOutput, liveSidechain: observation.liveSidechain,
-      xruns, horizonMs: horizon, locked, adaptiveQuality: this.adaptiveQuality, reduced, calibration: this.calibration.state,
+      xruns, horizonMs: horizon, locked, adaptiveQuality: this.adaptiveQuality, reduced, unmeasured, calibration: this.calibration.state,
       tracks: Array.from(tracks, ([track, ms]) => ({ track, ms })).sort((a, b) => b.ms - a.ms),
     };
     return this.horizonPolicy.update({
@@ -463,7 +475,7 @@ export class AdaptiveQualityPolicy {
     let expensive: QualityCandidate | undefined;
     let restore: LiveQuality | undefined;
     for (const candidate of candidates) {
-      if (candidate.quality.eligible && (!expensive || candidate.ms > expensive.ms)) expensive = candidate;
+      if (candidate.quality.eligible && Number.isFinite(candidate.ms) && (!expensive || candidate.ms > expensive.ms)) expensive = candidate;
       if (candidate.quality.reduced) restore = candidate.quality;
     }
     if (governor.reduceQuality && expensive) {

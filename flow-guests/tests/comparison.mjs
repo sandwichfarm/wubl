@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { Guest, configure } from './guest.mjs';
-import { createDeviceCore } from './reference.mjs';
+import { Guest, configure } from '../device/tests/guest.mjs';
+import { createDeviceCore } from '../device/tests/reference.mjs';
 
 export class Comparison {
   samples = 0;
@@ -8,7 +8,7 @@ export class Comparison {
   peakError = 0;
 
   constructor(module, definition, sampleRate, blockFrames = 512) {
-    this.guest = new Guest(module);
+    this.guest = new Guest(module, sampleRate);
     this.reference = createDeviceCore(definition, (reply) => { this.reply = reply; });
     this.signal(configure(sampleRate, blockFrames));
   }

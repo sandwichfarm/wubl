@@ -5,6 +5,7 @@ import type { DeviceTransport } from './device-flow.ts';
 import { record } from './device-payload.ts';
 import type { DeviceMountOptions, Presentation, PresentationEvents } from './device-registration.ts';
 import { prepareFlowSurface } from './flow-surface.ts';
+import { compiledTempo, framePolicy } from './flow-placement.ts';
 
 interface Launch {
   instanceId: string;
@@ -15,6 +16,7 @@ interface Launch {
   hash: string;
   options: DeviceMountOptions;
   transport: DeviceTransport;
+  page?: DeviceTransport;
   events: PresentationEvents;
 }
 
@@ -46,11 +48,14 @@ function compiledSurface({ container, options, events, instanceId }: Launch) {
 
 /** The application pin comes only from the compiled registry, separately from the verified digest. */
 export async function prepareFlow(request: Launch): Promise<Presentation> {
-  const { source, hash, options, events, container, instanceId, transport, generation, windowId } = request;
+  const { source, hash, options, events, container, instanceId, page, generation, windowId } = request;
+  const transport = page ?? request.transport;
   const { applicationPin, timeoutMs, title, rate = 48000 } = options;
   const common = { digest: hash, applicationPin, timeoutMs, signal: events.signal, onRevoked: events.revoked };
+  const { dispatch, processor, native } = typeof source === 'string' ? framePolicy(hash, options) : { native: true };
+  const scalarTempo = typeof source === 'string' ? !!(dispatch || processor) : compiledTempo(hash, applicationPin);
   const binding = typeof source === 'string'
-    ? await mountIframe({ ...common, container, title, html: source })
+    ? await mountIframe({ ...common, container, title, html: source, dispatch, processor })
     : await mountWasm({ ...common, bytes: source });
   const frame = 'frame' in binding ? binding.frame : undefined;
   const description = 'description' in binding ? binding.description : undefined;
@@ -68,10 +73,14 @@ export async function prepareFlow(request: Launch): Promise<Presentation> {
   let attached = false;
   return {
     protocol: 'flow', projection: frame ? 'iframe' : 'wasm', frame,
+    processingWorkerHash: processor?.digest, page,
     get surface() { return frame ?? renderer?.surface; },
     present: renderer?.present,
     start() {
-      transport.bindFlow({ windowId, channel, generation, rate, description, port: binding.port });
+      const port = transport.remote && 'frame' in binding ? binding.forward?.() : binding.port;
+      if (!port) throw new Error('missing supervised host endpoint');
+      transport.bindFlow({ windowId, channel, generation, rate, description, port, native, scalarTempo,
+        display: !!frame && applicationPin === undefined });
       attached = true;
     },
     dispose(pending) {

@@ -14,7 +14,7 @@ function attach(port: MessagePort, flows?: ReturnType<typeof createRuntimeDevice
   ports.push(port);
   const core = new SinkWorkerCore((data, transfer = []) => port.postMessage(data, transfer), flows);
   if (flows) {
-    flows.chainResult = (id, channel, payload) => core.result(id, channel, payload);
+    flows.chainResult = (id, channel, payload, validated) => core.result(id, channel, payload, validated);
     flows.chainFailure = (id, channel, reason) => core.failure(id, channel, reason);
     flows.chainRetire = channel => core.retire(channel);
   }

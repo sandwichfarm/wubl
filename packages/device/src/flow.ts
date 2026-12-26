@@ -1,6 +1,6 @@
 import type { FlowAPI } from '@sandwichfarm/flow/types';
 import {
-  AUDIO_PROFILE, decodeAudioWork, encodeDeviceSignal, ShellSignalReceiver, writeAudioResult,
+  AUDIO_PROFILE, decodeAudioWork, decodeNativeAudioWork, encodeDeviceSignal, ShellSignalReceiver, writeAudioResult,
   type Block, type DeviceToShell, type FlowParamBatch, type FlowMotionInput, type FlowMotionRequest, type FlowFullscreenInput, type FlowFullscreenRequest,
 } from '@wubl/protocol';
 import { createDeviceCore, type DeviceDefinition } from './core.ts';
@@ -17,16 +17,28 @@ export interface RunOptions extends Omit<SurfaceOptions, 'shellTimeoutMs'> {
 
 /** Application-pinned HTML has a single binding. A different shell leaves it inactive. */
 export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
+  const surface = register(def, opts);
+  if (surface) mountSurface(def, opts, surface);
+}
+
+/** Entry for an independently reviewed worker asset. Studio draws the same controls. */
+export function runProcessor(def: DeviceDefinition): void {
+  if (def.role !== 'effect' || def.surface) throw new Error('Processor requires a host-controlled effect');
+  if (!register(def, {})) throw new Error('Missing processor binding');
+}
+
+function register(def: DeviceDefinition, opts: RunOptions): SurfaceApi | undefined {
   const { flow } = globalThis as { flow?: FlowAPI };
   if (!flow) return;
   if (def.encodings && !def.encodings.includes('f32')) throw new Error('FLOW requires stereo f32');
-  mountSurface(def, opts, deviceSession(flow, def, opts));
+  return deviceSession(flow, def, opts);
 }
 
 function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): SurfaceApi {
   let active = false;
   let closed = false;
   let rate = 0;
+  let carrier: 'native' | undefined;
   let result: Block | undefined;
   const incoming = new ShellSignalReceiver((meta, data) => flow.signal(meta, data));
   const prepared = opts.prepare?.then(() => true, () => false);
@@ -42,8 +54,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
     if (!flow.signal(meta, data)) throw new Error('FLOW refused a device signal');
   }
 
-  // writeAudioResult copies the borrowed scratch before the next synchronous request.
-  const core = createDeviceCore({ ...def, encodings: ['f32'] }, send, () => performance.now(), 'cloned-on-send');
+  const core = createDeviceCore({ ...def, encodings: ['f32'] }, send, () => performance.now());
   const state = (id: string, value: unknown) => send({ type: 'state', id, state: value });
   function start(ok: boolean) {
     if (closed) return;
@@ -58,6 +69,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
   flow.define({ profile: AUDIO_PROFILE, name: def.name, role: def.role }, {
     open(offer) {
       rate = offer.rate;
+      carrier = offer.carrier;
       if (prepared) void prepared.then(start);
       else start(true);
     },
@@ -72,10 +84,13 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
       else core.handle(message);
     },
     process(block) {
-      result = undefined;
+      if (!active || block.carrier !== carrier) throw new Error('Inactive or inconsistent device binding');
+      if (carrier === 'native') return core.renderInto(decodeNativeAudioWork(block));
       core.handle(decodeAudioWork(block));
       if (!result) throw new Error('Device returned no block');
-      return writeAudioResult(block, result);
+      const rendered = result;
+      result = undefined;
+      return writeAudioResult(block, rendered);
     },
     close() {
       active = false;

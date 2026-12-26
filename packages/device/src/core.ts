@@ -1,7 +1,5 @@
 import {
   PROTOCOL_VERSION,
-  decodePcm,
-  encodePcm,
   type DeviceEvent,
   type DeviceToShell,
   type Encoding,
@@ -15,9 +13,9 @@ import {
   type PresetSpec,
   type Role,
   type Zone,
-  MAX_REPORT_ENTRIES,
 } from '@wubl/protocol';
-import { acceptsSpans, renderSpan } from './offline-spans.ts';
+import { acceptsSpans } from './offline-spans.ts';
+import { createBlockRenderer, type BlockRenderer } from './block-renderer.ts';
 
 /** What the core needs of a report collector: a `ReportCollector` (or a `PlayerModel`'s `.report`) is one. */
 export interface ReportSource {
@@ -154,15 +152,20 @@ export interface DeviceCore {
   dispose(): void;
 }
 
+interface RenderingCore extends DeviceCore {
+  /** Synchronous validated work, separate from the public message entry. */
+  renderInto: BlockRenderer['direct'];
+}
+
 type OutputOwnership = 'owned' | 'cloned-on-send';
 
 function renderBuffers(ownership: OutputOwnership) {
-  let scratch = new Float32Array(0);
+  let scratch: Float32Array | undefined;
   return function outputBuffer(frames: number, encoding: Encoding): Float32Array {
     // Strings and the frame's synchronous MessagePort clone own their outputs.
     // A retaining in-process receiver needs a fresh buffer for every block.
     if (encoding === 'f32' && ownership === 'owned') return new Float32Array(frames * 2);
-    if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
+    if (scratch?.length !== frames * 2) scratch = new Float32Array(frames * 2);
     else scratch.fill(0);
     return scratch;
   };
@@ -194,11 +197,9 @@ function deviceHello(def: DeviceDefinition): Hello {
 /** A receiver owns each block by default. Only a transport that takes its own
  * snapshot before send returns may borrow the render buffer. */
 export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0,
-  output: OutputOwnership = 'owned'): DeviceCore {
+  output: OutputOwnership = 'owned'): RenderingCore {
   let proc: DeviceProcessor | null = null;
-  let encoding: Encoding = 'f32';
-  let sampleRate = 48000;
-  let blockFrames = 512;
+  let renderer: BlockRenderer | undefined;
   const values: Record<string, number> = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
   const activity = new Map<number, number>();
   const outputBuffer = renderBuffers(output);
@@ -217,7 +218,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
       case 'data': proc.data?.(e.data); break;
       case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
       case 'off': proc.noteOff?.(e.note); break;
-      case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
+      case 'param': if (Object.hasOwn(values, e.id)) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
       case 'fx': if (fxIds.has(e.id) && Number.isFinite(e.value)) proc.noteFx?.(e.note, e.id, e.value); break;
       case 'zone':
         if (def.samples && typeof e.sample === 'string' && Number.isFinite(e.start) && Number.isFinite(e.frames) && Number.isFinite(e.semis) && Number.isFinite(e.gain)) {
@@ -228,56 +229,42 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     }
   }
 
-  function render(m: Record<string, unknown>): void {
-    const t0 = m.t0 as number;
-    const frames = m.frames as number;
-    if (!proc || !Number.isInteger(t0) || !Number.isInteger(frames) || frames <= 0 || frames > 8192) return;
-    const events = Array.isArray(m.events) ? (m.events as DeviceEvent[]) : [];
-    const input = def.role === 'effect' ? decodePcm(m.input, frames) : null;
-    // A malformed or wrong-length sidechain is treated as silence, never as a fault.
-    const sidechain = def.sidechain && m.sidechain !== undefined ? decodePcm(m.sidechain, frames) : null;
-    const out = outputBuffer(frames, encoding);
-    const ctx = { sampleRate, frame:t0, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
-    let cursor = 0;
-    const c0 = clock();
-    if (m.offlineBlockFrames !== undefined && hello.offlineSpans) {
-      renderSpan(proc, m, out, ctx, { blockFrames, encoding, effect: def.role === 'effect' });
-      send({ type: 'block', t0, frames, pcm: out, ms: clock() - c0 });
-      return;
+  function dispose() {
+    const previous = proc;
+    renderer = undefined;
+    proc = null;
+    previous?.dispose?.();
+  }
+
+  function configure(m: Record<string, unknown>): void {
+    const sampleRate = Number(m.sampleRate) || 48000;
+    const blockFrames = Number(m.blockFrames) || 512;
+    dispose();
+    const next = def.create({ sampleRate, blockFrames, samples });
+    try {
+      for (const p of def.params) next.param?.(p.id, values[p.id]!);
+    } catch (error) {
+      next.dispose?.();
+      throw error;
     }
-    // Protocol 0.6: only a device that declared reports has its collector stamped and drained.
-    const rc = def.reports === true ? proc.reports ?? null : null;
-    for (const e of events) {
-      const at = Math.min(frames, Math.max(cursor, e.t - t0));
-      if (at > cursor) { rc?.stamp(t0 + cursor); proc.render(out, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
-      proc.at?.(t0 + at);
-      rc?.stamp(t0 + at);
-      apply(e);
-    }
-    if (cursor < frames) { rc?.stamp(t0 + cursor); proc.render(out, cursor, frames - cursor, cursor ? { ...ctx, frame: t0 + cursor } : ctx); }
-    const ms = clock() - c0;
-    if (rc) {
-      rc.stamp(undefined);
-      const s = rc.summary;
-      if (s.inferred + s.adjusted + s.infeasible + s.limited > 0) {
-        const r = rc.report({ inferred: true });
-        const cut = Math.max(0, r.entries.length - MAX_REPORT_ENTRIES);
-        send({ type: 'report', t0, frames, entries: cut ? r.entries.slice(cut) : r.entries, summary: r.summary, dropped: r.dropped + cut });
-        rc.clear();
-      }
-    }
-    const pcm = encoding === 'f32' ? out : encodePcm(out, encoding);
-    send({ type: 'block', t0, frames, pcm, ms });
+    proc = next;
+    renderer = createBlockRenderer({
+      processor: proc, sampleRate, blockFrames, encoding: m.encoding === 'i16b64' ? 'i16b64' : 'f32',
+      effect: def.role === 'effect', sidechain: !!def.sidechain, reports: def.reports === true,
+      offlineSpans: !!hello.offlineSpans, allocate: outputBuffer, clock, send, apply,
+    });
+    send({ type: 'ready' });
   }
 
   return {
     hello,
     view: (): DeviceView => ({ params: values, activity }),
     start(): void { send(hello); },
-    dispose() {
-      proc?.dispose?.();
-      proc = null;
+    renderInto(work) {
+      if (!renderer) throw new Error('Device returned no block');
+      return renderer.direct(work);
     },
+    dispose,
     /** Report a parameter change made on the surface. The shell echoes it back as a scheduled event. */
     setParam(id: string, value: number): void { send({ type: 'param', id, value }); },
     handle(payload: unknown): void {
@@ -285,16 +272,8 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
       const m = payload as Record<string, unknown>;
       try {
         switch (m.type) {
-          case 'configure':
-            sampleRate = Number(m.sampleRate) || 48000;
-            encoding = m.encoding === 'i16b64' ? 'i16b64' : 'f32';
-            proc?.dispose?.();
-            blockFrames = Number(m.blockFrames) || 512;
-            proc = def.create({ sampleRate, blockFrames, samples });
-            for (const p of def.params) proc.param?.(p.id, values[p.id]!);
-            send({ type: 'ready' });
-            break;
-          case 'render': render(m); break;
+          case 'configure': configure(m); break;
+          case 'render': renderer?.message(m); break;
           case 'sample.load': {
             if (!def.samples || typeof m.id !== 'string' || !(m.pcm instanceof Float32Array)) break;
             const frames = m.pcm.length >> 1;
@@ -311,7 +290,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
           case 'state.get': send({ type: 'state', id: String(m.id), state: { params: { ...values }, device: proc?.getState?.() ?? null } }); break;
           case 'state.set': {
             const s = m.state as { params?: Record<string, number>; device?: unknown } | null;
-            if (s?.params) for (const [k, v] of Object.entries(s.params)) if (k in values && typeof v === 'number') { values[k] = v; proc?.param?.(k, v); }
+            if (s?.params) for (const [k, v] of Object.entries(s.params)) if (Object.hasOwn(values, k) && typeof v === 'number') { values[k] = v; proc?.param?.(k, v); }
             if (s?.device != null) proc?.setState?.(s.device);
             break;
           }

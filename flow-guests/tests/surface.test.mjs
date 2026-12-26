@@ -1,17 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Guest, configure, load } from './guest.mjs';
-import { decodeDeviceSignal, encodeShellSignal } from './reference.mjs';
+import { Guest, configure, load } from '../device/tests/guest.mjs';
+import { surface } from '../device/tests/reference.mjs';
 
 const synth = load('acid');
 const size = { width: 320, height: 120 };
 const pull = { frames: 512, t0: 0, events: [], bpm: 120, playing: true };
 const note = { t: 64, kind: 'on', note: 44, vel: 0.8 };
-
-function surface(guest, event) {
-  const update = guest.signal(encodeShellSignal({ type: 'surface', event }));
-  if (update) return decodeDeviceSignal(update);
-}
 
 function draw(guest, time = 0) {
   return surface(guest, { ...size, type: 'frame', time }).draw;
@@ -125,6 +120,8 @@ test('Saturate ignores note events, unknown controls and optional surface traffi
   guest.signal(configure());
   assert.equal(surface(guest, { type: 'frame', time: 0, ...size }), undefined);
   assert.equal(guest.signal({ type: 'capture', id: 'frame' }), undefined);
-  assert.deepEqual(guest.render({ ...pull, events: [note] }), new Float32Array(1024));
+  const fx = { t: note.t, kind: 'fx', note: note.note, id: 'slide', value: 1 };
+  const data = { t: note.t, kind: 'data', data: null };
+  assert.deepEqual(guest.render({ ...pull, events: [fx, note, data] }), new Float32Array(1024));
   guest.close();
 });

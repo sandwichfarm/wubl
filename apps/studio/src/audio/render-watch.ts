@@ -120,8 +120,46 @@ export const OWN_STALL_MS = 1000;
  * the modules, since their answers could not be handled meanwhile either.
  */
 export class RenderWatch extends OfflineRender {
+  private nextTurn?: number;
+  private resume?: () => void;
+  private timer?: ReturnType<typeof setTimeout>;
+
   constructor(now: number, stallMs = STALL_MS) {
     super(now, stallMs, OWN_STALL_MS);
+  }
+
+  /** Fast replies may run entirely in microtasks. Leave a task boundary for
+   * interaction and cancellation at the next progress checkpoint. */
+  turnDue(now: number) {
+    this.nextTurn ??= now + 16;
+    if (now < this.nextTurn) return false;
+    this.nextTurn = now + 16;
+    return true;
+  }
+
+  /** A complete mixed position releases one window slot. The promise resumes
+   * after the entire synchronous batch and all of its readers have returned. */
+  readonly collect = (ring: number, frame: number, strip: Float32Array, raw: Float32Array) => {
+    this.accept(ring, frame, strip, raw);
+    if (this.resume && !this.gains.has(frame)) this.wake();
+  };
+
+  readonly wake = () => {
+    const resolve = this.resume;
+    if (!resolve) return;
+    this.resume = undefined;
+    clearTimeout(this.timer);
+    resolve();
+  };
+
+  /** Only the sequential planner waits. A synchronous flush can already
+   * have made room. Keep the 5 ms drain watchdog for a missing answer. */
+  waitForRow(sent?: number) {
+    if (sent !== undefined && !this.backpressure(sent)) return;
+    return new Promise<void>(resolve => {
+      this.resume = resolve;
+      this.timer = setTimeout(this.wake, 5);
+    });
   }
 }
 

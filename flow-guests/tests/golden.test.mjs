@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { readArchivedBuiltin } from '@wubl/host/archive';
+import { assertBundledProcessor } from '@wubl/host/build';
 import { acidPcmSha256, config, events } from '../../tests/bench/acid-flow/fixture.mjs';
 import { Comparison } from './comparison.mjs';
-import { Guest, configure, load } from './guest.mjs';
-import { acid, saturate, GROUP_DELAY, LATENCY } from './reference.mjs';
+import { Guest, configure, load, checkDescriptor } from '../device/tests/guest.mjs';
+import { acid, saturate, GROUP_DELAY, LATENCY } from '../device/tests/reference.mjs';
 
 // Raw interleaved Float32 LE from #196's createDeviceCore, default patches.
 // The shared #177 preflight is 375 blocks of 512 frames at 48 kHz.
@@ -13,9 +15,9 @@ const golden = {
   saturate: 'dc3449c01490cbc68c91475599a0abc637eaa1c43b9ba5f52a7a86615995d991',
 };
 
-test('the 384,000-sample Acid preflight and its Saturate insert match both pinned PCM hashes', () => {
-  const source = new Comparison(load('acid'), acid, config.sampleRate);
-  const insert = new Comparison(load('fx-saturate'), saturate, config.sampleRate);
+function checkGolden(synth, effect) {
+  const source = new Comparison(synth, acid, config.sampleRate);
+  const insert = new Comparison(effect, saturate, config.sampleRate);
   const dry = createHash('sha256');
   const wet = createHash('sha256');
   for (const [i, notes] of events.entries()) {
@@ -31,6 +33,42 @@ test('the 384,000-sample Acid preflight and its Saturate insert match both pinne
   }
   assert.equal(dry.digest('hex'), golden.acid);
   assert.equal(wet.digest('hex'), golden.saturate);
+}
+
+test('the 384,000-sample Acid preflight and its Saturate insert match both pinned PCM hashes', () => {
+  checkGolden(load('acid'), load('fx-saturate'));
+});
+
+// Pin the exact bytes independently of the archive index. Reopening an old
+// project must preserve its binding even when a new release is available.
+async function historical(definition, hash) {
+  const { name, role } = definition;
+  const artifact = await readArchivedBuiltin(name, { protocol: 'flow', projection: 'wasm', hash });
+  assert.equal(artifact.hash, hash);
+  assert.equal(createHash('sha256').update(artifact.wasm).digest('hex'), hash);
+  await assertBundledProcessor(artifact.wasm, name, role);
+  const module = new WebAssembly.Module(artifact.wasm);
+  checkDescriptor(module, definition);
+  const guest = new Guest(module);
+  guest.signal(configure());
+  assert.throws(() => guest.live({}), /failed with code -2/, 'original ABI requires map metadata');
+  return module;
+}
+
+test('all four archived bindings retain their PCM with each other and the new compiled processors', async () => {
+  const sources = [
+    await historical(acid, '8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe'),
+    await historical(acid, 'd8120d56a19080278d98d90523d175aefa792caeec541d6dde77e0f228aa1d3f'),
+  ];
+  const effects = [
+    await historical(saturate, 'ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9'),
+    await historical(saturate, 'f1771111c3ca29e1bd1b9c4d542723b5aeee2cbd884488b20b674589647c5e1e'),
+  ];
+  for (const source of sources) {
+    for (const effect of effects) checkGolden(source, effect);
+    checkGolden(source, load('fx-saturate'));
+  }
+  for (const effect of effects) checkGolden(load('acid'), effect);
 });
 
 test('Saturate MIX 0 delays each channel by exactly its advertised latency', () => {

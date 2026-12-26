@@ -4,7 +4,18 @@ This package defines Wubl’s device messages, `checkHello`, encoding negotiatio
 
 ## Standalone FLOW
 
-`AUDIO_PROFILE` names [wubl.audio/1](https://flow.wubl.one/guide/wubl.html). Use `encodeAudioWork` and `decodeAudioWork` for render intervals and `writeAudioResult` and `decodeAudioResult` for stereo Float32 audio. Both HTML and Wasm guests use the same event ordering and sample clock. Try the [single-file effect](https://flow.wubl.one/guide/author.html#complete-gain-document).
+The [single-file effect](https://flow.wubl.one/guide/author.html#complete-gain-document) uses `window.flow.define` and the [wubl.audio/1 profile](https://docs.wubl.one/dev/protocol/standalone). `AUDIO_PROFILE` names the profile. Both HTML and Wasm guests use one sample clock, stable event ordering and stereo little-endian Float32 PCM.
+
+| Binding | Sender | Processor | Response |
+| --- | --- | --- | --- |
+| Native, explicitly negotiated | `encodeNativeAudioWork` | `decodeNativeAudioWork` provides a fresh writable destination | `decodeNativeAudioResult` validates and returns a view |
+| Packed compatibility | `encodeAudioWork` | `decodeAudioWork` and `writeAudioResult` | `decodeAudioResult` |
+
+For native work, supply the validated device description. Set the third argument, `exclusive`, to true only for the final reader of the entire main allocation. A grant covers any references outside the render payload, including custom properties on typed arrays. Keep borrowed inputs unchanged until the synchronous post or queue snapshot completes. Keep `bypass` private to the matching reservation through retirement. A main peak outside ±4 costs one immutable main-plane copy so the host can validate unchanged samples at their original positions.
+
+The fourth argument, `scalarTempo`, defaults to false. Only independently admitted current application builds can use a numeric tempo for a playing 512-frame interval with no events, sidechain, flags or extensions. Authored documents keep the complete metadata map. Validate paired reports with `decodeAudioReport` and commit them only with accepted audio. See the [render contract](https://docs.wubl.one/dev/protocol/standalone#render-an-interval) for ownership, limits and projection layouts.
+
+For a private post to a separate host worker, import `isolateRenderForHost` from `@wubl/protocol/host`. Post its `payload` and `transfer` together immediately. It isolates pooled subranges and nested event bytes before structured cloning. The receiving host validates PCM and retains peak evidence once. This subpath keeps the worker's metadata codec out of the guest entry.
 
 ## Historical Napplet binding
 

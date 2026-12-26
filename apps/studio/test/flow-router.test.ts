@@ -259,6 +259,8 @@ it('keeps a hash mismatch stopped through reload and allows only an explicit rep
   const mount = vi.spyOn(studio.host, 'mount');
   for (const operation of [() => studio.syncDevices(), () => studio.reload(compiled.id)]) {
     const done = operation();
+    // A pin missing from the current set is checked against the lazy archive.
+    await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(610);
     await done;
     expect(studio.deviceInfo(compiled.id)).toMatchObject({ pin: broken.pin, status: 'stopped', error: expect.stringMatching(/pin/) });

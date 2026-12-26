@@ -1,4 +1,4 @@
-import { parseStrictDocument } from '@sandwichfarm/flow/strict';
+import { readModuleDocument } from '@wubl/host/authoring';
 import { sha256Hex } from '@wubl/host';
 import type { DeviceRef } from '@wubl/engine';
 import { isLocalKind, loadLocalModule, localKind, moduleHtml, moduleSource } from '../modules.ts';
@@ -51,7 +51,7 @@ export function instancePin(store: Store, ref: DeviceRef) {
 
 function flowDocument(html: string) {
   try {
-    return parseStrictDocument(html);
+    return readModuleDocument(html);
   } catch (error) {
     throw new ToolError(error instanceof Error ? error.message : String(error));
   }

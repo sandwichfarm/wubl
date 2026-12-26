@@ -1,7 +1,8 @@
 import type { DeviceRef, MixLatency, SlotMs } from '@wubl/engine';
 import type { DeviceHandle } from '@wubl/host';
+import { archivePermit } from '@wubl/host/archive';
 import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
-import type { LiveQuality } from './load.ts';
+import type { LiveQuality, ModuleCost } from './load.ts';
 import type { SinkEvents } from './sink-events.ts';
 import { refusedCopy, samePin } from '../module-kind.ts';
 import { builtinPin } from '../builtin-projection.ts';
@@ -63,6 +64,7 @@ export interface Session {
   info: DeviceInfo;
   /** The project may predate pins even though the running source has a verified digest. */
   readonly requestedPin?: DeviceRef['pin'];
+  readonly timingKey?: string;
   handle: DeviceHandle;
   encoding: Encoding;
   ready: boolean;
@@ -77,7 +79,7 @@ export interface Session {
   sent: Set<string>;
   /** The track's slots last checked for samples. */
   seenSlots?: unknown;
-  /** Live render time the module reports per block (`ms`): a running average and a slowly decaying peak. */
+  /** Live render time per block. NaN until a finite nonnegative sample, including measured zero. */
   msAvg: number;
   msPeak: number;
   /** Since when its average has been over its share of the real-time budget (null: within it). */
@@ -88,6 +90,19 @@ export interface Session {
   recovery?: { readonly events: SinkEvents; readonly resumed: number; consume(hello: Hello): boolean; cancel(): void };
 }
 
+/** New modules use the current iframe. A null pin identifies an unpinned legacy project. */
+export function timingKey(kind = 'poly', pin: DeviceRef['pin'] | null = builtinPin(kind), workerHash?: string) {
+  return JSON.stringify([kind, pin?.protocol, pin?.projection, pin?.hash, workerHash]);
+}
+
+export function sessionCost({ info, timingKey, msAvg, quality }: Session): ModuleCost {
+  return {
+    track: info.track, kind: timingKey ?? info.kind, ms: msAvg, reduced: quality?.reduced ?? false,
+    defaultTier: !quality || quality.atDefaultTier && quality.defaultMs !== undefined,
+    defaultMs: quality?.defaultMs,
+  };
+}
+
 export function matchesSession(s: Session, ref?: DeviceRef): boolean {
   return s.info.kind === ref?.kind && samePin(s.requestedPin, ref.pin) && refusedCopy(ref) === undefined;
 }
@@ -95,7 +110,11 @@ export function matchesSession(s: Session, ref?: DeviceRef): boolean {
 /** Recheck the admitted bytes against the independent application pin before allowing built-in capabilities. */
 export function verifiedBuiltin(s: Session): boolean {
   const { kind, pin } = s.info;
-  return pin?.protocol === 'flow' && s.handle.hash === pin.hash && samePin(pin, builtinPin(kind, pin.projection));
+  if (pin?.protocol !== 'flow' || pin.eventId !== undefined || s.handle.hash !== pin.hash) return false;
+  if (samePin(pin, builtinPin(kind, pin.projection))) return true;
+  const permit = archivePermit(s.handle);
+  return !!permit && permit.address === kind && permit.hash === pin.hash && permit.projection === pin.projection
+    && (kind !== 'torus' || permit.interactive);
 }
 
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */

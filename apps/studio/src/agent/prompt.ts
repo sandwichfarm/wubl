@@ -4,7 +4,7 @@
  * The full guide for module authors working in the repository is skills/build-device/SKILL.md.
  */
 
-import { FLOW_INSTRUMENT } from './flow-instrument.ts';
+import { FLOW_GUIDE } from '@wubl/host/authoring';
 
 /** A working compatibility example, also used to test older Workbench songs. */
 export const EXAMPLE_MODULE = `const { runDevice, Osc, Adsr, Svf, Smoother, VoiceAllocator, midiToHz } = wubl;
@@ -59,19 +59,7 @@ export const MODULE_GUIDE = `## Writing a wubl module (create_module)
 
 Prefer format "flow". Put a complete HTML document in code. The same document works in BENCH and in the draft
 tools (test_module, profile_module, analyse_module and compare_modules). It runs locally without a compiler.
-Use a plain title, an optional template and one <script type="application/flow"> block, in that order.
-The host provides encoders from params and pages. An optional template can declare a section, label, range
-input, button, output or canvas. Use control({ id, phase, value }) and flow.signal({ type: 'param', id, value })
-on input. There is no DOM, network, storage, AudioContext, import or wubl global in this format.
-
-Register once with window.flow.define. On each configure, reset all state and signal ready. Apply meta.events
-in order at absolute frame t. Write count stereo frames, left then right, as Float32. Keep normal peaks under
-one, never over four. An effect uses role 'effect' and reads new Float32Array(input.buffer) when meta.hasInput.
-Sidechain samples, if requested and present, follow the main input. Always use the rate the host supplies.
-
-Complete FLOW instrument
-~~~html
-${FLOW_INSTRUMENT}~~~
+${FLOW_GUIDE}
 
 ## Maintaining JavaScript modules
 

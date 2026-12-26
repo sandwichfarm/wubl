@@ -9,7 +9,7 @@ startRuntimeWorker(dedicatedWorkerScope(), async context => {
   const flows = devices.createRuntimeDeviceFlows();
   let core: SinkWorkerCore | undefined;
   let disconnect: (() => void) | undefined;
-  flows.chainResult = (id, channel, payload) => core?.result(id, channel, payload);
+  flows.chainResult = (id, channel, payload, validated) => core?.result(id, channel, payload, validated);
   flows.chainFailure = (id, channel, reason) => core?.failure(id, channel, reason);
   flows.chainRetire = channel => core?.retire(channel);
   context.onMediaPort((name, port) => {

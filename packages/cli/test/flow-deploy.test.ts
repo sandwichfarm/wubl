@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { finalizeEvent, generateSecretKey, type EventTemplate } from 'nostr-tools/pure';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deployFlow } from '../src/flow-deploy.ts';
+import { deploy } from '../src/deploy.ts';
 
-const mocks = vi.hoisted(() => ({ inspect: vi.fn(), publish: vi.fn(), destroy: vi.fn() }));
+const mocks = vi.hoisted(() => ({ inspect: vi.fn(), publish: vi.fn(), destroy: vi.fn(), upstream: vi.fn() }));
+vi.mock('../src/napplet.ts', () => ({ runNapplet: mocks.upstream }));
 vi.mock('@wubl/conformance', () => ({ runWubl: mocks.inspect }));
 vi.mock('nostr-tools/pool', () => ({
   SimplePool: class {
@@ -33,9 +35,35 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
   rmSync(dir, { recursive: true, force: true });
+});
+
+it.each([
+  { selector: [], valid: true },
+  { selector: [['T', 'napplet']], valid: true },
+  { selector: [['T', 'flow']], valid: false },
+  { selector: [['T', 'napplet'], ['T', 'napplet']], valid: false },
+  { selector: [['T', 'napplet', 'extra']], valid: false },
+  { selector: [['flow', 'wasm/1']], valid: false },
+  { selector: [['T', 'napplet'], ['flow', 'wasm/1']], valid: false },
+])('checks both historical drafts and signed selector $selector before publication', async ({ selector, valid }) => {
+  mkdirSync(join(dir, 'dist'));
+  writeFileSync(join(dir, 'dist/device.html'), html);
+  writeFileSync(join(dir, 'package.json'), '{}');
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const clean = { kind: 35129, tags: [['t', 'wubl']] };
+  const candidate = { ...clean, tags: [...clean.tags, ...selector] };
+  for (const [template, signedEvent] of [[candidate, clean], [clean, candidate]]) {
+    mocks.upstream.mockClear().mockResolvedValue({ code: 0, stdout: JSON.stringify({ manifests: [{ template, signedEvent }] }) });
+    expect(await deploy({ dir, servers, relays, passthrough: [], dryRun: false, json: true })).toBe(valid ? 0 : 1);
+    expect(mocks.upstream).toHaveBeenCalledTimes(valid ? 2 : 1);
+    expect(mocks.upstream.mock.calls[0]![0]).toContain('--dry-run');
+  }
+  expect(request).not.toHaveBeenCalled();
 });
 
 function signed(template: EventTemplate, extras = {}) {
@@ -50,9 +78,10 @@ it('prepares an independent named Web coordinate, reviews a signature and publis
   const { item, template, artifactHash } = report.manifests[0]!;
   expect(item).toEqual({ kind: 35129, target: 'flow-inline-gain-' + digest.slice(0, 16) });
   expect(artifactHash).toBe(digest);
-  expect(template.tags).toEqual(expect.arrayContaining([
-    ['T', 'flow'], ['d', item.target], ['x', digest], ['t', 'wubl'], ['t', 'wubl-effect'], ['server', servers[0]],
-  ]));
+  expect(template.tags).toEqual([
+    ['d', item.target], ['T', 'flow'], ['server', servers[0]], ['x', digest],
+    ['title', 'Inline gain'], ['t', 'wubl'], ['t', 'wubl-effect'],
+  ]);
   const args = { ...options(), signed: signed(template, { unrelated: 'discard' }) };
   const reviewed = await deployFlow(args);
   expect(reviewed.manifests[0]!.signedEvent?.kind).toBe(35129);
@@ -75,9 +104,10 @@ it('prepares a Wasm file event without a Web selector or address', async () => {
   expect(mocks.inspect).toHaveBeenCalledWith(Buffer.from(bytes), { protocol: 'flow' });
   const { template } = report.manifests[0]!;
   expect(template.kind).toBe(1063);
-  expect(template.tags).toEqual(expect.arrayContaining([
+  expect(template.tags).toEqual([
     ['flow', 'wasm/1'], ['m', 'application/wasm'], ['url', servers[0] + '/' + x], ['x', x], ['title', 'Gain'],
-  ]));
+    ['t', 'wubl'], ['t', 'wubl-effect'],
+  ]);
   expect(template.tags.some(tag => ['T', 'd'].includes(tag[0]!))).toBe(false);
   await expect(deployFlow({ ...options(), file, servers: [...servers, 'https://other.example'] })).rejects.toThrow(/one --server/);
 });
@@ -89,7 +119,8 @@ it('refuses signed protocol, topic, coordinate, content or byte changes before a
     const tags = template.tags.filter(entry => entry[0] !== tag);
     await expect(deployFlow({ ...args, signed: signed({ ...template, tags }) })).rejects.toThrow(/does not match/);
   }
-  for (const delta of [{ kind: 1063 }, { content: '' }, { created_at: -1 }, { tags: [...template.tags, ['T', 'flow']] }]) {
+  for (const delta of [{ kind: 1063 }, { content: '' }, { created_at: -1 },
+    { tags: [...template.tags, ['T', 'flow']] }, { tags: [...template.tags].reverse() }]) {
     await expect(deployFlow({ ...args, signed: signed({ ...template, ...delta }) })).rejects.toThrow(/does not match/);
   }
   await expect(deployFlow({ ...args, signed: signed(template, { sig: '0'.repeat(128) }) })).rejects.toThrow(/invalid signature/);

@@ -2,11 +2,12 @@
 import { mountIframe } from '@sandwichfarm/flow/iframe';
 import { mountWasm } from '@sandwichfarm/flow/wasm';
 import { connect } from '@sandwichfarm/flow/session';
-import type { Binding, FlowSession, Ready, WasmOptions } from '@sandwichfarm/flow/types';
+import type { Binding, FlowSession, Ready, Result, WasmOptions } from '@sandwichfarm/flow/types';
 import { B, SR, runChecks, type RemoteSession } from '@wubl/device/conformance';
 import {
-  AUDIO_PROFILE, PROTOCOL_VERSION, SampleSender, decodeAudioResult, decodeDeviceSignal,
-  encodeAudioWork, encodeShellSignal, type DeviceToShell, type Hello,
+  AUDIO_PROFILE, PROTOCOL_VERSION, SampleSender, decodeAudioReport, decodeAudioResult, decodeDeviceSignal,
+  decodeNativeAudioResult, encodeAudioWork, encodeNativeAudioWork, encodeShellSignal,
+  type Block, type DeviceToShell, type Hello, type ReportMessage,
 } from '@wubl/protocol';
 import type { PageResult } from './page.ts';
 
@@ -14,6 +15,7 @@ export interface FlowFixture {
   source: { html: string } | { wasm: string };
   digest: string;
   applicationPin?: string;
+  currentSdk?: boolean;
   execution?: WasmOptions['execution'];
   timeoutMs: number;
   budgetMs?: number;
@@ -38,9 +40,16 @@ class Processor implements RemoteSession {
   private description?: Record<string, unknown>;
   private pending?: Pending;
   private failure?: Error;
+  private native = false;
+  private compiled = false;
+  private hello?: Hello;
+  private block?: Block;
+  private reports?: ReportMessage[];
 
   async start(fixture: FlowFixture) {
     const { source, digest, applicationPin, timeoutMs } = fixture;
+    this.compiled = 'wasm' in source;
+    this.native = this.compiled || !applicationPin || fixture.currentSdk === true;
     const common = { digest, applicationPin, timeoutMs, onRevoked: this.fail };
     this.binding = 'html' in source
       ? await mountIframe({ ...common, html: source.html, title: 'Module check', container: document.body })
@@ -49,10 +58,12 @@ class Processor implements RemoteSession {
     await this.waitFor('hello', () => {
       this.flow = connect(port, {
         generation: 1, timeoutMs,
-        offer: { profile: AUDIO_PROFILE, minor: 0, rate: SR, capacity: 1, maxBytes: 256 * 1024 },
+        offer: { profile: AUDIO_PROFILE, minor: 0, rate: SR, capacity: 1, maxBytes: 256 * 1024,
+          ...(this.native && { carrier: 'native' }) },
         onClosed: this.fail,
         onReady: this.ready,
-        onResult: result => this.receive(decodeAudioResult(result)),
+        validateResult: this.validate,
+        onResult: this.publish,
         onSignal: this.signal,
       });
     }, timeoutMs);
@@ -74,10 +85,28 @@ class Processor implements RemoteSession {
     if (message.type === 'hello' && (message.role !== this.description!.role || message.name !== this.description!.name)) {
       return this.fail('Device identity changed after registration');
     }
+    if (message.type === 'hello') this.hello = message;
+    if (message.type === 'report' && this.native) return this.fail('Unpaired report');
     if (message.type === 'fault') return this.fail(message.message);
     if (message.type === 'param.batch' || message.type === 'motion' || message.type === 'fullscreen' || message.type === 'surface')
       return this.fail('Unexpected presentation message');
     this.receive(message);
+  };
+
+  // Exactly one outstanding render. Do not publish even its first report
+  // until the host has checked the PCM and the complete effect list.
+  private validate = (result: Result) => {
+    if (this.compiled && result.elapsedMs === undefined) return false;
+    const bypass = result.context instanceof DataView ? result.context : undefined;
+    this.block = this.native ? decodeNativeAudioResult(result, bypass) : decodeAudioResult(result, bypass);
+    this.reports = result.signals?.map(({ meta, data }) => decodeAudioReport(meta, data, this.hello, result));
+    return true;
+  };
+
+  private publish = () => {
+    if (this.reports) this.out.push(...this.reports);
+    this.receive(this.block!);
+    this.block = this.reports = undefined;
   };
 
   private receive(message: DeviceToShell) {
@@ -113,9 +142,15 @@ class Processor implements RemoteSession {
   async send(message: unknown) {
     const before = this.out.length;
     if (message && typeof message === 'object' && 'type' in message && message.type === 'sample.load') {
+      if (!this.hello?.samples) throw new Error('Sample upload was not negotiated');
       await this.waitFor('sample.ack', () => this.samples!.begin(message));
     } else {
-      await this.waitFor('block', () => this.flow!.work(encodeAudioWork(message)) !== undefined);
+      // The suite reuses its inputs across trials. Lend them and retain the
+      // exact high-amplitude witness with the single outstanding reservation.
+      const work = this.native ? encodeNativeAudioWork(message, this.hello!) : encodeAudioWork(message, this.hello);
+      work.context = work.bypass;
+      if (work.bypass) work.retainedBytes = work.bypass.byteLength;
+      await this.waitFor('block', () => this.flow!.work(work) !== undefined);
     }
     return this.out.slice(before);
   }

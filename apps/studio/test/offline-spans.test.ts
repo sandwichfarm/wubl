@@ -127,6 +127,86 @@ it('isolates sibling buffers and keeps borrowed or unrelated inputs outside the 
   expect(reply.pcm.length).toBe(8 * BLOCK);
 });
 
+it('passes a complete validated offline allocation through a sole effect owner without splitting or joining PCM', async () => {
+  const { lead, fx, router, hooks } = await fixture();
+  const frames = 8 * BLOCK;
+  const pcm = output(frames);
+  const expected = pcm.slice();
+  const delegated: Float32Array[] = [];
+  const views: Float32Array[] = [];
+  const copied = vi.spyOn(pcm, 'slice');
+  hooks.deliver.mockImplementation((_, frame: number, view: Float32Array) => {
+    views.push(view);
+    router.send(fx.session, request((frame - t) / BLOCK, { input: view }), true);
+  });
+  fx.send.mockImplementation((message, grant) => {
+    const { input } = message as Render;
+    if (!(input instanceof Float32Array) || input !== pcm || !grant) throw Error('missing whole span grant');
+    delegated.push(structuredClone(input, { transfer: [input.buffer] }));
+  });
+  for (let i = 0; i < 8; i++) router.send(lead.session, request(i));
+  expect(router.accept(lead.session, { t0: t, frames, pcm }, pcm)).toBe(true);
+  expect(hooks.stop).not.toHaveBeenCalled();
+  expect(copied).not.toHaveBeenCalled();
+  expect(delegated).toEqual([expected]);
+  expect(views).toHaveLength(8);
+  expect(views.every(v => v.buffer === pcm.buffer && v.byteLength === 0)).toBe(true);
+});
+
+it('keeps sibling samples private across an event, a dry tap, a sidechain and a partial group', async () => {
+  const { lead, fx, router, hooks } = await fixture();
+  const frames = 5 * BLOCK;
+  const pcm = output(frames);
+  const slices: Float32Array[] = [];
+  hooks.deliver.mockImplementation((_, frame: number, view: Float32Array) => {
+    const i = (frame - t) / BLOCK;
+    slices.push(view);
+    if (i === 4) router.send(fx.session, request(i, { sidechain: view }));
+    else {
+      const events = i === 2 ? [{ kind: 'panic' as const, t: frame }] : [];
+      router.send(fx.session, request(i, { input: view, events }), i !== 3);
+    }
+  });
+  for (let i = 0; i < 5; i++) router.send(lead.session, request(i));
+  router.flush();
+  router.accept(lead.session, { t0: t, frames, pcm }, pcm);
+  expect(slices.every(view => view.buffer === pcm.buffer)).toBe(true);
+  expect(fx.send.mock.calls).toHaveLength(4);
+  for (const [message, grant] of fx.send.mock.calls) {
+    const m = message as Render;
+    const sample = m.input ?? m.sidechain;
+    if (!(sample instanceof Float32Array)) throw Error('missing PCM');
+    expect(sample.buffer).not.toBe(pcm.buffer);
+    expect(sample.buffer.byteLength).toBe(m.frames * 2 * Float32Array.BYTES_PER_ELEMENT);
+    expect(sample).toEqual(pcm.subarray(2 * (m.t0 - t), 2 * (m.t0 - t + m.frames)));
+    if (m.input) expect(grant).toBe(true);
+    structuredClone(sample, { transfer: [sample.buffer] });
+  }
+  expect(pcm).toEqual(output(frames));
+});
+
+it('joins re-ordered views into a distinct span and rejects an unrelated validation token', async () => {
+  const { lead, fx, router, hooks } = await fixture();
+  const frames = 2 * BLOCK;
+  const pcm = output(frames);
+  const reordered = [pcm.subarray(BLOCK * 2), pcm.subarray(0, BLOCK * 2)];
+  hooks.deliver.mockImplementation((_, frame: number) => {
+    const i = (frame - t) / BLOCK;
+    router.send(fx.session, request(i, { input: reordered[i] }), true);
+  });
+  for (let i = 0; i < 4; i++) {
+    router.send(lead.session, request(i));
+    if (i % 2) router.flush();
+  }
+  router.accept(lead.session, { t0: t, frames, pcm }, pcm);
+  const joined = (fx.send.mock.calls[0]![0] as Render).input;
+  expect(joined).not.toBe(pcm);
+  expect(joined).toEqual(Float32Array.from([...reordered[0]!, ...reordered[1]!]));
+  router.accept(lead.session, { t0: t + frames, frames, pcm: output(frames).fill(NaN) }, pcm);
+  expect(hooks.stop).toHaveBeenCalledOnce();
+  expect(hooks.deliver).toHaveBeenCalledTimes(2);
+});
+
 it('abandons pending work on cancellation, including during delivery', async () => {
   const { lead, fx, router, hooks } = await fixture();
   for (let i = 0; i < 8; i++) router.send(lead.session, request(i));

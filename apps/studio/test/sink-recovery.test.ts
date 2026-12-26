@@ -17,7 +17,7 @@ interface StudioHarness {
   devices: Map<string, TestSession>; jobs: Map<number, TestJob>; sessionAt: (_track: number, slot: number) => TestSession | undefined;
   levelTaps: Set<unknown>; nextStage: (_job: TestJob) => TestSession | undefined; chainDone: () => void; flowCount: number;
   listeners: Set<() => void>; governor: LoadGovernor; exporting: boolean;
-  host: { sendChain: (_stages: unknown, _block: unknown, done: (reply: ChainReply) => void, _open?: unknown, onSlow?: (stage: number) => void) => boolean };
+  host: { runtimePlacement?: string; sendChain: (_stages: unknown, _block: unknown, done: (reply: ChainReply) => void, _open?: unknown, onSlow?: (stage: number) => void) => boolean };
   canRender: (_session: TestSession) => boolean; drainMixerRoute: () => void; stopDevice: (session: TestSession, reason: string) => void;
   plan: { busy: boolean }; inputTracks: Set<number>; directOwners: Map<number, unknown>; mounting: Map<string, unknown>;
   routedFailures: number; lostBlocks: number; retireChain: (job: TestJob) => void;
@@ -134,6 +134,7 @@ it('publishes calibration completion when audio is stopped', () => {
     studio.listeners = new Set();
     studio.exporting = false;
     studio.audio = { running: false };
+    studio.host = { runtimePlacement: 'page', sendChain: vi.fn() };
 
     studio.recalibrate();
     expect(studio.performanceReport.calibration).toBe('ready');

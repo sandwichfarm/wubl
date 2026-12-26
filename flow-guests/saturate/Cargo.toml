@@ -9,5 +9,4 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-flow-guest.workspace = true
 wubl-flow-device.workspace = true

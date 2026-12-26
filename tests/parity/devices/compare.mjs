@@ -32,11 +32,13 @@ async function bundle(reference) {
   assert.ok(ids.length, 'No bundled devices found');
   const contents = [
     "import { run } from './tests/parity/devices/session.mjs';",
-    "import { standalone } from './tests/parity/devices/standalone.mjs';",
+    "import { standalone } from './packages/device/test/parity.mjs';",
+    "import * as stimulus from './tests/parity/devices/stimulus.mjs';",
     `import { DEVICE_RUNTIME } from ${JSON.stringify(reference)};`,
     ...ids.map((id, i) => `import { definition as d${i} } from ${JSON.stringify('./devices/' + id + '/src/device.ts')};`),
     `const devices = [${ids.map((id, i) => `[${JSON.stringify(id)}, d${i}]`).join(',')}];`,
-    "if (process.argv[2] === 'standalone') await standalone(devices); else run(DEVICE_RUNTIME, devices);",
+    "if (['standalone','current'].includes(process.argv[2])) await standalone(devices, stimulus, process.argv[2] === 'current');",
+    "else run(DEVICE_RUNTIME, devices);",
   ].join('\n');
   const result = await build({ stdin: { contents, resolveDir: root }, write: false, bundle: true, platform: 'node', format: 'esm' });
   return result.outputFiles[0].contents;
@@ -57,9 +59,11 @@ const source = await bundle(generatedSdk(values.reference));
 const legacy = measure(source, 'legacy');
 const flow = measure(source, 'flow');
 const direct = measure(source, 'standalone');
+const current = measure(source, 'current');
 assert.deepEqual(flow.common, legacy.common);
 assert.equal(direct.rows.length, legacy.common.length);
 for (const [i, row] of direct.rows.entries()) assert.deepEqual(row, legacy.common[i], 'Standalone parity for ' + row.id);
+assert.deepEqual(current, direct, 'Current and compatibility sessions must match PCM, controls and transfer counts');
 assert.equal(flow.rows.length, legacy.rows.length);
 for (const [index, row] of flow.rows.entries()) {
   const label = [row.id, row.offline ? 'offline' : 'live', row.encoding].join(' ');
@@ -73,5 +77,6 @@ console.log(JSON.stringify({
   reportsPerTransport: sum('reports'), transfers: { legacy: legacy.transfers, flow: flow.transfers },
   pcmDigest: digest('pcm'), controlDigest: digest('controls'),
   standalone: { cases: direct.rows.length, transfers: direct.transfers, ...(values.rows ? { rows: direct.rows } : {}) },
+  current: { cases: current.rows.length, transfers: current.transfers },
   ...(values.rows ? { rows: flow.rows } : {}),
 }, null, 2));

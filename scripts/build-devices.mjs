@@ -3,6 +3,7 @@
 // studio imports (apps/studio/src/generated/devices.ts), with each artifact's
 // sha256 so the shell can record and verify what it mounted.
 import { build } from 'esbuild';
+import { devicePolicies, processorOptions } from '@wubl/host/build';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,11 @@ for (const id of builtins) {
   entries.push({ id, title, interactive, role, protocol: 'flow', projection: 'iframe', hash, html });
   console.log(`device ${id.padEnd(12)} ${(html.length / 1024).toFixed(1)} KiB  sha256 ${hash.slice(0, 12)}…`);
 }
+
+const { outputFiles } = await build(processorOptions(devicesDir, !watch));
+const policy = join(root, 'packages/host/src/generated/device-policies.ts');
+mkdirSync(dirname(policy), { recursive: true });
+writeFileSync(policy, devicePolicies(entries, builtins, outputFiles[0]));
 
 // Historical JavaScript authoring keeps its original SDK as a global (`wubl`) for modules written at runtime: the studio inlines it ahead of their script.
 const runtime = await build({

@@ -15,6 +15,7 @@ type Command =
 type RuntimeNotice = DeviceNotice | { t: 'disconnected' };
 
 export class RuntimeDeviceClient implements DeviceTransport {
+  readonly remote = true;
   private disconnected = false;
   constructor(private readonly port: MessagePort, receive: (notice: DeviceNotice) => void, failed: (reason: string) => void) {
     const stop = () => {
@@ -48,10 +49,11 @@ export class RuntimeDeviceClient implements DeviceTransport {
     this.port.postMessage({ t: 'upload', channel, chunk } satisfies Command, buffer instanceof ArrayBuffer ? [buffer] : []);
   }
 
-  send(channel: string, payload: unknown, handOffInput = false) {
+  send(channel: string, payload: unknown, handOffInput: boolean | ArrayBuffer[] = false) {
     if (this.disconnected) throw new Error('device runtime unavailable');
-    const buffer = handOffInput ? handOff(payload) : undefined;
-    this.port.postMessage({ t: 'device', channel, payload } satisfies Command, buffer ? [buffer] : []);
+    const buffer = handOffInput === true ? handOff(payload) : undefined;
+    const transfer = Array.isArray(handOffInput) ? handOffInput : buffer ? [buffer] : [];
+    this.port.postMessage({ t: 'device', channel, payload } satisfies Command, transfer);
   }
 
   cancel() { /* the combined chain worker cancels its own outstanding pull */ }
@@ -67,7 +69,8 @@ export function createRuntimeDeviceFlows() {
   let port: MessagePort | undefined;
   const notify = (notice: DeviceNotice) => {
     if (!port) return;
-    const buffer = notice.t === 'message' && notice.t0 !== undefined ? ownedBuffer(record(notice.payload)?.pcm) : undefined;
+    const block = notice.t === 'block' || (notice.t === 'message' && notice.t0 !== undefined);
+    const buffer = block ? ownedBuffer(record(notice.payload)?.pcm) : undefined;
     port.postMessage(notice, buffer ? [buffer] : []);
   };
   const flows = new DeviceFlows(notify);

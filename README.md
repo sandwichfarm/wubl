@@ -124,6 +124,8 @@ The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its 
 
 The 50 built-ins use [standalone FLOW](https://flow.wubl.one/) with Wubl’s [`wubl.audio/1` profile](site/dev/protocol/standalone.md). Acid and Saturate also have compiled WebAssembly versions. Each project pins its choice. Historical Napplet modules keep their original binding. See [architecture](docs/01-architecture.md) for isolation and compatibility.
 
+Studio routes timed renders through [workspace packages](docs/01-architecture.md#package-boundaries). The host can transfer a whole buffer to its last reader. Fan-out, recovery and peak validation keep the snapshots they need. The same project can combine HTML and compiled guests without exposing a guest's private memory. The [application benchmark](tests/bench/standalone/README.md) checks these paths against the original INC engine and the earlier standalone build.
+
 ## Build a module
 
 Open **BENCH › + FLOW** in Studio. Edit the included instrument or paste the [single-file gain effect](tests/tooling/fixtures/gain.html). Choose **AUDITION**, then **ADD TO TRACK**. The [Workbench guide](docs/module-workbench.md) covers editing, comparing and forking a module offline.

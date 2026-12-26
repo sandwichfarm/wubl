@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { encodePcm } from '../../../packages/protocol/src/index.ts';
 
 const lengths = [128, 512, 256, 1024, 64, 512, 512, 1024, 256, 128, 512, 1024, 1024, 512, 1024, 64];
@@ -42,4 +43,15 @@ export function* renders(definition, encoding, offline) {
     yield { id: 'r' + index, start: t0, length: frames, payload };
     t0 += frames;
   }
+}
+
+// Compare decoded application fields, preserving order of all controls and nested arrays.
+// CBOR orders map keys canonically. The original, order-sensitive NAP checks still run separately.
+export function controlHash(controls) {
+  function stable(_key, v) {
+    if (Object.is(v, -0)) return { number: '-0' };
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    return Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]]));
+  }
+  return createHash('sha256').update(JSON.stringify(controls, stable)).digest('hex');
 }

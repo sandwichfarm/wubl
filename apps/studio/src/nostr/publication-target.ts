@@ -1,4 +1,4 @@
-import { kinds, validateUnsigned, verifyEnvelope, type UnsignedEvent } from '@wubl/nostr';
+import { kinds, moduleProtocol, validateUnsigned, verifyEnvelope, type UnsignedEvent } from '@wubl/nostr';
 import { getEventHash } from 'nostr-tools/pure';
 import { parseLocalKind } from '../module-kind.ts';
 import type { JobEntry, JobFile } from './queue.ts';
@@ -29,10 +29,9 @@ export function checkModuleTarget(key: string, event: UnsignedEvent) {
   const pin = parseLocalKind(key.slice(7));
   if (!pin || (pin.protocol === 'napplet' && event.kind === kinds.module)) return;
   const expected = pin.projection === 'wasm' ? kinds.wasm : kinds.manifest;
-  const protocol = event.kind === kinds.wasm ? 'flow' : event.tags.find(t => t[0] === 'T')?.[1] ?? 'napplet';
-  if (event.kind !== expected || pin.protocol !== protocol) throw new Error('module publication changed binding');
+  if (event.kind !== expected || pin.protocol !== moduleProtocol(event)) throw new Error('module publication changed binding');
   validateUnsigned(event, event.created_at);
-  if (expected === kinds.manifest && protocol === 'flow') {
+  if (expected === kinds.manifest && pin.protocol === 'flow') {
     const d = event.tags.find(t => t[0] === 'd')![1]!;
     if (!d.startsWith('flow-') || !d.endsWith('-' + pin.hash.slice(0, 16))) {
       throw new Error('module publication changed its fork address');

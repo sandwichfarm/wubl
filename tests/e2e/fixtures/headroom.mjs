@@ -67,15 +67,15 @@ export function observeHeadroom({ masterRing, trackVocoder, liveVocoder, loaded 
     else if (render.playing) observeInput(session.info.track, render);
     return sendRender.call(this, session, render);
   };
-  st.onBlock = function(session, block) {
-    if (st.exporting || !s.playing) return onBlock.call(this, session, block);
+  st.onBlock = function(session, block, checked) {
+    if (st.exporting || !s.playing) return onBlock.call(this, session, block, checked);
     const { track, instanceId } = session.info;
     // The mixer can take ownership of PCM during onBlock. Only received() increments
     // blocks, after Studio has checked the sample plane, job owner and active stage.
     const audible = track === masterRing && block.pcm instanceof Float32Array
       && block.pcm.some(v => Number.isFinite(v) && Math.abs(v) > 0);
     const before = session.blocks;
-    const result = onBlock.call(this, session, block);
+    const result = onBlock.call(this, session, block, checked);
     if (session.blocks !== before + 1 || !expected.has(instanceId)) return result;
     const row = interval(block.t0);
     row.ids.add(instanceId);

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Comparison } from './comparison.mjs';
-import { load } from './guest.mjs';
-import { acid, saturate } from './reference.mjs';
+import { Guest, configure, load } from '../device/tests/guest.mjs';
+import { acid, saturate } from '../device/tests/reference.mjs';
 import { score, stream, stressEvents } from './score.mjs';
 
 const synth = load(acid.name);
@@ -86,4 +86,29 @@ test('Saturate preserves stereo ramps, bias, filtering and nonlinear safety ceil
     total += pair.different;
   }
   assert.equal(total, 0);
+});
+
+test('scalar tempo preserves PCM and state between eventful blocks and across finite bus peaks', () => {
+  const live = [new Guest(synth), new Guest(effect)];
+  const full = [new Guest(synth), new Guest(effect)];
+  const note = { t: 17, kind: 'on', note: 49, vel: 0.85 };
+  for (const guest of [...live, ...full]) guest.signal(configure());
+  for (let block = 0; block < 24; ++block) {
+    const t0 = 512 * block;
+    const bpm = block % 2 ? 120 : 123.75;
+    const events = block === 0 ? [note] : block === 14 ? [{ kind: 'off', note: 49, t: t0 + 29 }] : [];
+    const work = { t0, frames: 512, bpm, playing: true, events };
+    const generated = events.length ? live[0].render(work) : live[0].live({ t0, bpm });
+    assert.deepEqual(generated, full[0].render(work));
+    if (block === 10) generated.set([4.25, -6.5, 8, -8], 126);
+    const input = block === 12 ? undefined : generated;
+    const insert = live[1].live({ t0, bpm, input });
+    assert.deepEqual(insert, full[1].render({ ...work, events: [], input }));
+  }
+  for (const [i, guest] of live.entries()) {
+    const get = { type: 'state.get', id: 'after-live' };
+    assert.deepEqual(guest.signal(get), full[i].signal(get));
+    guest.close();
+    full[i].close();
+  }
 });

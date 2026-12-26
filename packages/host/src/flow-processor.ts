@@ -1,12 +1,13 @@
-/** A single Wubl processor over the standalone binary transport. No shell services cross this port. */
+/** A single Wubl processor over its negotiated standalone transport. */
 import { connect } from '@sandwichfarm/flow/session';
-import type { Description, FlowSession, Ready, Result } from '@sandwichfarm/flow/types';
+import type { Description, FlowSession, Ready, Result, Work } from '@sandwichfarm/flow/types';
 import {
-  AUDIO_PROFILE, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellSignal,
-  WUBL_FLOW, type Block, type Hello, type ParamSpec,
+  AUDIO_PROFILE, decodeAudioReport, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellSignal,
+  decodeNativeAudioResult, encodeNativeAudioWork, WUBL_FLOW, type Hello, type ParamSpec,
 } from '@wubl/protocol';
 import { record } from './device-payload.ts';
 import { message } from './device-registration.ts';
+import { ProcessorQueue, RenderSlot } from './flow-queue.ts';
 import type { SampleChunk, SampleRequest } from './device-samples.ts';
 
 export interface FlowBinding {
@@ -16,19 +17,19 @@ export interface FlowBinding {
   rate: number;
   description?: Description;
   port: MessagePort;
+  native?: boolean;
+  scalarTempo?: boolean;
+  display?: boolean;
 }
 
 interface Listener {
   open(hello: Hello): void;
   signal(value: unknown): void;
   upload(request: SampleRequest): void;
-  result(id: string, block: Block): void;
+  result(slot: RenderSlot, receipt?: true): boolean;
   closed(reason: string): void;
 }
 
-type Work = ReturnType<typeof encodeAudioWork>;
-type Command = { id: string; work: Work } | { signal: unknown };
-type Pending = string | { id: string; bypass: DataView };
 const MAX_CHUNK = 4 * 1024 * 1024;
 
 /** One ordered queue covers a sample upload and temporary transport backpressure.
@@ -37,9 +38,9 @@ const MAX_CHUNK = 4 * 1024 * 1024;
  */
 export class FlowProcessor {
   private readonly session: FlowSession;
-  private readonly pending = new Map<number, Pending>();
-  private readonly queue: Command[] = [];
-  private sequence = 0;
+  private readonly queue = new ProcessorQueue();
+  private active = 0;
+  private disposed = false;
   private sampleTicket?: number;
   private awaitingAck = false;
   private maxBytes = 0;
@@ -48,19 +49,25 @@ export class FlowProcessor {
   private parameters?: Map<string, ParamSpec>;
   private configuring = 0;
 
-  constructor(binding: FlowBinding, private readonly listener: Listener) {
+  constructor(private readonly binding: FlowBinding, private readonly listener: Listener) {
     const { port, generation, rate, description } = binding;
     this.session = connect(port, {
       generation, timeoutMs: 15000,
-      offer: { profile: AUDIO_PROFILE, minor: 0, rate, capacity: WUBL_FLOW.capacity, maxBytes: MAX_CHUNK },
+      offer: { profile: AUDIO_PROFILE, minor: 0, rate, capacity: WUBL_FLOW.capacity, maxBytes: MAX_CHUNK,
+        ...(binding.native && { carrier: 'native' }) },
       onReady: ready => this.ready(ready, description),
       onSignal: (meta, data) => this.receive(meta, data),
+      validateResult: result => this.validate(result),
       onResult: result => this.result(result),
-      onRetired: id => { this.pending.delete(id); this.flush(); },
+      onRetired: (_, context) => {
+        this.active--;
+        (context as RenderSlot).release();
+        this.flush();
+      },
       onClosed: reason => {
+        this.disposed = true;
         this.sampleTicket = undefined;
-        this.queue.length = 0;
-        this.pending.clear();
+        this.queue.clear();
         listener.closed(reason);
       },
     });
@@ -77,13 +84,15 @@ export class FlowProcessor {
     if (identity.type === 'hello') this.receive(identity);
   }
 
+  private acknowledge(meta: unknown, data?: Uint8Array) {
+    if (!this.sampleTicket || !this.awaitingAck || data?.length) throw new Error('invalid sample acknowledgement');
+    this.awaitingAck = false;
+    this.listener.upload({ ticket: this.sampleTicket, ack: meta });
+  }
+
   private receive(meta: unknown, data?: Uint8Array) {
     try {
-      if (record(meta)?.type === 'sample.ack') {
-        if (!this.sampleTicket || !this.awaitingAck || data?.length) throw new Error('invalid sample acknowledgement');
-        this.awaitingAck = false;
-        return this.listener.upload({ ticket: this.sampleTicket, ack: meta });
-      }
+      if (record(meta)?.type === 'sample.ack') return this.acknowledge(meta, data);
       const value = decodeDeviceSignal(meta, data);
       if (value.type === 'hello') {
         if (this.hello || value.name !== this.identity?.name || value.role !== this.identity.role)
@@ -92,6 +101,7 @@ export class FlowProcessor {
         return this.listener.open(value);
       }
       if (!this.hello) throw new Error('missing processor introduction');
+      if (value.type === 'report' && this.binding.native) throw new Error('unpaired processor report');
       if (value.type === 'ready' && --this.configuring < 0) throw new Error('unexpected processor ready');
       if (value.type === 'param') this.checkParameter(this.hello, value);
       if (value.type === 'param.batch') {
@@ -107,16 +117,35 @@ export class FlowProcessor {
     if (!spec || change.value < spec.min || change.value > spec.max) throw new Error('invalid processor parameter');
   }
 
-  private result(result: Result) {
-    const pending = this.pending.get(result.id);
-    this.pending.delete(result.id);
+  /** Check even cancelled completions. Their private evidence cannot be
+   * released until the ordered session retires the corresponding ordinal. */
+  private validate(result: Result): boolean {
     try {
-      if (pending) {
-        if (typeof pending === 'string') this.listener.result(pending, decodeAudioResult(result));
-        else this.listener.result(pending.id, decodeAudioResult(result, pending.bypass));
+      const slot = result.context;
+      if (!(slot instanceof RenderSlot) || slot.ordinal !== result.id
+        || slot.t0 !== result.start || slot.frames !== result.count) throw new Error('invalid processor reservation');
+      if (this.binding.native && result.elapsedMs === undefined)
+        throw new Error('missing supervised duration');
+      if (result.receipt && !this.binding.display) throw new Error('unexpected display request');
+      slot.block = this.binding.native ? decodeNativeAudioResult(result, slot.bypass) : decodeAudioResult(result, slot.bypass);
+      if (result.signals) {
+        slot.reports = result.signals.map(({ meta, data }) => decodeAudioReport(meta, data, this.hello, result));
       }
-      this.flush();
-    } catch (error) { this.session.close(message(error)); }
+      return true;
+    } catch (error) {
+      this.session.close(message(error));
+      return false;
+    }
+  }
+
+  private result(result: Result) {
+    const slot = result.context as RenderSlot;
+    this.active--;
+    let accepted = false;
+    if (slot.cancelled) slot.release();
+    else accepted = this.listener.result(slot, result.receipt);
+    this.flush();
+    return accepted;
   }
 
   /** Private continuation from the page. Only the matching guest ACK returns credit. */
@@ -133,7 +162,7 @@ export class FlowProcessor {
     } catch (error) { this.session.close(message(error)); }
   }
 
-  private control(value: unknown) {
+  private control = (value: unknown) => {
     const control = record(value);
     if (control?.type === 'sample.load') {
       if (typeof control.ticket !== 'number') throw new Error('invalid sample ticket');
@@ -143,14 +172,17 @@ export class FlowProcessor {
     }
     if (!this.session.signal(value)) throw new Error('device signal refused');
     if (record(value)?.type === 'configure') this.configuring++;
-  }
+  };
 
-  signal(value: unknown): boolean {
+  signal(value: unknown, beforeConfigure?: () => void): boolean {
     const sample = record(value)?.type === 'sample.load';
     try {
       if (sample && !this.hello?.samples) throw new Error('sample transfer refused');
       const signal = sample ? value : encodeShellSignal(value);
-      if (this.blocked()) this.enqueue({ signal: structuredClone(signal) });
+      const control = record(signal);
+      if (control?.type === 'configure' && control.sampleRate !== this.binding.rate) throw new Error('device sample rate mismatch');
+      beforeConfigure?.();
+      if (this.blocked()) this.queue.add(signal);
       else this.control(signal);
       return true;
     } catch (error) {
@@ -159,51 +191,47 @@ export class FlowProcessor {
     }
   }
 
-  private blocked() { return this.queue.length > 0 || this.sampleTicket !== undefined; }
+  private canFlush = () => !this.disposed && this.sampleTicket === undefined;
+  private blocked() { return this.queue.first !== undefined || !this.canFlush(); }
 
-  private enqueue(command: Command) {
-    if (this.queue.length >= WUBL_FLOW.capacity) throw new Error('device queue full');
-    this.queue.push(command);
+  pull(slot: RenderSlot, value: unknown, move: boolean) {
+    const work = this.binding.native
+      ? encodeNativeAudioWork(value, this.hello!, move, this.binding.scalarTempo)
+      : encodeAudioWork(value, this.hello);
+    if (this.disposed || work.start !== slot.t0 || work.count !== slot.frames
+      || (work.input?.byteLength ?? 0) + (work.auxiliary?.byteLength ?? 0) > this.maxBytes
+      || work.outputBytes > this.maxBytes) throw new Error('device pull refused');
+    slot.bypass = work.bypass;
+    slot.offline = record(work.meta)?.offline === true;
+    if (slot.bypass) work.retainedBytes = slot.bypass.buffer.byteLength;
+    work.context = slot;
+    if (this.blocked() || !this.submit(slot, work)) this.queue.add(work.meta, { slot, work });
   }
 
-  pull(value: unknown): string {
-    const work = encodeAudioWork(value, this.hello);
-    const id = String(++this.sequence);
-    if (this.blocked() || !this.submit(id, work)) {
-      this.enqueue({ id, work: { ...work, meta: structuredClone(work.meta) } });
-    }
-    return id;
-  }
-
-  private submit(id: string, work: Work): boolean {
+  private submit = (slot: RenderSlot, work: Work): boolean => {
     const ordinal = this.session.work(work);
-    if (ordinal !== undefined) this.pending.set(ordinal, work.bypass ? { id, bypass: work.bypass } : id);
-    else if (!this.pending.size) throw new Error('device pull refused');
-    return ordinal !== undefined;
-  }
+    if (ordinal === undefined) {
+      if (!this.active || this.disposed) throw new Error('device pull refused');
+      return false;
+    }
+    slot.ordinal = ordinal;
+    this.active++;
+    return true;
+  };
 
   private flush() {
-    while (this.queue.length && this.sampleTicket === undefined) {
-      const command = this.queue[0]!;
-      if ('signal' in command) this.control(command.signal);
-      else if (!this.submit(command.id, command.work)) return;
-      this.queue.shift();
-    }
+    if (this.queue.first) this.queue.flush(this.canFlush, this.control, this.submit);
   }
 
-  cancel(id: string): void {
-    const index = this.queue.findIndex(command => 'id' in command && command.id === id);
-    if (index >= 0) {
-      this.queue.splice(index, 1);
+  cancel(slot: RenderSlot): void {
+    if (!slot.ordinal) {
+      this.queue.remove(slot);
+      slot.release();
       return;
     }
-    for (const [ordinal, key] of this.pending) {
-      if ((typeof key === 'string' ? key : key.id) !== id) continue;
-      // A reordered result may already be buffered inside FLOW. Suppress it either way.
-      this.pending.set(ordinal, '');
-      this.session.cancel(ordinal);
-      return;
-    }
+    // A reordered result may already be buffered inside FLOW.
+    slot.cancelled = true;
+    this.session.cancel(slot.ordinal);
   }
 
   /** A failed sink may be replaced while this authenticated processor stays alive. */

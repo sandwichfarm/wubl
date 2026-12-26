@@ -5,8 +5,7 @@ mod filter;
 
 use drive::Drive;
 use filter::{Kernel, LATENCY, Oversampler};
-use flow_guest::{Value, export, map};
-use wubl_flow_device::{Module, Param, page, strings};
+use wubl_flow_device::{Module, Page, Panel, Param, register};
 
 const DELAY: usize = LATENCY + 1;
 
@@ -77,41 +76,38 @@ impl Module for Saturate {
             (
                 Type,
                 Param::new("type", "TYPE", 0.0, 2.0, 0.0)
-                    .with("step", 1)
-                    .with("options", strings(&["TAPE", "CONSOLE", "TUBE"])),
+                    .step(1.0)
+                    .options(&["TAPE", "CONSOLE", "TUBE"]),
             ),
             (
                 Gain,
                 Param::new("drive", "DRIVE", 0.0, 12.0, 6.0)
-                    .with("unit", "dB")
-                    .with("step", 0.1),
+                    .unit("dB")
+                    .step(0.1),
             ),
             (
                 Tone,
-                Param::new("tone", "TONE", -100.0, 100.0, 0.0).with("unit", "%"),
+                Param::new("tone", "TONE", -100.0, 100.0, 0.0).unit("%"),
             ),
             (
                 Out,
                 Param::new("out", "OUT", -24.0, 12.0, 0.0)
-                    .with("unit", "dB")
-                    .with("step", 0.1),
+                    .unit("dB")
+                    .step(0.1),
             ),
-            (
-                Mix,
-                Param::new("mix", "MIX", 0.0, 100.0, 100.0).with("unit", "%"),
-            ),
+            (Mix, Param::new("mix", "MIX", 0.0, 100.0, 100.0).unit("%")),
         ]
     }
 
-    fn description(params: Vec<Value>) -> Value {
-        let pages = vec![
-            page("SATURATE", &["type", "drive", "tone", "mix"]),
-            page("OUT", &["out"]),
-        ];
-        map! {
-            "type" => "hello", "transport" => "flow", "protocol" => "0.6.0",
-            "params" => params, "pages" => pages, "encodings" => strings(&["f32"]),
-            "color" => "#FFC21A", "latency" => LATENCY as u32, "offlineSpans" => true,
+    fn panel() -> Panel {
+        Panel {
+            pages: &[
+                Page("SATURATE", &["type", "drive", "tone", "mix"]),
+                Page("OUT", &["out"]),
+            ],
+            color: Some("#FFC21A"),
+            latency: Some(LATENCY as u32),
+            ..Panel::default()
         }
     }
 
@@ -142,10 +138,4 @@ impl Module for Saturate {
     }
 }
 
-export!(
-    wubl_flow_device::Audio<Saturate>,
-    profile = "wubl.audio/1",
-    name = "fx-saturate",
-    role = "effect",
-    max_bytes = 65536
-);
+register!(effect Saturate, "fx-saturate");

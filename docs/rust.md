@@ -75,7 +75,7 @@ The host and studio both consult the deadline policy exposed by `@wubl/engine/li
 
 ### Worker placement
 
-The default places the host runtime and the render chain on the Studio thread. The other placements remain opt-in. Standalone FLOW connects each private session directly to its selected host placement. The placement flags also control Kehto for historical devices. The supervised workers for Wasm guests and third-party HTML remain separate.
+The default places the host runtime and render chain on the Studio thread. The table covers the opt-in host placements, including Kehto for historical devices. Standalone FLOW connects each private session to the selected host placement. Restricted documents stay page-owned when their display needs synchronous acceptance by Studio. Report-bearing devices are excluded from remote chains that cannot prove that acceptance. Supervised Wasm, restricted HTML and the bounded [reviewed JavaScript processor trial](01-architecture.md#which-bytes-can-run) use separate execution decisions.
 
 | Web query | Host runtime | Render chain |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ pnpm test:e2e
 
 The static checks exercise both deployment roots, disconnected playback, editing, saving, reloading and WAV export. The worker check delays Wasm responses and submits two jobs immediately, then another after startup. For isolated browser journeys, `node scripts/studio-journeys.mjs --skip-network` omits the public relay lookup in acceptance. CI installs `nak` 0.17.2 for the local remote-signer exercise.
 
-The original port’s measurements are historical controls. For the integration, see [FLOW coverage](../scripts/coverage/flow.md) and the [six-arm comparison](../tests/bench/standalone/README.md).
+The original port’s measurements are historical controls. For the integration, see [FLOW coverage](../scripts/coverage/flow.md) and the [matched application comparisons](../tests/bench/standalone/README.md).
 
 | Further checks | Instructions |
 | --- | --- |

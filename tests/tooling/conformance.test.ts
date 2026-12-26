@@ -40,7 +40,7 @@ describe('standalone FLOW', () => {
     expect(device).toMatchObject({ protocol: 'flow', projection: 'iframe', hash: BUNDLED_DEVICE_PINS[id] });
     expect(device.html).not.toMatch(/napplet|['"]flow\.(?:opened|pull|signal)['"]/i);
     const report = await runConformance(artifact(id + '.html', device.html), {
-      browser, protocol: 'flow', applicationPin: BUNDLED_DEVICE_PINS[id],
+      browser, protocol: 'flow', applicationPin: BUNDLED_DEVICE_PINS[id], currentSdk: true,
     });
     expect(report.artifact.sha256).toBe(device.hash);
     expect(report.wubl.checks.filter(check => !check.ok)).toEqual([]);

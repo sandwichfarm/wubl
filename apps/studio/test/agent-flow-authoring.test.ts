@@ -2,8 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { DevicePin, DeviceRef } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { sha256Hex } from '@wubl/host';
-import { parseStrictDocument } from '@sandwichfarm/flow/strict';
-import { FLOW_INSTRUMENT } from '../src/agent/flow-instrument.ts';
+import { FLOW_INSTRUMENT } from '@wubl/host/authoring';
 import { EXAMPLE_MODULE, MODULE_GUIDE } from '../src/agent/prompt.ts';
 import { authorModule, draftSource, editableSource, instancePin } from '../src/agent/module-authoring.ts';
 import { pinOf, type ModuleSource } from '../src/audio/module-source.ts';
@@ -52,7 +51,6 @@ function signedSource(value: string) {
 
 it('shares a complete restricted document with the agent and retains its exact UTF-8 bytes and binding', async () => {
   expect(MODULE_GUIDE).toContain(FLOW_INSTRUMENT);
-  expect(parseStrictDocument(html)).toMatchObject({ title: 'Lead 🎹', source: expect.stringContaining('window.flow.define') });
   const doc = authorModule('lead', html, 'flow');
   const hash = await sha256Hex(html);
   expect(doc.options).toEqual({ title: 'Lead 🎹', source: html, sourceFormat: 'html', protocol: 'flow' });

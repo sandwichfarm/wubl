@@ -7,3 +7,7 @@ publish.workspace = true
 
 [dependencies]
 flow-guest.workspace = true
+
+[dev-dependencies]
+wubl-flow-acid = { path = "../acid" }
+wubl-flow-saturate = { path = "../saturate" }

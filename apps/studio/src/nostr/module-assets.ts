@@ -1,5 +1,5 @@
 import type { Project } from '@wubl/engine';
-import type { Role, UnsignedEvent } from '@wubl/nostr';
+import { moduleDeclaration, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { isLocalKind, localKind, modulePath, parseLocalKind, type LocalModule } from '../module-kind.ts';
 import { matchesLocalKind, moduleBytes } from '../module-bytes.ts';
 import { addressRefs, localKinds } from '../song-file.ts';
@@ -42,15 +42,8 @@ async function drafts(kinds: Iterable<string>, src: ProjectSources, missing: str
 function manifest(owner: string, d: string, sha: string, m: LocalModule, role: Role): UnsignedEvent {
   const content = `${m.title}: a wubl ${role} module.`;
   const created_at = Math.floor(Date.now() / 1000);
-  const fields = [['x', sha], ['title', m.title]];
-  if (m.projection === 'wasm') {
-    // The signing queue adds the file's exact HTTPS URL once destinations are known.
-    return { pubkey: owner, kind: 1063, created_at, content, tags: [...fields,
-      ['m', 'application/wasm'], ['flow', 'wasm/1'], ['t', 'wubl'], ['t', 'wubl-' + role]] };
-  }
-  const tags = [['d', d], ...fields];
-  if (m.protocol === 'flow') tags.push(['T', 'flow']);
-  return { pubkey: owner, kind: 35129, created_at, content, tags };
+  const { kind, tags } = moduleDeclaration({ d, hash: sha, title: m.title, role, protocol: m.protocol, projection: m.projection });
+  return { pubkey: owner, kind, created_at, content, tags };
 }
 
 function file(m: LocalModule, path: string): BundleFile {

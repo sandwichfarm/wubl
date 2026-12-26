@@ -511,8 +511,9 @@ export abstract class ModuleRouter {
     if (action & ReplyAction.Resume) s.info.status = 'streaming';
     if (action & ReplyAction.Measure) {
       s.quality?.measured(t0, ms);
-      s.msAvg = s.blocks <= 1 ? ms : s.msAvg * 0.95 + ms * 0.05;
-      s.msPeak = Math.max(ms, s.msPeak * 0.995);
+      const first = s.blocks <= 1 || !Number.isFinite(s.msAvg);
+      s.msAvg = first ? ms : s.msAvg * 0.95 + ms * 0.05;
+      s.msPeak = first ? ms : Math.max(ms, s.msPeak * 0.995);
     }
   }
 

@@ -7,7 +7,7 @@ description: "Build a single-file effect and implement the wubl.audio/1 contract
 
 An instrument turns timed events into stereo samples. An effect takes a stereo input and produces another stereo block for the same interval. Both use `wubl.audio/1` with the [wubl device messages](/reference/messages). FLOW supplies the private channel, ordered commands, credit and cancellation. The shell owns the clock, graph and mix.
 
-The TypeScript contract lives in `@wubl/protocol`. In `packages/protocol/src/`, `audio-flow.ts` defines render work and results, `audio-flow-signals.ts` validates controls, and `audio-flow-samples.ts` manages sample credit. The tests in `packages/protocol/test/audio-flow-session.test.ts` connect a complete host and guest over a private channel.
+The TypeScript contract lives in `@wubl/protocol`. In `packages/protocol/src/`, `audio-flow.ts` defines interval semantics and packed compatibility, `audio-flow-native.ts` binds independent processing buffers, `audio-flow-signals.ts` validates controls and `audio-flow-samples.ts` manages sample credit. The tests in `packages/protocol/test/audio-flow-channel.test.ts` and `audio-flow-session.test.ts` exercise both carriers over private channels.
 
 ## Write a gain effect
 
@@ -70,16 +70,18 @@ An optional `<template>` before the script can declare a control surface. A rang
 
 The selected binding is explicit. For signed Web publications, a single `["T","flow"]` selects the proposed standalone protocol. A missing selector keeps the historical Napplet binding. A guest's `transport` field describes an established session and grants no authority.
 
-1. The shell offers profile `wubl.audio/1`, minor 0, an integer sample rate in Hz, a work capacity and a maximum data size. The guest accepts limits no greater than the offer.
+1. The shell offers profile `wubl.audio/1`, minor 0, an integer sample rate in Hz, a work capacity and a maximum data size. The guest accepts limits no greater than the offer. An offer with `carrier: 'native'` requires the same selection in Ready. Omission selects the packed carrier. The trusted adapter handles negotiation for authored documents.
 2. The FLOW Ready description MAY contain the complete `hello` above. A device that registers a compact description with `profile`, `name` and `role` MUST send exactly one matching `hello` signal after opening. Provide exactly one introduction per session.
 3. The shell validates the [device capabilities](/protocol/), including the role, parameter IDs, encoder pages, presets, latency, reports and optional inputs. A standalone device declares `transport: 'flow'` and `encodings: ['f32']`. The legacy `i16b64` encoding belongs to the compatibility path.
-4. The shell sends a `configure` signal with `protocol`, `sampleRate`, `blockFrames`, `channels: 2` and `encoding: 'f32'`. Use the offered rate, from 8,000 to 768,000 Hz. Answer every configuration with a `ready` signal. An export can configure the device again.
+4. The shell sends a `configure` signal with `protocol`, `sampleRate`, `blockFrames`, `channels: 2` and `encoding: 'f32'`. Use the offered rate, from 8,000 to 768,000 Hz. Answer every configuration with a `ready` signal. An export can configure the device again at that rate. Use a new binding for a different rate.
 
 The initial introduction has an eight-second ceiling. The live render watchdog is 1,500 ms. A missed audio deadline matters immediately, even when the watchdog has time left.
 
 ## Render an interval
 
 One tick is one stereo sample frame. FLOW supplies `start` and `count` for the half-open interval `[start, start + count)`. Both endpoints are nonnegative safe integers. An ordinary call accepts 1 through 8,192 frames. At 48 kHz a note with `t: 48064` in a request starting at 48,000 takes effect at offset 64.
+
+The following table describes an authored `window.flow.define` callback. Use this same shape for strict documents on either carrier.
 
 | Work field | Wubl meaning |
 | --- | --- |
@@ -94,11 +96,45 @@ One tick is one stereo sample frame. FLOW supplies `start` and `count` for the h
 
 Each plane contains interleaved little-endian Float32 samples, left then right. Frame *i* begins at byte *8i* within the plane. Every sample MUST be finite. A main input can be the sum of many tracks. Send that sum unchanged, including peaks above 4 in either direction. A sample upload or sidechain MUST stay within ±4. A malformed optional sidechain becomes silence. A declared plane with missing or extra bytes is a framing error. An instrument receives no effect input, and only a device declaring `sidechain: true` can receive that plane.
 
-A processor MUST keep every newly generated sample within ±4. It MAY pass through the exact finite main input at the same frame and channel during bypass. The host MUST check any returned value outside ±4 against its own snapshot of the main input for that ordinal. Reject a mismatch, a missing snapshot or any attempt to use the other channel, sidechain or an earlier request. A host need only retain the snapshot for blocks containing peaks outside ±4. Release it when the ordinal retires. Instruments have no main input and cannot use this exception.
+A processor MUST keep every newly generated sample within ±4. It MAY pass through the exact finite main input at the same frame and channel during bypass. The host MUST check any returned value outside ±4 against its own snapshot of the main input for that ordinal. Reject a mismatch, a missing snapshot or any attempt to use the other channel, sidechain or an earlier request. A host need only retain the snapshot for blocks containing peaks outside ±4. Release it when the ordinal retires, including after cancellation. Instruments have no main input and cannot use this exception.
 
-The wire Work metadata wraps the profile metadata as `{ outputBytes, value }`. A Wasm mailbox receives only the profile value after its interval prefix. A result contains raw stereo bytes and may carry `{ ms }` with a finite, nonnegative render duration. A 512-frame result without metadata occupies 4,096 sample bytes and a 32-byte FLOW header. Reject even a one-byte discrepancy. Require one accepted result for the outstanding ordinal and the same interval before scheduling the next stage.
+A result contains exactly `count × 8` stereo bytes and may carry `{ ms }` with a finite, nonnegative render duration. Reject even a one-byte discrepancy. Require one accepted result for the outstanding ordinal and the same interval before scheduling the next stage. The Wubl native host requires `elapsedMs` from the trusted executor. Use that measurement, including zero, and still validate any supplied `ms`.
 
 The [event order](/protocol/timing#event-order) applies to `panic`, `off`, `param`, `fx`, sample `zone`, `on` and module-defined `data`. Honor repeated assignments to the same parameter in order. A zone carries the sample ID, source start and length, transposition in semitones, linear gain and optional reverse playback. Ignore undeclared per-note effects. A seek can change the next start. Never derive the clock from arrival times.
+
+### Processing layouts
+
+| Path | Metadata | Processing buffers |
+| --- | --- | --- |
+| Single-file HTML | Complete map | The strict interpreter receives independent storage and presents one contiguous input to the script. It copies output back across the interpreter boundary. |
+| Current approved application JavaScript | Complete map or eligible scalar | A lone plane uses `input`. When both are present, main uses `input` and sidechain uses `auxiliary`. `decodeNativeAudioWork` exposes direct Float32 views and a fresh zeroed `destination`. |
+| Wasm | Profile value in the guest's private mailbox after its interval prefix | The trusted executor copies authorized planes into private memory in main, sidechain order. The guest writes directly to a borrowed destination. Only the exact result span leaves private memory. |
+| Packed compatibility | `{ outputBytes, value }` wraps the map in a packed Work record | The record carries main then sidechain, skipping absent planes. A 512-frame response with no metadata occupies 4,096 sample bytes and a 32-byte FLOW header. |
+
+A map carries the fields in the callback table. The native carrier handles bounded shallow scalar maps and lists directly. Complex values use the checked deterministic CBOR representation. Native control messages stay ordered on the same channel as work. Historical application HTML keeps the packed carrier. Historical compiled builds always receive the complete map.
+
+`audio-flow-tempo.ts` defines one compact form. The Wubl host MUST independently verify the current registered application digest and matching pin before enabling it for a JavaScript or compiled build. Only a playing, 512-frame request with an empty event list, no sidechain and no extra flags or fields can carry the positive finite BPM alone. An integer BPM MUST be a safe integer. The primary byte count is zero or 4,096. Only an effect accepts 4,096. The receiver reconstructs the fixed fields and MUST reject an auxiliary plane. Every other request uses a map. Strict documents always receive a map.
+
+For up to four ordinary `on`, `off`, `param` or `panic` events in the same live shape, the application adapter can validate the original records and reuse their list in a complete map. This shortcut requires exact own data fields and scalar values. The general encoder handles larger lists, extensions and all other event shapes. Both paths enforce the same event rules.
+
+### Ownership and validation
+
+The graph grants transfer only to a final reader of the entire main allocation. A grant covers every external reference, including custom properties on typed arrays, which the profile treats as atomic views. `exclusiveRenderInput` in `audio-flow-spans.ts` checks the actual view extent and walks bounded render data descriptors for aliases, including data events and an invalid optional sidechain. The closed scalar shape proves this directly. Other readers, sidechain consumers and recovery paths retain access through borrowing or an independent snapshot.
+
+A separate host worker adds one private post before guest work. The sending adapter, `isolateRenderForHost` in `@wubl/protocol/host`, builds a render containing only profile fields. A borrowed full allocation is captured by the post. A subrange gets a new exact allocation and transfers that allocation. Two borrowed views of the same complete plane keep their alias in the private worker snapshot. The receiving host decides whether it owns the final reader for the next transfer.
+
+Empty events and closed scalar edits need no generic codec at this boundary. Other nonempty event trees pass through the bounded metadata codec to isolate even a short byte view of a large slab. Invalid optional geometry becomes silence before the post. The receiving host checks actual sample values and creates any peak evidence once.
+
+| Condition | Native profile work outside DSP |
+| --- | --- |
+| Exact, fixed, exclusive main | One finiteness and peak scan. Transfer detaches the sender on a successful post. |
+| Borrowed complete plane | A synchronous post snapshots borrowed bytes. A delayed send takes its own snapshot before returning to the caller. |
+| A slice of a larger allocation | One exact copy per disclosed slice keeps adjacent bytes private. |
+| Main outside ±4 | One extra private copy of the main plane, charged as retained bytes. The sidechain never supplies evidence. |
+| Optional sidechain | One validity scan. A bad sidechain is omitted. If both borrowed planes name the same allocation, the carrier isolates them. |
+| Result | The host checks every Float32 word once. Values outside ±4 must match the private snapshot bit for bit at the same sample index. Accepted native PCM is a view over the returned allocation. |
+
+Each ordinary 512-frame plane is 4,096 bytes. `packages/protocol/test/audio-flow-cost.test.ts` checks the profile's constructor and sample-read counts. The counts exclude the fresh destination, browser transport, private interpreter or Wasm memory, and rendering. A transfer authorizes a change of ownership. Browser-internal physical copies depend on the execution environment.
 
 ### Offline spans
 
@@ -117,7 +153,9 @@ Send a single control change with `{ type: 'param', id, value }`. A preset MAY s
 
 Reply to `state.get` with `{ type: 'state', id, state: { params, device } }` using the request's string ID. Keep the module-specific schema, clock position and deterministic seed in `device` when needed. The project owns the implementation pin. Validate a compatible snapshot before replacing state at an ordered boundary. A `capture` request uses its own ID and a `state` reply. A surface can report private patch data or a live gesture with IDs `surface` or `gesture`.
 
-A device declaring `reports: true` may send a bounded performance report before its matching result. A report never completes a render. A fatal device error uses `{ type: 'fault', message }`. On an invalid result, transport failure or timeout, retire pending work and stop the affected path. Keep other tracks scheduled. Fail an affected export visibly.
+A device declaring `reports: true` may emit a bounded performance report during processing. A report never completes a render. On the native carrier, only reports for this exact interval can accompany the result. `decodeAudioReport` in `audio-flow-reports.ts` validates each one. The host MUST validate the entire batch and PCM before publishing the reports in order, then the audio. Suppress both on cancellation, rejection or teardown. A strict document's changes to its display during processing wait for a positive receipt. Ordinary work without display changes requires no receipt.
+
+A fatal device error uses `{ type: 'fault', message }`. On an invalid result, transport failure or timeout, retire pending work and stop the affected path. Keep other tracks scheduled. Fail an affected export visibly.
 
 ### Performance report encoding
 

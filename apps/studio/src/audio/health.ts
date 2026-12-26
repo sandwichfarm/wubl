@@ -63,7 +63,7 @@ function moduleIdentity(info?: DeviceInfo) {
   };
 }
 
-const measuredMs = (ms = 0) => ms > 0 ? Math.round(ms * 1000) / 1000 : null;
+const measuredMs = (ms = NaN) => Number.isFinite(ms) && ms >= 0 ? Math.round(ms * 1000) / 1000 : null;
 
 /** One module's state as the agent and the health panel read it. */
 export function moduleHealth(instanceId: string, s: Session | undefined, f: DeviceInfo | undefined,

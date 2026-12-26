@@ -5,8 +5,7 @@ import { runDevice } from '../../../packages/device/src/index.ts';
 import { PROTOCOL_VERSION, checkHello, checkReport, decodePcm } from '../../../packages/protocol/src/index.ts';
 import { WUBL_FLOW, legacyDeviceApi } from '../../../packages/sdk/src/index.ts';
 import { createFlow } from '../../../packages/shim/src/generated/flow/binding.ts';
-import { renders, samples } from './stimulus.mjs';
-import { controlHash } from './standalone.mjs';
+import { controlHash, renders, samples } from './stimulus.mjs';
 
 // The production guest binding takes the final ownership decision. A real
 // structured clone makes premature reuse or detachment visible to both legs.

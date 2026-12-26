@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { FLOW_INSTRUMENT } from '../agent/flow-instrument.ts';
+  import { FLOW_INSTRUMENT } from '@wubl/host/authoring';
   import { authorModule, copyRefusal, draftSource, editableSource, instancePin, type Target } from '../agent/module-authoring.ts';
   import { WORKBENCH_TOOLS } from '../agent/tools-workbench.ts';
   import { auditionModule } from '../bench/audition.ts';

@@ -183,6 +183,9 @@ impl Proof {
 
 impl Processor for Proof {
     fn open(offer: Offer) -> Result<(Self, Value)> {
+        if offer.rate != 48000 {
+            return Err(Error::Unsupported);
+        }
         let gain =
             map! { "id" => "gain", "name" => "GAIN", "min" => 0, "max" => 1, "default" => 1 };
         let page = map! { "name" => "PROOF", "params" => vec![Value::from("gain")] };

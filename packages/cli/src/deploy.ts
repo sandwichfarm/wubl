@@ -96,6 +96,7 @@ function historicalBinding(report: DeployReport): boolean {
     return [template, signedEvent].every(event => {
       if (!event) return true;
       if (event.kind !== undefined && event.kind !== kind) return false;
+      if (event.tags.some(tag => tag[0] === 'flow')) return false;
       if (!event.tags.some(tag => tag[0] === 't' && tag[1] === WUBL_TOPIC)) return false;
       const selectors = event.tags.filter(tag => tag[0] === 'T');
       return selectors.length === 0 || (selectors.length === 1 && selectors[0]!.length === 2 && selectors[0]![1] === 'napplet');

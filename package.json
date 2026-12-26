@@ -6,7 +6,7 @@
   "scripts": {
     "pnpm:devPreinstall": "node scripts/flow-source.mjs",
     "build:flow": "node scripts/flow-source.mjs && pnpm --dir vendor/flow install --ignore-scripts --frozen-lockfile && pnpm --dir vendor/flow build && node scripts/build-flow-guests.mjs",
-    "test:flow": "cargo fmt --manifest-path flow-guests/Cargo.toml --all --check && cargo clippy --locked --manifest-path flow-guests/Cargo.toml --workspace --all-targets -- -D warnings && cargo test --locked --manifest-path flow-guests/Cargo.toml --workspace && node --test --test-concurrency=1 flow-guests/tests/*.test.mjs tests/tooling/flow-source.test.mjs && node tests/bench/flow-diagnostics/build-guests.mjs && node --test tests/bench/standalone/*.test.mjs tests/bench/acid-flow/*.test.mjs tests/bench/flow-diagnostics/*.test.mjs",
+    "test:flow": "cargo fmt --manifest-path flow-guests/Cargo.toml --all --check && cargo clippy --locked --manifest-path flow-guests/Cargo.toml --workspace --all-targets -- -D warnings && cargo test --locked --manifest-path flow-guests/Cargo.toml --workspace && node --test --test-concurrency=1 flow-guests/tests/*.test.mjs tests/tooling/flow-source.test.mjs && node tests/bench/flow-diagnostics/build-guests.mjs && node --test 'tests/bench/standalone/**/*.test.mjs' tests/bench/acid-flow/*.test.mjs tests/bench/flow-diagnostics/*.test.mjs",
     "devices": "node scripts/build-devices.mjs",
     "build:rust": "node scripts/build-rust.mjs",
     "build:native": "node apps/desktop/build-native.mjs",
@@ -58,6 +58,9 @@
     "@typescript-eslint/parser": "^8.76.0",
     "@vitest/coverage-v8": "5.1.2",
     "@vitest/istanbul-lib-coverage": "2.2.0",
+    "@wubl/cli": "workspace:*",
+    "@wubl/host": "workspace:*",
+    "@wubl/nostr": "workspace:*",
     "ast-v8-to-istanbul": "1.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",

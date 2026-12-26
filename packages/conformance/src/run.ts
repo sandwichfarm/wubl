@@ -35,6 +35,9 @@ export interface RunOptions extends PageOptions {
   readonly protocol?: 'napplet' | 'flow';
   /** Direct execution for immutable assets in the application's reviewed registry only. */
   readonly applicationPin?: string;
+  /** Confirm a pinned HTML artifact was built with the current device SDK.
+   * Other pinned documents retain their original compatibility binding. */
+  readonly currentSdk?: boolean;
   /** Select the isolated Wasm execution mode even for an application pin. */
   readonly execution?: FlowFixture['execution'];
   /** Run upstream napplet-conformance too (historical modules only). */
@@ -92,7 +95,8 @@ async function checkFlow(page: Page, source: string | Uint8Array, opts: RunOptio
   const digest = createHash('sha256').update(source).digest('hex');
   if (opts.applicationPin !== undefined && opts.applicationPin !== digest) throw new Error('Application pin mismatch');
   const fixture: FlowFixture = {
-    digest, applicationPin: opts.applicationPin, execution: opts.execution, timeoutMs: opts.helloTimeoutMs ?? 8000, budgetMs: opts.budgetMs,
+    digest, applicationPin: opts.applicationPin, currentSdk: opts.currentSdk,
+    execution: opts.execution, timeoutMs: opts.helloTimeoutMs ?? 8000, budgetMs: opts.budgetMs,
     source: typeof source === 'string' ? { html: source } : { wasm: Buffer.from(source).toString('base64') },
   };
   const host = 'https://wubl.invalid/';

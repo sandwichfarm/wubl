@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import {
-  browse, handler, handlersFor, kinds, matcher, modules, parseEvent, tagManifest, validateUnsigned,
+  browse, handler, handlersFor, kinds, matcher, moduleDeclaration, moduleProtocol, modulePublicationKinds,
+  modules, parseEvent, tagManifest, validateUnsigned,
 } from '../src/index.ts';
+import { hasLegacyWebSelector } from '@wubl/nostr/web-selector';
 import { unsigned } from '../src/wire.ts';
 import { alice, now } from './fixtures.ts';
 
@@ -12,6 +14,40 @@ const declaration = (kind: number, tags: string[][]) => unsigned(alice.pk, kind,
 ], 'Fixture', now);
 const web = (tags: string[][] = []) => declaration(kinds.manifest, [['d', 'tone'], ...tags]);
 const parse = (e: ReturnType<typeof web>) => parseEvent(alice.sign(e));
+
+it('preserves the original ordered tags for each projection before placement', () => {
+  const draft = { d: 'tone', hash: digest, title: 'Tone', role: 'instrument' } as const;
+  const fields = [['x', digest], ['title', 'Tone']];
+  const historical = moduleDeclaration(draft);
+  expect(historical).toEqual({ kind: 35129, tags: [['d', 'tone'], ...fields] });
+  expect(moduleDeclaration({ ...draft, protocol: 'napplet' })).toEqual(historical);
+  const current = moduleDeclaration({ ...draft, protocol: 'flow' });
+  expect(current).toEqual({ kind: 35129, tags: [...historical.tags, ['T', 'flow']] });
+  const file = moduleDeclaration({ ...draft, protocol: 'flow', projection: 'wasm' });
+  expect(file).toEqual({ kind: 1063, tags: [
+    ...fields, ['m', 'application/wasm'], ['flow', 'wasm/1'], ['t', 'wubl'], ['t', 'wubl-instrument'],
+  ] });
+  for (const [declaration, protocol] of [[historical, 'napplet'], [current, 'flow'], [file, 'flow']] as const) {
+    expect(moduleProtocol({ ...web(), ...declaration })).toBe(protocol);
+  }
+  expect(() => moduleDeclaration({ ...draft, projection: 'wasm' })).toThrow(/inconsistent/);
+  for (const invalid of [{ protocol: 'FLOW' }, { projection: 'external' }]) {
+    expect(() => Reflect.apply(moduleDeclaration, null, [{ ...draft, ...invalid }])).toThrow(/Unsupported/);
+  }
+  expect(() => moduleProtocol({ ...web(), kind: kinds.module })).toThrow(/Unsupported/);
+});
+
+it('recognizes only historical Web selectors when deciding whether to retain a refused slot', () => {
+  expect(modulePublicationKinds).toEqual([5129, 15129, kinds.manifest, kinds.wasm]);
+  for (const kind of [5129, 15129, 35129]) {
+    expect(hasLegacyWebSelector({ kind, tags: [] })).toBe(true);
+    expect(hasLegacyWebSelector({ kind, tags: [['T', 'napplet']] })).toBe(true);
+    for (const tags of [null, [null], [['T']], [['T', 'flow']], [['T', 'napplet', 'extra']], [['T', 'napplet'], ['T', 'napplet']]]) {
+      expect(hasLegacyWebSelector({ kind, tags })).toBe(false);
+    }
+  }
+  for (const kind of ['35129', kinds.wasm]) expect(hasLegacyWebSelector({ kind, tags: [] })).toBe(false);
+});
 
 it('matches a shell by advertised kind and exact protocol, keeping untagged handlers discoverable', () => {
   const historical = parse(handler(alice.pk, template, now));
@@ -48,6 +84,9 @@ it.each([
 });
 
 it('preserves the case-sensitive signed Web selector independently of discoverability topics', () => {
+  const noRole = web([['T', 'flow']]);
+  noRole.tags = noRole.tags.filter(t => t[1] !== 'wubl-effect');
+  expect(parse(noRole).data).toMatchObject({ protocol: 'flow', role: undefined });
   expect(parse(web([['t', 'flow']])).data).toMatchObject({ protocol: 'napplet', projection: 'iframe' });
   expect(parse(web([['T', 'napplet']])).data).toMatchObject({ protocol: 'napplet', title: 'tone' });
   const marked = tagManifest(web([['T', 'flow'], ['t', 'napplet']]), 'instrument');
@@ -84,6 +123,8 @@ it.each([
   { tags: [...binary.slice(0, 2), ['url', 'https://u:pw@files.example/wasm']] },
   { tags: [...binary.slice(0, 2), ['url', 'https://files.example/wasm', 'extra']] },
   { tags: [['flow', 'wasm/2'], ...binary.filter(t => t[0] !== 'flow')] },
+  { tags: [...binary, ['flow', 'wasm/1']] }, { tags: binary.filter(t => t[0] !== 'flow') },
+  { tags: [['flow', 'wasm/1', 'extra'], ...binary.filter(t => t[0] !== 'flow')] },
   { tags: [['m', 'text/html'], ...binary.slice(1)] },
 ])('refuses ambiguous or unsupported signed Wasm files $tags', ({ tags }) => {
   const event = declaration(kinds.wasm, tags);

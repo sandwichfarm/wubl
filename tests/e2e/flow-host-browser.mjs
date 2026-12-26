@@ -3,7 +3,7 @@ import { BUNDLED_DEVICES } from '../../apps/studio/src/generated/devices.ts';
 import { BUNDLED_DEVICE_PINS } from '../../apps/studio/src/generated/device-pins.ts';
 import { LEGACY_DEVICES } from '../../apps/studio/src/generated/legacy-devices.ts';
 import { BUNDLED_WASM, BUNDLED_WASM_PINS } from '../../apps/studio/src/generated/wasm-devices.ts';
-import { FLOW_INSTRUMENT } from '../../apps/studio/src/agent/flow-instrument.ts';
+import { FLOW_INSTRUMENT } from '@wubl/host/authoring';
 import { exerciseSampleProof } from './flow-host-samples.mjs';
 
 const paths = ['iframe', 'wasm', 'napplet'];
@@ -59,7 +59,7 @@ async function attach(context, id, path, fixture) {
   check(handle.protocol === protocol && handle.hash === hash, title + ' lost its verified binding');
   check(handle.projection === (path === 'wasm' ? 'wasm' : 'iframe'), title + ' wrong projection');
   check(Boolean(handle.frame) === (path !== 'wasm'), title + ' wrong presentation');
-  let hello;
+  let hello, elapsed;
   let waiting = Promise.withResolvers();
   handle.onClosed(reason => {
     context.failures.push(title + ' ' + reason);
@@ -71,7 +71,10 @@ async function attach(context, id, path, fixture) {
       hello = value;
     }
     if (value.type === 'ready') waiting.resolve();
-    if (value.type === 'block') waiting.resolve(value.pcm);
+    if (value.type === 'block') {
+      elapsed = value.ms;
+      waiting.resolve(value.pcm);
+    }
     if (value.type === 'state') waiting.resolve(value);
     if (value.type === 'fault') waiting.reject(new Error(title + ' ' + value.message));
   });
@@ -85,9 +88,10 @@ async function attach(context, id, path, fixture) {
       handle.send({ type: 'state.get', id });
       return deadline(waiting.promise, title + ' state');
     },
-    render(extra) {
+    get elapsed() { return elapsed; },
+    render(extra, lastReader = true) {
       waiting = Promise.withResolvers();
-      handle.send({ type: 'render', ...clock, events: [], ...extra }, true);
+      handle.send({ type: 'render', ...clock, events: [], ...extra }, lastReader);
       return deadline(waiting.promise, title + ' block');
     },
   };
@@ -142,15 +146,37 @@ async function sample(context) {
 async function direct(context) {
   for (const source of [...paths, 'strict']) {
     const instrument = await attach(context, 'acid', source);
-    const effect = await attach(context, 'fx-saturate', source === 'wasm' ? 'iframe' : 'wasm');
+    const destination = source === 'wasm' ? 'iframe' : 'wasm';
+    const effect = await attach(context, 'fx-saturate', destination);
     const input = await instrument.render({ events, offline: true });
     checkBlock(input, source);
     check(input.subarray(0, 128).every(x => x === 0), source + ' early note');
-    const wet = await effect.render({ input, offline: true });
+    const borrowed = input.slice();
+    const pending = effect.render({ input, offline: true });
+    check(input.buffer.byteLength === 0, destination + ' retained an exclusive effect input');
+    const wet = await pending;
     checkBlock(wet, 'effect');
+    if (destination === 'wasm') check(Number.isFinite(effect.elapsed) && effect.elapsed >= 0, 'missing compiled duration');
     effect.handle.close();
     instrument.handle.close();
+    if (source === 'wasm' || source === 'iframe') await ownership(context, destination, borrowed, wet);
   }
+}
+
+async function ownership(context, destination, input, reference) {
+  const effect = await attach(context, 'fx-saturate', destination);
+  const sibling = input.slice();
+  const pending = effect.render({ input, offline: true }, false);
+  check(input.length === sibling.length && input.every((x, i) => Object.is(x, sibling[i])), 'borrowed input changed');
+  // The host must have captured the borrowed contents before send returned.
+  input.fill(0);
+  const wet = await pending;
+  check(wet.every((x, i) => Object.is(x, reference[i])), destination + ' read a later mutation of borrowed input');
+  const alias = sibling.subarray(128);
+  const expected = alias.slice();
+  checkBlock(await effect.render({ input: sibling, extension: { alias }, t0: clock.t0 + clock.frames }), destination);
+  check(alias.length === expected.length && alias.every((x, i) => Object.is(x, expected[i])), 'aliased input was donated');
+  effect.handle.close();
 }
 
 async function mixer(context, chain, label) {
@@ -178,6 +204,9 @@ async function throughWorker(context, source, destination) {
   check(chain(clock, result.resolve), label + ' refused');
   const reply = await deadline(result.promise, label);
   check(!reply.error && reply.ms.length === 2, label + ' ' + reply.error);
+  for (const [i, path] of [source, destination].entries()) {
+    if (path === 'wasm') check(Number.isFinite(reply.ms[i]) && reply.ms[i] >= 0, label + ' missing compiled timing');
+  }
   checkBlock(reply.pcm, label);
   context.reference ??= reply.pcm;
   const mismatch = reply.pcm.findIndex((sample, i) => !Object.is(sample, context.reference[i]));

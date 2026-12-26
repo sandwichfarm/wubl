@@ -8,7 +8,7 @@ import { DeviceSamples } from '../src/device-samples.ts';
 const audio = { type: 'sample.load', id: 'hit', frames: 2, pcm: Float32Array.of(0.25, 0, 0.125, -0.5) };
 const offline = { ...render, offline: true };
 const effect = { ...hello, role: 'effect', sidechain: true };
-const configureSample = () => new FlowPeer({ ready: { ...hello, samples: true }, maxBytes: 8 });
+const configureSample = () => new FlowPeer({ ready: { ...hello, samples: true }, maxBytes: 8, reviewed: true });
 const chain = { track: 0, t0: 12, frames: 1, playing: true, bpm: 130, direct: false };
 
 function ack(peer: FlowPeer, offset: number, id = 'hit', serial = 1) {
@@ -17,7 +17,7 @@ function ack(peer: FlowPeer, offset: number, id = 'hit', serial = 1) {
 
 it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retirement and snapshots borrowed audio on %s', async mode => {
   const host = start(mode);
-  const peer = new FlowPeer({ ready: effect, capacity: 1 });
+  const peer = new FlowPeer({ ready: effect, capacity: 1, reviewed: true });
   const handle = await peer.mount(host);
   const inbox = vi.fn();
   handle.onMessage(inbox);
@@ -35,10 +35,12 @@ it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retir
   peer.reply(0, 0.75);
   await peer.expectWork(2);
   const work = peer.work[1]!;
-  expect(work.meta).toMatchObject({ value: {
+  expect(work.meta).toMatchObject({
     hasInput: true, hasSidechain: true, events: [{ kind: 'param', t: 12, id: 'volume', value: 0.6 }],
-  } });
-  expect(work.data).toEqual(new Uint8Array(Float32Array.of(0.25, -0.5, 0.25, -0.5).buffer));
+  });
+  expect(work.data).toEqual(new Uint8Array(Float32Array.of(0.25, -0.5).buffer));
+  expect(work.auxiliary).toEqual(work.data);
+  expect(work.auxiliary?.buffer).not.toBe(work.data?.buffer);
   peer.reply(1, -0.25);
   await until(() => expect(inbox).toHaveBeenCalledTimes(2));
   expect(inbox).toHaveBeenLastCalledWith({
@@ -49,7 +51,7 @@ it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retir
 });
 
 it.each(['main', 'sink', 'combined'] as const)('checks a hot bypass against the matching host snapshot on %s', async mode => {
-  const host = start(mode), peer = new FlowPeer({ ready: effect, capacity: 1 });
+  const host = start(mode), peer = new FlowPeer({ ready: effect, capacity: 1, reviewed: true });
   const handle = await peer.mount(host);
   const inbox = vi.fn(), stopped = vi.fn();
   handle.onMessage(inbox);
@@ -129,7 +131,7 @@ it.each(['main', 'sink', 'combined'] as const)('drains one acknowledged chunk at
   ack(peer, 2, 'snare', 2);
   await peer.expectWork(1);
   expect(peer.messages.at(-2)?.meta).toEqual({ type: 'state.set', state: { version: 1, gain: 0.25 } });
-  expect(peer.work[0]?.meta).toMatchObject({ value: { playing: true, events: [] } });
+  expect(peer.work[0]?.meta).toMatchObject({ playing: true, events: [] });
   expect(peer.messages.some(row => row.op === Op.Cancel)).toBe(false);
   host.dispose();
 });
@@ -190,10 +192,10 @@ it('rejects duplicate delivery or a raw sample on the private command link', asy
 });
 
 it('terminates a sample transfer when no signal credit is left', async () => {
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
   const host = start('main'), peer = configureSample();
   const handle = await peer.mount(host), closed = vi.fn();
   handle.onClosed(closed);
-  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
   for (let i = 0; i < 256; i++) handle.send({ type: 'state.get', id: 'value' });
   handle.send(audio);
   expect(closed).toHaveBeenCalledExactlyOnceWith('sample transmission refused');
@@ -321,7 +323,7 @@ it('rejects malformed PCM exactly once without interrupting an unrelated instanc
 });
 
 it.each(['sink', 'combined'] as const)('never turns a failed compiled insert into a dry success on %s', async mode => {
-  const host = start(mode), source = new FlowPeer();
+  const host = start(mode), source = new FlowPeer({ reviewed: true });
   const insert = new FlowPeer({ wasm: true, descriptor: effect, ready: effect });
   const instrument = await source.mount(host), processor = await insert.mount(host);
   const stages = [instrument, processor].map(handle => ({ handle, events: [] }));
@@ -346,7 +348,7 @@ it.each(['sink', 'combined'] as const)('never turns a failed compiled insert int
 });
 
 it.each(['sink', 'combined'] as const)('retires a queued stage before an already posted %s completion', async mode => {
-  const host = start(mode), first = new FlowPeer(), second = new FlowPeer({ ready: effect });
+  const host = start(mode), first = new FlowPeer({ reviewed: true }), second = new FlowPeer({ ready: effect, reviewed: true });
   const source = await first.mount(host), insert = await second.mount(host);
   const done = vi.fn();
   expect(host.sendChain([source, insert].map(handle => ({ handle, events: [] })), chain, done)).toBe(true);
@@ -363,7 +365,7 @@ it.each(['sink', 'combined'] as const)('retires a queued stage before an already
 });
 
 it.each(['sink', 'combined'] as const)('recovers the same processor on %s and rejects old replies', async place => {
-  const host = start(place), peer = new FlowPeer();
+  const host = start(place), peer = new FlowPeer({ reviewed: true });
   const handle = await peer.mount(host);
   const before = host['handles'].get(handle)!.channelId;
   const starting = vi.fn(), restored = vi.fn(), inbox = vi.fn();
@@ -402,7 +404,7 @@ it('fails closed if a pending upload makes recovery ambiguous', async () => {
 });
 
 it('rejects recovery between a configuration and its confirmation', async () => {
-  const host = start('sink'), peer = new FlowPeer();
+  const host = start('sink'), peer = new FlowPeer({ reviewed: true });
   const handle = await peer.mount(host), closed = vi.fn();
   handle.onReconnecting?.(vi.fn());
   handle.onReconnected?.(vi.fn());
@@ -427,9 +429,9 @@ it('respects peer capacity across consecutive drain attempts without changing au
 });
 
 it('does not silently drop a control which exceeds the negotiated send budget', async () => {
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
   const host = start('main'), peer = new FlowPeer();
   const handle = await peer.mount(host);
-  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
   const message = { type: 'state.get', id: 'value' };
   for (let i = 0; i < 256; i++) handle.send(message);
   expect(() => handle.send(message)).toThrow('signal refused');

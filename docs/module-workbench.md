@@ -17,7 +17,7 @@ Studio supplies the controls declared in `params` and `pages`. The restricted pr
 and process stereo samples. It has no DOM, network, storage or global `wubl` SDK.
 
 For agents, send `create_module` a name, `format: "flow"`, the complete file in `code` and an optional track.
-The [SINE example](../apps/studio/src/agent/flow-instrument.ts) is also in the tool description. The draft
+The [SINE example](../packages/host/src/flow-instrument.ts) is also in the tool description. The draft
 tools below accept the same `format` and `code`. Omitting `format` on creation keeps the older JavaScript SDK.
 
 ## Fork a historical module

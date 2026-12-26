@@ -1,5 +1,5 @@
 // Reuse the authored Acid score and xorshift stream from Wubl #177.
-import { acid as definition } from './reference.mjs';
+import { acid as definition } from '../device/tests/reference.mjs';
 
 export function score(origin) {
   const events = [];
