@@ -23,6 +23,12 @@ Every time in the protocol is an absolute sample frame on the shell's clock (`Re
 - The device MUST apply an event at sample offset `t − t0` of the block. The SDK does this by calling `DeviceProcessor.render(out, offset, frames, ctx)` for each span between events, with `ctx.frame` set to the absolute frame of `out[offset]` (`createDeviceCore` in `packages/device/src/core.ts`).
 - Consecutive renders to one device are normally contiguous (`t0` advances by `frames`), but a device MUST NOT assume it: after a long stall the studio skips the frontier ahead instead of rendering the past (`Studio.pump`), and before an export it starts a separate offline timeline.
 
+### Clock gaps and imported projects
+
+The Studio planner uses whole musical ticks. Project import preserves the original notes. On the playback score only, the planner rounds valid fractional note starts and durations to the nearest tick, with ties rounded up. It keeps starts inside their original clip and gives positive durations at least one tick. Recording and playback apply the same rounding to a positive launch quantum. A tempo change starts at the first uncommitted tick, so speeding up cannot replay an earlier attack.
+
+After a clock jump, the planner releases overdue held notes at the first frame it can still deliver. It does this before new attacks can reuse a pitch or a parameter lock. A new lock at that frame suppresses the corresponding restore. Other events keep their original order. A module continues to reject an event outside its assigned interval.
+
 ## Blocks
 
 `configure.blockFrames` fixes the processor block size. The studio uses 512 frames at 48000 Hz (`BLOCK`, `SAMPLE_RATE` in `apps/studio/src/audio/backend.ts`). A reply MUST match the requested interval. The SDK accepts only integral lengths from 1 to 8192 frames.

@@ -136,6 +136,16 @@ Empty events and closed scalar edits need no generic codec at this boundary. Oth
 
 Each ordinary 512-frame plane is 4,096 bytes. `packages/protocol/test/audio-flow-cost.test.ts` checks the profile's constructor and sample-read counts. The counts exclude the fresh destination, browser transport, private interpreter or Wasm memory, and rendering. A transfer authorizes a change of ownership. Browser-internal physical copies depend on the execution environment.
 
+### Graph ownership and recovery
+
+A receiver waiting on a track sidechain consumes blocks in dispatch order. A later source reply or silence from a refused source waits for earlier blocks. An ordered reply borrows the source until the receiver has captured it. A blocked reply must outlive the source callback. The router copies it once for all blocked readers before the Web mixer can detach the source. It also snapshots live capture when a waiting reader would otherwise retain reusable scratch storage. Cancelling a job releases its retained reference. The live expiry clock never runs against an offline export.
+
+When an unsent receiver block expires, the live router keeps at most one release per MIDI key or one panic, and up to 256 current base parameter edits. Recheck the edits against any later changes and active automation, then apply the remaining events at the next live block start in normal event order. Never replay a skipped attack, arbitrary module command or expired audio.
+
+The optional sink worker admits each stage separately. Before the trusted private post, `isolateStageEvents` in `@wubl/protocol/host` borrows empty lists and bounded scalar events. For complex data or an inconclusive size estimate, the adapter encodes and decodes the metadata under the exact byte limit. A small byte view exposes only its own span. An earlier Kehto stage keeps its original typed data contract even when the next stage uses FLOW.
+
+After a sink failure the host freezes every affected channel and prepares replacement queues before notifying the graph of lost requests. A refusal can release a dependent sidechain or bus while the other processors are reconnecting. This order keeps those requests off retired channels. Each replacement still has to prove its identity, state and readiness.
+
 ### Offline spans
 
 A processor declaring `offlineSpans: true` can receive two through eight consecutive 512-frame blocks with identical tempo and playback state. The shell groups only approved event-free offline work with no recording, sidechains, sample player or reports. Invoke the processor once per original block in order, at offset zero, preserving the absolute start and the corresponding input and output slices. Return one combined result. Validate the entire result before releasing any slice.
