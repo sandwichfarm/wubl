@@ -123,7 +123,7 @@ pub(crate) struct Note {
 impl Clip {
     // Each note occupies five numbers followed by id/value pairs. Negative
     // IDs are parameter locks. Scan once to allow binary search on long clips.
-    fn read(info: ClipInfo, mut data: &[f64]) -> Self {
+    fn read(info: ClipInfo, mut data: &[f64], subticks: &mut bool) -> Self {
         let mut notes = Vec::with_capacity(data.len() / 5);
         let mut ordered = true;
         let mut last = f64::NEG_INFINITY;
@@ -135,27 +135,16 @@ impl Clip {
                 .iter()
                 .map(|p| (p[0] as i32, p[1]))
                 .collect();
-            // Older signed projects can carry fractional ticks. Apply the
-            // editor's integer grid once to the playback score only. Preserve
-            // invalid starts so negative notes stay silent after rounding.
-            let tick = if head[0] >= 0. && head[0] < info.length {
-                head[0].round().min(info.length - 1.)
-            } else {
-                head[0]
-            };
+            *subticks |= head[0].fract() != 0. || head[1].fract() != 0.;
             notes.push(Note {
-                tick,
-                dur: if head[1] > 0. {
-                    head[1].round().max(1.)
-                } else {
-                    head[1]
-                },
+                tick: head[0],
+                dur: head[1],
                 pitch: head[2],
                 vel: head[3],
                 effects,
             });
-            ordered &= last <= tick;
-            last = tick;
+            ordered &= last <= head[0];
+            last = head[0];
             data = &tail[count..];
         }
         Self {
@@ -245,11 +234,8 @@ impl Planner {
         }
         score.bpm = update.bpm;
         score.swing = update.swing;
-        score.quantum = if update.quantum > 0. {
-            update.quantum.round().max(1.)
-        } else {
-            update.quantum
-        };
+        score.quantum = update.quantum;
+        self.clock.subticks |= update.quantum.fract() != 0.;
         score.looping = update.looping;
         score.tracks.resize_with(update.count, Track::default);
         for patch in update.tracks {
@@ -266,7 +252,7 @@ impl Planner {
     /// the bitwise complement of a timeline region index.
     pub fn set_clip(&mut self, track: usize, address: i32, info: Option<ClipInfo>, notes: &[f64]) {
         let track = &mut self.score.tracks[track];
-        let value = info.map(|info| Box::new(Clip::read(info, notes)));
+        let value = info.map(|info| Box::new(Clip::read(info, notes, &mut self.clock.subticks)));
         if address < 0 {
             track.lane[(!address) as usize].clip = value;
         } else {
@@ -286,6 +272,7 @@ impl Planner {
             return false;
         }
         self.score = Score::default();
+        self.clock.subticks = false;
         self.automation = Default::default();
         self.block = Default::default();
         true

@@ -38,7 +38,7 @@ struct Span<'a> {
     source: Source,
     start: f64,
     end: f64,
-    local: f64,
+    origin: f64,
 }
 
 impl Run<'_> {
@@ -67,11 +67,11 @@ impl Run<'_> {
             self.stop();
         }
         self.cursor = span.start;
-        let mut local = span.local;
+        let mut cycle = ((span.start - span.origin) / length).floor();
         while self.cursor < span.end {
-            let base = self.cursor - local % length;
+            let base = span.origin + cycle * length;
             let repeated = match span.source {
-                Source::Session(_) => local >= length,
+                Source::Session(_) => cycle >= 1.,
                 Source::Region(_) => self.world.is_some_and(|w| w.base != base),
             };
             // Once leaves the world running across wraps until its source changes.
@@ -79,7 +79,8 @@ impl Run<'_> {
                 self.cursor = span.end;
                 return;
             }
-            let limit = span.end.min(base + length);
+            cycle += 1.;
+            let limit = span.end.min(span.origin + cycle * length);
             if limit <= self.cursor {
                 break;
             }
@@ -102,29 +103,26 @@ impl Run<'_> {
                     }
                 }
             }
-            local += limit - self.cursor;
             self.cursor = limit;
         }
     }
 
     fn timeline(&mut self, track: &Track, song: &mut Song, end: f64) {
         for &piece in song.pieces(self.cursor, end) {
-            let limit = piece.song + piece.to - piece.from;
             for index in track.region_at(piece.song)..track.lane.len() {
                 let r = &track.lane[index];
-                if r.start >= limit {
+                let start = piece.transport(r.start);
+                if start >= piece.to {
                     break;
                 }
                 let Some(clip) = track.clip(r) else { continue };
-                let start = piece.song.max(r.start);
-                let stop = limit.min(r.end);
                 self.span(Span {
                     clip,
                     address: !(index as i32),
                     source: Source::Region(r.id),
-                    start: piece.from + start - piece.song,
-                    end: piece.from + stop - piece.song,
-                    local: start - r.start + r.offset,
+                    start: piece.from.max(start),
+                    end: piece.to.min(piece.transport(r.end)),
+                    origin: piece.transport(r.start - r.offset),
                 });
             }
         }
@@ -166,7 +164,7 @@ pub(crate) fn render(state: &mut TrackState, window: TorusWindow<'_>, output: &m
             source: Source::Session(p.start),
             start: range.start,
             end: range.end,
-            local: range.start - p.start,
+            origin: p.start,
         });
     }
     if run.cursor < range.end {

@@ -106,7 +106,7 @@ it('routes desktop key releases to the original track and consumes mapped notes'
   } finally { midiMap.clear(); }
 });
 
-it('uses the same whole-tick launch grid for a take and a fractional imported quantum', async () => {
+it('uses the original fractional launch grid to estimate the beginning of a take', async () => {
   const s = session(), clock = s.studio.scheduler;
   s.live = 'on';
   s.setBpm(120);
@@ -116,7 +116,7 @@ it('uses the same whole-tick launch grid for a take and a fractional imported qu
   Object.assign(s.studio.audio, { position: () => 500 });
   expect(clock.tickAtFrame(500)).toBe(20);
   expect(await s.recordTake(2, 1, { start: 'song' })).toMatchObject({ ok: true });
-  expect(s.take?.startFrame).toBe(1025);
+  expect(s.take?.startFrame).toBe(1014);
   expect(s.project.launchQuantum).toBe(40.55);
   expect(s.cancelTake()).toBe(true);
 });

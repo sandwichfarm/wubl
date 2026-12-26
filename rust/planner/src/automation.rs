@@ -64,7 +64,14 @@ impl Curve {
         let mut index = self.after(tick);
         let mut grid = ((tick / STEP).floor() + 1.) * STEP;
         while tick < piece.end() {
-            emit(piece.from + tick - piece.song, self.before(index, tick));
+            let at = if tick == piece.song {
+                piece.from
+            } else {
+                piece.transport(tick)
+            };
+            if at < piece.to {
+                emit(at.max(piece.from), self.before(index, tick));
+            }
             let point = self.0.get(index).map_or(f64::INFINITY, |p| p.tick);
             let next = grid.min(point);
             if next <= tick {

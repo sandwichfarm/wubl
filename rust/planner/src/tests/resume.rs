@@ -182,7 +182,7 @@ fn a_live_tempo_edit_after_a_gap_cannot_replay_an_attack_from_the_gap() {
 }
 
 #[test]
-fn fractional_imports_obey_the_same_integer_grid_as_regular_placed_clips() {
+fn fractional_imports_keep_their_frames_in_the_right_block() {
     let mut p = Planner::new(48000., 512.);
     p.revise(revision(1));
     p.set_clip(
@@ -195,7 +195,7 @@ fn fractional_imports_obey_the_same_integer_grid_as_regular_placed_clips() {
     assert_eq!(events(&mut p), [(0., On(60., 1.))]);
     assert_eq!(
         events(&mut p),
-        [(525., Off(60.)), (525., On(61., 1.)), (550., Off(61.))]
+        [(520., Off(60.)), (520., On(61., 1.)), (522., Off(61.))]
     );
 }
 
@@ -210,7 +210,7 @@ fn an_imported_fractional_launch_boundary_cannot_cut_a_note_in_the_previous_bloc
     assert_eq!(events(&mut p), [(0., On(60., 1.))]);
     p.launch(0, None);
     assert!(events(&mut p).is_empty());
-    assert_eq!(events(&mut p), [(1025., Off(60.))]);
+    assert_eq!(events(&mut p), [(1024., Off(60.))]);
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn a_faster_segment_never_schedules_ticks_before_its_own_anchor() {
 }
 
 #[test]
-fn rounding_keeps_the_last_step_and_does_not_revive_invalid_notes() {
+fn the_last_fractional_step_plays_and_invalid_notes_stay_silent() {
     let mut p = session(4., 1);
     p.set_clip(
         0,

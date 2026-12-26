@@ -7,6 +7,7 @@ mod preview;
 mod projection;
 mod resume;
 mod scenes;
+mod subticks;
 mod time;
 mod torus;
 

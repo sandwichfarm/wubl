@@ -3,7 +3,7 @@
 
 use crate::score::{Loop, Score};
 use wubl_time::{
-    TICKS_PER_BAR, TempoSegment, first_tick_at_or_after, frame_at, quantize_up, tick_at,
+    PPQ, TICKS_PER_BAR, TempoSegment, first_tick_at_or_after, frame_at, quantize_up, tick_at,
 };
 
 #[derive(Clone, Copy, Default)]
@@ -14,15 +14,33 @@ struct Anchor {
 }
 
 impl Anchor {
-    fn at(&self, tick: f64) -> f64 {
-        let p = self.song + (tick - self.tick);
-        if let Some(l) = self.looping
-            && self.song < l.end
-            && p >= l.end
-        {
-            return l.start + (p - l.end) % (l.end - l.start);
+    fn piece(&self, from: f64, mut to: f64) -> Piece {
+        let mut origin = (self.tick, self.song);
+        let mut cap = f64::INFINITY;
+        if let Some(l) = self.looping.filter(|l| self.song < l.end) {
+            cap = l.end;
+            let first = self.tick + (cap - self.song);
+            if from < first {
+                to = to.min(first);
+            } else {
+                // Always compare in transport coordinates. Subtracting a
+                // fractional seek from an exact wrap can lose one ULP.
+                let width = cap - l.start;
+                let wrap = |n: f64| first + n * width;
+                let n = ((from - first) / width).floor();
+                let cycle = n - f64::from(wrap(n) > from) + f64::from(wrap(n + 1.) <= from);
+                origin = (wrap(cycle), l.start);
+                to = to.min(wrap(cycle + 1.));
+            }
         }
-        p
+        let song = origin.1 + (from - origin.0);
+        Piece {
+            from,
+            to,
+            origin,
+            song,
+            cap,
+        }
     }
 }
 
@@ -32,11 +50,18 @@ pub(crate) struct Piece {
     pub to: f64,
     pub song: f64,
     pub cap: f64,
+    pub origin: (f64, f64),
 }
 
 impl Piece {
     pub fn end(self) -> f64 {
         self.song + (self.to - self.from)
+    }
+
+    /// Project relative to a stable seek or wrap. Reconstructing the
+    /// origin at a moving block edge can shift an attack by a sample.
+    pub fn transport(self, tick: f64) -> f64 {
+        self.origin.0 + (tick - self.origin.1)
     }
 }
 
@@ -58,6 +83,9 @@ pub(crate) struct Clock {
     pub song_from: f64,
     pub seek: Option<Seek>,
     pub map: Song,
+    // Keep this until the score is recycled. Edits can leave a fractional
+    // release, seek or source origin alive after its original clip is gone.
+    pub subticks: bool,
     previous: Vec<TempoSegment>,
 }
 
@@ -79,6 +107,7 @@ impl Clock {
             ignore_loop: false,
             seek: None,
             map: Song::default(),
+            subticks: false,
             previous: Vec::with_capacity(64),
         }
     }
@@ -156,6 +185,53 @@ impl Clock {
         self.position(frame).max(self.segment.tick0)
     }
 
+    pub fn preceding(&self) -> Option<TempoSegment> {
+        self.previous
+            .iter()
+            .rev()
+            .copied()
+            .find(|s| s.frame0 <= self.frontier)
+    }
+
+    /// First source position whose forward projection belongs at or after
+    /// this frame. The musical grid still controls quantization and display.
+    pub fn edge(&self, frame: f64) -> f64 {
+        if !self.subticks {
+            return self.position(frame);
+        }
+        Self::subtick(self.segment, self.rate, frame)
+    }
+
+    pub fn subtick(seg: TempoSegment, rate: f64, frame: f64) -> f64 {
+        let before = |t| frame_at(seg, t, rate) < frame;
+        if !before(0.) {
+            return 0.;
+        }
+        let ticks = (frame - seg.frame0) * seg.bpm * PPQ / (rate * 60.);
+        let estimate = seg.tick0 + ticks;
+        let guess = if before(estimate) {
+            estimate.next_up()
+        } else {
+            estimate
+        };
+        if guess > 0. && !before(guess) && before(guess.next_down()) {
+            return guess;
+        }
+        // Cancellation near an anchor can cost more than one ULP. Positive
+        // doubles sort by their bit patterns, so the search is bounded.
+        let mut hi = first_tick_at_or_after(seg, frame, rate).to_bits();
+        let mut lo = 0;
+        while hi > lo + 1 {
+            let mid = lo + (hi - lo) / 2;
+            if before(f64::from_bits(mid)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        f64::from_bits(hi)
+    }
+
     pub fn switch(&mut self, tick: f64, bpm: f64) {
         if self.previous.len() == 64 {
             self.previous.remove(0);
@@ -211,7 +287,7 @@ impl Song {
 
     pub fn at(&self, tick: f64) -> f64 {
         let i = self.anchors.partition_point(|a| a.tick <= tick);
-        self.anchors[i.saturating_sub(1)].at(tick)
+        self.anchors[i.saturating_sub(1)].piece(tick, tick).song
     }
 
     /// Intersect a tick range with all seeks and exact loop boundaries in it.
@@ -233,22 +309,12 @@ impl Song {
 }
 
 fn append(out: &mut Vec<Piece>, anchor: Anchor, mut left: f64, right: f64) {
-    let cap = anchor
-        .looping
-        .filter(|l| anchor.song < l.end)
-        .map_or(f64::INFINITY, |l| l.end);
     while left < right {
-        let song = anchor.at(left);
-        let to = right.min(left + (cap - song));
-        if to <= left {
+        let piece = anchor.piece(left, right);
+        if piece.to <= left {
             break;
         }
-        out.push(Piece {
-            from: left,
-            to,
-            song,
-            cap,
-        });
-        left = to;
+        left = piece.to;
+        out.push(piece);
     }
 }

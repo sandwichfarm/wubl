@@ -6,10 +6,11 @@ import { songZip } from '../src/nostr/open.ts';
 import { unpackSong } from '../src/song-file.ts';
 import { client, fakeRelays, HUB, now, person } from './nostr/discover-fakes.ts';
 
-it('projects imported fractional notes to the integer grid without changing the signed project', async () => {
+it('preserves fractional timing across a block boundary without changing the signed project', async () => {
   const song = emptyProject('Timing');
   const clip = { ...emptyClip(), notes: [
     { tick: 0, dur: 20.8, pitch: 36, vel: 1 },
+    { tick: 2.25, dur: 1.5, pitch: 38, vel: 1 },
     { tick: 20.8, dur: 1, pitch: 37, vel: 1 },
   ] };
   const tracks = song.tracks.map((t, i) => i ? t : {
@@ -32,11 +33,12 @@ it('projects imported fractional notes to the integer grid without changing the 
     expect(imported.tracks[0]!.slots[0]!.notes).toEqual(clip.notes);
     const scheduler = new Scheduler(imported, 48_000, 512);
     scheduler.launch(0, 0);
-    // At 25 frames per tick the playback grid rounds 20.8 to 21, at frame 525.
+    // At 25 frames per tick the note at tick 20.8 starts in the second block.
     expect([scheduler.next().notes[0], scheduler.next().notes[0], scheduler.next().notes[0]]).toEqual([
-      [{ t: 0, kind: 'on', note: 36, vel: 1 }],
-      [{ t: 525, kind: 'off', note: 36 }, { t: 525, kind: 'on', note: 37, vel: 1 },
-        { t: 550, kind: 'off', note: 37 }],
+      [{ t: 0, kind: 'on', note: 36, vel: 1 }, { t: 56, kind: 'on', note: 38, vel: 1 },
+        { t: 93, kind: 'off', note: 38 }],
+      [{ t: 520, kind: 'off', note: 36 }, { t: 520, kind: 'on', note: 37, vel: 1 },
+        { t: 545, kind: 'off', note: 37 }],
       [],
     ]);
     expect(imported.tracks[0]!.slots[0]!.notes).toEqual(clip.notes);

@@ -91,16 +91,56 @@ impl Planner {
     }
 
     fn advance(&mut self, end: f64, beats: bool, base: Base<'_>, mut jumped: bool) {
+        let target = self.clock.segment;
+        if self.clock.subticks && target.frame0 > self.frontier() {
+            let grid = self.clock.position(self.frontier());
+            if grid < target.tick0 && !jumped {
+                // A faster live edit can put the first projected whole
+                // tick before its anchor. Tempo lanes still follow it.
+                if !self.score.steps.is_empty() {
+                    let desired = self.tempo_for(grid);
+                    if desired != self.bpm() {
+                        self.clock.switch(grid, desired);
+                    }
+                }
+            } else if let Some(previous) = self.clock.preceding() {
+                // A slower tempo would project not-yet-played fractions
+                // into the past. Finish that partial tick on its old clock.
+                self.clock.segment = previous;
+                let mut from = self.clock.edge(self.frontier());
+                let to = if end > target.frame0 {
+                    target.tick0
+                } else {
+                    self.clock.edge(end)
+                };
+                while from < to {
+                    self.scenes.apply_exact(&self.score, &mut self.tracks, from);
+                    let until = self.scenes.next().min(to);
+                    self.window(from..until, beats, base, jumped);
+                    jumped = false;
+                    from = until;
+                }
+                self.clock.segment = target;
+                if end <= target.frame0 {
+                    return;
+                }
+                self.schedule(target.tick0, end, beats, base, jumped);
+                return;
+            }
+        }
+        let mut from = self.clock.edge(self.frontier());
+        if jumped {
+            from = from.max(target.tick0);
+        }
+        self.schedule(from, end, beats, base, jumped);
+    }
+
+    fn schedule(&mut self, mut from: f64, end: f64, beats: bool, base: Base<'_>, mut jumped: bool) {
         let steps = !self.score.steps.is_empty();
         // A faster live tempo can move the song position back relative to
         // the first uncommitted tick. Preserve the continuous clock used by
         // the score without replaying notes already sent in the last block.
-        let mut from = if jumped {
-            self.clock.first(self.frontier())
-        } else {
-            self.clock.position(self.frontier())
-        };
-        let mut to = self.clock.position(end);
+        let mut to = self.clock.edge(end);
         // A slow clock can put the next whole tick beyond this block.
         // A gap can still have left voices due before the frontier.
         if from >= to {
@@ -121,7 +161,7 @@ impl Planner {
                 let desired = self.tempo_for(from);
                 if desired != self.bpm() {
                     self.clock.switch(from, desired);
-                    to = self.clock.position(end);
+                    to = self.clock.edge(end);
                 }
             }
             let mut next = self.scenes.next();
@@ -163,11 +203,25 @@ impl Planner {
                 next = tick;
             }
         };
-        for piece in self.clock.map.pieces(from, to) {
-            consider(piece.from);
-            let step = next_tempo_step(&self.score.steps, piece.song);
-            if step < piece.end() {
-                consider(piece.from + step - piece.song);
+        if let Some(seek) = self
+            .clock
+            .seek
+            .filter(|s| s.at <= from && s.at.fract() != 0.)
+        {
+            // A sub-tick seek can precede the grid sample used by the
+            // established integer transport. Split at its first step or wrap.
+            let next = next_tempo_step(&self.score.steps, seek.song);
+            consider(from + (next - seek.song));
+            if let Some(brace) = self.clock.brace(&self.score) {
+                consider(from + (brace.end - seek.song));
+            }
+        } else {
+            for piece in self.clock.map.pieces(from, to) {
+                consider(piece.from);
+                let step = next_tempo_step(&self.score.steps, piece.song);
+                if step < piece.end() {
+                    consider(piece.transport(step));
+                }
             }
         }
         if let Some(seek) = self.clock.seek {
@@ -232,8 +286,18 @@ impl Planner {
                 window.render(range.clone(), seek);
             }
         }
+        // A note may precede the first grid tick in a block. Keep the
+        // original song and automation samples unless a seek lands first.
+        let grid = if self.clock.subticks {
+            self.clock
+                .position(self.frontier())
+                .min(seek.unwrap_or(to))
+                .max(from)
+        } else {
+            from
+        };
         if to > self.clock.song_from {
-            let pieces = self.clock.map.pieces(from.max(self.clock.song_from), to);
+            let pieces = self.clock.map.pieces(grid.max(self.clock.song_from), to);
             for p in pieces {
                 self.block
                     .song
@@ -260,6 +324,7 @@ impl Planner {
             to,
             song: from,
             cap: f64::INFINITY,
+            origin: (0., 0.),
         }];
         let windows = if self.groove_only() {
             &groove[..]
@@ -267,9 +332,12 @@ impl Planner {
             self.clock.map.pieces(from, to)
         };
         for p in windows {
-            for (tick, accent) in self.score.meter.pulses(p.song, p.song + p.to - p.from) {
-                let frame = frame_at(time.segment, p.from + tick - p.song, time.rate);
-                self.block.beats.push((frame, accent));
+            for (tick, accent) in self.score.meter.pulses(p.song, p.end()) {
+                let at = p.transport(tick);
+                if at >= p.from && at < p.to {
+                    let frame = frame_at(time.segment, at, time.rate);
+                    self.block.beats.push((frame, accent));
+                }
             }
         }
     }

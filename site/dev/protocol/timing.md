@@ -25,7 +25,9 @@ Every time in the protocol is an absolute sample frame on the shell's clock (`Re
 
 ### Clock gaps and imported projects
 
-The Studio planner uses whole musical ticks. Project import preserves the original notes. On the playback score only, the planner rounds valid fractional note starts and durations to the nearest tick, with ties rounded up. It keeps starts inside their original clip and gives positive durations at least one tick. Recording and playback apply the same rounding to a positive launch quantum. A tempo change starts at the first uncommitted tick, so speeding up cannot replay an earlier attack.
+The Studio editor uses whole musical ticks. Imported projects may contain fractional note positions, durations or launch intervals. The planner preserves those values and assigns each event to the block containing its projected sample. A positive gate shorter than one sample lasts one sample. An attack on the last frame can therefore have its release in the next block.
+
+Live tempo edits take effect on the first uncommitted grid tick. The planner tracks attacks already sent for each source. Changing one track lets the new source start immediately without replaying notes on other tracks. At low tempos a short block can have no grid tick. Pending grid changes then wait for the block that owns the next tick.
 
 After a clock jump, the planner releases overdue held notes at the first frame it can still deliver. It does this before new attacks can reuse a pitch or a parameter lock. A new lock at that frame suppresses the corresponding restore. Other events keep their original order. A module continues to reject an event outside its assigned interval.
 

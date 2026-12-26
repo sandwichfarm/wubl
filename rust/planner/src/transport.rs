@@ -118,9 +118,22 @@ impl Planner {
         let bpm = bpm.clamp(MIN_BPM, MAX_BPM);
         if self.playing() {
             let tick = self.clock.first(self.frontier());
+            let sent = if self.clock.subticks {
+                // Multiple live edits may arrive before another block is
+                // pulled. Only the last audible segment committed notes.
+                let active = self.clock.segment;
+                let rendered = if active.frame0 > self.frontier() {
+                    self.clock.preceding().unwrap_or(active)
+                } else {
+                    active
+                };
+                crate::clock::Clock::subtick(rendered, self.clock.rate, self.frontier())
+            } else {
+                tick
+            };
             for i in 0..self.tracks.len() {
                 let state = &mut self.tracks[i];
-                state.notes_from = state.notes_from.max(tick);
+                state.notes_from = state.notes_from.max(sent);
             }
             self.clock.switch(tick, bpm);
         } else {
@@ -180,6 +193,7 @@ impl Planner {
     }
 
     pub fn queue_scene_at(&mut self, row: Option<usize>, tick: f64) {
+        self.clock.subticks |= tick.fract() != 0.;
         self.scenes.queue(row, tick);
     }
 

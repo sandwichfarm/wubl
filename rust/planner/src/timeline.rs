@@ -71,8 +71,8 @@ impl Span<'_> {
         let base = r.start - r.offset;
         let cap = self.piece.cap.min(r.end);
         let first = ((a - base) / length).floor() as i64;
-        let last = ((b - 1. - base) / length).floor() as i64;
-        for k in first..=last {
+        let last = ((b - base) / length).ceil() as i64;
+        for k in first..last {
             let origin = base + k as f64 * length;
             self.iteration(hits, origin, a..b, cap);
         }
@@ -91,7 +91,7 @@ impl Span<'_> {
             }
             let swung = swing_tick(tick, self.swing);
             let played = if swung >= cap { tick } else { swung };
-            let at = self.piece.from + (played - self.piece.song);
+            let at = self.piece.transport(played);
             if self.range.contains(&at) {
                 hits.push(Hit {
                     at,
@@ -117,8 +117,11 @@ pub(crate) fn timeline(
         return;
     }
     output.hits.clear();
-    let left = state.since.max(range.start - TICKS_PER_STEP);
-    for &piece in song.pieces(left, range.end) {
+    // Seek conservatively on the clip grid. In song coordinates a large
+    // placement can round a fractional physical edge onto the note itself.
+    // Only the played transport position decides final block ownership.
+    let left = state.since.max(range.start.floor() - TICKS_PER_STEP);
+    for &piece in song.pieces(left, range.end.ceil()) {
         for index in track.region_at(piece.song)..track.lane.len() {
             let region = &track.lane[index];
             if region.start >= piece.end() {
@@ -186,8 +189,8 @@ pub(crate) fn groove(
     let first = ((range.start - playing.start - TICKS_PER_STEP) / length)
         .floor()
         .max(0.) as i64;
-    let last = ((range.end - 1. - playing.start) / length).floor() as i64;
-    for k in first..=last {
+    let last = ((range.end - playing.start) / length).ceil() as i64;
+    for k in first..last {
         let base = playing.start + k as f64 * length;
         let left = range.start - base - TICKS_PER_STEP;
         for (_, note) in clip.candidates(left, range.end - base) {
