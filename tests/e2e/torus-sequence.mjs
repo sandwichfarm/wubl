@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { torusStage } from './fixtures/torus.mjs';
 
 async function recordTilt(page, stage) {
   // Only Studio receives readings. Observe the timestamp on the existing recording callback.
@@ -110,7 +111,7 @@ export async function checkSequence(browser, url) {
 
   await press('STAGE ↗');
   const id = await ev(() => window.__wubl.selectedTrack.instrument.id);
-  const stage = await (await page.locator('iframe[data-instance="' + id + '"]').elementHandle()).contentFrame();
+  const stage = await torusStage(page, id);
   await stage.waitForFunction(() => window.__torus?.ready);
   await press('▶ LAUNCH');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 3);

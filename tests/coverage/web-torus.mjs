@@ -1,6 +1,7 @@
 // Additional controls on the live instrument. The separate Torus journey
 // verifies playback, sequence editing, undo and restoration across reloads.
 import assert from 'node:assert/strict';
+import { torusStage } from '../e2e/fixtures/torus.mjs';
 import { phone, shelves, shortcuts } from './web-torus-gestures.mjs';
 
 const snapshot = frame => frame.evaluate(() => window.__torus.snapshotSetup());
@@ -236,8 +237,7 @@ async function camera(frame) {
 
 async function openStage(page, instance) {
   await page.evaluate(id => window.__wubl.openWindow(id), instance);
-  const iframe = page.locator('iframe[data-instance="' + instance + '"]');
-  const frame = await (await iframe.elementHandle()).contentFrame();
+  const frame = await torusStage(page, instance);
   await frame.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds()?.width > 400);
   return frame;
 }

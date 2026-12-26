@@ -1,6 +1,7 @@
 // Real Torus surfaces in the studio's sandbox. Mobile sites may have immediate
 // motion readings, a permission prompt or a blocked WebGL context.
 import assert from 'node:assert/strict';
+import { torusStage } from '../../e2e/fixtures/torus.mjs';
 import { openEditor } from './notes-controls.mjs';
 
 export async function configure(page) {
@@ -27,8 +28,7 @@ async function mount(page, track, environment) {
     await page.waitForFunction(id => window.__wubl.devices.some(d =>
       d.instanceId === id && d.status === 'streaming'), id);
     await page.evaluate(id => window.__wubl.openWindow(id), id);
-    const iframe = page.locator('iframe[data-instance="' + id + '"]');
-    const frame = await (await iframe.elementHandle()).contentFrame();
+    const frame = await torusStage(page, id);
     await frame.waitForFunction(() => window.__torus?.ready);
     return frame;
   } finally {

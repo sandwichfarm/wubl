@@ -5,6 +5,7 @@ import { previewPort as port, startPreview } from '../../apps/studio/test/previe
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkSequence } from './torus-sequence.mjs';
+import { torusStage } from './fixtures/torus.mjs';
 import { chromium } from 'playwright';
 
 const url = `http://127.0.0.1:${port}/`;
@@ -66,11 +67,9 @@ try {
   const win = page.locator(`[data-card-win="${id}"]`);
   const card = page.locator(`[data-card-ui="${id}"]`);
   const frame = page.locator(`iframe[data-instance="${id}"]`);
-  const stage = await (await frame.elementHandle()).contentFrame();
+  const stage = await torusStage(page, id);
   const click = (id) => stage.getByTestId(id).click();
   const snapshot = () => stage.evaluate(() => window.__torus.snapshotSetup());
-  assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
-  assert.match(await stage.locator('meta[http-equiv="Content-Security-Policy" i]').first().getAttribute('content'), /connect-src 'none'/);
   await card.click();
   await stage.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds()?.width > 400);
   assert.equal(await stage.locator('a, form, [data-testid*="pair"], [data-testid*="share"]').count(), 0);
@@ -234,7 +233,7 @@ try {
   await page.mouse.click(700, 450);
   await page.waitForFunction(() => window.__wubl?.devices.some((d) => d.kind === 'torus' && d.status === 'streaming'));
   await page.evaluate((id) => window.__wubl.openWindow(id), id);
-  const reopened = await (await frame.elementHandle()).contentFrame();
+  const reopened = await torusStage(page, id);
   await reopened.waitForFunction(() => window.__torus?.getBodies().length === 7);
   assert.deepEqual(await reopened.evaluate(() => window.__torus.snapshotSetup().probes.map((p) => p.instrument)), expected);
   assert.equal(await reopened.evaluate(() => window.__torus.getA4Hz()), 444);
