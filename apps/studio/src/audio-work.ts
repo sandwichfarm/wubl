@@ -358,7 +358,8 @@ export class AudioWork {
     const f = this.s.studio.audio.position();
     const tick = sch.tickAtFrame(f);
     if (tick === null) return f;
-    const q = this.s.project.launchQuantum;
+    // Imported values use the same whole-tick grid as the playback score.
+    const q = Math.max(1, Math.round(this.s.project.launchQuantum));
     const next = Math.ceil(tick / q - 1e-9) * q;
     return Math.round(f + (next - tick) * this.framesPerTick());
   }

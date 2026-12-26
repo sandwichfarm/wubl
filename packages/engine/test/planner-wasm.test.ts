@@ -19,6 +19,17 @@ function notes(): Clip {
 }
 
 describe('resident scheduler', () => {
+  it('releases the held drum at the first valid frame after a clock restart', () => {
+    const clip = { ...emptyClip(), notes: [{ tick: 0, dur: 240, pitch: 36, vel: 1 }] };
+    const live = new Scheduler({ ...score(clip), bpm: 124 }, 48_000, 512);
+    live.frontier = 143_360;
+    live.launch(0, 0);
+    expect(live.next().notes[0]).toEqual([{ t: 143_360, kind: 'on', note: 36, vel: 1 }]);
+    live.frontier = 149_504;
+    expect(live.next().notes[0]).toEqual([{ t: 149_504, kind: 'off', note: 36 }]);
+    expect(live.next().notes[0]).toEqual([]);
+  });
+
   it('snapshots queued plans before the Wasm buffer grows or another scheduler runs', () => {
     const p = score(notes());
     const live = new Scheduler(p, 1920, 4);

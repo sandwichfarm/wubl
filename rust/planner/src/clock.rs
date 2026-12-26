@@ -149,7 +149,9 @@ impl Clock {
     }
 
     pub fn first(&self, frame: f64) -> f64 {
-        first_tick_at_or_after(self.segment, frame, self.rate)
+        // A live tempo edit starts on the first uncommitted tick, which can
+        // lie partway through this block. Do not extrapolate it backwards.
+        first_tick_at_or_after(self.segment, frame, self.rate).max(self.segment.tick0)
     }
 
     pub fn switch(&mut self, tick: f64, bpm: f64) {

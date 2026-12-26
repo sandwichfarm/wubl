@@ -135,15 +135,27 @@ impl Clip {
                 .iter()
                 .map(|p| (p[0] as i32, p[1]))
                 .collect();
+            // Older signed projects can carry fractional ticks. Apply the
+            // editor's integer grid once to the playback score only. Preserve
+            // invalid starts so negative notes stay silent after rounding.
+            let tick = if head[0] >= 0. && head[0] < info.length {
+                head[0].round().min(info.length - 1.)
+            } else {
+                head[0]
+            };
             notes.push(Note {
-                tick: head[0],
-                dur: head[1],
+                tick,
+                dur: if head[1] > 0. {
+                    head[1].round().max(1.)
+                } else {
+                    head[1]
+                },
                 pitch: head[2],
                 vel: head[3],
                 effects,
             });
-            ordered &= last <= head[0];
-            last = head[0];
+            ordered &= last <= tick;
+            last = tick;
             data = &tail[count..];
         }
         Self {
@@ -233,7 +245,11 @@ impl Planner {
         }
         score.bpm = update.bpm;
         score.swing = update.swing;
-        score.quantum = update.quantum;
+        score.quantum = if update.quantum > 0. {
+            update.quantum.round().max(1.)
+        } else {
+            update.quantum
+        };
         score.looping = update.looping;
         score.tracks.resize_with(update.count, Track::default);
         for patch in update.tracks {

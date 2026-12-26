@@ -45,6 +45,7 @@ pub(crate) struct Trigger<'a> {
 pub(crate) enum Release {
     Panic(f64),
     Stop(f64),
+    Resume { before: f64, frame: f64 },
     Before(f64),
     Cut(f64),
     Orphan(f64),
@@ -58,6 +59,7 @@ impl Voices<'_> {
     fn release_at(&self, s: &Sounding, cause: Release) -> Option<f64> {
         match cause {
             Release::Stop(frame) | Release::Panic(frame) => Some(frame),
+            Release::Resume { before, frame } if s.off < before => Some(frame),
             Release::Before(tick) if s.off < tick => Some(self.frame(s.off)),
             Release::Cut(tick) if s.off > tick => Some(self.frame(tick)),
             Release::Orphan(tick) if s.off > tick => {
