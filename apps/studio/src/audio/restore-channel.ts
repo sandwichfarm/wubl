@@ -17,24 +17,30 @@ export class ChannelResume {
   readonly events = new SinkEvents();
   private timer?: ReturnType<typeof setTimeout>;
   private open = false;
+  private preparation?: true | string;
   private pending?: unknown[];
   private readonly original: DeviceHandle;
 
   constructor(private readonly session: Session, private readonly active: () => boolean,
     private readonly abandoned: (times: readonly number[]) => void, private readonly failed: (reason: string) => void) {
     this.original = session.handle;
-    this.original.onReconnecting?.((_reason, times) => { this.abandoned(times); this.begin(); });
+    this.original.onReconnecting?.((_reason, times) => {
+      const prepared = this.preparation ?? this.prepare();
+      this.preparation = undefined;
+      this.abandoned(times);
+      if (prepared !== true) this.fail(prepared);
+    }, () => { this.preparation = this.prepare(); });
     this.original.onReconnected?.(() => { this.open = true; });
   }
 
-  private begin() {
+  /** Report failure in the later callback. Closing now could release a
+   * dependent chain before its channel has a replacement queue. */
+  private prepare(): true | string {
     if (!this.active() || !this.session.ready || !this.session.info.hello || this.pending) {
-      this.fail('processor unavailable during sink recovery');
-      return;
+      return 'processor unavailable during sink recovery';
     }
     if (!this.events.disconnect(this.session.info.kind, this.session.quality?.sentTier)) {
-      this.fail('unconfirmed processor state or too many events to resume safely');
-      return;
+      return 'unconfirmed processor state or too many events to resume safely';
     }
     this.pending = [];
     this.open = false;
@@ -46,6 +52,7 @@ export class ChannelResume {
       send: message => this.enqueue(message),
       close: () => { this.cancel(); this.original.close(); },
     };
+    return true;
   }
 
   private enqueue(message: unknown) {

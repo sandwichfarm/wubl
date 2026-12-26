@@ -1,3 +1,4 @@
+import { requireSynchronous } from '@sandwichfarm/flow/session';
 import type { DeviceRoute } from './device-handle.ts';
 
 interface Recovery {
@@ -13,19 +14,35 @@ function abandoned(channel: string, keys: readonly string[]): number[] {
   return keys.filter(key => key.startsWith(prefix)).map(key => Number(key.slice(prefix.length))).sort((a, b) => a - b);
 }
 
-/** Freeze the routes and tell the studio what was outstanding before settling any chain callbacks. */
-export function recoverRoutes(reason: string, recovery: Recovery): void {
-  const keys = [...recovery.normalKeys];
+/** The loss of one source can release dependent pulls and even close other
+ * routes. Freeze every old channel and prepare healthy queues before either. */
+function prepareRoutes(routes: DeviceRoute[]) {
   const opted = new Set<DeviceRoute>();
-  for (const route of recovery.routes) {
+  for (const route of routes) {
     if (route.disposed) continue;
     route.reconnecting = true;
     route.buffer.length = 0;
-    if (!route.reconnectingCallback || !route.reconnectedCallback) continue;
+  }
+  for (const route of routes) {
+    if (route.disposed || !route.reconnectingCallback || !route.reconnectedCallback) continue;
     try {
-      route.reconnectingCallback(reason, abandoned(route.channelId, keys));
+      requireSynchronous(route.prepareReconnect?.());
       opted.add(route);
-    } catch (error) { console.error('[wubl] reconnect-start callback failed', error); }
+    } catch (error) { console.error('[wubl] reconnect preparation failed', error); }
+  }
+  return opted;
+}
+
+export function recoverRoutes(reason: string, recovery: Recovery): void {
+  const keys = [...recovery.normalKeys];
+  const opted = prepareRoutes(recovery.routes);
+  for (const route of opted) {
+    if (route.disposed) continue;
+    try { route.reconnectingCallback!(reason, abandoned(route.channelId, keys)); }
+    catch (error) {
+      opted.delete(route);
+      console.error('[wubl] reconnect-start callback failed', error);
+    }
   }
   recovery.finishWork();
   for (const route of recovery.routes) {

@@ -35,8 +35,9 @@ export interface DeviceHandle {
   send(payload: unknown, handOffInput?: boolean): void;
   onMessage(cb: (payload: unknown) => void): void;
   onClosed(cb: (reason: string) => void): void;
-  /** Installed together to opt in to same-frame route recovery after sink failure. */
-  onReconnecting?(cb: (reason: string, pendingRenders: readonly number[]) => void): void;
+  /** Host callbacks only. Prepare the replacement queue synchronously, without
+   * closing or posting. All queues install before abandoned work is reported. */
+  onReconnecting?(cb: (reason: string, pendingRenders: readonly number[]) => void, prepare?: () => void): void;
   /** Called after the replacement flow is open. The device may still be handshaking. */
   onReconnected?(cb: () => void): void;
   close(): void;
@@ -52,6 +53,7 @@ export interface DeviceRoute {
   reconnecting: boolean;
   disposed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
+  prepareReconnect?: () => void;
   reconnectingCallback?: (reason: string, pendingRenders: readonly number[]) => void;
   reconnectedCallback?: () => void;
   closed?: (reason: string) => void;
@@ -156,7 +158,10 @@ export function createDeviceHandle(options: {
       route.closed = cb;
       if (route.closeReason !== undefined) cb(route.closeReason);
     },
-    onReconnecting: cb => { route.reconnectingCallback = cb; },
+    onReconnecting: (cb, prepare) => {
+      route.reconnectingCallback = cb;
+      route.prepareReconnect = prepare;
+    },
     onReconnected: cb => { route.reconnectedCallback = cb; },
     close: () => options.close(route),
   };
