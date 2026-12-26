@@ -2,6 +2,10 @@
 
 **The corrected iframe build passed more short 64-processor playback trials and used less CPU during the short editor workload. It missed the overall goal against original INC on both hosts.** Sustained desktop gaps, incomplete resource measurements and the missing same-placement route advantage prevent a release claim. See the [independent acceptance review](acceptance.md).
 
+**[The first follow-up fixed a separate export regression](round1/).** In four matched pairs on the same 64-device iframe project, the median warm export fell from 4.30 s to 2.75 s. All 16 WAV files matched. Application CPU time for the warm export fell 45.33% while peak physical memory rose 3.43%. This compares the same FLOW build before and after the planner fix. Original INC took 4.18–4.21 s in earlier runs of this scene.
+
+## Registered study before the follow-up
+
 | Observed outcome | Original JavaScript INC → corrected JavaScript FLOW | Qualification |
 | --- | --- | --- |
 | [64 processors for 15 seconds](capacity/) | 6/8 → 8/8 clean from Play across the two hosts | The previous standalone iframe implementation had zero verified clean runs. One of its traces failed observation. No consistent 96-processor iframe result. |

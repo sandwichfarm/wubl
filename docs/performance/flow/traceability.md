@@ -6,6 +6,12 @@ The tables track the [29 approved decisions](registration/ledger.txt) against [W
 
 The [operator](../../../tests/bench/standalone/README.md) compares **I**, corrected JavaScript iframe processing, with **A**, the original JavaScript engine plus INC loopback, and **D**, the previous standalone iframe implementation. **B** keeps INC with Rust and **C** uses Rust with NAP-FLOW. **E** and **F** are the earlier compiled and mixed routes. **W** and **M** are their corrected counterparts. **P** changes JavaScript placement. **R** adds two local message turns to I with the same placement. Each host must qualify I independently.
 
+## Changes after the registered study
+
+| Decision | Change | Regression | Evidence |
+| --- | --- | --- | --- |
+| 05, 06, 13 · preserve ordering, bounded credit and offline grouping | [Refill the bounded window on enough completed rows for a span](../../../apps/studio/src/audio/studio.ts) | [Separate terminal replies, cancellation and all four projection orders](../../../apps/studio/test/offline-delivery.test.ts) | [Four matched Web pairs](round1/) and [independent review](round1/review.md). Warm WAV throughput rose 56.60% and peak RSS rose 3.91% against W8. No live or route decision changed. |
+
 ## Application results
 
 The [442 jobs](conditions/) ran once each, covering [590 application and 127 diagnostic positions](registration/). The [independent replay](reconciliation/windows/README.md#registered-positions-and-retained-attempts) found no integrity conflict. Collection remained incomplete. **Not met** means a required condition failed. **Unverified** means the available observations cannot decide the comparison. The [registered thresholds](#decision-rules) apply on each host.
