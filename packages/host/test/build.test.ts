@@ -4,7 +4,7 @@ import { assertBundledProcessor, isWorkbenchAsset, processorProgram, reviewedEff
 
 it('locates the exact reviewed script in the generated worker for coverage', async () => {
   const { source, applicationPin, digest } = await reviewedEffect();
-  const { code, offset } = processorProgram(source);
+  const { code, offset } = await processorProgram(source);
   expect(applicationPin).toBe(digest);
   expect(offset).toBeGreaterThan(0);
   expect(code.slice(offset, offset + source.length)).toBe(source);

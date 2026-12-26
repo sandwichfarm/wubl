@@ -2,9 +2,15 @@
 import { readWasmDescription } from '@sandwichfarm/flow/admission';
 import { AUDIO_PROFILE, type Role } from '@wubl/protocol';
 
-export { processorProgram } from '@sandwichfarm/flow/processor-build';
 export { devicePolicies, processorOptions } from './build-devices.ts';
 export { packageBoundary } from './bundle-boundary.ts';
+
+/** Studio loads this package before generation. Only a coverage probe needs
+ * the generated worker envelope. */
+export async function processorProgram(source: string) {
+  const { processorProgram: generate } = await import('@sandwichfarm/flow/processor-build');
+  return generate(source);
+}
 
 /** The coverage probe runs after generation. Building policies must also work
  * on a clean checkout, before the registry exists. */

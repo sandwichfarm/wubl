@@ -31,7 +31,7 @@ async function artifact(root, pins) {
   assert.equal(effect.digest, bytes, 'Changed processor digest');
   assert.equal(effect.applicationPin, bytes, 'Wrong processor application pin');
   assert.equal(effect.documentPin, pins['fx-saturate'], 'Wrong processor document pin');
-  const program = checkProgram(effect.source, processorProgram(effect.source));
+  const program = checkProgram(effect.source, await processorProgram(effect.source));
   const identity = { ...program, source: bytes, document: effect.documentPin };
   return { path: script.path, code: script.text, sourceMap, identity };
 }

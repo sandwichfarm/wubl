@@ -6,6 +6,22 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { prepareSource } from '../../scripts/flow-source.mjs';
 
+test('Studio build hooks load before either worker or registry generation', () => {
+  const probe = `
+    import { registerHooks } from 'node:module';
+    registerHooks({
+      resolve(specifier, context, next) {
+        const result = next(specifier, context);
+        if (result.url.includes('/generated/')) throw Error('Premature import of ' + result.url);
+        return result;
+      },
+    });
+    const { isWorkbenchAsset, packageBoundary } = await import('@wubl/host/build');
+    if (!isWorkbenchAsset('/web/src/strict.ts') || !packageBoundary()) throw Error('Missing build hooks');
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '--eval', probe]);
+});
+
 function repository(dir) {
   mkdirSync(dir);
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=test@example.com',
