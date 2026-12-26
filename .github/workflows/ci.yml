@@ -61,7 +61,21 @@ jobs:
       - name: Install Chromium for the muted Acid browser fixtures
         run: pnpm exec playwright install --with-deps chromium
       - name: FLOW source integrity, compiled guest parity and benchmark operators
-        run: pnpm test:flow
+        run: |
+          # Ubuntu 24.04 restricts unprofiled user namespaces. Keep Chromium's
+          # sandbox enabled and grant only the Playwright binary used here.
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]]; then
+            binary=$(realpath -e "$(node -p "require('playwright').chromium.executablePath()")")
+            [[ "$binary" =~ ^/home/runner/\.cache/ms-playwright/chromium-[0-9]+/chrome-linux64/chrome$ ]]
+            test -x "$binary"
+            command -v apparmor_parser >/dev/null || sudo apt-get install -y apparmor
+            policy=$(mktemp "$RUNNER_TEMP/wubl-chromium.XXXXXX")
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              "profile wubl-chromium \"$binary\" flags=(unconfined) {" '  userns,' '}' > "$policy"
+            sudo apparmor_parser -r "$policy"
+            trap 'sudo apparmor_parser -R "$policy"' EXIT
+          fi
+          pnpm test:flow
       - name: Check Studio components
         run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error
       - name: Compare event and PCM traces with the frozen reference
