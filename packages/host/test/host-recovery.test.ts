@@ -250,14 +250,17 @@ it('isolates throwing lifecycle callbacks while restoring the other route in pla
   const { host, worker } = startWorker();
   const broken = await mount(host);
   const survivor = await mount(host);
+  const ambiguous = await mount(host);
   const first = observe(broken);
   const second = observe(survivor);
+  const duplicate = observe(ambiguous);
   const problem = Error('handler failed');
   const fail = () => { throw problem; };
   first.starting.mockImplementation(fail);
   first.closed.mockImplementation(fail);
   second.restored.mockImplementation(fail);
-  for (const t0 of [1024, 512, 512]) survivor.send({ type:'render', t0, frames:2 });
+  for (const t0 of [1024, 512]) survivor.send({ type:'render', t0, frames:2 });
+  for (const t0 of [1024, 512, 512]) ambiguous.send({ type:'render', t0, frames:2 });
   expect(() => survivor.send({ type:'render', t0:'03', frames:2 })).toThrow(/invalid render/);
   worker.onerror!();
   await vi.waitFor(() => expect(second.restored).toHaveBeenCalledOnce());
@@ -265,6 +268,9 @@ it('isolates throwing lifecycle callbacks while restoring the other route in pla
   expect(first.closed).toHaveBeenCalledOnce();
   expect(second.starting).toHaveBeenCalledWith('sink worker failed', [512,1024]);
   expect(second.closed).not.toHaveBeenCalled();
+  expect(duplicate.starting).toHaveBeenCalledWith('sink worker failed', [512,1024]);
+  expect(duplicate.closed).toHaveBeenCalledOnce();
+  expect(duplicate.restored).not.toHaveBeenCalled();
   expect(console.error).toHaveBeenCalledTimes(3);
   survivor.send({ type:'note' });
   await vi.waitFor(() => expect(peers[1]!.messages).toContainEqual({
