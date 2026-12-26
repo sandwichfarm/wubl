@@ -131,6 +131,8 @@ jobs:
           WUBL_ENGINES: chromium,firefox,webkit
         run: |
           node tests/e2e/flow-host.mjs
+          node tests/e2e/flow-processor.mjs
+          node tests/e2e/flow-history.mjs
           node tests/e2e/flow-studio.mjs
           node tests/e2e/flow-studio-samples.mjs
           node tests/e2e/flow-studio-freeze-sender.mjs
@@ -255,6 +257,7 @@ jobs:
         run: |
           pnpm exec playwright install --with-deps chromium firefox
           pnpm build:native
+          node scripts/coverage/build.mjs --base=HEAD^1
           pnpm --filter @wubl/nostr test:coverage
           pnpm coverage:web --extended-journeys --require-full --base=HEAD^1
       - name: Install Rust coverage tools

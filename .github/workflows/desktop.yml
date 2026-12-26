@@ -245,6 +245,7 @@ jobs:
             test ! -f apps/desktop/test/devices.mjs || xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/devices.mjs --unpacked
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
               xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/flow-smoke.mjs --unpacked
+              xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/flow-history.mjs --unpacked
               xvfb-run -a node scripts/coverage/web.mjs --desktop-only --unpacked --require-full --base=HEAD^1
             fi
           else

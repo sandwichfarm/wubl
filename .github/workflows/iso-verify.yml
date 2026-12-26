@@ -142,11 +142,12 @@ jobs:
         env:
           IMAGE: ${{ needs.image.outputs.name }}
         run: iso/test/persistence.sh "iso/out/$IMAGE" test-results/iso/bios/persistence
-      - name: Play a mixed FLOW project from a disposable profile after USB removal
-        if: inputs.branch_bundle && matrix.firmware == 'bios'
+      - name: Reopen the mixed FLOW project offline and play after USB removal on both boots
+        if: inputs.branch_bundle
         env:
           IMAGE: ${{ needs.image.outputs.name }}
-        run: iso/test/flow-live.sh "iso/out/$IMAGE" iso/out/flow-live.json test-results/iso/bios/flow
+          FIRMWARE: ${{ matrix.firmware }}
+        run: iso/test/flow-live.sh "iso/out/$IMAGE" iso/out/flow-live.json "test-results/iso/$FIRMWARE/flow" "$FIRMWARE"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
