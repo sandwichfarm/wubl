@@ -29,6 +29,17 @@ function lane(start: number, length = 960) {
   return { ...emptyArrangement(1), lanes: [[newRegion(0, start, length)]] };
 }
 
+it('plays an attack in a partial-tick block without manufacturing a whole-tick song row', () => {
+  const project = { ...song(clip(hit(36, 5.75, 0.25))), bpm: 20, arrangement: lane(0) };
+  const live = new Scheduler(project, 96_000, 256);
+  live.play();
+  for (let frame = 0; frame < 1536; frame += 256) expect(live.next().notes[0]).toEqual([]);
+  const block = live.next();
+  expect(block.song).toEqual([]);
+  expect(block.notes[0]).toEqual([on(1725, 36)]);
+  expect(live.next().notes[0]).toEqual([off(1800, 36)]);
+});
+
 it('preserves legacy in-block timing for positive sub-tick gates and rejects negative starts', () => {
   const live = groove(0, clip(hit(36, 2.25, 1.5), hit(37, -0.1, 1), hit(38, 0.2, 0.1)));
   expect(live.next().notes[0]).toEqual([on(5, 38), off(7, 38), on(56, 36), off(93, 36)]);

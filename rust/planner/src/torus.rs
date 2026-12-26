@@ -1,7 +1,7 @@
 //! Host-owned transport boundaries for Torus. The guest owns the scene and
 //! event payloads, referenced here only by position in the current revision.
 
-use crate::clock::Song;
+use crate::clock::{Piece, Song};
 use crate::score::{Clip, Track};
 use crate::track::TrackState;
 use crate::{Event, Id, Payload};
@@ -39,6 +39,25 @@ struct Span<'a> {
     start: f64,
     end: f64,
     origin: f64,
+    map: Option<Piece>,
+}
+
+impl Span<'_> {
+    // Keep positions on the source clock until the final projection.
+    // Adding a clip length or event tick to an already projected base
+    // can round to the wrong side of an excluded loop endpoint.
+    fn project(&self, tick: f64) -> f64 {
+        self.map.map_or(tick, |piece| piece.transport(tick))
+    }
+
+    fn first_cycle(&self, length: f64) -> f64 {
+        let Some(piece) = self.map else {
+            return ((self.start - self.origin) / length).floor();
+        };
+        let cycle = ((self.start - piece.transport(self.origin)) / length).floor();
+        let edge = |n: f64| piece.transport(self.origin + n * length);
+        cycle - f64::from(edge(cycle) > self.start) + f64::from(edge(cycle + 1.) <= self.start)
+    }
 }
 
 impl Run<'_> {
@@ -67,9 +86,10 @@ impl Run<'_> {
             self.stop();
         }
         self.cursor = span.start;
-        let mut cycle = ((span.start - span.origin) / length).floor();
+        let mut cycle = span.first_cycle(length);
         while self.cursor < span.end {
-            let base = span.origin + cycle * length;
+            let source = span.origin + cycle * length;
+            let base = span.project(source);
             let repeated = match span.source {
                 Source::Session(_) => cycle >= 1.,
                 Source::Region(_) => self.world.is_some_and(|w| w.base != base),
@@ -80,7 +100,7 @@ impl Run<'_> {
                 return;
             }
             cycle += 1.;
-            let limit = span.end.min(span.origin + cycle * length);
+            let limit = span.end.min(span.project(span.origin + cycle * length));
             if limit <= self.cursor {
                 break;
             }
@@ -97,7 +117,7 @@ impl Run<'_> {
                     });
                 }
                 for (i, &tick) in pattern.ticks.iter().enumerate() {
-                    let at = base + swing_tick(tick, self.time.swing);
+                    let at = span.project(source + swing_tick(tick, self.time.swing));
                     if at >= self.cursor && at < limit {
                         self.emit(at, Payload::Pattern(span.address, Some(i)));
                     }
@@ -122,7 +142,8 @@ impl Run<'_> {
                     source: Source::Region(r.id),
                     start: piece.from.max(start),
                     end: piece.to.min(piece.transport(r.end)),
-                    origin: piece.transport(r.start - r.offset),
+                    origin: r.start - r.offset,
+                    map: Some(piece),
                 });
             }
         }
@@ -165,6 +186,7 @@ pub(crate) fn render(state: &mut TrackState, window: TorusWindow<'_>, output: &m
             start: range.start,
             end: range.end,
             origin: p.start,
+            map: None,
         });
     }
     if run.cursor < range.end {

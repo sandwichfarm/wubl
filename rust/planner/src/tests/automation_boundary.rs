@@ -121,3 +121,61 @@ fn a_loop_start_control_and_accent_share_the_first_unsent_frame() {
     assert_eq!(after.beats, [(1536., true)]);
     assert_eq!(controls(after), [(1536., 0.)]);
 }
+
+#[test]
+fn timeline_ownership_changes_at_the_launch_and_not_at_the_block_start() {
+    let mut input = revision(1);
+    input.quantum = 20.72;
+    let mut p = seek(input, 940., 1024);
+    p.launch(0, None);
+    next(&mut p);
+    p.back_to_timeline(Some(0));
+    assert_eq!(
+        controls(next(&mut p)),
+        [(1554., 0.2799999999999727), (1561., 0.)]
+    );
+
+    let mut input = revision(1);
+    input.quantum = 20.72;
+    let mut p = seek(input, 940., 1536);
+    p.launch(0, None);
+    assert_eq!(
+        controls(next(&mut p)),
+        [(1536., 1.), (1550., 0.44000000000005457)]
+    );
+}
+
+#[test]
+fn an_excluded_loop_endpoint_can_neither_sound_nor_shift_the_next_tempo_origin() {
+    let mut p = Planner::new(44100., 512.);
+    let mut input = revision(1);
+    input.quantum = 41.16;
+    input.looping = Some(Loop {
+        start: 0.,
+        end: 960.,
+    });
+    input.tempo = Some(vec![TempoPoint {
+        tick: 960.,
+        bpm: 90.,
+        ramp: None,
+    }]);
+    p.revise(input);
+    p.set_clip(
+        0,
+        0,
+        Some(plain(1920.)),
+        &[1., 1., 36., 1., 0., 960., 1., 60., 1., 0.],
+    );
+    p.lane(0, &[80., 0., 0., 1920., 0.]);
+    p.play(None);
+    next(&mut p);
+    p.seek(940.);
+    for _ in 1..88 {
+        next(&mut p);
+    }
+    assert_eq!(
+        events(&mut p),
+        [(45527., Payload::On(36., 1.)), (45550., Payload::Off(36.))]
+    );
+    assert_eq!(p.block.beats, [(45504., true)]);
+}

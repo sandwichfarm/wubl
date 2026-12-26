@@ -31,6 +31,20 @@ pub(crate) struct Pending {
     pub slot: Option<usize>,
     pub at: f64,
     pub timeline: bool,
+    pub fractional: bool,
+}
+
+impl Pending {
+    // Editing the grid after a launch is queued must not change its
+    // automation ownership, even if it happens to land on a whole tick.
+    pub fn new(slot: Option<usize>, at: f64, timeline: bool, quantum: f64) -> Self {
+        Self {
+            slot,
+            at,
+            timeline,
+            fractional: quantum.fract() != 0. || at.fract() != 0.,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

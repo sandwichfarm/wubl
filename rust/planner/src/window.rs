@@ -263,6 +263,10 @@ impl Planner {
             &self.clock,
             self.recording.then_some(&mut self.marks),
         );
+        let start = from.max(self.clock.song_from);
+        if start < to {
+            self.automation.prepare(&self.tracks, to);
+        }
         base.observe(self);
         let time = Timing {
             segment: self.clock.segment,
@@ -298,7 +302,6 @@ impl Planner {
                 window.render(range.clone(), seek);
             }
         }
-        let start = from.max(self.clock.song_from);
         if start < to {
             let mut grid = start;
             if self.clock.subticks {
@@ -334,7 +337,6 @@ impl Planner {
         let interval = Interval {
             pieces,
             grid,
-            tracks: &self.tracks,
             segment: time.segment,
             rate: time.rate,
         };

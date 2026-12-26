@@ -87,3 +87,36 @@ it('lands the loop start, its control and its accent together at the first unsen
   expect(after.beats).toEqual([{ frame: 1536, accent: true }]);
   expect(after.params.get('kit')).toEqual([cut(1536, 0)]);
 });
+
+it('keeps already owned automation until the queued stop lands inside the block', () => {
+  const live = seek(20.72, 940, 1536);
+  live.launch(0, null);
+  expect(live.next().params.get('kit')).toEqual([cut(1536, 1), cut(1550, 0.44000000000005457)]);
+});
+
+it('starts automation at the actual return to the timeline, after the first grid sample', () => {
+  const live = seek(20.72, 940, 1024);
+  live.launch(0, null);
+  live.next();
+  live.backToTimeline(0);
+  // The return lands at transport tick 62.16, song 960.72.
+  expect(live.next().params.get('kit')).toEqual([cut(1554, 0.2799999999999727), cut(1561, 0)]);
+});
+
+it.each([21, 20.25])('retains whole-tick ownership when the launch interval becomes %s', launchQuantum => {
+  const live = seek(21, 940, 1024);
+  live.launch(0, null);
+  live.next();
+  live.backToTimeline(0);
+  live.project = { ...live.project, launchQuantum };
+  expect(live.next().params.get('kit')).toEqual([cut(1550, 0)]);
+});
+
+it.each([20.25, 21])('keeps the queued fractional return when the launch interval becomes %s', launchQuantum => {
+  const live = seek(20.25, 940, 1024);
+  live.launch(0, null);
+  live.next();
+  live.backToTimeline(0);
+  live.project = { ...live.project, launchQuantum };
+  expect(live.next().params.get('kit')).toEqual([cut(2025, 0)]);
+});

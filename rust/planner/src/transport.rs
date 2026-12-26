@@ -165,19 +165,12 @@ impl Planner {
             if slot.is_none() {
                 return false;
             }
-            self.tracks[track].queued = Some(Pending {
-                slot,
-                at: 0.,
-                timeline: false,
-            });
+            self.tracks[track].queued = Some(Pending::new(slot, 0., false, self.score.quantum));
             self.play(None);
             return true;
         }
-        self.tracks[track].queued = Some(Pending {
-            slot,
-            at: self.clock.launch_tick(&self.score),
-            timeline: false,
-        });
+        let at = self.clock.launch_tick(&self.score);
+        self.tracks[track].queued = Some(Pending::new(slot, at, false, self.score.quantum));
         false
     }
 
@@ -217,11 +210,7 @@ impl Planner {
                 state.queued = None;
                 state.playing = None;
             } else if !state.timeline || state.queued.is_some_and(|q| !q.timeline) {
-                state.queued = Some(Pending {
-                    slot: None,
-                    at,
-                    timeline: true,
-                });
+                state.queued = Some(Pending::new(None, at, true, self.score.quantum));
             }
         }
     }

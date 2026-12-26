@@ -95,7 +95,11 @@ impl Span<'_> {
             if self.range.contains(&at) {
                 hits.push(Hit {
                     at,
-                    off: at + note.dur.min(cap - played),
+                    off: if note.dur >= cap - played {
+                        self.piece.transport(cap)
+                    } else {
+                        at + note.dur
+                    },
                     region: self.index,
                     note: index,
                     pitch: note.pitch,

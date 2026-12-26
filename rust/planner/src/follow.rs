@@ -147,11 +147,7 @@ pub(crate) fn queue_row(
         let state = &mut tracks[i];
         if force || state.queued.is_none_or(|q| q.at > at) {
             let slot = row.filter(|&index| spec.slot(index).is_some());
-            state.queued = Some(Pending {
-                slot,
-                at,
-                timeline: false,
-            });
+            state.queued = Some(Pending::new(slot, at, false, score.quantum));
         }
     }
 }

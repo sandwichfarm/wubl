@@ -14,14 +14,15 @@ struct Anchor {
 }
 
 impl Anchor {
-    fn piece(&self, from: f64, mut to: f64) -> Piece {
+    fn piece(&self, from: f64, to: f64) -> Piece {
         let mut origin = (self.tick, self.song);
         let mut cap = f64::INFINITY;
+        let mut boundary = f64::INFINITY;
         if let Some(l) = self.looping.filter(|l| self.song < l.end) {
             cap = l.end;
             let first = self.tick + (cap - self.song);
             if from < first {
-                to = to.min(first);
+                boundary = first;
             } else {
                 // Always compare in transport coordinates. Subtracting a
                 // fractional seek from an exact wrap can lose one ULP.
@@ -30,20 +31,15 @@ impl Anchor {
                 let n = ((from - first) / width).floor();
                 let cycle = n - f64::from(wrap(n) > from) + f64::from(wrap(n + 1.) <= from);
                 origin = (wrap(cycle), l.start);
-                to = to.min(wrap(cycle + 1.));
+                boundary = wrap(cycle + 1.);
             }
-        }
-        let mut song = origin.1 + (from - origin.0);
-        // A projected integer breakpoint can invert to its immediate
-        // neighbor. Restore it only on an exact forward match.
-        if song.fract() != 0. && origin.0 + (song.round() - origin.1) == from {
-            song = song.round();
         }
         Piece {
             from,
-            to,
+            to: to.min(boundary),
+            boundary,
             origin,
-            song,
+            song: Piece::song_at(origin, from),
             cap,
         }
     }
@@ -55,17 +51,40 @@ pub(crate) struct Piece {
     pub to: f64,
     pub song: f64,
     pub cap: f64,
+    boundary: f64,
     pub origin: (f64, f64),
 }
 
 impl Piece {
+    fn song_at(origin: (f64, f64), from: f64) -> f64 {
+        let song = origin.1 + (from - origin.0);
+        // A projected integer breakpoint can invert to its immediate
+        // neighbor. Restore it only on an exact forward match.
+        if song.fract() != 0. && origin.0 + (song.round() - origin.1) == from {
+            return song.round();
+        }
+        song
+    }
+
+    pub fn start_at(&mut self, from: f64) {
+        self.from = from;
+        self.song = Self::song_at(self.origin, from);
+    }
+
     pub fn end(self) -> f64 {
-        self.song + (self.to - self.from)
+        (self.song + (self.to - self.from)).min(self.cap)
     }
 
     /// Project relative to a stable seek or wrap. Reconstructing the
     /// origin at a moving block edge can shift an attack by a sample.
     pub fn transport(self, tick: f64) -> f64 {
+        // A repeated loop end is excluded in song coordinates. Adding
+        // its width to the previous wrap can round below the next wrap
+        // and leave a spurious one-sample event or tempo segment. A
+        // clipped release must also use the exact same boundary.
+        if tick >= self.cap {
+            return self.boundary;
+        }
         self.origin.0 + (tick - self.origin.1)
     }
 
@@ -254,6 +273,7 @@ impl Clock {
             to,
             song: from,
             cap: f64::INFINITY,
+            boundary: f64::INFINITY,
             origin: (0., 0.),
         }];
         let windows = if self.song_from.is_infinite() {
