@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadEngine} from '../../parity/load-engine.mjs';
-import {installCaptureFlow,validCaptureFlow,installInputSteps,validInputSteps} from './capture-flow.mjs';
+import {healthyCapture,installCaptureFlow,validCaptureFlow,installInputSteps,validInputSteps} from './capture-flow.mjs';
 
 const {LiveFifo}=await loadEngine(fileURLToPath(new URL('../../..',import.meta.url)));
 
@@ -118,4 +118,78 @@ test('three staggered pressure decisions pass through the real policy and leave 
   assert.equal(validInputSteps(steps),false);
   assert.equal(Object.hasOwn(policy,'update'),false);
   assert.equal(window.__inputSteps,undefined);
+});
+
+test('a scheduler correction keeps stereo parity and fails the unchanged continuity requirement', t=>{
+  const {liveFifo,tick,chunk}=start(t,true);
+  installCaptureFlow();
+  tick(3);
+  assert.deepEqual(liveFifo.take(0,512),chunk(0));
+  for(let i=4;i<9;i++) tick(i);
+  liveFifo.resume(512,5*512);
+  assert.deepEqual(liveFifo.take(5*512,512),chunk(5));
+  assert.deepEqual(liveFifo.take(5*512,512),chunk(5));
+  for(let i=9;i<106;i++) { tick(i); liveFifo.take((i-3)*512,512); }
+  const r=window.__captureFlow.finish();
+  assert.equal(r.different,0);
+  assert.equal(r.invalid,0);
+  assert.equal(r.discontinuities,1);
+  assert.equal(r.discardedFrames,4*512);
+  assert.equal(r.endingFrames,3*512);
+  assert.equal(validCaptureFlow(r),false);
+  assert.equal(validCaptureFlow({...r,discontinuities:0}),false);
+});
+
+test('rejects an impossible discard and still detects changed audio on a restart', t=>{
+  const {liveFifo,tick}=start(t);
+  const take=liveFifo.take;
+  liveFifo.take=function(...args) {
+    const pcm=take.apply(this,args);
+    if(this.resyncs && pcm) pcm[1023]+=.02;
+    return pcm;
+  };
+  installCaptureFlow();
+  tick(3);
+  liveFifo.take(0,512);
+  for(let i=4;i<9;i++) tick(i);
+  liveFifo.resume(512,5*512);
+  liveFifo.take(5*512,512);
+  Object.defineProperty(liveFifo,'discardedFrames',{value:4*512+1});
+  liveFifo.take(6*512,512);
+  const r=window.__captureFlow.finish();
+  assert.equal(r.invalid,1);
+  assert.equal(r.different,2);
+  assert.equal(validCaptureFlow(r),false);
+});
+
+test('charges capture realignment before probe installation even when all observed reads balance', t=>{
+  const {liveFifo,tick}=start(t,true);
+  tick(3);
+  liveFifo.take(0,512);
+  for(let i=4;i<9;i++) tick(i);
+  liveFifo.resume(512,5*512);
+  liveFifo.take(5*512,512);
+  assert.equal(healthyCapture(liveFifo),false);
+  installCaptureFlow();
+  for(let i=9;i<110;i++) { tick(i); liveFifo.take((i-3)*512,512); }
+  const r=window.__captureFlow.finish();
+  assert.equal(r.different,0);
+  assert.equal(r.discontinuities,0);
+  assert.equal(r.invalid,0);
+  assert.equal(r.discardedFrames,4*512);
+  assert.equal(r.resyncs,1);
+  assert.equal(validCaptureFlow(r),false);
+  assert.equal(validCaptureFlow({...r,resyncs:0}),false);
+  assert.equal(validCaptureFlow({...r,discardedFrames:0}),false);
+  assert.equal(validCaptureFlow({...r,discardedFrames:undefined,resyncs:undefined}),true);
+});
+
+test('the ordinary workload gate rejects cumulative FIFO failures even without an observer', ()=>{
+  const old={underflows:0,overflows:0};
+  assert.equal(healthyCapture(old),true);
+  assert.equal(healthyCapture({...old,resyncs:0,discardedFrames:0}),true);
+  for(const sample of [undefined,null,{}, {underflows:1,overflows:0}, {underflows:0,overflows:1},
+    {...old,resyncs:1},{...old,discardedFrames:512},{...old,discardedFrames:null},{...old,resyncs:NaN}]) {
+    assert.equal(healthyCapture(sample),false);
+  }
 });

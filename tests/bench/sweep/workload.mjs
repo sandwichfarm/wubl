@@ -10,7 +10,7 @@ import { layoutProof } from '../standalone/chains.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, endingCpu, layoutHash, OUT_DIR } from './lib.mjs';
 import { inspectEditors } from './editor-probe.mjs';
-import { installCaptureFlow, validCaptureFlow, installInputSteps, validInputSteps } from './capture-flow.mjs';
+import { healthyCapture, installCaptureFlow, validCaptureFlow, installInputSteps, validInputSteps } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { installWorkloadInput, setupWorkload, selectWorkloadScene, renderWorkloadScene } from './workload-scene.mjs';
 import { matchingExports, pathChecks, streamingThroughout, validMatrixExport } from './workload-checks.mjs';
@@ -262,15 +262,15 @@ try {
   }
   if (trackCapture) check('captured blocks reached the live sidechain intact', validCaptureFlow(captureFlow), captureFlow);
   const capture = sustainedStats.liveStats;
-  check('live FIFO kept receiving input without underflow or overflow', sustainedStats.live === 'on' &&
-    capture?.frames > 0 && sustainedStats.liveLevel > 0.01 && capture.underflows === 0 && capture.overflows === 0, capture);
+  check('live FIFO kept receiving input without underflow, overflow or realignment', sustainedStats.live === 'on' &&
+    capture?.frames > 0 && sustainedStats.liveLevel > 0.01 && healthyCapture(capture), capture);
   check('source, both sidechained vocoders, return, master chain and output produced signal',
     pathPeaks.source > 0.01 && pathPeaks.trackVocoder > 0.01 && pathPeaks.liveVocoder > 0.01 && pathPeaks.return > 0.001 && pathPeaks.masterChain > 0.001 && pathPeaks.masterOutput > 0.001, pathPeaks);
   const xruns = after.xruns - before.xruns;
   const lost = after.lost - before.lost;
   const native = target === 'desktop' ? Object.fromEntries(['callbacks','late','lost','dropped'].map(k => [k, after.native?.[k] - before.native?.[k]])) : null;
   const horizon = samples.map(s => s.horizon);
-  const clean = !droppedOutput(clockProof,'steady','drain') && xruns === 0 && lost === 0 && nativeTimingClean && capture?.underflows === 0 && capture?.overflows === 0 && [probe.skipped,probe.latePcmReplies,probe.missingModuleReplies,probe.duplicateModuleReplies,probe.overdueIncomplete].every(n=>n===0)
+  const clean = !droppedOutput(clockProof,'steady','drain') && xruns === 0 && lost === 0 && nativeTimingClean && healthyCapture(capture) && [probe.skipped,probe.latePcmReplies,probe.missingModuleReplies,probe.duplicateModuleReplies,probe.overdueIncomplete].every(n=>n===0)
     && !probe.route?.sinkErrors && !probe.route?.sinkWorkerFailures
     && ['xruns','lost','skipped'].every(k=>probe.drain?.[k]===0)
     && (target !== 'desktop' || ['nativeLost','late','dropped'].every(k=>probe.drain?.[k]===0))
