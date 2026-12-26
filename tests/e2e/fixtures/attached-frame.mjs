@@ -21,3 +21,9 @@ export async function attachedFrame(page, element) {
   if (!direct) console.log('Verified the live frame by DOM owner after a null contentFrame lookup.');
   return stage;
 }
+
+export async function frameAt(page, locator) {
+  const element = await locator.elementHandle();
+  try { return await attachedFrame(page, element); }
+  finally { await element.dispose(); }
+}

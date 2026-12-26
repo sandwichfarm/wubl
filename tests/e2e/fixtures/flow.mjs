@@ -1,7 +1,7 @@
 // Installed by Playwright before the trusted prelude. Keep counters, never a
 // reference to a private port, payload or guest buffer on the test surface.
 import assert from 'node:assert/strict';
-import { attachedFrame } from './attached-frame.mjs';
+import { frameAt } from './attached-frame.mjs';
 
 // Install before the trusted prelude binds postMessage. Queue completed
 // replies only inside the selected sandbox. Delaying a request in the
@@ -33,8 +33,7 @@ export function prepareReplyHold() {
 }
 
 export async function holdReplies(page, instance) {
-  const element = await page.locator('iframe[data-instance="' + instance + '"]').elementHandle();
-  const frame = await attachedFrame(page, element);
+  const frame = await frameAt(page, page.locator('iframe[data-instance="' + instance + '"]'));
   await frame.evaluate(() => window.__holdReplies(true));
   return () => frame.evaluate(() => window.__holdReplies(false));
 }
@@ -149,7 +148,7 @@ export const observeFlow = { content: `(${installObserver})(${readPacket})` };
 export async function verifyGuest(page, instance, transport) {
   const iframe = page.locator('iframe[data-instance="' + instance + '"]');
   assert.equal(await iframe.getAttribute('sandbox'), 'allow-scripts');
-  const frame = await attachedFrame(page, await iframe.elementHandle());
+  const frame = await frameAt(page, iframe);
   // A mounted effect need not have a visible surface. Its port and audio clock
   // run independently of requestAnimationFrame in the hidden document.
   await frame.waitForFunction(() => window.__flowCounts?.results || window.__flowCounts?.other.length,

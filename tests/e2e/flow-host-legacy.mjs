@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { frameAt } from './fixtures/attached-frame.mjs';
 
 // Emulate only the browser's permission decision. The historical UI, consent
 // controls, orientation handler and fullscreen implementation are the originals.
@@ -44,8 +45,7 @@ export async function exerciseHistoricalTorus(page) {
   const emulate = await page.addInitScript(motionConsent);
   try {
     await page.evaluate(() => window.openHistoricalTorus());
-    const element = await page.locator('iframe[data-instance="historical"]').elementHandle();
-    const frame = await element.contentFrame();
+    const frame = await frameAt(page, page.locator('iframe[data-instance="historical"]'));
     const delegated = await frame.evaluate(() =>
       ['accelerometer', 'gyroscope', 'fullscreen'].map(key => document.featurePolicy.allowsFeature(key)));
     assert.deepEqual(delegated, [true, true, true]);
