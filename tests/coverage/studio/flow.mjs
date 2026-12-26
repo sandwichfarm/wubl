@@ -69,7 +69,7 @@ async function checkReplies(page) {
   const invalid = await probe(duplicate);
   assert.deepEqual({
     async: valid.ok || valid.reason, duplicate: invalid.ok || invalid.reason,
-  }, { async: true, duplicate: 'bad test render' });
+  }, { async: true, duplicate: 'fault: Unexpected or duplicate block' });
   assert.equal(valid.hash, delayed.hash);
   assert.equal(valid.hello.transport, 'legacy');
   assert.equal(invalid.hello.transport, 'legacy');
@@ -99,7 +99,7 @@ export async function exercise(page) {
   const live = await page.evaluate(({ track }) => {
     const s = window.__wubl;
     s.track = track - 1;
-    s.noteOn(60, 110);
+    s.noteOn(60, 110 / 127);
     return s.project.tracks[s.track].instrument.id;
   }, old);
   assert.equal(old.marker, 'legacy');

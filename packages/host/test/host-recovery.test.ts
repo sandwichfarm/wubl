@@ -93,10 +93,11 @@ it('uses the main runtime and preserves a bundled interactive grant if the worke
   expect(createBridge).toHaveBeenCalledTimes(2);
   expect(host.runtimePlacement).toBe('main');
   expect(await host.getRuntimeWorkerStats()).toBeNull();
-  const handle = await host.mount('keys', '', { title:'keys', interactive:true });
-  expect(handle.hash).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
-  expect(handle.frame.dataset.interactive).toBe('true');
-  expect(handle.frame.allow).toContain('fullscreen');
+  const hash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+  const handle = await host.mount('torus', '', { title:'torus', protocol:'napplet', interactive:true, hash, legacyInteractivePin:hash });
+  expect(handle.hash).toBe(hash);
+  expect(handle.frame?.dataset.interactive).toBe('true');
+  expect(handle.frame?.allow).toBe('fullscreen *; accelerometer *; gyroscope *');
   handle.close();
   expect(unobserve).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 ---
 title: "Architecture"
-description: "How the wubl shell owns the clock, schedules events, renders a horizon ahead, mixes in a worklet and keeps modules in sandboxed frames, and why."
+description: "How Studio schedules audio on one clock, isolates HTML and WebAssembly processors and mixes the results on the web and desktop."
 ---
 
 # Architecture
@@ -11,12 +11,23 @@ studio page (apps/studio)
                                           │ BlockPlan per 512 frames: events at absolute frames
    clock ▲ (frame, every 512 frames)      ▼
  AudioWorklet mixer (@wubl/worklet) ◄── Studio block router + watchdog (apps/studio/src/audio/studio.ts)
-   one ring per chain, by frame            │ render ▲ block      one NAP-FLOW handle per instance
+   one ring per chain, by frame            │ work   ▲ result     private session per instance
                                            ▼        │
-                        DeviceHost (@wubl/host) ── kehto ── sandboxed module frames (devices/*, or by address)
+                        DeviceHost (@wubl/host) ── FLOW iframe or Wasm worker
+                                                 └── historical Napplet frame
 ```
 
-wubl's rules for this split are in `DESIGN.md` ("Time belongs to the shell", "Devices are guests", "Same song, same bytes"). The measurements behind the numbers below are in `docs/01-architecture.md` (§0 and D5); where it describes proposals (a `meter` message, `configure.lead`), the code here is what runs.
+`scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
+
+[Standalone FLOW](https://flow.wubl.one/) supplies ordered work, cancellation, limits and a private port. The [`wubl.audio/1` profile](/protocol/standalone) supplies the stereo format and device controls. Studio owns routing, state, permissions and scheduling. The original INC measurements in `docs/01-architecture.md` describe the earlier experiment.
+
+## Follow a buffer
+
+The host selects the port format when the session opens. On the current path, control messages keep their own encoding. Audio travels in separate buffers with the request or result. A reviewed HTML device writes into a fresh, zeroed destination. The host checks it and uses a Float32 view of the same bytes. With no remaining reader it can transfer the entire allocation directly to an effect.
+
+A send, a sidechain, a recording tap and a dry blend can all extend the lifetime of those samples. The graph finishes synchronous reads first and reserves a snapshot where a later consumer still needs one. A summed main with a sample above ±4 also needs private evidence for unchanged bypass. A borrowed slice cannot expose the rest of the original allocation.
+
+An interpreted document executes in a private heap. A compiled device uses its own checked memory regions. Moving data across those boundaries requires isolation copies. The graph sees the same intervals and validated samples on either side. A block enters the final mix only after the required stages have completed.
 
 ## The shell owns the clock
 
@@ -40,7 +51,7 @@ leadFrames = round(horizonMs × sampleRate / 1000) + blockFrames
 
 `horizonMs` starts at 40 and adapts between 40 and 150 (`H_MIN`, `H_MAX` in `studio.ts`). A starved block raises it to `min(150, h × 1.5 + 10)`; after 10 s without starvation it decays by 10 ms about every 2 s. The user can lock it. In the desktop app the native engine supplies the horizon in its clock messages and the adaptive step is off.
 
-The horizon exists because every module frame shares one renderer process with the shell's main thread: a stall anywhere delays every device, and only rendering ahead absorbs it. Sequenced playback stays sample-exact at any horizon. Live notes enter at the frontier, so they sound about one lead late, which the status bar shows. See [Timing and the horizon](/protocol/timing).
+Rendering ahead absorbs short delays in the host, a frame or a worker. Sequenced playback stays sample-exact. Live notes enter at the frontier and sound about one lead later. See [Timing and the horizon](/protocol/timing).
 
 ## The worklet mixer
 
@@ -72,27 +83,33 @@ For a module, a bus changes nothing in the protocol: it is one more chain whose 
 
 The scheduler maps ticks to frames through a compiled tempo map (`packages/engine/src/tempo.ts`): jumps, or ramps in 1/16 steps, clamped to 20–300 BPM. A module sees this only as `render.bpm`, the scheduler's current tempo segment when the block is planned, which can change from one block to the next; note and param frames already account for the ramp. Follow actions (`Scheduler.followAction`: what a scene does after it has played for its `follow.bars`, with an optional `chance` drawn from a seeded generator, so export stays deterministic) are planned in musical ticks like launches.
 
-## Sandboxed frames
+## Processor isolation
 
-Each module runs in a separate `srcdoc` frame with `sandbox="allow-scripts"`, `referrerpolicy="no-referrer"` and Kehto's zero-network CSP. The studio grants only `flow`. Processing works offline without a signer, relays, network, storage, workers, an AudioWorklet or same-origin access. Bundled modules can request `fullscreen`, `accelerometer` and `gyroscope` through the registry's `interactive` flag. Untrusted HTML has no such opt-in.
+Studio checks the selected protocol, projection and exact bytes before mounting a processor. Each instance receives a fresh private session. A late result from an earlier instance cannot fulfill a replacement’s request. A failing device stops its path while the other tracks continue.
 
-The shell isolates a module from the project, UI and other modules. If a module fails, the shell marks it **stopped** while the song continues. The [device protocol](/protocol/) defines the interface.
+- **Standalone HTML** uses `window.flow`. Imported documents execute one inert script in a restricted runner. Only exact application pins from the reviewed build allow the direct JavaScript runtime. A document’s own hash, signature or guest greeting never grants direct execution.
+- **WebAssembly** uses a supervised worker with private memory and a bounded mailbox. Unpinned code is metered. The host can select the interpreter explicitly for reference checks. A compiled device can ask Studio to draw a surface. Acid supports pointer and arrow-key filter edits. Saturate uses the ordinary parameter controls.
+- **Historical Napplet Web** keeps Kehto’s sandbox, experimental NAP-FLOW and the guest adapter for older callbacks. An absent Web selector remains historical. See [publishing](/tooling/publishing) for how signed selectors work.
+
+The [reviewed list](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the historical registry. A project pins the selected version. A compatible archived built-in can load on demand from the packaged collection. Reopening never silently changes implementation.
+
+The bounded worker trial covers one separately authorized pair of a reviewed Saturate document and its JavaScript processor. At 32 or more eligible effects, a fresh graph can place up to four of them in dedicated supervised workers. They continue to use the same keyboard controls and ordered calls. A user edit, signature or project field cannot authorize this placement. Restricted HTML always stays under interpretation.
+
+Studio owns sensor consent and fullscreen. The visible Torus stage can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
 
 ## The host package
 
-`@wubl/host` (`packages/host/src`) binds each sandboxed guest using Kehto Web. Desktop, wubl live and the static browser build all use the NIP-5D Web projection. Compiling host code to WebAssembly leaves the module format unchanged.
+`@wubl/host` (`packages/host/src`) exposes one device API to the static web build, desktop and Live. The WebAssembly used to build the host engine is independent of each guest’s implementation.
+
+Studio accesses authoring checks through `@wubl/host/authoring`, historical built-ins through `@wubl/host/archive` and embedded artifacts through `@wubl/host/artifact`. The registry generators use `@wubl/host/build`. The underlying FLOW ports, frame policies, encoders and mailbox operations stay in packages.
 
 | Export | Does |
 |---|---|
-| `DeviceHost` | mounts a sandboxed frame, opens its device flow and returns a `DeviceHandle` (`send`, `onMessage`, `onClosed`, `close`, `frame`, `hash`) |
-| `resolveDevice` | resolves a `naddr1…`/`nevent1…` address: finds the manifest on relays, fetches blobs from the manifest's servers, and has kehto verify the signature and every hash |
-| `isNappletAddress`, `DEFAULT_RELAYS` | address test and the relays asked by default |
+| `DeviceHost` | Mounts the selected frame or worker and returns a `DeviceHandle` with `send`, `onMessage`, `onClosed`, `close` and a hash. Only frame projections have a `frame`. |
+| `resolveDevice` | Resolves a `naddr1…` or `nevent1…` address and verifies the signed identity, format, binding and artifact digest. |
+| `isNappletAddress`, `DEFAULT_RELAYS` | Address test and relays queried by default |
 
-Kehto authenticates each frame on its private NIP-5D port. `DeviceFlows` opens one `wubl.device` flow on that same port, using [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging. The shell sends controls as signals. Each pull names a sample interval and gets one block for that ID. Even two instances of the same signed publication have independent outstanding pulls.
-
-The [guest adapter](/protocol/versioning#identifying-the-binding) translates older module calls inside the frame. It preserves the stored HTML and signature. All device traffic travels over FLOW.
-
-`Studio` (`apps/studio/src/audio/studio.ts`) owns the watchdog and quarantine probe. The host can run the chain worker alongside the Kehto runtime and forward blocks directly to the mixer.
+`Studio` (`apps/studio/src/audio/studio.ts`) owns quarantine and the watchdog. A chain worker can advance compatible stages and forward blocks directly to the mixer. Historical frames retain Kehto authentication and the [guest adapter](/protocol/versioning#identifying-the-binding). Their stored bytes and signatures stay intact.
 
 ## Packages
 
@@ -102,7 +119,7 @@ The [guest adapter](/protocol/versioning#identifying-the-binding) translates old
 | `@wubl/device` | the device SDK: `DeviceDefinition`, `runDevice`, DSP helpers, `checkDevice` |
 | `@wubl/engine` | musical time, scheduler, project model, mixer math, sidechain routing, WAV |
 | `@wubl/worklet` | the AudioWorklet mixer and the live-input capture worklet |
-| `@wubl/host` | frames, FLOW bindings and address resolution over Kehto |
-| `@wubl/sdk`, `@wubl/shim` | FLOW bindings, shell detection and optional standalone host domains |
+| `@wubl/host` | FLOW frames and workers, historical Kehto sessions and address resolution |
+| `@wubl/sdk`, `@wubl/shim` | historical Napplet bindings, shell detection and notice handling |
 | `@wubl/cli`, `@wubl/conformance`, `@wubl/cvm` | the [tooling](/tooling/) |
 | `apps/studio`, `apps/desktop` | the shell (browser) and its Electron + native audio wrapper |

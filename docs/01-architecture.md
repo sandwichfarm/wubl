@@ -1,6 +1,57 @@
-# Architecture — step 3 of 4
+# Architecture
 
-> For the current implementation, see [Rust, the studio and its hosts](rust.md). This document records the original design and spike measurements.
+## Current processor path
+
+The [Rust engine](rust.md) schedules in absolute sample frames. Studio supplies the graph, inputs, mixer clock and an initial 40 ms render horizon. The browser AudioWorklet and native output callback consume scheduled audio. Guest code runs ahead of those callbacks. A 512-frame request across an instrument, inserts and buses keeps the same frame interval throughout. Offline export can group consecutive intervals for processors that explicitly support it.
+
+| Component | Responsibility |
+|---|---|
+| [Standalone FLOW](https://flow.wubl.one/) | Versioned private sessions, work and results, signals, cancellation, credit and revocation. The [source lock](../vendor/flow.json) selects one [public source tree](https://github.com/sandwichfarm/flow) for host and tooling. |
+| [Wubl audio profile](../site/dev/protocol/standalone.md) | The `wubl.audio/1` contract maps device controls onto signals and timed renders onto stereo little-endian Float32 work. Events keep absolute sample times. |
+| [Device host](../packages/host/src/flow-mount.ts) | Creates an isolated HTML frame or a supervised Wasm worker, hands the authenticated port to the transport and disposes resources on retirement. |
+| [Studio](../apps/studio/src/audio/studio.ts) | Resolves the selected artifact, validates device capabilities, schedules and routes blocks, owns permissions and retires stale sessions. |
+
+### Package boundaries
+
+The independent FLOW package implements the port, negotiation, restricted document interpreter and compiled execution. It has no Wubl dependency. Wubl keeps device and application policy in workspace packages.
+
+| Package | Owned decisions |
+|---|---|
+| [`@wubl/host`](../packages/host/package.json) | Select the binding, check pins, start and supervise it, own reservations and deliver validated blocks. Its authoring, artifact, archive and build exports serve Studio and the generators. |
+| [`@wubl/protocol`](../packages/protocol/README.md) | Map audio semantics, validate complete intervals, check reports, prove sample bounds and choose the authorized spans. |
+| [`@wubl/device`](../packages/device/README.md) and [the compiled device crate](../flow-guests/device) | Adapt the same controls and timed render calls to each guest. Individual signal processors implement their own DSP. |
+| [`@wubl/engine`](../packages/engine) | Plan the graph and clock, sum in deterministic order and lend or consume exact sample ranges. |
+
+Studio schedules a render and decides when no reader remains. It passes a semantic render and an ownership grant to the host. A device, project or port message cannot manufacture that grant or select a more privileged session.
+
+### One block from source to output
+
+1. Establish the exact artifact, profile and projection once. Use a fresh generation and a bounded request table. The current binding negotiates separate buffers. Packed sessions remain available for earlier reviewed documents. Controls and work stay ordered.
+2. The source renders into its destination. On the reviewed HTML path, that is a fresh zeroed allocation. Transfer the result to the host and validate its exact size, interval, generation, samples and any reports. A compiled guest writes into private linear memory. Its adapter copies the result out before re-entry, reusing a consumed carrier of the same size where possible.
+3. Use a typed view of the accepted samples. Finish synchronous taps and reserve later reads before the final handoff. A whole fixed allocation with exclusive ownership can transfer to the next processor. An earlier reader borrows or receives an exact snapshot. Sidechains, dry blends, retry and recording still need stable data. A partial view cannot expose neighboring samples.
+4. A finite summed main above ±4 needs a private copy for that ordinal. Only the same unchanged sample at the same position can return above the generated-audio limit. Retain the evidence through cancellation until true retirement. Do not retain it for ordinary bounded input.
+5. Commit accepted audio and its reports in dependency order. A restricted document's pending paint additionally needs acknowledgment of the current job. Keep these bindings page-owned when synchronous acceptance is required. Edits invalidate stale work. No callback can restore a revoked generation.
+6. Submit the completed interval to the worklet or native sink, or commit the exact offline row. A transport reply alone cannot establish that the mixer played the block on time.
+
+The [implementation checks and application comparisons](../tests/bench/standalone/README.md) separate direct transfer from browser-internal copying, private interpreter or compiled memory boundaries, graph snapshots and final sink costs.
+
+### Which bytes can run
+
+`pnpm generate` builds the engine, [pinned runtime](../vendor/README.md), [Wasm guests and historical registry](../scripts/build-flow-guests.mjs), then the [HTML registry](../scripts/build-devices.mjs). Only the reviewed entries in [`scripts/device-registry.ts`](../scripts/device-registry.ts) receive application pins. The primary collection contains 50 HTML modules. Acid and Saturate also have independently pinned Wasm implementations. A compiled implementation shares the module’s position in the graph and can use a host-drawn surface. Switching implementations is explicit.
+
+Only the application’s own pin for the exact bytes admits a direct build. An imported digest, project field or valid signature cannot grant that authority. Untrusted FLOW HTML uses the restricted single-document runner. Compiled guests undergo ABI and memory checks in an isolated worker. Studio owns motion consent and fullscreen. Torus receives authorized, frame-stamped controls and records the resulting scene movement.
+
+A separately reviewed document and JavaScript processor can qualify as a pair for supervised worker execution. The opaque frame authenticates the worker and hands off its private channel. Ordinary processing bypasses the supervisor. The package limits this placement to four instances. Custom documents, historical pins and general signed modules cannot request it. Refusal ends that launch. A project continues to identify its original artifact.
+
+The [archive](../packages/host/src/archive.ts) resolves historical built-ins by the saved grant and digest. Its compressed entries load on demand. A saved project that selects an earlier version does not automatically acquire the current version's optimized layout or execution policy.
+
+A [signed Web manifest](tooling.md) with one uppercase `T=flow` selects standalone FLOW under the [NIP-5D split proposal](https://github.com/dskvr/nips/blob/501b802fe1c8ec953f510ff8652bbbff3d1425b9/5D.md#protocol-selection). Wasm uses an immutable kind 1063 file event. A missing Web selector or one `T=napplet` selects the [historical host](../scripts/flow/README.md), including earlier inbound callbacks and the experimental NAP-FLOW binding. Ambiguous selectors fail before launch. The guest’s `transport` hint cannot change the selection.
+
+Projects preserve the chosen binding, projection, exact digest and applicable signed identity. Reopening checks the original bytes. An unavailable or incompatible version requires recovery or a deliberate fork. [Workbench](module-workbench.md) preserves editable source separately and offers an audition before switching a slot. See the [current architecture walkthrough](../site/dev/start/architecture.md) for scheduling and [tooling](tooling.md) for conformance.
+
+## Original design and spike measurements
+
+The following record describes the initial INC experiment and its proposals. Its protocol, dependency choices and measurements apply to that historical implementation.
 
 > Status: proposed, awaiting approval. Evidence: `docs/spike-report.md` (spike, Dec 1 2026).
 > Inputs: `docs/00-mvp-and-roadmap.md` (approved: MVP scope, audio model B), mockups v1 (approved).

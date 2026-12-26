@@ -5,11 +5,13 @@ import { encodePcm, type DeviceEvent, type Render } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
+import { chainLabel } from './health.ts';
 import { movedTracks } from '../project-change.ts';
-import type { ChainJob, Session } from './sessions.ts';
+import { matchesSession, type ChainJob, type Session } from './sessions.ts';
 import type { OfflineSpans } from './offline-spans.ts';
 
 const NO_EVENTS: readonly DeviceEvent[] = [];
+type BlockSource = Session | 'frozen' | undefined;
 export const WATCHDOG_MS = watchdogLimit(false, false);
 
 
@@ -24,7 +26,7 @@ export abstract class ModuleRouter {
   protected abstract onBlock(session: Session, message: Record<string, unknown>): void;
   protected abstract chainDone(job: ChainJob, pcm: Float32Array): void;
   protected abstract stopDevice(session: Session, reason: string): void;
-  protected abstract retireChain(job: ChainJob): void;
+  protected abstract retireChain(job: ChainJob, failed?: boolean): void;
   protected abstract readonly inputs: ReturnType<typeof resolveSidechains>;
   protected abstract readonly plan: MixPlan;
   abstract scheduler: Scheduler;
@@ -56,6 +58,7 @@ export abstract class ModuleRouter {
   exporting = false;
   /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
   lostBlocks = 0;
+  private lastDispatchError = -Infinity;
   /** Individual chains cancelled by a project edit, separate from dispatch failures. */
   protected cancelledChains = 0;
   /** Dispatch slots passed by the live audio clock before the scheduler could plan them. */
@@ -122,28 +125,31 @@ export abstract class ModuleRouter {
   protected sessionAt(track: number, slot: number): Session | undefined {
     const ref = slot === 0 ? this.project.tracks[track]?.instrument : chainEffects(this.project, track)?.[slot - 1];
     const s = ref ? this.devices.get(ref.id) : undefined;
-    return s?.info.track === track && s.info.slot === slot ? s : undefined;
+    return s?.info.track === track && s.info.slot === slot && matchesSession(s, ref ?? undefined) ? s : undefined;
   }
 
   // Consumed synchronously. MixGraph snapshots the source set and no callback retains these arrays.
-  private sourceScratch?: { insts: (Session | undefined)[]; delivering: number[] };
+  private sourceScratch?: { insts: BlockSource[]; delivering: number[]; frozen: number[] };
   protected collectSources() {
     // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
     const tracks = this.project.tracks;
-    const scratch = this.sourceScratch ??= { insts: [], delivering: [] };
-    const {insts, delivering} = scratch;
+    const scratch = this.sourceScratch ??= { insts: [], delivering: [], frozen: [] };
+    const {insts, delivering, frozen} = scratch;
     insts.length = tracks.length;
     insts.fill(undefined);
     delivering.length = 0;
+    frozen.length = 0;
     for (let i = 0; i < tracks.length; i++) {
       const t = tracks[i]!;
       if (t.group || (this.renderOnly && !this.renderOnly.has(i))) continue;
-      if (t.frozen) { delivering.push(i); continue; }
+      if (t.frozen) { insts[i] = 'frozen'; frozen.push(i); continue; }
       if (!t.instrument) continue;
       const s = this.sessionAt(i, 0);
       if (s && this.canRender(s)) { insts[i] = s; delivering.push(i); }
       else if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, i, 0, s);
     }
+    // Frozen blocks are available synchronously. All receivers must subscribe before one is delivered.
+    for (const track of frozen) delivering.push(track);
     return scratch;
   }
 
@@ -160,8 +166,12 @@ export abstract class ModuleRouter {
       const ref = effects[k - 1]!;
       if (ref.bypass) continue;
       const s = this.sessionAt(track, k);
-      if (s && s.info.instanceId === ref.id && s.info.kind === ref.kind && this.canRender(s)) return s;
-      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
+      if (s && s.info.instanceId === ref.id && matchesSession(s, ref) && this.canRender(s)) return s;
+      if (this.exporting) this.skip(ref.id, ref.kind, track, k, s);
+      else {
+        job.interrupted = true;
+        return;
+      }
     }
     return undefined;
   }
@@ -188,7 +198,7 @@ export abstract class ModuleRouter {
   }
 
   protected requestInstrument(inst: Session, t: Track, job: ChainJob, events: readonly DeviceEvent[],
-    insts: readonly (Session | undefined)[]) {
+    insts: readonly BlockSource[]) {
     const { track } = job;
     if (!this.exporting && this.sinkWorker && this.routeChain(inst, t, job, events)) return;
     if (this.directOwners.size) this.drainMixerRoute(track, job.t0);
@@ -263,19 +273,19 @@ export abstract class ModuleRouter {
     }
   }
 
-  /** Remove every superseded request before resolving any inputs. A source
-   * may release another moved track's sidechain or start a bus synchronously.
-   * Keep faulted chains visible to the watchdog and the pressure estimator. */
-  protected retireRequests(cancel: (s: Session) => boolean) {
+  /** Remove the affected requests before resolving any inputs. A source may release
+   * another track's sidechain or start a bus synchronously. */
+  protected retireRequests(cancel: (s: Session, job: ChainJob) => boolean, failed = false) {
     if (this.exporting || !this.jobs.size) return;
     const retired: ChainJob[] = [];
     for (const [k, job] of this.jobs) {
       const s = job.owner;
-      if (!s || s.info.status === 'stopped' || !cancel(s)) continue;
+      if (!s || (!failed && s.info.status === 'stopped') || !cancel(s, job)) continue;
+      if (failed) s.recovery?.events.discarded(job.t0);
       this.dropRequest(k, job);
       retired.push(job);
     }
-    for (const job of retired) this.retireChain(job);
+    for (const job of retired) this.retireChain(job, failed);
   }
 
   protected releaseRoute(s: Session) {
@@ -405,7 +415,7 @@ export abstract class ModuleRouter {
       if (!events.length) continue;
       const ref = plan.effects[i]!;
       const s = this.devices.get(ref.id);
-      if (ref.bypass || !s?.ready || s.info.kind !== ref.kind) continue;
+      if (ref.bypass || !s?.ready || !matchesSession(s, ref)) continue;
       for (const e of events) {
         if (e.kind !== 'param' || e.value !== this.scheduler.baseParam(ref.id, e.id)) continue;
         (s.missedParams ??= new Map()).set(e.id, e.value);
@@ -462,8 +472,35 @@ export abstract class ModuleRouter {
     if (r.input) msg.input = encodePcm(r.input, s.encoding);
     if (r.sidechain) msg.sidechain = encodePcm(r.sidechain, s.encoding);
     if (this.offlineSpans) return this.offlineSpans.send(s, msg, r.handOffInput);
-    s.handle.send(msg, r.handOffInput);
+    try {
+      s.handle.send(msg, r.handOffInput);
+    } catch (error) {
+      // This can run inside another processor's valid result callback. Charge only the destination.
+      const job = this.jobs.get(r.t0 * RINGS + s.info.track);
+      if (this.exporting || job?.owner !== s) throw error;
+      this.refusedRender(s, job, error);
+      return;
+    }
     this.flowCount++;
+  }
+
+  /** Keep the first cause visible without logging again for every block during a port stall. */
+  protected dispatchError(error: unknown, source = 'a block') {
+    const now = performance.now();
+    if (now - this.lastDispatchError <= 1000) return;
+    this.lastDispatchError = now;
+    console.error(`[wubl] ${source} could not be dispatched (${this.lostBlocks} lost so far)`, error);
+  }
+
+  private refusedRender(s: Session, job: ChainJob, error: unknown) {
+    const { track, slot, kind } = s.info;
+    // Keep retrying a direct instrument on the next clock. A failed transfer from another
+    // processor stops the receiving stage, just like a rejected pull on the worker route.
+    const forwarded = slot > 0 || this.inputs[track]?.kind === 'track';
+    job.interrupted = true;
+    this.retireRequests((owner, pending) => owner === s && (forwarded || pending === job), true);
+    if (!forwarded) return this.dispatchError(error, `${kind} on ${chainLabel(track)}`);
+    this.stopDevice(s, `render refused: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   protected received(s: Session, t0: number, ms: number, now: number) {
@@ -474,8 +511,9 @@ export abstract class ModuleRouter {
     if (action & ReplyAction.Resume) s.info.status = 'streaming';
     if (action & ReplyAction.Measure) {
       s.quality?.measured(t0, ms);
-      s.msAvg = s.blocks <= 1 ? ms : s.msAvg * 0.95 + ms * 0.05;
-      s.msPeak = Math.max(ms, s.msPeak * 0.995);
+      const first = s.blocks <= 1 || !Number.isFinite(s.msAvg);
+      s.msAvg = first ? ms : s.msAvg * 0.95 + ms * 0.05;
+      s.msPeak = first ? ms : Math.max(ms, s.msPeak * 0.995);
     }
   }
 

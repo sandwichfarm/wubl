@@ -1,7 +1,8 @@
 import { returnsOf, trackRemap, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { sameSource } from './module-kind.ts';
 
 function sameDevice(a: DeviceRef | null, b: DeviceRef | null): boolean {
-  return a === b || (a !== null && b !== null && a.id === b.id && a.kind === b.kind);
+  return a === b || (a !== null && b !== null && a.id === b.id && sameSource(a, b));
 }
 
 function sameEffects(a?: readonly DeviceRef[], b?: readonly DeviceRef[]): boolean {

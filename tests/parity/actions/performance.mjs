@@ -98,7 +98,8 @@ async function windows(trace, target) {
 }
 
 async function versions(trace, target, code, ids) {
-  const original = await trace.run('get_module_source', target);
+  const source = args => trace.run('get_module_source', args, 'Read a written module\'s source and versions');
+  const original = await source(target);
   assert.equal(original.code.trim(), code.trim());
   assert.equal(original.version, 1);
   const ambiguous = [{ old_text: '#3D7BFF', new_text: '#3D7BEE' }];
@@ -108,8 +109,8 @@ async function versions(trace, target, code, ids) {
   assert.equal(patch.module, ids.patch);
   assert.equal(patch.swapped, 1);
   assert.equal(patch.version, 2);
-  assert.equal((await trace.run('get_module_source', target)).code, original.code.replace('#3D7BFF', '#3D7BEE'));
-  const earlier = await trace.run('get_module_source', { ...target, version: 1 });
+  assert.equal((await source(target)).code, original.code.replace('#3D7BFF', '#3D7BEE'));
+  const earlier = await source({ ...target, version: 1 });
   assert.equal(earlier.code, original.code);
   await trace.refuse('patch_module', { ...target, code, edits }, /not both/, 'Ambiguous patch source', revise);
   const fork = await trace.run('patch_module', { ...target, fork: true, name: 'REPORT COPY', test: false },
@@ -119,7 +120,7 @@ async function versions(trace, target, code, ids) {
   assert.equal(fork.swapped, 0);
   assert.equal(fork.version, 1);
   assert.notEqual(fork.module, patch.module);
-  assert.equal((await trace.run('get_module_source', target)).module, patch.module);
+  assert.equal((await source(target)).module, patch.module);
 }
 
 // A freshly written module contains that build's SDK. Predict exactly three

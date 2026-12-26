@@ -1,3 +1,4 @@
+import { builtinPin } from './builtin-projection.ts';
 /**
  * Audio clips in the studio (issue #25): the pure part. Every action here is a
  * `Project → Project | reason` function, so the store applies it as one edit
@@ -45,7 +46,7 @@ const samplerName = (t: Track) => (/^\d+$/.test(t.name) ? 'SAMPLE' : t.name);
 
 /** Put a sampler on track `i` (replacing its instrument). */
 export function withSampler(p: Project, i: number, id = newId(SAMPLER)): Project {
-  const ref: DeviceRef = { id, kind: SAMPLER, params: {} };
+  const ref: DeviceRef = { id, kind: SAMPLER, pin: builtinPin(SAMPLER), params: {} };
   return { ...p, tracks: p.tracks.map((t, j) => (j === i ? { ...t, instrument: ref, name: samplerName(t) } : t)) };
 }
 
@@ -281,7 +282,7 @@ export function flattenTrack(p: Project, i: number, o: { readonly sample: string
   const { frozen: _f, ...rest } = t;
   const track: Track = {
     ...rest,
-    instrument: { id: o.samplerId ?? newId(SAMPLER), kind: SAMPLER, params: {} },
+    instrument: { id: o.samplerId ?? newId(SAMPLER), kind: SAMPLER, pin: builtinPin(SAMPLER), params: {} },
     effects: [],
     slots: Array.from({ length: SCENES }, (_, j) => (j === 0 ? clip : null)),
   };

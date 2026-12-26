@@ -40,7 +40,7 @@ if (!saved && !starter) store.usePreset('ARRANGE');
 installSettings(store);
 // A save bundles a copy of each module the song loads by address: the one resolved this session, else the one
 // kept here (from an earlier resolve or an opened song file), verified again. See Studio.resolveAddress.
-setAddressCopies((address) => store.studio.addressCopy(address));
+setAddressCopies(store.studio.addressCopy.bind(store.studio));
 // The song on screen is always a project: the first run's song becomes one, a later run writes into the open one.
 store.projectReady = ensureOpen(store).then(() => { store.saveState = 'saved'; }, () => { store.saveState = 'off'; });
 mount(App, { target: document.getElementById('app')!, props: { store } });

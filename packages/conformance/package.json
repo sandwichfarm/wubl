@@ -7,6 +7,7 @@
   "bin": { "wubl-conformance": "./bin/wubl-conformance.mjs" },
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
+    "@sandwichfarm/flow": "link:../../vendor/flow",
     "@napplet/conformance-cli": "0.7.9",
     "@wubl/device": "workspace:*",
     "@wubl/protocol": "workspace:*",

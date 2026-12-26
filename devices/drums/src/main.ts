@@ -1,4 +1,4 @@
-import { runDevice, type SurfaceApi } from '@wubl/device';
+import { runDevice, type SurfaceApi } from '@wubl/device/flow';
 import { VOICES, definition } from './device.ts';
 
 const ORANGE = '#FF6B1A';

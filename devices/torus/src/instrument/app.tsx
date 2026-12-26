@@ -1,3 +1,4 @@
+import { bindTilt } from "../tilt";
 import { changesBetween } from "../record";
 import type { TorusPlayer } from "../player";
 import type { SurfaceApi } from "@wubl/device";
@@ -70,8 +71,6 @@ import {
   type TorusPreset,
 } from "./presets";
 import {
-  fullscreenActive,
-  heldAngle,
   homePoseForViewport,
   isMobileLandscapePlay,
   isPhoneLayout,
@@ -546,13 +545,6 @@ function NeonKey({
   );
 }
 
-function supportsElementFullscreen(): boolean {
-  if (typeof document === "undefined") return false;
-  const doc = document as Document & { fullscreenEnabled?: boolean; webkitFullscreenEnabled?: boolean };
-  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
-  return Boolean((doc.fullscreenEnabled && el.requestFullscreen) || (doc.webkitFullscreenEnabled && el.webkitRequestFullscreen));
-}
-
 export function InstrumentApp({ api }: { api: SurfaceApi }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lightRefs = useRef<Array<HTMLSpanElement | null>>([]);
@@ -582,8 +574,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   const [saveDesc, setSaveDesc] = useState("");
   const [audioLocked, setAudioLocked] = useState(false);
   const [voicesOverflow, setVoicesOverflow] = useState(false);
-  const [fsOn, setFsOn] = useState(false);
-  const [canFs, setCanFs] = useState(false);
+  const [{ active: fsOn, available: canFs }, setFullscreen] = useState(session.fullscreen);
   const [handheld, setHandheld] = useState(false);
   const [compactSpeaker, setCompactSpeaker] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
@@ -594,7 +585,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   const spatialRef = useRef<SpatialMode>("wide");
   const spatialSavedRef = useRef(false);
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("portrait");
-  const [gyroState, setGyroState] = useState<GyroState>("unavailable");
+  const [gyroState, setGyroState] = useState<GyroState>("prompt");
   const [tiltNotice, setTiltNotice] = useState("");
   const [booted, setBooted] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -609,7 +600,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   const spinLockRef = useRef(false);
   const handheldRef = useRef(false);
   const voicePickRef = useRef<InstrumentId | null>(null);
-  const unlockRef = useRef<(askMotion?: boolean) => void>(() => {});
+  const unlockRef = useRef<() => void>(() => {});
   const specsRef = useRef(specs);
   const mergeRef = useRef(merge);
   const detailRef = useRef(6);
@@ -644,16 +635,13 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     handheldRef.current = phone;
     setHandheld(phone);
     setOrientation(orientationMode(window.innerWidth, window.innerHeight));
-    setCanFs(supportsElementFullscreen());
+    setFullscreen(session.fullscreen);
+    session.receiveFullscreen = setFullscreen;
+    return () => { session.receiveFullscreen = undefined; };
   }, []);
 
   useEffect(() => {
     const sync = () => {
-      const doc = document as Document & {
-        webkitFullscreenElement?: Element | null;
-        webkitCurrentFullScreenElement?: Element | null;
-      };
-      setFsOn(fullscreenActive(doc));
       const viewport = {
         coarse: window.matchMedia("(pointer: coarse)").matches,
         maxTouchPoints: navigator.maxTouchPoints || 0,
@@ -698,8 +686,6 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     sync();
     window.addEventListener("resize", sync);
     window.addEventListener("orientationchange", sync);
-    document.addEventListener("fullscreenchange", sync);
-    document.addEventListener("webkitfullscreenchange", sync);
     return () => {
       if (landscapeHintTimer.current !== null) {
         window.clearTimeout(landscapeHintTimer.current);
@@ -707,8 +693,6 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       window.removeEventListener("resize", sync);
       window.removeEventListener("orientationchange", sync);
-      document.removeEventListener("fullscreenchange", sync);
-      document.removeEventListener("webkitfullscreenchange", sync);
     };
   }, []);
 
@@ -821,23 +805,8 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       orbit.vp = spin.vp;
     };
 
-    const orientCtor =
-      typeof DeviceOrientationEvent !== "undefined"
-        ? (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> })
-        : undefined;
-    const motionCtor =
-      typeof DeviceMotionEvent !== "undefined"
-        ? (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> })
-        : undefined;
-    const needsMotionPerm = typeof orientCtor?.requestPermission === "function";
-    const sensorSupported = needsMotionPerm || "ondeviceorientation" in window;
-    let gyroEnabled = true;
-    let gyroStateLocal: GyroState = "unavailable";
-    let permGranted = !needsMotionPerm;
-    let permInFlight = false;
-    let orientOn = false;
-    let lastRelOrientAt = 0;
-    let lastOrientAt = 0;
+    let gyroEnabled = false;
+    let gyroStateLocal: GyroState = "prompt";
 
     const updateGyroState = (next: GyroState) => {
       if (gyroStateLocal === next) return;
@@ -877,186 +846,33 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
     };
 
-    const onOrientRelative = (event: DeviceOrientationEvent) => {
-      if (!handheldRef.current || !gyroEnabled) return;
-      if (event.beta == null || event.gamma == null) return;
-      const now = performance.now();
-      lastRelOrientAt = now;
-      lastOrientAt = now;
-      const angle = heldAngle(screen.orientation?.angle, window.innerWidth, window.innerHeight);
-      takeOrient(event.beta, event.gamma, angle);
-    };
-
-    const onOrientAbsolute = (event: DeviceOrientationEvent) => {
-      if (!handheldRef.current || !gyroEnabled) return;
-      const now = performance.now();
-      if (now - lastRelOrientAt < 250) return;
-      if (event.beta == null || event.gamma == null) return;
-      lastOrientAt = now;
-      const angle = heldAngle(screen.orientation?.angle, window.innerWidth, window.innerHeight);
-      takeOrient(event.beta, event.gamma, angle);
-    };
-
-    const isAppleTouch =
-      typeof navigator !== "undefined" &&
-      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1));
-
-    const onMotion = (event: DeviceMotionEvent) => {
-      if (!handheldRef.current || !gyroEnabled) return;
-      if (performance.now() - lastOrientAt < 250) return;
-      const g = event.accelerationIncludingGravity;
-      if (!g || g.x == null || g.y == null || g.z == null) return;
-      // W3C accelerometers report upward reaction force (+g), whereas iOS Safari historically negates it.
-      const sign = isAppleTouch ? -1 : 1;
-      const gx = g.x * sign;
-      const gy = g.y * sign;
-      const gz = g.z * sign;
-      const beta = (Math.atan2(gy, gz) * 180) / Math.PI;
-      const gamma = (Math.atan2(-gx, Math.hypot(gy, gz)) * 180) / Math.PI;
-      const angle = heldAngle(screen.orientation?.angle, window.innerWidth, window.innerHeight);
-      takeOrient(beta, gamma, angle);
-    };
-
-    const stopOrient = () => {
-      if (!orientOn) return;
-      orientOn = false;
-      window.removeEventListener("deviceorientation", onOrientRelative);
-      window.removeEventListener("deviceorientationabsolute", onOrientAbsolute as EventListener, true);
-      window.removeEventListener("devicemotion", onMotion);
-    };
-
-    const listenOrient = () => {
-      if (orientOn || !sensorSupported) return;
-      orientOn = true;
-      window.addEventListener("deviceorientation", onOrientRelative);
-      window.addEventListener("deviceorientationabsolute", onOrientAbsolute as EventListener, true);
-      window.addEventListener("devicemotion", onMotion);
-    };
-
-    const initHandheld = isPhoneLayout({
-      coarse: window.matchMedia("(pointer: coarse)").matches,
-      maxTouchPoints: navigator.maxTouchPoints || 0,
-      width: window.innerWidth,
-      height: window.innerHeight,
-    });
-    if (initHandheld) {
-      handheldRef.current = true;
-      if (needsMotionPerm) {
-        updateGyroState("prompt");
-      } else if (sensorSupported) {
-        updateGyroState("on");
-        listenOrient();
+    const tilt = bindTilt(takeOrient, (state, notice) => {
+      gyroEnabled = state === "on";
+      setTiltNotice(notice);
+      updateGyroState(state);
+      if (gyroEnabled) {
+        if (lastRawGravity) neutralGravity = normalizeVec3(lastRawGravity);
+        return;
       }
-    }
+      if (gyro.live) { moved = true; markModified(); }
+      gyro.live = false;
+      Object.assign(gyro.target, { yaw: 0, pitch: 0, roll: 0 });
+      Object.assign(gyroOff, gyro.target);
+      Object.assign(targetGravity, defaultDown);
+      Object.assign(liveGravity, defaultDown);
+      showSpin();
+    });
+    session.receiveMotion = tilt.receive;
 
-    const unlock = (askMotion = false, explicit = false) => {
+    const unlock = () => {
       stage.wake();
       void audio.unlock();
-      if (!sensorSupported) return;
-      if (!needsMotionPerm) {
-        if (handheldRef.current && gyroEnabled) {
-          listenOrient();
-          updateGyroState("on");
-        }
-        return;
-      }
-      if (permGranted) {
-        if (gyroEnabled) {
-          listenOrient();
-          updateGyroState("on");
-        }
-        return;
-      }
-      if (!askMotion || permInFlight || !handheldRef.current) return;
-      permInFlight = true;
-      const asks: Promise<string>[] = [];
-      try {
-        if (orientCtor?.requestPermission) asks.push(orientCtor.requestPermission());
-        if (motionCtor?.requestPermission) asks.push(motionCtor.requestPermission());
-      } catch {
-        permInFlight = false;
-        return;
-      }
-      if (!asks.length) {
-        permInFlight = false;
-        return;
-      }
-      void Promise.allSettled(asks).then((results) => {
-        permInFlight = false;
-        if (disposed) return;
-        const states = results
-          .filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled")
-          .map((r) => r.value);
-        if (states.includes("granted")) {
-          permGranted = true;
-          gyroEnabled = true;
-          setTiltNotice("");
-          listenOrient();
-          updateGyroState("on");
-        } else if (states.includes("denied")) {
-          gyroEnabled = false;
-          stopOrient();
-          updateGyroState("denied");
-          if (explicit) setTiltNotice("Motion access is turned off in your browser settings.");
-        }
-        // If rejected without a decision (e.g. gesture type not accepted by iOS), stay in "prompt".
-      });
     };
-    unlockRef.current = (askMotion = false) => unlock(askMotion, false);
-
-    const setGyroEnabled = (
-      enabled: boolean,
-      opts: { requestPerm?: boolean; handheldOnly?: boolean } = {},
-    ) => {
-      if (!enabled) {
-        gyroEnabled = false;
-        stopOrient();
-        gyro.live = false;
-        gyro.target.yaw = 0;
-        gyro.target.pitch = 0;
-        gyro.target.roll = 0;
-        gyroOff.yaw = 0;
-        gyroOff.pitch = 0;
-        gyroOff.roll = 0;
-        targetGravity.x = defaultDown.x;
-        targetGravity.y = defaultDown.y;
-        targetGravity.z = defaultDown.z;
-        liveGravity.x = defaultDown.x;
-        liveGravity.y = defaultDown.y;
-        liveGravity.z = defaultDown.z;
-        if (gyroStateLocal === "on" || (sensorSupported && handheldRef.current)) {
-          updateGyroState("off");
-        }
-        return;
-      }
-      if (!sensorSupported) return;
-      if (opts.handheldOnly && !handheldRef.current) return;
-      if (needsMotionPerm && !permGranted) {
-        if (opts.requestPerm) {
-          gyroEnabled = true;
-          unlock(true, false);
-        }
-        return;
-      }
-      gyroEnabled = true;
-      if (lastRawGravity) neutralGravity = normalizeVec3(lastRawGravity);
-      listenOrient();
-      updateGyroState("on");
-    };
+    unlockRef.current = unlock;
 
     const toggleGyro = () => {
-      stage.wake();
-      void audio.unlock();
-      if (!sensorSupported) {
-        setTiltNotice("Motion sensor isn’t available on this device.");
-        return;
-      }
-      if (needsMotionPerm && !permGranted) {
-        unlock(true, true);
-        return;
-      }
-      setGyroEnabled(!gyroEnabled, { requestPerm: true });
+      unlock();
+      api.motion?.(!gyroEnabled);
     };
 
     const recenter = () => {
@@ -1302,7 +1118,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         const after = capture();
         if (before) {
           const changes = loaded ? [after] : changesBetween(before, after, moved || (!!sampling && held === null));
-          if (session.recording && changes.length) api.gesture({ before, changes });
+          if (session.recording && changes.length) api.gesture({ before, changes, ...tilt.stamp(!!sampling) });
           if (player) for (const change of changes) player.command(change);
         }
         lastMotion = now;
@@ -1578,7 +1394,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     };
 
     const addLike = (index: number) => {
-      unlock(true);
+      unlock();
       const src = specsRef.current[index];
       if (!src || specsRef.current.length >= MAX_SHAPES) return;
       const parent = bodies[index];
@@ -1596,7 +1412,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     };
 
     const addType = (shape: ShapeId) => {
-      unlock(true);
+      unlock();
       if (!isShape(shape) || specsRef.current.length >= MAX_SHAPES) return;
       slots.appendFree(topSpawnUv(orbit, specsRef.current.length));
       const instrument = voicePickRef.current ?? instrumentFor(shape);
@@ -1660,11 +1476,9 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           ? findPreset(presetOrId) ?? customPresetsRef.current.find((p) => p.id === presetOrId)
           : presetOrId;
       if (!preset) return;
-      if (!opts.immediate) unlock(false);
-      setGyroEnabled(preset.gyro === true, {
-        requestPerm: !opts.immediate && preset.gyro === true,
-        handheldOnly: true,
-      });
+      if (!opts.immediate) unlock();
+      // Restoring a preset never requests permission on the musician's behalf.
+      if (!preset.gyro && gyroEnabled) api.motion?.(false);
       setInfoOpen(false);
       setSaveOpen(false);
       setVoiceMenu(null);
@@ -1725,7 +1539,6 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           roll: userRoll,
         };
         patternElapsed = 0;
-        if (!preset.gyro) setGyroEnabled(false);
         showSpin();
         view?.setPose(orbit.yaw, orbit.pitch, orbit.roll);
         view?.setDetail(detailNext);
@@ -2073,7 +1886,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       ) {
         return;
       }
-      unlock(false);
+      unlock();
       const phase = hands.down(event.pointerId, event.clientX, event.clientY);
       try {
         canvas.setPointerCapture(event.pointerId);
@@ -2327,7 +2140,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       observer.disconnect();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
-      stopOrient();
+      session.receiveMotion = undefined;
       root?.removeEventListener("pointerdown", down);
       root?.removeEventListener("gesturestart", eatEvent);
       root?.removeEventListener("gesturechange", eatEvent);
@@ -2350,7 +2163,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   }, []);
 
   const onShape = (index: number) => {
-    unlockRef.current(false);
+    unlockRef.current();
     if (volHold.current) {
       volHold.current = false;
       return;
@@ -2399,7 +2212,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   };
 
   const setVoice = (instrument: InstrumentId) => {
-    unlockRef.current(false);
+    unlockRef.current();
     if (volHold.current) {
       volHold.current = false;
       return;
@@ -2472,34 +2285,20 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   };
 
   const toggleMute = () => {
-    unlockRef.current(false);
+    unlockRef.current();
     muteRef.current = !muteRef.current;
     setMuted(muteRef.current);
     window.__torus?.markModified?.();
   };
 
   const toggleLock = () => {
-    unlockRef.current(false);
+    unlockRef.current();
     spinLockRef.current = !spinLockRef.current;
     setSpinLocked(spinLockRef.current);
     window.__torus?.markModified?.();
   };
 
-  const toggleFullscreen = () => {
-    const doc = document as Document & {
-      webkitFullscreenElement?: Element | null;
-      webkitCurrentFullScreenElement?: Element | null;
-      webkitExitFullscreen?: () => void;
-    };
-    if (fullscreenActive(doc)) {
-      if (document.exitFullscreen) void document.exitFullscreen().catch(() => undefined);
-      else doc.webkitExitFullscreen?.();
-      return;
-    }
-    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
-    if (el.requestFullscreen) void el.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
-    else el.webkitRequestFullscreen?.();
-  };
+  const toggleFullscreen = () => api.fullscreen?.(!fsOn);
 
   const holdZoomProps = (dir: -1 | 1) => ({
     onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -2556,7 +2355,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   };
 
   const selectSpatial = (next: SpatialMode) => {
-    unlockRef.current(false);
+    unlockRef.current();
     spatialSavedRef.current = true;
     spatialRef.current = next;
     setSpatial(next);
@@ -2714,7 +2513,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           <button
             type="button"
             data-testid="enable-sound"
-            onClick={() => unlockRef.current(false)}
+            onClick={() => unlockRef.current()}
             className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-lime/70 bg-ink/90 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-lime shadow-[0_0_16px_rgba(214,255,58,0.28)]"
           >
             <Xero name="speaker-high-volume" />
@@ -3061,7 +2860,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   };
 
   const updateA4Hz = (hz: number) => {
-    unlockRef.current(false);
+    unlockRef.current();
     const clean = clampA4Hz(hz);
     if (window.__torus?.setA4Hz) {
       window.__torus.setA4Hz(clean);
@@ -3072,7 +2871,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
   };
 
   const updateEq = (patch: Partial<EqSettings>) => {
-    unlockRef.current(false);
+    unlockRef.current();
     if (window.__torus?.setEq) {
       window.__torus.setEq(patch);
     } else {

@@ -100,9 +100,9 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
   const pPrev = el('button', 'ar', '◀'); const pName = el('button', 'nm'); const pNext = el('button', 'ar', '▶');
   pre.append(pPrev, pName, pNext); hd.append(pre);
   const load = (i: number): void => {
-    preset = (i + PRESETS.length) % PRESETS.length;
-    const vals = PRESETS[preset]!.values;
-    for (const p of params) ui.set(p.id, vals[p.id] ?? p.default);
+    const next = (i + PRESETS.length) % PRESETS.length;
+    ui.loadPreset(PRESETS[next]!.values);
+    preset = next;
   };
   pPrev.addEventListener('click', () => load(preset - 1));
   pNext.addEventListener('click', () => load(preset + 1));

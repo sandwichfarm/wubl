@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { PROTOCOL_VERSION, type ShellToDevice } from '@wubl/protocol';
-import { deviceFlow } from '../../../tests/fixtures/device-flow.ts';
-import { sine } from '../src/bench/driver.ts';
+import type { FlowAPI } from '@sandwichfarm/flow/types';
+import { AUDIO_PROFILE, encodeAudioWork, PROTOCOL_VERSION } from '@wubl/protocol';
 
 const pages = import.meta.glob('../../../devices/fx-{eq,limit,squash}/src/main.ts');
 
@@ -51,18 +50,26 @@ async function mount(name: string) {
     getElementById: () => null, createElement, createElementNS: () => new Control(),
     body: new Control(), head: new Control(), documentElement: new Control(),
   });
-  const { connect } = deviceFlow<ShellToDevice>();
+  const define = vi.fn<FlowAPI['define']>();
+  const replies: unknown[] = [];
+  vi.stubGlobal('flow', {
+    define,
+    signal(value) { replies.push(structuredClone(value)); return true; },
+  } satisfies FlowAPI);
   const raf = vi.fn<(cb: FrameRequestCallback) => void>();
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('document', doc);
   vi.stubGlobal('requestAnimationFrame', raf);
   vi.stubGlobal('Path2D', Curve);
   await pages[`../../../devices/fx-${name}/src/main.ts`]!();
-  const { replies, send, pull } = connect(name);
+  const [description, callbacks] = define.mock.calls[0]!;
+  expect(description).toEqual({ profile: AUDIO_PROFILE, role: 'effect', name: `fx-${name}` });
+  callbacks.open!({ profile: AUDIO_PROFILE, rate: 48000, capacity: 4, maxBytes: 65536, minor: 0 });
+  const send = callbacks.signal!;
   send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'f32' });
   expect(replies.splice(0)).toMatchObject([{ type: 'hello', name: `fx-${name}`, transport: 'flow' }, { type: 'ready' }]);
   const tick = (now: number) => raf.mock.lastCall![0](now);
-  return { elements, replies, send, pull, tick, traces: drawing.traces };
+  return { elements, replies, send, process: callbacks.process, tick, traces: drawing.traces };
 }
 
 it('clamps a limiter drag, ignores motion after release, and resets to the default on double click', async () => {
@@ -92,13 +99,14 @@ it('sends only changed SQUASH controls for a preset and preserves the individual
 });
 
 it('plots a live cut centred on the resonant tone without moving the static EQ curve', async () => {
-  const { send, pull, tick, traces } = await mount('eq');
+  const { send, process, tick, traces } = await mount('eq');
   tick(40);
   expect(traces).toHaveLength(1);
   const base = traces.pop()!.y;
   send({ type: 'state.set', state: { params: { p2_dyn: -12, p2_thr: -48 } } });
-  const input = sine(4096, 800, 0.8);
-  pull({ id: 'tone', start: 0, length: 4096, payload: { type: 'render', t0: 0, frames: 4096, events: [], bpm: 120, playing: true, input } });
+  const input = Float32Array.from({ length: 8192 }, (_, i) => 0.8 * Math.sin((2 * Math.PI * 800 * (i >> 1)) / 48000));
+  const work = encodeAudioWork({ type: 'render', t0: 0, frames: 4096, events: [], bpm: 120, playing: true, input });
+  process({ ...work, output: new Uint8Array(work.outputBytes) });
   tick(80);
   expect(traces).toHaveLength(2);
   expect(traces[1]!.y).toEqual(base);

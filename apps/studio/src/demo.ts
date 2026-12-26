@@ -1,3 +1,4 @@
+import { builtinPin } from './builtin-projection.ts';
 import {
   emptyArrangement, emptyProject, newId, newRegion, placeRegion,
   TICKS_PER_BAR as BAR, TICKS_PER_STEP as S,
@@ -208,7 +209,7 @@ const leftHand = (prog: Prog, vel: number, from = 0): Note[] => prog.flatMap((c,
 
 // ─── devices ────────────────────────────────────────────────────────────────
 
-const dev = (kind: string, params: Record<string, number>): DeviceRef => ({ id: newId(kind), kind, params });
+const dev = (kind: string, params: Record<string, number>): DeviceRef => ({ id: newId(kind), kind, pin: builtinPin(kind), params });
 
 const DRUMS = () => dev('drums', {
   kick_tune: 48, kick_decay: 440, kick_drive: 22, kick_level: 72,

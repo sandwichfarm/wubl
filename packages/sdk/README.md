@@ -1,10 +1,14 @@
 # @wubl/sdk
 
-A wubl module uses NAP-FLOW for the device protocol. The SDK also exposes NAP-THEME, NAP-RESOURCE and wubl shell detection.
+This package serves the historical Napplet binding. Use it for existing modules that rely on NAP-FLOW, NAP-THEME, NAP-RESOURCE or wubl shell detection.
 
-Most modules use `runDevice` from `@wubl/device`. A module implementing its own protocol can call `connectToWubl({ module, onFlow })`. The host supplies `window.napplet.flow` in the NIP-5D Web projection. The SDK includes structural types for [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web binary payloads](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging.
+For a new standalone FLOW module, use [one HTML document](https://flow.wubl.one/guide/author.html#complete-gain-document) with `window.flow` or the [Wasm guest SDK](https://flow.wubl.one/api/rust.html). Studio chooses the protocol before launch. A guest cannot switch bindings.
 
-A wubl flow uses format `wubl.device`, 48,000 ticks per second and capacity 256. Send `hello` with `transport: 'flow'` as a signal. Register signal, pull, cancellation and close handlers synchronously. A render pull carries the full render message. Check the interval with `isRenderPull(pull)`, then answer once with `flow.reply(pull.id, block)` or `flow.fail(pull.id, reason)`. The host supplies the clock. All other messages use signals.
+## Napplet Web devices
+
+Existing modules can use `runDevice` from `@wubl/device`. A module implementing its own protocol can call `connectToWubl({ module, onFlow })`. The host supplies `window.napplet.flow` in the NIP-5D Web projection. The SDK includes structural types for [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web binary payloads](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging.
+
+The historical binding uses format `wubl.device`, 48,000 ticks per second and capacity 256. Send `hello` with `transport: 'flow'` as a signal. Register signal, pull, cancellation and close handlers synchronously. A render pull carries the full render message. Check the interval with `isRenderPull(pull)`, then answer once with `flow.reply(pull.id, block)` or `flow.fail(pull.id, reason)`. The host supplies the clock. All other messages use signals.
 
 `legacyDeviceApi(flow)` is for hosts running previously built devices. It adapts the historical inbound channel interface to the same FLOW handle, preserving the original module bytes. New modules should bind directly.
 

@@ -2,6 +2,7 @@
  * Pure derivations for the publishing UI: what state each thing is in, how far a job got, the progress matrix and
  * the queue lanes. No Svelte, no rxjs, no nostr builders (type imports only), so components and tests import it freely.
  */
+import { localKind, parseLocalKind } from '../module-kind.ts';
 import type { Asset, AssetKind } from './assets.ts';
 import { assetKey, lastSongKey, unlistedKey, outcomeOf, type LedgerState } from './ledger.ts';
 import type { EntryRole, Job, JobStage, QueueState } from './queue.ts';
@@ -11,7 +12,6 @@ const FINISHED: ReadonlySet<JobStage> = new Set(['published', 'partial', 'failed
 export const isFinished = (s: JobStage) => FINISHED.has(s);
 const relayOk = (s: string) => s === 'accepted';
 const serverOk = (s: string) => s === 'present' || s === 'uploaded';
-const LOCAL = /^sha256:([0-9a-f]{64})$/;
 const ADDRESS = /^(nostr:)?(naddr1|nevent1)[0-9a-z]+$/;
 
 const EMPTY_QUEUE: QueueState = { jobs: [], paused: false };
@@ -27,7 +27,7 @@ export interface PlanItem {
   files: { sha256: string; size: number; mime: string; path?: string }[];
   /** Total bytes of its files. */
   bytes: number;
-  /** Events PUBLISH signs for it (a module is a manifest and a listing). 0 for built-in and from-others. */
+  /** Number of events signed for this row. Only historical Web modules have a separate listing. */
   events: number;
   /** Whether PUBLISH would send it now (same rule as the queue's enqueue). */
   send: boolean;
@@ -77,7 +77,11 @@ export function assetProgress(job: Job, key: string): number {
   return all ? done / all : 0;
 }
 
-const eventsOf = (a: Asset) => a.builtIn || a.fromOthers ? 0 : a.kind === 'module' || a.kind === 'mix' ? 2 : 1;
+function eventsOf(a: Asset): number {
+  if (a.builtIn || a.fromOthers) return 0;
+  if (a.moduleKind && parseLocalKind(a.moduleKind)?.protocol === 'flow') return 1;
+  return a.kind === 'module' || a.kind === 'mix' ? 2 : 1;
+}
 
 /** The open project's Publish review: rows, roll-up (song's own state + its parts) and totals. */
 export function planOf(assets: readonly Asset[], ledger: LedgerState, queue: QueueState = EMPTY_QUEUE): Plan {
@@ -101,33 +105,29 @@ export function planOf(assets: readonly Asset[], ledger: LedgerState, queue: Que
   };
 }
 
-/**
- * The hex a module's lineage is filed under: its root ancestor (the oldest version in `parents`, else itself). A patched
- * module keeps its root, so its ledger key and its addressable coordinate stay put across versions.
- */
+/** Stop the lineage at the first binding change. Older records keep their historical keys. */
+function versions(kind: string, parents: readonly string[]) {
+  const pin = parseLocalKind(kind);
+  if (!pin) return [];
+  const hashes = [pin.hash];
+  for (const parent of parents) {
+    const next = parseLocalKind(parent);
+    if (!next || localKind(next.hash, pin) !== parent) break;
+    hashes.push(next.hash);
+  }
+  return hashes;
+}
+
 export function moduleRoot(kind: string, parents: readonly string[] = []): string | undefined {
-  for (let i = parents.length - 1; i >= 0; i--) { const h = LOCAL.exec(parents[i]!)?.[1]; if (h) return h; }
-  return LOCAL.exec(kind)?.[1];
+  return versions(kind, parents).at(-1);
 }
 
-/** Ledger record for a module lineage: under the root's key, else (ledgers written before lineage keys) under any version's own key. */
-function moduleRecord(kind: string, parents: readonly string[], ledger: LedgerState) {
-  const root = moduleRoot(kind, parents);
-  if (root && ledger[assetKey.module(root)]) return { key: assetKey.module(root), record: ledger[assetKey.module(root)] };
-  for (const k of [kind, ...parents]) { const h = LOCAL.exec(k)?.[1]; if (h && ledger[assetKey.module(h)]) return { key: assetKey.module(h), record: ledger[assetKey.module(h)] }; }
-  return { key: root ? assetKey.module(root) : '', record: undefined };
-}
-
-/**
- * A module by kind: built-in ids are BUILT-IN, addresses FROM OTHERS, `sha256:` kinds by ledger and queue. `parents`
- * is the kind's lineage (modules.ts `lineage()` without itself, newest first): a published module that was patched
- * since shows MODIFIED, because the ledger keeps the lineage's record and its content hash differs.
- */
 export function moduleState(kind: string, ledger: LedgerState, queue: QueueState = EMPTY_QUEUE, parents: readonly string[] = []): ItemState {
-  const m = LOCAL.exec(kind);
-  if (!m) return ADDRESS.test(kind) ? 'from-others' : 'built-in';
-  const { key, record } = moduleRecord(kind, parents, ledger);
-  return stateOf({ localHash: m[1], record, job: phaseOf(queue, key) ?? phaseOf(queue, assetKey.module(m[1]!)) });
+  const pin = parseLocalKind(kind);
+  if (!pin) return ADDRESS.test(kind) ? 'from-others' : 'built-in';
+  const keys = moduleKeys(kind, parents);
+  const key = keys.find(k => ledger[k]) ?? keys[0]!;
+  return stateOf({ localHash: pin.hash, record: ledger[key], job: phaseOf(queue, key) ?? phaseOf(queue, assetKey.module(pin.hash, pin)) });
 }
 
 /** A sample by id. */
@@ -308,9 +308,10 @@ export function signedOutState(base: ItemState, keys: readonly string[], deviceK
 
 /** Ledger keys of a module kind: the lineage root's key first, then each version's own key (older ledgers). */
 export function moduleKeys(kind: string, parents: readonly string[] = []): string[] {
-  const root = moduleRoot(kind, parents);
-  const own = [kind, ...parents].flatMap(k => { const h = LOCAL.exec(k)?.[1]; return h ? [assetKey.module(h)] : []; });
-  return [...new Set([...(root ? [assetKey.module(root)] : []), ...own])];
+  const hashes = versions(kind, parents);
+  if (!hashes.length) return [];
+  const pin = parseLocalKind(kind);
+  return [...new Set([hashes.at(-1)!, ...hashes])].map(hash => assetKey.module(hash, pin));
 }
 
 /**

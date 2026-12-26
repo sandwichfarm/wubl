@@ -2,12 +2,12 @@
  * The studio side of projects: which project is open, and the actions the Projects panel,
  * the keys and the agent share. The storage logic is in projects.ts.
  */
-import { emptyProject, type Project, type SongOrigin } from '@wubl/engine';
+import { emptyProject, type DevicePin, type Project, type SongOrigin } from '@wubl/engine';
 import { ALL_RIGHTS_RESERVED } from './licenses/catalogue.ts';
 import { settings } from './settings/instance.ts';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
-import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { addressRefs, localKinds, needsZip, packSong, songSamples, unpackSong, withRefusedCopies, type AddressCopy, type SampleBytes } from './song-file.ts';
 import type { ConvFile, Imported } from './agent/conversation-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
@@ -140,7 +140,7 @@ export interface SavedSong {
  * Where a save finds copies of the modules the song loads by address: the signed manifest and its blobs, as
  * resolved this session or kept from a song file. Null when there is none (the address is then left to the network).
  */
-export type AddressCopies = (address: string) => Promise<AddressCopy | null>;
+export type AddressCopies = (address: string, pin?: DevicePin) => Promise<AddressCopy | null>;
 let addressCopies: AddressCopies = async () => null;
 /** The studio says where address copies come from (see modules.ts). */
 export function setAddressCopies(f: AddressCopies): void { addressCopies = f; }
@@ -180,9 +180,9 @@ export async function songFile(p: Project, opts: SongFileOptions = {}): Promise<
     if (!pcm) { missing.push(id); continue; }
     samples.set(id, { pcm, name: info?.name ?? 'sample', ...(info?.about ? { about: info.about } : {}), ...(info?.generated ? { generated: info.generated } : {}), ...(info?.editOf ? { editOf: info.editOf } : {}) });
   }
-  for (const a of addressKinds(p)) {
-    const c = await addressCopies(a).catch(() => null);
-    if (c) addresses.set(a, c); else missing.push(a);
+  for (const { key, address, pin } of addressRefs(p)) {
+    const c = await addressCopies(address, pin).catch(() => null);
+    if (c) addresses.set(key, c); else missing.push(address);
   }
   const conversations = opts.conversationsOf !== undefined && songConversations ? await songConversations.collect(opts.conversationsOf) : [];
   return { ...packSong(p, { modules, samples, addresses, conversations }, fileName(p.name)), missing };
@@ -235,12 +235,14 @@ export function openedNote(r: OpenedNote): string {
 export async function openSongFile(store: Store, file: Blob | Uint8Array, opts: { origin?: SongOrigin } = {}): Promise<OpenedNote> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const s = unpackSong(bytes);
-  const { refused } = await store.keepSongParts(s.project, s);
+  const { refused, refusedCopies } = await store.keepSongParts(s.project, s);
+  const song = refusedCopies ? withRefusedCopies(s.project, refusedCopies) : s.project;
   // A song from DISCOVER keeps the licence its signed event carried, not what its project.json says.
-  const project = await startProject(store, opts.origin ? stampOrigin(s.project, opts.origin, ALL_RIGHTS_RESERVED) : s.project);
+  const project = await startProject(store, opts.origin ? stampOrigin(song, opts.origin, ALL_RIGHTS_RESERVED) : song);
   // What the song needs that is neither in the file nor already here (a .wubl.json carries none of it).
   // Modules loaded by address are left out: they are fetched from their address.
-  let skipped = 0;
+  const blocked = refusedCopies?.size ?? 0;
+  let skipped = blocked;
   for (const k of localKinds(s.project)) if (!s.modules.has(k) && !(await loadLocalModule(k))) skipped++;
   for (const id of songSamples(s.project)) if (!s.samples.has(id) && !(await getSample(id))) skipped++;
   // Conversations that came with it belong to the new project (a failure to keep them doesn't undo the open).
@@ -248,7 +250,7 @@ export async function openSongFile(store: Store, file: Blob | Uint8Array, opts: 
   if (s.conversations.length && songConversations) {
     try { conversations = await songConversations.keep(s.conversations, { id: project.id, name: project.name }); } catch { /* the song is open; its conversations are not */ }
   }
-  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, conversations, skipped, refused, project };
+  return { name: store.project.name, modules: s.modules.size + s.addresses.size - blocked, samples: s.samples.size - refused.length, conversations, skipped, refused, project };
 }
 
 /**

@@ -58,6 +58,24 @@ jobs:
         run: pnpm type-check
       - name: Unit tests, device conformance and timed tests
         run: pnpm test
+      - name: Install Chromium for the muted Acid browser fixtures
+        run: pnpm exec playwright install --with-deps chromium
+      - name: FLOW source integrity, compiled guest parity and benchmark operators
+        run: |
+          # Ubuntu 24.04 restricts unprofiled user namespaces. Keep Chromium's
+          # sandbox enabled and grant only the Playwright binary used here.
+          if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]]; then
+            binary=$(realpath -e "$(node -p "require('playwright').chromium.executablePath()")")
+            [[ "$binary" =~ ^/home/runner/\.cache/ms-playwright/chromium-[0-9]+/chrome-linux64/chrome$ ]]
+            test -x "$binary"
+            command -v apparmor_parser >/dev/null || sudo apt-get install -y apparmor
+            policy=$(mktemp "$RUNNER_TEMP/wubl-chromium.XXXXXX")
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+              "profile wubl-chromium \"$binary\" flags=(unconfined) {" '  userns,' '}' > "$policy"
+            sudo apparmor_parser -r "$policy"
+            trap 'sudo apparmor_parser -R "$policy"' EXIT
+          fi
+          pnpm test:flow
       - name: Check Studio components
         run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error
       - name: Compare event and PCM traces with the frozen reference
@@ -69,7 +87,8 @@ jobs:
         run: |
           pnpm --filter @wubl/studio build
           tar -czf "$RUNNER_TEMP/studio.tar.gz" apps/studio/dist apps/studio/src/generated \
-            packages/{engine,host,nostr,worklet}/src/generated devices/*/dist
+            packages/{engine,host,nostr,worklet}/src/generated devices/*/dist \
+            apps/studio/public/flow-notices.txt flow-guests/dist vendor/flow/web/generated
           echo "digest=$(sha256sum "$RUNNER_TEMP/studio.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -93,6 +112,7 @@ jobs:
       - uses: ./.github/actions/studio-fixture
         with:
           sha256: ${{ needs.test.outputs.digest }}
+      - uses: ./.github/actions/rust-web
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Start a silent 48 kHz audio device for browser playback
         run: &browser-audio |
@@ -118,6 +138,21 @@ jobs:
           pnpm test:static
           node tests/e2e/worker-start.mjs
           node tests/e2e/song-file-address.mjs
+      - name: Check the Studio status and profile assertions
+        run: node --test tests/e2e/headroom.test.mjs tests/e2e/profile-report.test.mjs
+      - name: Validate FLOW admission, mixed graphs, sidechains and authoring
+        env:
+          WUBL_ENGINES: chromium,firefox,webkit
+        run: |
+          node tests/e2e/flow-host.mjs
+          node tests/e2e/flow-processor.mjs
+          node tests/e2e/flow-history.mjs
+          node tests/e2e/flow-studio.mjs
+          node tests/e2e/flow-studio-samples.mjs
+          node tests/e2e/flow-studio-freeze-sender.mjs
+          node tests/e2e/headroom.mjs
+          node tests/e2e/flow-acid.mjs
+          node tests/e2e/flow-authoring.mjs
       - name: Fetch the frozen studio for differential tests
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -136,6 +171,7 @@ jobs:
             > test-results/parity/devices.json
       - name: Compare actions, tool responses and profile upgrades
         run: |
+          node --test tests/parity/actions/bindings.test.mjs
           node tests/parity/actions.mjs --reference=test-results/reference --platform=web
           for browser in chromium firefox; do
             node tests/parity/upgrade.mjs --reference=test-results/reference --platform=web --browser="$browser" \
@@ -235,6 +271,7 @@ jobs:
         run: |
           pnpm exec playwright install --with-deps chromium firefox
           pnpm build:native
+          node scripts/coverage/build.mjs --base=HEAD^1
           pnpm --filter @wubl/nostr test:coverage
           pnpm coverage:web --extended-journeys --require-full --base=HEAD^1
       - name: Install Rust coverage tools
@@ -248,6 +285,7 @@ jobs:
         run: |
           cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
           pnpm coverage:rust --require-full --base=HEAD^1
+          pnpm coverage:guests --base=HEAD^1
           test -s test-results/coverage/rust/wasm-mixer.json
           test -s test-results/coverage/rust/wasm-planner.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -274,7 +312,8 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/rust-web
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Test (wubl conformance, deploy dry run)
         run: pnpm test:tooling
 
@@ -294,10 +333,16 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/rust-web
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:flow
       - name: Versions agree
         run: node scripts/release/check.mjs
       - name: JSR dry run
-        run: deno publish --dry-run
+        run: |
+          node scripts/release/jsr.mjs
+          cd .release/jsr
+          deno publish --dry-run --allow-dirty
       - name: Build, pack and use the npm packages
         run: node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
 

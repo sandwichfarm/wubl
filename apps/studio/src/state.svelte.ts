@@ -16,9 +16,16 @@ import type { ModuleReport } from './audio/reports.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { isNappletAddress, sha256Hex, verifyDevice } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
-import type { AddressCopy, SampleBytes } from './song-file.ts';
+import { saveLocalModule, type LocalModule } from './modules.ts';
+import { MAX_MODULE_BYTES, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { parseLocalKind } from './module-kind.ts';
+import { prepareLocal, type LoadOptions } from './module-bytes.ts';
+import { builtinPin, switchProjection } from './builtin-projection.ts';
+import { processorSource, type ModuleSource } from './audio/module-source.ts';
+import { keepSignedCopies, normalizeAddress } from './audio/signed-devices.ts';
+import { isNappletAddress } from '@wubl/host';
+import { bindSurfaceEdits } from './audio/surface-edits.ts';
+import type { DevicePin } from '@wubl/engine';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -99,7 +106,7 @@ export interface TrackView {
 export const snapTick = (t: number, fine = false) => { const g = fine ? PPQ : TICKS_PER_BAR; return Math.max(0, Math.round(t / g) * g); };
 
 export interface LoadState { phase: 'checking' | 'ok' | 'fail'; msg: string; sub: string; role?: 'instrument' | 'effect' }
-export interface LoadedModule { readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string; /** Arrived as bytes (`sha256:` kind), not by address. */ readonly local?: boolean }
+export interface LoadedModule { readonly pin?: DevicePin; readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string; readonly local?: boolean }
 
 /** What LOAD or the agent learns about a module it tried. */
 export type InstallResult =
@@ -294,7 +301,6 @@ export class Store {
   decisionCount = $state(0);
   /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
   proposalFocus = $state<number | null>(null);
-  private readonly burst = { inst: '', at: 0, start: 0 };
   private taps: number[] = [];
   private recHeld = new Map<string, { slot: number; clip: string; startTick: number; local: number; vel: number }>();
 
@@ -306,20 +312,14 @@ export class Store {
     this.push = new PushConnection(this, BUNDLED_DEVICES, view => { this.pushView = view; });
     this.audioWork = new AudioWork(this);
     this.sound = new SoundWork(this);
-    // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
-    const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
-      const now = performance.now();
-      if (inst !== this.burst.inst || now - this.burst.at > 300) this.burst.start = now;
-      this.burst.inst = inst; this.burst.at = now;
-      this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
-    };
+    bindSurfaceEdits(this.studio, (inst, update, group) => this.editRef(inst, update, group));
     // A groove-only run keeps going while an audio take records, even with no clip left playing.
     this.studio.scheduler.hold = () => this.take !== null;
-    this.studio.onTorusGesture = (instance, before, changes) => {
+    this.studio.onTorusGesture = (instance, before, changes, recordedAt) => {
       if (!this.rec || !changes.length) return;
       const track = this.project.tracks.findIndex(t => t.instrument?.id === instance);
       if (track < 0) return;
-      const frame = this.audibleFrame();
+      const frame = recordedAt ?? this.audibleFrame();
       const scheduler = this.studio.scheduler;
       const tick = scheduler.tickAtFrame(frame);
       const { slot, startTick } = scheduler.trackAt(track, frame);
@@ -333,11 +333,6 @@ export class Store {
       for (const change of changes) events.push({ ...change, id: newId('gesture'), tick: at });
       events.sort((a, b) => a.tick - b.tick);
       this.setClip(track, slot, { ...clip, torus: { ...pattern, events } }, 'torus:take:' + clip.id + ':' + startTick);
-    };
-    this.studio.onSurfaceState = (inst, state) => surfaceEdit(inst, (d) => ({ ...d, state }));
-    this.studio.onSurfaceParam = (inst, id, v) => {
-      surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
-      this.studio.scheduler.param(inst, id, v);
     };
     this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     const nativeNotes = new HeldNotes<number>(this);
@@ -841,7 +836,8 @@ export class Store {
    * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
    * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
    */
-  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[]; refusedCopies?: ReadonlyMap<string, string> }> {
+    const refusedCopies = parts.addresses && await keepSignedCopies(p, parts.addresses);
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
     for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
@@ -852,13 +848,7 @@ export class Store {
       const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
       if (!r.ok) refused.push(r.reason);
     }
-    for (const [address, c] of parts.addresses ?? []) {
-      // A copy that does not verify never replaces a kept one (it is kept only when there is none, so the module
-      // can say why it was refused); it is verified again before it is ever mounted or saved.
-      const ok = await verifyDevice(address, c).then(() => true, () => false);
-      if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
-    }
-    return { refused };
+    return refusedCopies?.size ? { refused, refusedCopies } : { refused };
   }
 
   undo(): void { this.goto(this.edits.past - 1); }
@@ -1392,11 +1382,18 @@ export class Store {
 
   // ---------------------------------------------------------------- modules
 
-  /** Add a bundled module: an instrument to `track` (the selected one), an effect to `track` or the selected chain (a bus selected in MIX). */
-  addDevice(kind: string, track?: number): void {
+  readonly builtinPin = builtinPin;
+
+  setProjection(id: string, projection: DevicePin['projection']) {
+    return switchProjection(this, id, projection);
+  }
+
+  /** Add a bundled instrument to a track or an effect to the selected chain. */
+  addDevice(kind: string, track?: number, projection: DevicePin['projection'] = 'iframe'): void {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
-    if (!bundled) return;
-    this.placeModule({ id: newId(kind), kind, params: {} }, bundled.role, track);
+    const pin = this.builtinPin(kind, projection);
+    if (!bundled || !pin) return;
+    this.placeModule({ id: newId(kind), kind, pin, params: {} }, bundled.role, track);
   }
 
   private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = role === 'effect' ? this.chain : this.track): void {
@@ -1414,7 +1411,7 @@ export class Store {
       if (t.effects.length >= TRACK_FX) return { ...t, effects: [...t.effects.slice(0, TRACK_FX - 1), ref] };
       return { ...t, effects: [...t.effects, ref] };
     }, { devices: true });
-    this.deviceSlot = role === 'instrument' ? 0 : Math.min(2, this.selectedTrack.effects.length);
+    this.deviceSlot = role === 'instrument' ? 0 : Math.min(TRACK_FX, this.selectedTrack.effects.length);
     this.page = 0;
   }
 
@@ -1434,9 +1431,9 @@ export class Store {
     }
     const role = r.hello.role;
     const title = r.hello.name || r.title;
-    this.placeModule({ id: newId('mod'), kind: a, params: {} }, role);
+    this.placeModule({ id: newId('mod'), kind: a, pin: r.pin, params: {} }, role);
     this.load = { phase: 'ok', msg: `${title} · ${role}`, sub: `put on ${this.selectedTrack.name} · ${r.hello.params.length} params${r.hello.surface ? ' · has a surface' : ''}`, role };
-    this.remember({ address: a, title, role, color: r.hello.color });
+    this.remember({ address: a, title, role, pin: r.pin, color: r.hello.color });
     return true;
   }
 
@@ -1444,28 +1441,26 @@ export class Store {
    * LOAD for bytes in hand: a module the agent wrote or a connected one handed over. Same quarantine as an
    * address, and it is also played once; only then are the bytes kept (content addressed) and the module placed.
    */
-  async loadBytes(html: string, opts: { title?: string; track?: number; place?: boolean; source?: string; parent?: string; note?: string } = {}): Promise<InstallResult> {
-    if (typeof html !== 'string' || !html.trim()) return { ok: false, reason: 'no module bytes', compatible: false };
-    if (html.length > 8 * 1024 * 1024) return { ok: false, reason: 'module is larger than 8 MiB', compatible: false };
-    const hash = await sha256Hex(html);
-    const kind = `${LOCAL_PREFIX}${hash}`;
-    const title = opts.title?.trim() || 'module';
+  async loadBytes(bytes: string | Uint8Array, opts: LoadOptions = {}): Promise<InstallResult> {
+    const source = prepareLocal(bytes, opts, MAX_MODULE_BYTES);
+    if (typeof source === 'string') return { ok: false, reason: source, compatible: false };
+    const { address: kind, title, hash: _hash, ...payload } = source;
     this.load = { phase: 'checking', msg: 'checking', sub: 'starting · waiting for handshake · playing it once' };
-    const r = await this.studio.probeSource({ address: kind, html, title, hash }, { exercise: true });
+    const r = await this.studio.probeSource(source, { exercise: true });
     if (!r.ok) {
       const close = r.hello ? `wubl module, ${r.reason}` : 'not a wubl module';
       this.load = { phase: 'fail', msg: say(close), sub: say(r.reason) };
       return { ok: false, reason: r.reason, compatible: !!r.hello };
     }
     // Kept only once it passed, and before it is placed (mounting reads it from the store).
-    await saveLocalModule(kind, { html, title: r.hello.name || title, at: Date.now(), ...(opts.source !== undefined ? { source: opts.source } : {}), ...(opts.parent && opts.parent !== kind ? { parent: opts.parent } : {}), ...(opts.note ? { note: opts.note } : {}) });
+    await saveLocalModule(kind, { ...payload, title: r.hello.name || title, at: Date.now(), ...(opts.sourceFormat ? { sourceFormat: opts.sourceFormat } : {}), ...(opts.source !== undefined ? { source: opts.source } : {}), ...(opts.parent && opts.parent !== kind ? { parent: opts.parent } : {}), ...(opts.note ? { note: opts.note } : {}) });
     const role = r.hello.role;
     const name = r.hello.name || title;
     const track = opts.track ?? this.track;
     this.remember({ address: kind, title: name, role, color: r.hello.color, local: true }, opts.parent);
     if (opts.place !== false) {
       if (opts.track !== undefined) this.pick(track);
-      this.placeModule({ id: newId('mod'), kind, params: {} }, role, track);
+      this.placeModule({ id: newId('mod'), kind, pin: r.pin, params: {} }, role, track);
     }
     this.load = { phase: 'ok', msg: `${name} · ${role}`, sub: `${opts.place !== false ? `put on ${this.project.tracks[track]?.name ?? track + 1} · ` : ''}${r.hello.params.length} params`, role };
     return { ok: true, kind, title: name, role, track, peak: r.peak, params: r.hello.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max })) };
@@ -1473,10 +1468,16 @@ export class Store {
 
   /** Add a module to the LOAD list. */
   private remember(m: LoadedModule, replaces?: string): void {
-    if (this.loaded.some((x) => x.address === m.address)) return;
-    // A new version goes right after the one it was patched from (older versions stay: tracks may still use them).
-    const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
-    this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
+    const index = this.loaded.findIndex(x => x.address === m.address);
+    if (index >= 0) {
+      // Explicit LOAD refreshes the library row. Existing projects keep their own pins.
+      if (!m.pin?.eventId) return;
+      this.loaded = this.loaded.with(index, m);
+    } else {
+      // Keep local versions next to the one they were patched from.
+      const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
+      this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
+    }
     localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
   }
 
@@ -1490,6 +1491,7 @@ export class Store {
     for (const c of allChains(this.project)) for (const d of [c.instrument, ...c.effects]) if (d && d.kind === from && (!instanceId || d.id === instanceId)) ids.push(d.id);
     const dropped = new Set<string>();
     if (!ids.length) return { swapped: 0, dropped: [] };
+    const pin = parseLocalKind(to) ?? builtinPin(to) ?? this.loaded.find(m => m.address === to)?.pin;
     this.edit((p) => ids.reduce((q, id) => editModule(q, id, (d) => {
       const kept: Record<string, number> = {};
       for (const [k, v] of Object.entries(d.params)) {
@@ -1497,29 +1499,25 @@ export class Store {
         if (!spec) { dropped.add(k); continue; }
         kept[k] = Math.max(spec.min, Math.min(spec.max, v));
       }
-      return { ...d, kind: to, params: kept };
+      return { ...d, kind: to, pin, params: kept };
     }), p), { devices: true });
     return { swapped: ids.length, dropped: [...dropped] };
   }
 
   /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
-  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string; dTag?: string } | null> {
-    const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
-    if (bundled) return { address: kind, html: bundled.html, title: bundled.title, hash: bundled.hash };
-    if (isLocalKind(kind)) {
-      const m = await loadLocalModule(kind);
-      return m ? { address: kind, html: m.html, title: m.title, hash: kind.slice(LOCAL_PREFIX.length) } : null;
+  async moduleBytes(kind: string, pin?: DevicePin | null): Promise<ModuleSource | null> {
+    if (pin === undefined && isNappletAddress(kind)) {
+      const address = normalizeAddress(kind);
+      pin = this.loaded.find(m => m.address === address)?.pin;
     }
-    if (isNappletAddress(kind)) {
-      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash, dTag: r.dTag }; } catch { return null; }
-    }
-    return null;
+    try { return await processorSource(kind, (...args) => this.studio.resolveAddress(...args), pin); }
+    catch { return null; }
   }
 
   /** Compatibility with older callers: the role is detected, never chosen. */
   async addAddress(address: string, _role?: 'instrument' | 'effect'): Promise<void> { await this.loadAddress(address); }
 
-  addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
+  addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, pin: m.pin ?? parseLocalKind(m.address), params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
     if (this.frozenGuard(track)) return;
@@ -1534,9 +1532,10 @@ export class Store {
     this.deviceSlot = 0;
   }
 
-  private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
-    if (this.frozenModule(instanceId)) return;
+  private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): boolean {
+    if (this.frozenModule(instanceId)) return false;
     this.edit((p) => editModule(p, instanceId, fn), { coalesce });
+    return true;
   }
 
   setParam(instanceId: string, id: string, value: number): void {
@@ -1892,7 +1891,7 @@ export class Store {
     const loaded = this.loaded.find((m) => m.address === kind);
     const role = bundled?.role ?? loaded?.role;
     if (!role) return;
-    const ref = { id: newId(bundled ? kind : 'mod'), kind, params: {} };
+    const ref = { id: newId(bundled ? kind : 'mod'), kind, pin: builtinPin(kind) ?? parseLocalKind(kind) ?? loaded?.pin, params: {} };
     if (!this.restructure(insertModule(this.project, ref, role, to))) return;
     this.pick(to.track);
     this.selectModule(role === 'instrument' ? 0 : (chainEffects(this.project, to.track) ?? []).findIndex((e) => e.id === ref.id) + 1);

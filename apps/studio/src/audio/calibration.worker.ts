@@ -1,4 +1,5 @@
-// A real four-voice patch and a stereo effect send/return. Run entirely off the audio and UI threads.
+// A four-voice patch and a local transferable round trip, off the audio and UI threads.
+// This proxy excludes port queues, security validation, guest execution and actual mixer delivery.
 import { referencePatch } from '@wubl/device-poly/calibration';
 
 self.onmessage = ({ data: { sampleRate, frames } }) => {
@@ -14,9 +15,10 @@ self.onmessage = ({ data: { sampleRate, frames } }) => {
   };
   measure(patch.render, 40);
   const poly = measure(patch.render, 120);
+  let input = new Float32Array(frames * 2);
   const transport = measure(() => {
-    const sent = structuredClone({ type: 'render', t0: patch.frame, frames, events: [], input: patch.pcm });
-    structuredClone({ type: 'block', t0: sent.t0, frames, pcm: sent.input });
+    const sent = structuredClone({ type: 'render', t0: patch.frame, frames, events: [], input }, { transfer: [input.buffer] });
+    input = structuredClone({ type: 'block', t0: sent.t0, frames, pcm: sent.input }, { transfer: [sent.input.buffer] }).pcm;
   }, 40);
   self.postMessage({ poly, transport });
 };

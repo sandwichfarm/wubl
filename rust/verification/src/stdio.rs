@@ -1,4 +1,4 @@
-use crate::{parse_event, publication, unavailable};
+use crate::{Binding, parse_event, unavailable, web_publication};
 use kehto_nip::{PublicationText, ResolveNappletOptions, resolve_napplet_with_text};
 use serde::Serialize;
 use serde_json::json;
@@ -28,16 +28,24 @@ fn read_blob(input: &mut impl BufRead) -> io::Result<Vec<u8>> {
 pub fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
     let mut wire = String::new();
     input.read_line(&mut wire)?;
-    let result = parse_event(&wire).and_then(|event| {
-        let options = ResolveNappletOptions::new(&event, |hash, servers| {
-            send(&mut output, json!({ "get": hash, "servers": servers }))
-                .and_then(|()| read_blob(&mut input))
-                .map_err(|err| unavailable(err.to_string()))
-        });
-        resolve_napplet_with_text(options, PublicationText::Web)
+    let mut request = |hash: &str, servers: &[String]| {
+        send(&mut output, json!({ "get": hash, "servers": servers }))
+            .and_then(|()| read_blob(&mut input))
+            .map_err(|err| unavailable(err.to_string()))
+    };
+    let result = parse_event(&wire).and_then(|event| match Binding::select(&event)? {
+        Binding::Web { flow } => {
+            let options = ResolveNappletOptions::new(&event, &mut request);
+            let artifact = resolve_napplet_with_text(options, PublicationText::Web)?;
+            Ok(json!(web_publication(&artifact, flow)?))
+        }
+        Binding::Wasm(file) => {
+            let bytes = request(file.hash, std::slice::from_ref(file.url))?;
+            Ok(json!(file.verify(&bytes)?))
+        }
     });
     match result {
-        Ok(verified) => send(&mut output, publication(&verified)),
+        Ok(value) => send(&mut output, value),
         Err(err) => send(&mut output, json!({ "error": err.message })),
     }
 }

@@ -205,3 +205,54 @@ fn incomplete_output_never_reports_a_successful_transfer() {
         assert!(wubl_verification::serve(wire.as_slice(), &mut partial[..]).is_err());
     }
 }
+
+#[test]
+fn signed_flow_fixtures_bind_bytes_to_one_projection() {
+    #[derive(Deserialize)]
+    struct Case {
+        name: String,
+        event: NostrEvent,
+        bytes: Option<Vec<u8>>,
+        error: Option<String>,
+    }
+    let cases: Vec<Case> = serde_json::from_str(include_str!("flow-publications.json")).unwrap();
+    for case in cases {
+        let hash = case.event.tags.iter().find(|t| t[0] == "x").map(|t| &t[1]);
+        let blobs: Vec<_> = case
+            .bytes
+            .map(|bytes| Blob {
+                bytes,
+                sha256: hash.unwrap().clone(),
+            })
+            .into_iter()
+            .collect();
+        let output = run(&input(&case.event, &blobs));
+        assert_eq!(output.len(), blobs.len() + 1, "{}", case.name);
+        let last = output.last().unwrap();
+        if let Some(error) = case.error {
+            assert!(
+                last["error"].as_str().unwrap().contains(&error),
+                "{}",
+                case.name
+            );
+        } else if blobs.is_empty() {
+            assert!(last["error"].is_string(), "{}", case.name);
+        } else {
+            assert_eq!(last["eventId"], case.event.id);
+            assert_eq!(last["hash"], *hash.unwrap());
+            assert_eq!(last["protocol"], "flow");
+            assert_eq!(last["version"], 1);
+            if case.event.kind == 1063 {
+                assert_eq!(last["projection"], "wasm");
+                assert!(last.get("html").is_none());
+                assert_eq!(
+                    output[0]["servers"],
+                    json!(["https://files.invalid/module.wasm"])
+                );
+            } else {
+                assert_eq!(last["projection"], "iframe");
+                assert_eq!(last["html"].as_str().unwrap().as_bytes(), blobs[0].bytes);
+            }
+        }
+    }
+}

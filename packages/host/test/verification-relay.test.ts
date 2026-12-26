@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
-import { isNappletAddress, resolveDevice, verifyDevice } from '../src/resolve.ts';
+import { DeviceUnavailableError, isNappletAddress, resolveDevice, verifyDevice } from '../src/resolve.ts';
 import { installWasmWorker } from './verification-worker-fixture.ts';
 import vectors from '../../../rust/verification/tests/publications.json';
 
@@ -137,4 +137,57 @@ it('uses the newest authentic revision across default relays without signed rela
   vi.stubGlobal('fetch', async () => new Response(bytes));
   expect((await resolveDevice(raw)).event.id).toBe(current.id);
   expect(requests.length).toBeGreaterThan(1);
+});
+
+it('queries a root without a d selector and restores the exact signed revision by id', async () => {
+  const author = generateSecretKey();
+  const version = (created_at: number) => finalizeEvent({
+    kind: 15129, created_at, content: 'Root tone', tags: [['x', expected.hash], ['server', 'https://blobs.invalid'], ['T', 'flow']],
+  }, author);
+  const old = version(1), current = version(2);
+  const raw = nip19.naddrEncode({ kind: 15129, identifier: '', pubkey: current.pubkey });
+  const requests = answer([old, current]);
+  vi.stubGlobal('fetch', async () => new Response(bytes));
+  expect((await resolveDevice(raw, { relays })).eventId).toBe(current.id);
+  const pin = { eventId: old.id, hash: expected.hash, projection: 'iframe', protocol: 'flow' } as const;
+  await expect(resolveDevice(raw, { relays, pin: { ...pin, eventId: 'malformed' } })).rejects.toThrow(/invalid saved pin/);
+  expect((await resolveDevice(raw, { relays, pin })).eventId).toBe(old.id);
+  expect(requests).toEqual([
+    { kinds: [15129], authors: [old.pubkey], limit: 1 }, { ids: [old.id], limit: 1 },
+  ]);
+  const snapshot = finalizeEvent({ ...old, kind: 5129 }, author);
+  const unsafe = nip19.naddrEncode({ kind: 5129, pubkey: old.pubkey, identifier: '' });
+  await expect(verifyDevice(unsafe, { event: snapshot, blobs: new Map() })).rejects.toThrow(/immutable/);
+});
+
+it('rejects invalid coordinates and contradictory event pins before contacting suggested relays', async () => {
+  const requests = answer([event]);
+  const coordinate = (kind: number, identifier: string) => nip19.naddrEncode({ kind, identifier, pubkey: event.pubkey, relays });
+  for (const invalid of [coordinate(35129, ''), coordinate(15129, 'named'), coordinate(42, '')]) {
+    await expect(resolveDevice(invalid, { relays })).rejects.toThrow(/coordinate/);
+  }
+  await expect(resolveDevice(coordinate(1063, ''), { relays })).rejects.toThrow(/immutable/);
+  const immutable = nip19.neventEncode({ id: event.id, relays });
+  const pin = { eventId: '0'.repeat(64), hash: expected.hash, projection: 'iframe', protocol: 'napplet' } as const;
+  await expect(resolveDevice(immutable, { pin, relays })).rejects.toThrow(/saved pin/);
+  expect(requests).toEqual([]);
+});
+
+it('keeps transport failures distinct from a signed policy refusal at the same coordinate', async () => {
+  const author = generateSecretKey();
+  const version = (created_at: number, protocol: string) => finalizeEvent({
+    kind: event.kind, tags: [...event.tags, ['T', protocol]], created_at, content: 'Revision',
+  }, author);
+  const supported = version(1, 'flow'), unsupported = version(2, 'FLOW');
+  const raw = nip19.naddrEncode({ kind: event.kind, identifier: expected.dTag, pubkey: supported.pubkey });
+  const fetch = vi.fn(async () => new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetch);
+  answer([supported, unsupported]);
+  const refused = resolveDevice(raw, { relays });
+  await expect(refused).rejects.toThrow(/unsupported Web protocol/);
+  await expect(refused).rejects.not.toBeInstanceOf(DeviceUnavailableError);
+  expect(fetch).not.toHaveBeenCalled();
+  answer([supported]);
+  await expect(resolveDevice(raw, { relays })).rejects.toBeInstanceOf(DeviceUnavailableError);
+  expect(fetch).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,16 @@
 # @wubl/conformance
 
-Check a built wubl module in headless Chromium. Upstream napplet-conformance checks NIP-5D boot and sandboxing. The device checks open a `wubl.device` flow in a fresh frame, send configuration as signals and request audio with timed pulls. The synchronous harness uses structured cloning and honors explicit buffer transfers. Older modules run unchanged through the SDK's guest-side adapter.
+Run one device suite in headless Chromium under the selected binding.
+
+```sh
+wubl-conformance --flow trim.html --json
+wubl-conformance --flow processor.wasm --json
+wubl-conformance ./historical-module --json
+```
+
+[Standalone FLOW](https://flow.wubl.one/) checks use the real isolated frame or worker and a private session. Use `runConformance(path, { protocol: 'flow' })` in Node. Wasm uses metered execution by default for untrusted files. Set `execution: 'interpreter'` for a reference run. Only applications with a separate, reviewed build registry can supply `applicationPin`. A guest-provided hash or publication signature never grants direct execution.
+
+Historical HTML also runs upstream napplet-conformance for NIP-5D boot and sandboxing. The historical device harness opens a `wubl.device` flow, sends configuration signals and performs timed pulls. Older modules keep their guest-side adapter. The report’s top-level `protocol` identifies the binding independently of the guest’s `transport` field.
 
 ## Install
 
@@ -18,4 +28,4 @@ Docs: https://docs.wubl.one/dev/sdk/testing · every package: https://docs.wubl.
 
 ## Credits
 
-Built on [napplet/napplet](https://github.com/napplet/napplet) (MIT): NIP-5D, the NAPs and the napplet tooling this package wraps. wubl adds its device protocol and defaults on top; upstream does the rest.
+Historical checks use [napplet/napplet](https://github.com/napplet/napplet) (MIT).

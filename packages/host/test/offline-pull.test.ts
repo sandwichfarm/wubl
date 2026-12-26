@@ -1,45 +1,12 @@
 import { fixture, peers } from './device-binding.ts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { WUBL_FLOW } from '@wubl/protocol';
-import { DeviceHost } from '../src/index.ts';
-import { createRuntimeDeviceFlows } from '../src/runtime-device-flows.ts';
-import { bindSinkControl, SinkWorkerCore } from '../src/sink-worker-core.ts';
+import { start } from './sink-placement.ts';
 
 const render = { type: 'render', t0: 24, frames: 1, events: [], bpm: 105, playing: true };
 const offline = { ...render, offline: true };
 const options = { title: 'organ', hash: '8'.repeat(64) };
 const samples = Float32Array.of(0.5, -0.5);
-const ports: MessagePort[] = [];
-
-afterEach(() => {
-  for (const port of ports.splice(0)) port.close();
-});
-
-function attach(port: MessagePort, flows?: ReturnType<typeof createRuntimeDeviceFlows>) {
-  ports.push(port);
-  const core = new SinkWorkerCore((data, transfer = []) => port.postMessage(data, transfer), flows);
-  bindSinkControl(port, core);
-}
-
-function start(place: 'main' | 'sink' | 'combined') {
-  fixture.worker = place === 'combined';
-  const flows = fixture.native = createRuntimeDeviceFlows();
-  fixture.attach.mockImplementation((_, name, port) => {
-    if (name === 'wubl-sink-control') return attach(port, flows);
-    ports.push(port);
-    flows.attach(port);
-  });
-  vi.stubGlobal('Worker', class {
-    constructor() {
-      const pair = new MessageChannel();
-      attach(pair.port2);
-      ports.push(pair.port1);
-      return pair.port1;
-    }
-  });
-  return new DeviceHost(document.createElement('main'), { sinkWorker: place !== 'main', runtimeWorker: fixture.worker });
-}
-
 const placements = ['main', 'sink', 'combined'] as const;
 
 it.each(['sink', 'combined'] as const)('settles queued offline audio and faults without delivering them after cancellation on %s', async place => {

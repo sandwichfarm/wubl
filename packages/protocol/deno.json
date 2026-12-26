@@ -2,7 +2,8 @@
   "name": "@wubl/protocol",
   "version": "0.31.0",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./host": "./src/audio-flow-host.ts"
   },
   "publish": {
     "include": [

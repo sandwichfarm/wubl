@@ -2,6 +2,22 @@
 
 Use one checkout's harness for both builds. Run commands serially, keep the same machine and power mode, and give each experiment its own JSONL file. The comparison runner alternates order and starts a fresh browser or app for each point and horizon. Build desktop packages on the same host as the test. The releases compared in [the placement study](../../../docs/kehto-placement.md) used 32 tracks. Today's default is 64 tracks plus eight returns and the master. At a given module count the mix of instruments and effects can differ. Keep `TRACK_LIMIT=32` in a separate experiment.
 
+## Corrective standalone comparison
+
+Use the [standalone operator](../standalone/README.md) for the frozen application matrix. The [capacity recorder](../standalone/capacity-recorder.md) observes graph progress and the actual consumer in separately staged copies. The commands below also support ordinary, uninstrumented sweeps. Keep those data sets separate.
+
+The matched editing sessions use 64 processors, adaptive scheduling, synthetic live capture and one MIX or ARRANGE request every 250 ms. Immediate waits for admission and arms the recorder. Settled also waits for loading counters to open. After startup, immediate runs 24 s and settled runs 300 s. `setup.setupMs.throughReady` includes the paced edits that precede `deviceWait`. Each switch records its planned and actual dispatch, the command through the next microtask, two animation frames, the active and hidden pane check and the automation round trip. Missed slots remain in the denominator.
+
+`sustained.editor.jsOverBudget` counts every command over 8 ms, including the first MIX switch. Report these violations independently of whether every pane appeared in order. Frame opportunities cannot certify actual display presentation.
+
+Each editing session requests two complete 839,225-frame stereo WAVs. `productMs` ends when Studio returns the drained WAV. The previous `elapsedMs` also includes copying, hashing and scanning. The independent PCM digest follows both timers. Require identical source layouts, exact frame and byte counts, both reference digests and non-silent unclipped data. Use the second export for warm frames per second. The [Acid comparison](../acid-flow/README.md) times a separate in-memory product.
+
+The input sessions compare the same 12 synthetic Poly→Saturate notes after 14 s in both scheduling policies. Preserve the first 2,048 track sample values and the indices of negative zeros for repeatable Float32 hashing. All 24 [archived controls](../../../docs/performance/rust/runs/port-onset.jsonl.gz) agree on the reference hash and both complete WAV exports. For each press and release, compare the effective scheduling target with all clock reports. A second check reads every post-master stereo frame in the 300 ms window. It reverses only this fixture's fixed −36 dB gain before applying the existing attack, hold and release thresholds. Missing quanta, a changed generation or an onset mismatch invalidate the note.
+
+`engineMs` uses the track tap. `outputMs` uses that independently observed master attack with either advancing Web Audio output timestamps or the calibrated native callback start, within-buffer offset and reported delay. Missing or stale clocks, unbounded skew and estimates within their uncertainty stay unavailable. Report all exclusions. These are software results without physical keyboard or speaker measurements.
+
+The staged runs use `process.json` for resource comparisons. For settled editing, compare the full 300 s window and seconds 15–300 separately. The historical process snapshots and their CPU fields described below apply only outside the matrix.
+
 ## Set up
 
 For the Rust port use [the frozen reference](../../parity/engine.md) at

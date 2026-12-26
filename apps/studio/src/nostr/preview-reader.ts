@@ -69,7 +69,7 @@ function song(e: ParsedEvent, d: Item): SongPreview {
   const listed = !tree || tree.files === d.files.length;
   const totals = tree?.files !== undefined && tree.bytes !== undefined ? tree : undefined;
   const modules = listed && !d.files.some(f => f.path === 'addresses.json')
-    ? builtIns + Math.max(links('module'), d.files.filter(f => f.path?.startsWith('modules/') && f.m === 'text/html').length) : undefined;
+    ? builtIns + Math.max(links('module'), d.files.filter(f => f.path?.startsWith('modules/') && (f.m === 'text/html' || f.m === 'application/wasm')).length) : undefined;
   return {
     kind: 'song', bpm: tempo(d), key: facet(d, 'key'), sig: signature(d),
     bars: count(d, 'bars'), tracks: count(d, 'tracks'), clips: count(d, 'clips'), duration: d.duration,

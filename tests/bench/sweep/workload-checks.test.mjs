@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {matchingExports,pathChecks,streamingThroughout} from './workload-checks.mjs';
+import {matchingExports,pathChecks,streamingThroughout,validMatrixExport} from './workload-checks.mjs';
+import { syntheticExport } from '../acid-flow/test-inputs.mjs';
 
 test('requested execution requires observed completions and placement',()=>{
   const request={runtimeWorker:true,sinkWorker:true};
@@ -25,6 +26,16 @@ test('matching export bytes require an unchanged identified source',()=>{
   assert.equal(matchingExports(wav,{sha:other},[hash,hash,hash]),false);
   assert.equal(matchingExports(wav,wav,[hash,hash]),false);
   assert.equal(matchingExports({}, {}, [hash,hash,hash]),false);
+});
+
+test('equal WAV hashes cannot certify a partial render, padding or an ambiguous timer',()=>{
+  const valid = syntheticExport();
+  assert.ok(validMatrixExport(valid));
+  for (const change of [{ complete:false }, { frames:839224 }, { requestedFrames:839226 }, { bytes:3356948 },
+    { productMs:Infinity }, { productMs:-12 }, { digestMs:-1 }, { elapsedMs:100 }, { pcmSha256:'' },
+    { sha:'f'.repeat(64) }, { channels:1 }, { clipped:1 }, { rms:NaN }, { peak:0 }]) {
+    assert.equal(validMatrixExport({ ...valid, ...change }), false);
+  }
 });
 
 test('the configured modules must stay present and streaming through the last observation',()=>{

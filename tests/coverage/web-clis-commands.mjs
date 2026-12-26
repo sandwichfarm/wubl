@@ -19,6 +19,22 @@ export function spawnSync(name, args, options) {
   return spawnNodeSync(process.execPath, fixture(name, args), options);
 }
 
+function webManifest(scenario, dryRun) {
+  const kind = scenario === 'wrong-kind' ? 35128 : 35129;
+  const tags = [['T', 'napplet'], ['d', 'fixture'], ['t', 'music']];
+  if (scenario !== 'untagged') tags.push(['t', 'wubl']);
+  const template = { kind, tags };
+  const signedEvent = { kind, tags, id: 'event-fixture' };
+  const manifest = { item: { target: 'fixture', kind }, artifactHash: 'fixture-hash' };
+  if (scenario === 'signed-mismatch') return { ...manifest, template, signedEvent: { ...signedEvent, kind: 35128 } };
+  if (scenario === 'template-mismatch') return { ...manifest, signedEvent, template: { kind: 35128, tags } };
+  if (scenario === 'missing-topic') return { ...manifest, signedEvent, template: { kind, tags: tags.slice(0, -1) } };
+  if (scenario === 'duplicate-selector') tags.push(['T', 'napplet']);
+  if (scenario === 'flow-selector') tags[0] = ['T', 'flow'];
+  if (scenario === 'malformed-selector') tags[0] = ['T', 'napplet', 'extra'];
+  return dryRun ? { ...manifest, template } : { ...manifest, signedEvent };
+}
+
 function respond([name, ...args]) {
   const scenario = process.env.WUBL_CLI_RESPONSE;
   if (args.includes('--version')) {
@@ -48,11 +64,7 @@ function respond([name, ...args]) {
     return 2;
   }
   const dryRun = args.includes('--dry-run');
-  const tags = [['t', 'music']];
-  if (scenario !== 'untagged') tags.push(['t', 'wubl']);
-  const event = dryRun ? { template: { tags } } : { signedEvent: { tags, id: 'event-fixture' } };
-  const manifest = { item: { target: 'fixture', kind: 35128 }, artifactHash: 'fixture-hash', ...event };
-  const manifests = scenario === 'incomplete' ? [{}] : [manifest];
+  const manifests = scenario === 'incomplete' ? [{}] : [webManifest(scenario, dryRun)];
   console.log(JSON.stringify({ dryRun, manifests }));
   return scenario === 'rejected' ? 6 : 0;
 }
@@ -108,14 +120,21 @@ export async function checkPublishing(command, dir) {
   assert.deepEqual(preflight, [...publication, '--dry-run']);
   assert.ok(!publication.includes('--dry-run'));
   const json = await command([...start, '--dry-run', '--json']);
-  assert.ok(JSON.parse(json.out).dryRun);
+  const report = JSON.parse(json.out);
+  assert.ok(report.dryRun);
+  assert.equal(report.manifests[0].template.kind, 35129);
+  assert.deepEqual(report.manifests[0].template.tags.filter(([key]) => key === 'T'), [['T', 'napplet']]);
   history();
   await refusedDeployments(command, start);
 }
 
 async function refusedDeployments(command, start) {
+  const invalid = [
+    'untagged', 'wrong-kind', 'signed-mismatch', 'template-mismatch', 'missing-topic',
+    'duplicate-selector', 'malformed-selector', 'flow-selector',
+  ];
   for (const [scenario, code, message] of [
-    ['untagged', 1, /refusing to publish/],
+    ...invalid.map(name => [name, 1, /refusing to publish/]),
     ['noise', 1, /diagnostics instead of JSON/],
     ['bad-report', 4, /dry-run failed/],
   ]) {

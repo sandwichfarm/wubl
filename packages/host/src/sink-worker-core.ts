@@ -19,6 +19,13 @@ const LIMIT = 3000;
 /** Present only when the runtime owns both the processor flows and the chain worker. */
 type LocalFlows = Pick<DeviceFlows, 'sendFromHost' | 'send' | 'cancel' | 'control'>;
 
+/** Only the host's private channel can supply the validation disposition.
+ * The legacy or partial result still requires a full check. */
+function stageSamples(samples: unknown, frames: number, validated?: true) {
+  if (validated && samples instanceof Float32Array && samples.length === 2 * frames && ownedBuffer(samples)) return samples;
+  return checkedBlock(samples, frames);
+}
+
 export class SinkWorkerCore {
   private readonly jobs = new Map<number, Job>();
   private readonly waiting = new Set<string>();
@@ -110,11 +117,12 @@ export class SinkWorkerCore {
     } catch (e) { this.finish(job, `send failed: ${String(e)}`); }
   }
   /** The service has already matched one FLOW pull. Its interval must also match this stage. */
-  result(id: number, channel: string, value: unknown) {
+  result(id: number, channel: string, value: unknown, validated?: true) {
     const job = this.jobs.get(id);
     if (!job) return;
+    if (Date.now() >= job.expires) return this.finish(job, 'chain timed out');
     const payload = record(value);
-    let pcm = checkedBlock(payload?.pcm, job.block.frames);
+    let pcm = stageSamples(payload?.pcm, job.block.frames, validated);
     const timing = payload?.ms;
     const stage = job.stages[job.index]!;
     if (stage.channel !== channel || payload?.type !== 'block' || payload.t0 !== job.block.t0
@@ -197,7 +205,7 @@ export function handleSinkMessage(core: SinkWorkerCore, data: HostWorkerMessage)
     case 'callerTimed': core.control(data); break;
     case 'device': core.device(data.channel, data.payload); break;
     case 'mixer': core.attachMixer(data.port, data.transfer); break;
-    case 'result': core.result(data.id, data.channel, data.payload); break;
+    case 'result': core.result(data.id, data.channel, data.payload, data.validated); break;
     case 'failure': core.failure(data.id, data.channel, data.error); break;
     case 'chain': core.start(data.id, data.stages, data.block); break;
     case 'retire': core.retire(data.channel); break;

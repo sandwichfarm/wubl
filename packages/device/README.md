@@ -4,7 +4,46 @@ The wubl device SDK: write a module as a `DeviceDefinition`, run it with `runDev
 
 ## How a module runs
 
-`runDevice` connects to the host's NAP-FLOW binding in the NIP-5D Web projection. It sends metadata and controls as signals and answers each render pull with one block. The core retains sample-accurate event timing and both `f32` and `i16b64` encodings. Write into the supplied output buffer during `render` only. Its backing store can transfer to the host as soon as the callback returns.
+For a shareable module, save this complete document as `half.html`. Paste it into the Workbench HTML editor to try it without installing tools. Opening the file directly in a browser leaves the script inactive. A FLOW host provides `window.flow`, the clock, connections and permissions.
+
+```html
+<!doctype html>
+<title>Half</title>
+<script type="application/flow">
+window.flow.define({
+  profile: 'wubl.audio/1', type: 'hello', protocol: '0.6.0',
+  transport: 'flow', encodings: ['f32'],
+  name: 'Half', role: 'effect', params: [], pages: []
+}, {
+  signal(event) {
+    if (event.type === 'configure') flow.signal({ type: 'ready' })
+    if (event.type === 'state.get') {
+      flow.signal({ type: 'state', id: event.id, state: { params: {}, device: null } })
+    }
+  },
+  process({ count, input, output, meta }) {
+    if (!meta.hasInput) return
+    const source = new Float32Array(input.buffer, input.byteOffset, count * 2)
+    const target = new Float32Array(output.buffer, output.byteOffset, count * 2)
+    for (let i = 0; i < target.length; i++) {
+      target[i] = Math.max(-4, Math.min(4, source[i] * 0.5))
+    }
+  }
+})
+</script>
+```
+
+The effect halves each stereo sample and limits its output to the permitted range. With no input it leaves the zeroed output untouched. The [interactive gain example](https://flow.wubl.one/guide/author.html#complete-gain-document) adds a slider, timed edits and saved settings.
+
+## Reviewed built-ins
+
+The reviewed built-ins import `runDevice` from `@wubl/device/flow`. This entry needs an independent application pin and sends stereo `f32` results over [standalone FLOW](https://flow.wubl.one/). A downloaded script bundle cannot grant itself that permission.
+
+Inside `render(out, offset, frames, context)`, read `context.input` and `context.sidechain` as immutable for this callback. Either may be null. Write only the interleaved stereo range from `offset * 2` to `(offset + frames) * 2` exclusive. Save any needed history in private storage. The native binding uses direct views and can detach the destination as soon as processing returns.
+
+The experimental Saturate worker uses the same effect definition and Studio controls. Its separate `runProcessor` entry has no document or surface. The host checks both builds before launch. A project, signature or HTML declaration cannot select that worker.
+
+The root `@wubl/device` export of `runDevice` keeps the historical Napplet Web binding and negotiates `f32` or `i16b64`. Both runtimes preserve sample-accurate event timing. Write into the supplied output buffer only while `render` is active.
 
 ## Install
 

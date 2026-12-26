@@ -1,4 +1,4 @@
-import { formatParam, runDevice, type ParamSpec, type SurfaceApi } from '@wubl/device';
+import { formatParam, runDevice, type ParamSpec, type SurfaceApi } from '@wubl/device/flow';
 import { definition, meters } from './device.ts';
 
 /**

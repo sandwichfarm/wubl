@@ -161,16 +161,16 @@ const typeText = (t) => t.getText(sf).replace(/\breadonly\s+/g, '').replace(/\s+
 const members = (node) => node.members.filter(ts.isPropertySignature).map((m) => ({ name: m.name.getText(sf), optional: !!m.questionToken, type: typeText(m.type), node: m.type, doc: jsdoc(m) }));
 
 const MESSAGES = [
-  ['Hello', 'hello', 'device → shell', 'When the flow opens, the device sends its name, role, parameters, pages and supported PCM encodings. Direct clients report `transport: "flow"`. The guest adapter stamps `"legacy"`. This optional field is advisory.'],
+  ['Hello', 'hello', 'device → shell', 'Introduce the device once. Standalone FLOW requires `transport: "flow"` and `encodings: ["f32"]`. Historical modules can omit the transport marker. The marker cannot select a binding or grant trust.'],
   ['Configure', 'configure', 'shell → device', 'The shell fixes the sample rate, block size, channel count and the negotiated encoding.'],
   ['Ready', 'ready', 'device → shell', 'The device is configured and can render.'],
-  ['Render', 'render', 'shell → device', 'The pull requests one block. Its `start` and `length` must match `t0` and `frames`.'],
-  ['Block', 'block', 'device → shell', 'The reply carries interleaved stereo PCM in the negotiated encoding. Use the original pull ID and match both `t0` and `frames`.'],
+  ['Render', 'render', 'shell → device', 'Request one interval. Standalone FLOW maps `t0` and `frames` to `start` and `count`. Effect input and sidechain travel as separate stereo planes in the Work data.'],
+  ['Block', 'block', 'device → shell', 'Return interleaved stereo PCM for the original request ID and interval. A standalone Result carries exactly eight bytes per frame in little-endian Float32 format.'],
   ['ParamReport', 'param', 'device → shell', 'The device\'s own surface changed a parameter. The shell owns the value and echoes it back as a `param` event.'],
   ['StateGet', 'state.get', 'shell → device', 'Asks for the device\'s opaque state, for saving a project.'],
   ['State', 'state', 'device → shell', 'Answers `state.get` with the same `id`.'],
   ['StateSet', 'state.set', 'shell → device', 'Restores state the device returned earlier.'],
-  ['SampleLoad', 'sample.load', 'shell → device', 'Supply a sample as a stereo Float32Array before a render uses it.'],
+  ['SampleLoad', 'sample.load', 'shell → device', 'Supply a stereo Float32Array before a render uses it. Standalone FLOW assembles the sample from `sample.chunk` signals and acknowledges each chunk with `sample.ack`.'],
   ['SampleDrop', 'sample.drop', 'shell → device', 'Release a previously loaded sample.'],
   ['ReportMessage', 'report', 'device → shell', 'An optional performance report sent before the block reply.'],
   ['Fault', 'fault', 'device → shell', 'A fatal device-side error. The shell marks the device stopped and mutes its track.'],
@@ -178,12 +178,15 @@ const MESSAGES = [
 const docOfFile = (/^\/\*\*([\s\S]*?)\*\//.exec(protoText)?.[1] ?? '').split('\n').map((l) => l.replace(/^\s*\*\s?/, '')).join('\n').trim();
 const capture = decls.get('ShellToDevice').type.types.find(t =>
   ts.isTypeLiteralNode(t) && members(t).some(m => m.name === 'type' && m.type === "'capture'"));
-const operation = (type) => type === 'render' ? 'flow.pull' : type === 'block' ? 'flow.pull.result' : 'flow.signal';
+const standalone = { hello: 'Ready.description or Signal', render: 'Work', block: 'Result', 'sample.load': 'Signal (sample.chunk)' };
+const historical = { render: 'flow.pull', block: 'flow.pull.result' };
+const messageRow = ([name, type, dir]) =>
+  `| [${code(type)}](#${slug(type)}) | ${dir} | ${standalone[type] ?? 'Signal'} | ${code(historical[type] ?? 'flow.signal')} | ${code(name)} |`;
 const fieldTable = (ms) => `| Field | Type | Required | Meaning |\n|---|---|---|---|\n${ms.map((m) => `| ${code(m.name)} | ${code(cell(m.type))} | ${m.optional ? 'no' : 'yes'} | ${cell(m.doc)} |`).join('\n')}\n`;
-let msgs = fm('Protocol messages', `Every message of the wubl device protocol ${PROTOCOL_VERSION}, with its direction, fields and JSON Schema, generated from packages/protocol.`) +
+let msgs = fm('Protocol messages', `Shared messages in wubl device protocol ${PROTOCOL_VERSION}, with their direction, fields, FLOW operations and JSON Schema, generated from packages/protocol.`) +
   `# Protocol messages\n\n${GENERATED.replace('the source named above', 'packages/protocol/src/index.ts')}\n\n` +
-  `Protocol version **${PROTOCOL_VERSION}** runs over [NAP-FLOW](../protocol/#transport). Signals carry control messages. Each render pull receives one block reply. The Web binding preserves typed arrays in both directions. See [Lifecycle](../protocol/lifecycle.html) for the order.\n\n` +
-  `| Type | Direction | FLOW operation | TypeScript |\n|---|---|---|---|\n${MESSAGES.map(([n, t, dir]) => `| [${code(t)}](#${slug(t)}) | ${dir} | ${code(operation(t))} | ${code(n)} |`).join('\n')}\n| ${code('capture')} | shell → device | ${code(operation('capture'))} | inline in ${code('ShellToDevice')} |\n\n`;
+  `Protocol **${PROTOCOL_VERSION}** defines the device messages below. The [standalone FLOW profile](../protocol/standalone.html) maps them to records for HTML and WebAssembly. It also defines sample credit, surface events, motion and fullscreen signals. Historical modules keep their [NAP-FLOW binding](../protocol/#transport) and [lifecycle](../protocol/lifecycle.html).\n\n` +
+  `| Type | Direction | Standalone FLOW | NAP-FLOW | TypeScript |\n|---|---|---|---|---|\n${MESSAGES.map(messageRow).join('\n')}\n${messageRow(['ShellToDevice', 'capture', 'shell → device'])}\n\n`;
 for (const [name, type, dir, about] of MESSAGES) {
   const node = decls.get(name);
   msgs += `## ${type}\n\n**${dir}** · \`${name}\` · [JSON Schema](/schemas/${type}.schema.json)\n\n${about}\n\n${fieldTable(members(node))}\n`;
@@ -224,7 +227,7 @@ function schemaOf(t) {
     case ts.SyntaxKind.IndexedAccessType: return {};
     case ts.SyntaxKind.TypeReference: {
       const n = t.typeName.getText(sf);
-      if (n === 'Float32Array') return { description: 'Interleaved stereo Float32Array preserved by the Web binding' };
+      if (n === 'Float32Array') return { description: 'Interleaved stereo Float32Array in the device API' };
       if (decls.has(n)) { if (!defs[n]) { defs[n] = true; defs[n] = declSchema(n); } return { $ref: `#/$defs/${n}` }; }
       return {};
     }
@@ -253,9 +256,10 @@ for (const [name, type, dir, about] of schemas) {
   const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', $id: `https://docs.wubl.one/dev/schemas/${type}.schema.json`, title: `wubl ${type} (${dir}), protocol ${PROTOCOL_VERSION}`, description: about.replace(/`/g, ''), ...body, ...(Object.keys(defs).length ? { $defs: { ...defs } } : {}) };
   out(`dev/public/schemas/${type}.schema.json`, JSON.stringify(schema, null, 2) + '\n');
 }
-out('dev/reference/schemas.md', fm('JSON Schemas', `JSON Schema (2020-12) for every wubl device protocol ${PROTOCOL_VERSION} message, generated from the TypeScript source.`) +
+out('dev/reference/schemas.md', fm('JSON Schemas', `JSON Schema (2020-12) for shared wubl device protocol ${PROTOCOL_VERSION} messages, generated from the TypeScript source.`) +
   `# JSON Schemas\n\n${GENERATED.replace('the source named above', 'packages/protocol/src/index.ts')}\n\n` +
-  `One JSON Schema (draft 2020-12) per message, generated from the same TypeScript as the [message reference](./messages.html). The shell's own validator is \`checkHello\` in \`packages/protocol\`, which also checks the rules a schema can't express (unique param ids, pages naming known params, \`min ≤ default ≤ max\`). Schemas allow extra fields, as the protocol does. A JSON Schema describes the application payload. It cannot validate a live Float32Array or correlate a block with its FLOW pull. See [PCM encodings](../protocol/encodings.html).\n\n` +
+  `One JSON Schema (draft 2020-12) per device message, generated from the same TypeScript as the [message reference](./messages.html). Schemas allow extra fields. The shell's \`checkHello\` validator in \`packages/protocol\` also checks unique parameter IDs, page references and parameter ranges.\n\n` +
+  `These schemas cover the application payload after decoding. The [standalone FLOW profile](../protocol/standalone.html) adds the required transport marker, stereo Float32 encoding, record and timing checks, and sample reassembly. See [PCM encodings](../protocol/encodings.html) for historical devices.\n\n` +
   `| Message | Direction | Schema |\n|---|---|---|\n${schemas.map(([, t, dir]) => `| ${code(t)} | ${dir} | [${t}.schema.json](/schemas/${t}.schema.json) |`).join('\n')}\n`);
 
 // ------------------------------------------------------------------ CLI

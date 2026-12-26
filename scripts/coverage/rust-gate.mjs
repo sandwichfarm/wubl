@@ -60,7 +60,7 @@ function needsMapping({ file, testScopes }, mode) {
   return !(mode.startsWith('native-') ? wasmOnly : nativeOnly).has(file);
 }
 
-function checkTarget(result, crates) {
+export function checkTarget(result, crates) {
   const { mode, files } = result;
   assert(crates.length && hit(result.raw?.lines.count) && hit(result.production?.lines.count), 'Empty ' + mode);
   sameMembers(Object.keys(result.crates), crates.map(c => c.name), mode + ' crate list');
@@ -126,7 +126,26 @@ function totals({ count, covered, crates, files }) {
     ({ file, crate, count, covered, missing })) };
 }
 
-function checkLines(label, summary, runs, requireAll = true) {
+// LLVM may drop unreferenced generic functions without leaving a zero counter.
+// Check every added or modified function against the union of real mappings.
+export function checkFunctionMaps({ functions, results, supplemental }, packages) {
+  const files = packages.flatMap(pkg => pkg.files);
+  sameMembers(Object.keys(functions ?? {}), files, 'Rust syntax inventory');
+  const rows = [...results, ...(supplemental?.results ?? [])].flatMap(run => run.files);
+  const missing = [];
+  for (const file of files) {
+    const records = rows.filter(row => row.file === file);
+    if (testModule(file, records[0]?.testScopes)) continue;
+    const spans = records.flatMap(row => row.sourceLines?.mapped ?? []);
+    for (const [start, end] of functions[file]) {
+      assert(hit(start) && hit(end) && end >= start, 'Invalid function span for ' + file);
+      if (!spans.some(([a, b]) => a <= end && b >= start)) missing.push([file, start, end]);
+    }
+  }
+  assert.deepEqual(missing, [], 'New Rust functions without LLVM mapping');
+}
+
+export function checkLines(label, summary, runs, requireAll = true) {
   assert(hit(summary?.count) && hit(summary.covered), 'No production lines measured for ' + label);
   const measured = lineUnion(runs);
   assert.deepEqual(totals(summary), totals(measured), 'Inconsistent source inventory or counts for ' + label);
@@ -147,4 +166,5 @@ export function requireCoverage(report, inventory) {
   checkLines('native', sourceLines.native, native);
   checkLines('studio and worklet Wasm', sourceLines.wasm, studio, false);
   checkLines('Wasm including standalone tests', supplemental.withStudio, [...studio, ...supplemental.results]);
+  checkFunctionMaps(report, inventory);
 }

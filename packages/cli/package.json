@@ -7,6 +7,8 @@
   "bin": { "wubl": "./bin/wubl.mjs" },
   "exports": { ".": "./src/index.ts", "./build": "./src/build.ts" },
   "dependencies": {
+    "@sandwichfarm/flow": "link:../../vendor/flow",
+    "nostr-tools": "^2.26.1",
     "@wubl/conformance": "workspace:*",
     "@wubl/cvm": "workspace:*",
     "@wubl/sdk": "workspace:*",

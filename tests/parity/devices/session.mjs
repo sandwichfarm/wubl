@@ -5,7 +5,7 @@ import { runDevice } from '../../../packages/device/src/index.ts';
 import { PROTOCOL_VERSION, checkHello, checkReport, decodePcm } from '../../../packages/protocol/src/index.ts';
 import { WUBL_FLOW, legacyDeviceApi } from '../../../packages/sdk/src/index.ts';
 import { createFlow } from '../../../packages/shim/src/generated/flow/binding.ts';
-import { renders, samples } from './stimulus.mjs';
+import { controlHash, renders, samples } from './stimulus.mjs';
 
 // The production guest binding takes the final ownership decision. A real
 // structured clone makes premature reuse or detachment visible to both legs.
@@ -117,7 +117,12 @@ function measure(guest, id, definition, encoding, offline) {
     const transfers = session.transferred();
     assert.equal(transfers, guest.transport === 'flow' && encoding === 'f32' ? blocks.pulls : 0);
     const row = { id, role: definition.role, encoding, offline, ...blocks, packets: messages.length, controls: controls.digest('hex') };
-    return { row, transfers };
+    const signals = messages.filter(message => message.type === 'flow.signal').map(message => message.payload);
+    if (encoding === 'f32') {
+      assert(signals[0].encodings.includes('f32'));
+      signals[0] = { ...signals[0], encodings: ['f32'] };
+    }
+    return { row, transfers, common: controlHash(signals) };
   } finally {
     session.dispose();
   }
@@ -131,6 +136,7 @@ export function run(reference, devices) {
   if (transport === 'legacy') runInThisContext(reference, { filename: 'reference-sdk.js' });
   const guest = { transport, runtime: transport === 'legacy' ? globalThis.wubl.runDevice : runDevice };
   const rows = [];
+  const common = [];
   let transfers = 0;
   for (const [id, definition] of devices) {
     for (const [encoding, offline] of [['f32', false], ['f32', true], ['i16b64', true]]) {
@@ -138,11 +144,12 @@ export function run(reference, devices) {
         const result = measure(guest, id, definition, encoding, offline);
         transfers += result.transfers;
         rows.push(result.row);
+        if (encoding === 'f32') common.push({ ...result.row, controls: result.common });
       } catch (cause) {
         throw new Error([transport, id, encoding, offline ? 'offline' : 'live'].join(' '), { cause });
       }
     }
   }
   const referenceSDK = createHash('sha256').update(reference).digest('hex');
-  process.stdout.write(JSON.stringify({ referenceSDK, transfers, rows }));
+  process.stdout.write(JSON.stringify({ referenceSDK, transfers, rows, common }));
 }

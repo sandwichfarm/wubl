@@ -3,6 +3,7 @@
   "version": "0.31.0",
   "exports": {
     ".": "./src/index.ts",
+    "./flow": "./src/flow.ts",
     "./conformance": "./src/conformance.ts",
     "./verify": "./src/verify.ts"
   },

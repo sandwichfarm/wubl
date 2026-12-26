@@ -13,7 +13,7 @@ function artifacts(args, options) {
   return built.trim().split('\n').map(line => JSON.parse(line));
 }
 
-function runtime(env) {
+export function runtime(env) {
   // minicov's build script invokes clang by name, including on macOS.
   const tools = { ...wasmEnvironment(), ...env };
   const compiler = tools.CC_wasm32_unknown_unknown;
@@ -66,7 +66,7 @@ function collect({ temp, tests, env }) {
   return { profiles, snapshots, failure };
 }
 
-function exportProfiles({ temp, out }, mode, modules, profiles) {
+export function exportProfiles({ temp, out }, mode, modules, profiles) {
   const directory = output('rustc', ['+' + toolchain, '--print', 'target-libdir']).trim();
   const llvm = name => join(directory, '..', 'bin', 'llvm-' + name);
   const merged = join(temp, 'wasm.profdata');

@@ -118,11 +118,11 @@ export function installProbe(rings) {
     request(session, render.t0);
     return ret;
   };
-  st.onBlock = function(session, m) {
+  st.onBlock = function(session, m, checked) {
     const job = st.jobs.get(numericJobs ? m.t0 * rings + session.info.track : session.info.track + ':' + m.t0);
     const valid = job && job.stage === session.info.slot && Number(m.frames) === 512;
     const repeated = seen(session, m.t0);
-    const ret = onBlock.call(this, session, m);
+    const ret = onBlock.call(this, session, m, checked);
     if (repeated) duplicate++;
     else if (valid) accept(session, m.t0);
     return ret;

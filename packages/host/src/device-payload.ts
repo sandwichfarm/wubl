@@ -1,4 +1,6 @@
-import { ownedBuffer } from './pcm.ts';
+import { exclusiveRenderInput as handOff, flowPayload } from '@wubl/protocol';
+import { isolateRenderForHost } from '@wubl/protocol/host';
+export { handOff };
 
 export const record = (value: unknown) =>
   value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
@@ -10,29 +12,47 @@ export function validInterval(start: unknown, length: unknown): boolean {
     && Number.isSafeInteger(start) && Number.isSafeInteger(length) && Number.isSafeInteger(start + length);
 }
 
-/** A malformed render must never become an unclocked signal. */
-export function renderInterval(payload: unknown): Interval | null {
+/** A malformed render must never become an unclocked signal. Commit both
+ * fields after all caller property reads, before entering another callback. */
+export function readRenderInterval(payload: unknown, into: Interval): boolean {
   const request = record(payload);
-  if (request?.type !== 'render') return null;
+  if (request?.type !== 'render') return false;
   const { t0, frames } = request;
   if (typeof t0 !== 'number' || typeof frames !== 'number' || !validInterval(t0, frames)) throw new RangeError('invalid render interval');
-  return { t0, frames };
+  into.t0 = t0;
+  into.frames = frames;
+  return true;
 }
 
-function shares(value: unknown, buffer: ArrayBuffer): boolean {
-  if (!value || typeof value !== 'object') return false;
-  if (ArrayBuffer.isView(value)) return value.buffer === buffer;
-  if (value instanceof ArrayBuffer) return value === buffer;
-  if (Array.isArray(value)) return value.some(item => shares(item, buffer));
-  return Object.values(value).some(item => shares(item, buffer));
+/** Commands keep the same kind at classification and at the private post.
+ * Never invoke a discriminator getter that could replace itself. */
+export function commandType(payload: unknown): unknown {
+  const value = record(payload);
+  return value && Object.getOwnPropertyDescriptor(value, 'type')?.value;
 }
 
-/** The caller relinquishes only input. A sidechain or event sharing that storage remains borrowed. */
-export function handOff(payload: unknown): ArrayBuffer | undefined {
-  const render = record(payload);
-  if (render?.type !== 'render') return;
-  const buffer = ownedBuffer(render.input);
-  if (!buffer) return;
-  for (const key in render) if (key !== 'input' && shares(render[key], buffer)) return;
-  return buffer;
+/** These are the only fields the scheduler reads before profile admission.
+ * A getter could replace itself and invalidate the later ownership check. */
+export function stableEnvelope(payload: unknown): boolean {
+  const value = record(payload);
+  return !!value && typeof Object.getOwnPropertyDescriptor(value, 't0')?.value === 'number'
+    && typeof Object.getOwnPropertyDescriptor(value, 'frames')?.value === 'number';
+}
+
+/** Bound every authorized plane before the first private worker hop. A
+ * structured clone of a subarray would otherwise copy the whole backing. */
+export function workerEnvelope(value: unknown, standalone: boolean, move: boolean, interval?: Interval) {
+  if (standalone && interval) {
+    const { t0, frames } = interval;
+    const packet = isolateRenderForHost(value, move);
+    if (packet.payload.t0 !== t0 || packet.payload.frames !== frames) throw new RangeError('inconsistent render interval');
+    return packet;
+  }
+  if (standalone) {
+    const type = commandType(value);
+    if (typeof type !== 'string' || type === 'render') throw new Error('inconsistent device command');
+    return { payload: { ...record(value), type }, transfer: [] };
+  }
+  const buffer = move ? handOff(value) : undefined;
+  return { payload: flowPayload(value), transfer: buffer ? [buffer] : [] };
 }

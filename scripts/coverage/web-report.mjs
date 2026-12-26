@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { createCoverageSummary } from '@vitest/istanbul-lib-coverage';
+import { unmappedChanges } from './source-identity.mjs';
+import { auditCounts, extraCounters } from './web-audit.mjs';
 
 const metrics = ['lines', 'functions', 'branches', 'statements'];
 const source = /^(?:(?:apps\/(?:studio|web)|(?:devices|packages)\/[^/]+)\/src\/(?!generated\/).+\.(?:ts|tsx|js|svelte)|apps\/desktop\/[^/]+\.cjs|packages\/[^/]+\/bin\/[^/]+\.mjs)$/;
@@ -60,19 +62,26 @@ function lineCounts(lines) {
 
 // Vite, Svelte, Node and Vitest do not emit equivalent function or branch trees.
 // Union only exact source-line keys. Keep other denominators specific to their runner.
-function fileSummary(entries, change) {
+function fileSummary(entries, change, identity, file) {
   const hits = new Map();
   const runners = {};
+  const implicitElse = identity ? auditCounts(file, entries, identity.lineCount) : [];
   for (const [name, coverage] of entries) {
     runners[name] = totals(coverage.toSummary());
     for (const [line, count] of Object.entries(coverage.getLineCoverage())) {
       hits.set(Number(line), Math.max(hits.get(Number(line)) ?? 0, count));
     }
   }
+  const unmapped = identity && unmappedChanges(identity, change, hits);
+  const extra = identity ? extraCounters({ file, sha256: identity.sha256, unmapped, entries }) : [];
+  const unmappedChangesAfterAudit = unmapped?.filter(line => !extra.some(hit => hit.runner && hit.line === line));
+  for (const hit of extra) hits.set(hit.line, hit.count);
   const lines = [...hits.entries()].sort(([a], [b]) => a - b);
   const added = lines.filter(([line]) => change === 'new' || change?.has(line));
   return {
     lines: lineCounts(lines), changedLines: lineCounts(added),
+    unmappedChanges: unmappedChangesAfterAudit, extraCounters: extra,
+    ...(implicitElse.length ? { implicitElse } : {}),
     missed: lines.filter(([, count]) => !count).map(([line]) => line),
     missedChanged: added.filter(([, count]) => !count).map(([line]) => line),
     status: change === 'new' ? 'new' : change ? 'modified' : 'unchanged',
@@ -89,13 +98,20 @@ function sum(files, metric) {
   return result;
 }
 
+const areaOwner = file => file.startsWith('apps/desktop/') ? 'desktop' : 'web';
+
+export function scopedLines(report, scope) {
+  const rows = Object.entries(report.files).filter(([file]) => areaOwner(file) === scope).map(([, row]) => row);
+  return { ...sum(rows, 'lines'), addedLines: sum(rows, 'changedLines') };
+}
+
 // Linux CI measures the packaged host in a separate job. Keep every line in
 // the published report and assign each source file to exactly one job.
 export function uncoveredLines(report, scope, { onlyChanges = false } = {}) {
   if (!['all', 'desktop', 'web'].includes(scope)) throw Error('Unknown coverage scope ' + scope);
   const missing = [];
   for (const [file, row] of Object.entries(report.files)) {
-    const owner = file.startsWith('apps/desktop/') ? 'desktop' : 'web';
+    const owner = areaOwner(file);
     if (scope !== 'all' && scope !== owner) continue;
     const lines = onlyChanges ? row.missedChanged : row.missed;
     if (lines.length) missing.push(file + ' ' + lines.join(', '));
@@ -123,7 +139,7 @@ function areas(files) {
   }));
 }
 
-export function summary({ root, sources, changes, base, head }, maps) {
+export function summary({ root, sources, changes, base, head, identity }, maps) {
   const files = {};
   const runners = {};
   const bySource = new Map(Array.from(sources, file => [file, []]));
@@ -138,7 +154,7 @@ export function summary({ root, sources, changes, base, head }, maps) {
   for (const [file, entries] of bySource) {
     const path = relative(root, file).split(sep).join('/');
     if (!entries.length) unmapped.push(path);
-    files[path] = fileSummary(entries, changes.get(file));
+    files[path] = fileSummary(entries, changes.get(file), identity?.files[path], file);
   }
   const all = Object.values(files);
   const lines = {
@@ -147,7 +163,7 @@ export function summary({ root, sources, changes, base, head }, maps) {
     newFiles: sum(all.filter(file => file.status === 'new'), 'lines'),
     changedLines: sum(all, 'changedLines'),
   };
-  return { head, base, sourceFiles: all.length, unmapped, lines, runners, areas: areas(files), files };
+  return { head, base, identity, sourceFiles: all.length, unmapped, lines, runners, areas: areas(files), files };
 }
 
 const fraction = ({ covered, total }) => total ? covered + '/' + total + ' (' + (100 * covered / total).toFixed(2) + '%)' : '—';
@@ -190,6 +206,7 @@ export function markdown(report) {
       ? 'Node covers desktop host tests and offline CLI commands, including their TypeScript sources.'
       : 'Node covers desktop host tests and both CLI help commands.',
     report.runners.fixtures ? 'The fixtures row uses the dedicated e2e-mode bundle with its own source maps.' : '',
+    report.runners.quickjs ? 'The quickjs row measures the embedded SINE example in a strict worker. The original and diagnostic runs returned identical state and stereo samples.' : '',
     report.runners.torusLifecycle ? 'The torusLifecycle row measures React mount, teardown and remount in Chromium. A second page blocks WebAssembly compilation. The fixture uses Vite’s TSX transform to align source positions with Vitest.' : '',
     report.runners.views ? 'The views row tests isolated settings controls, a pane toolbar, pending signer prompts and both ranges of the Prism bar.' : '',
     report.electron ? 'Electron uses a hidden package and the simulated audio clock. File bytes match the source checkout.' : '',
@@ -217,6 +234,12 @@ export function markdown(report) {
     report.chromium ? 'The inventory covers production TS, TSX, JS and Svelte in Studio, Web, devices and packages, desktop CommonJS and CLI entry points.'
       : 'This report covers desktop CommonJS and CLI entry points.',
     'Generated bindings and third-party code sit outside the inventory. See summary.json for individual files and uncovered lines.',
+    ...report.identity ? [
+      'Inventory SHA-256 ' + report.identity.sha256 + '.',
+      'Added lines without statement counters receive a separate source audit. The extraCounters entries identify executable starts and their exact expression counters.',
+      'The implicitElse entries flag negative residuals on synthetic branches without any original source location. These cannot contribute line hits.',
+      'Each file lists remaining physical additions without a counter under `unmappedChanges`. This includes comments and type declarations.',
+    ] : [],
     '',
     'Unmapped files ' + report.unmapped.length + ' of ' + report.sourceFiles + '.',
     '',

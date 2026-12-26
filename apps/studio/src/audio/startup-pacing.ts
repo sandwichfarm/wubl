@@ -24,7 +24,7 @@ export class StartupPacing {
   private readonly window: StartupWindow;
   private ticket = 0;
 
-  constructor(block: number, private readonly load: Delivery, private readonly live: LiveDispatch) {
+  constructor(private readonly block: number, private readonly load: Delivery, private readonly live: LiveDispatch) {
     this.window = new StartupWindow(block);
   }
 
@@ -55,7 +55,11 @@ export class StartupPacing {
 
   private fill(song: Transport, frame: number, target: number, restart?: number) {
     this.cancelWakeup();
-    const end = this.window.limit(song.frontier, frame, target, performance.now(), this.load.inFlightSince(this.first));
+    // Unfinished stopped audition still occupies the same guest queues after Play.
+    // Always dispatch the first note now. Only later waves can wait for that work.
+    const active = this.load.inFlightSince(this.first, frame);
+    const limit = this.window.limit(song.frontier, frame, target, performance.now(), active);
+    const end = song.frontier === this.first ? Math.max(limit, Math.min(target, this.first + this.block)) : limit;
     this.live.pump(frame, end, restart);
     if (song.frontier < target && end < target) this.waitForRoom(song, frame, target, restart);
   }
@@ -64,7 +68,7 @@ export class StartupPacing {
     const ticket = this.ticket;
     const held = song.frontier;
     const wake = () => {
-      if (!this.window.has_room(held, this.load.inFlightSince(this.first))) return;
+      if (!this.window.has_room(held, this.load.inFlightSince(this.first, frame))) return;
       this.load.afterDelivery = undefined;
       // Finish the current reply, including all its bus and capture readers,
       // before dispatching more work. A newer clock supersedes this target.

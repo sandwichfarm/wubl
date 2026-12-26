@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { B, SR, checkDevice, harness } from '../src/conformance.ts';
+import { B, SR, checkDevice, harness, runChecks } from '../src/conformance.ts';
 import { PROTOCOL_VERSION, SamplePlayer, type DeviceDefinition, type DeviceEvent } from '../src/index.ts';
 import { DeviceSession, timeToSilence } from '../src/verify.ts';
 
@@ -146,4 +146,30 @@ it('records processor faults per check without losing a successful handshake', (
     ok:false, detail:'expected exactly one block reply, got fault',
   });
   expect(result.checks.at(-1)).toMatchObject({ ok:false, detail:expect.stringContaining('got fault') });
+});
+
+
+it('runs the same suite across asynchronous sessions and disposes each instance', async () => {
+  const close = vi.fn();
+  const factory = vi.fn(async () => {
+    const { out, send } = harness(sampler);
+    return { out, send: async (message: unknown) => send(message), dispose: close };
+  });
+  const result = await runChecks(sampler, factory);
+  expect(result.checks.map(check => check.name)).toEqual(checkDevice(sampler).checks.map(check => check.name));
+  expect(result.checks.filter(check => !check.ok)).toEqual([]);
+  expect(close).toHaveBeenCalledTimes(factory.mock.calls.length);
+});
+
+it('reports rejected work and continues independent scenarios on fresh sessions', async () => {
+  const close = vi.fn();
+  const factory = vi.fn(async () => {
+    const { out } = harness(duck);
+    return { out, send: async () => { throw new Error('Processor retired'); }, dispose: close };
+  });
+  const result = await runChecks(duck, factory);
+  expect(result.ok).toBe(false);
+  expect(result.checks.filter(check => check.detail === 'Processor retired').length).toBeGreaterThan(1);
+  expect(result.checks[0]).toMatchObject({ ok: true });
+  expect(close).toHaveBeenCalledTimes(factory.mock.calls.length);
 });

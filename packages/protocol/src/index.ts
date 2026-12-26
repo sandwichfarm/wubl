@@ -1,7 +1,7 @@
 /**
- * wubl device protocol v0.6 over NAP-FLOW. The shell opens the flow.
+ * wubl device protocol v0.6 over standalone FLOW or historical NAP-FLOW.
  * The device sends `hello`, the shell sends `configure` and the device replies `ready`.
- * Each `render` pull gets one `block`. Signals carry the other messages.
+ * Each `render` request gets one `block`. Signals carry the other messages.
  * Every event time is an absolute sample frame on the shell's clock.
  *
  * 0.2 (backward compatible with 0.1 devices): `hello.noteFx` declares per-note
@@ -44,6 +44,17 @@
 import { helloFields } from './render-capabilities.ts';
 export { OFFLINE_BLOCK_FRAMES, MAX_OFFLINE_BLOCKS } from './render-capabilities.ts';
 export { WUBL_FLOW, flowPayload, type FlowValue } from './flow.ts';
+export { AUDIO_PROFILE, encodeAudioWork, decodeAudioWork, writeAudioResult, decodeAudioResult } from './audio-flow.ts';
+export { exclusiveRenderInput, ownedPcm } from './audio-flow-spans.ts';
+export { encodeNativeAudioWork, decodeNativeAudioWork, decodeNativeAudioResult } from './audio-flow-native.ts';
+export { decodeAudioReport } from './audio-flow-reports.ts';
+export { encodeShellSignal, decodeDeviceSignal, encodeDeviceSignal, isFlowParamBatch } from './audio-flow-signals.ts';
+export type { FlowFullscreenInput, FlowFullscreenRequest, FlowParamBatch } from './audio-flow-signals.ts';
+export { SampleSender, ShellSignalReceiver } from './audio-flow-samples.ts';
+export {
+  isFlowSurfaceOutput, type FlowMotionInput, type FlowMotionRequest, type FlowSurfaceDraw,
+  type FlowSurfaceEvent, type FlowSurfaceInput, type FlowSurfaceOutput,
+} from './audio-flow-surface.ts';
 
 export const PROTOCOL_VERSION = '0.6.0';
 

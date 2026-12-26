@@ -36,7 +36,7 @@ Status: **MVP**. The web studio runs in Chromium-based browsers. Firefox and Saf
   - [`torus`](devices/torus/README.md), a playable 3D spatial synth;
   - [physically modelled instruments](docs/instruments/README.md) (`piano`, `bow`, `brass`, `breath`, `gut`, `skin`), which play no samples;
   - 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)).
-- **Modules from anywhere.** Paste a module's address in the browser and press **LOAD**. wubl checks it first and puts it where it belongs. Each module runs in its own sandboxed frame.
+- **Modules from anywhere.** Paste a module's address in the browser and press **LOAD**. wubl checks it first and puts it where it belongs. Each module runs in an isolated frame or a supervised WebAssembly worker.
 - **Audio.** Import samples, slice them into STEPS, stretch them to the song tempo, record takes and bounce clips to audio. See [docs/audio.md](docs/audio.md).
 - **One file per song.** A `.wubl.zip` carries the song, its samples, copies of modules loaded by address, and its agent conversations.
 - **Boot straight into it.** Besides the web studio and the desktop app, wubl builds as a bootable live image for 64-bit PCs. It loads into memory, lets go of the USB stick and runs full screen. See [iso/README.md](iso/README.md).
@@ -94,7 +94,11 @@ pnpm install --frozen-lockfile
 pnpm dev            # builds Rust and the modules, then serves http://localhost:4317
 ```
 
+The installer fetches the exact [FLOW source](https://github.com/sandwichfarm/flow) commit in [`vendor/flow.json`](vendor/flow.json). `pnpm generate` builds the Rust engine, FLOW runtime, compiled guest variants and HTML registry. See the [source pin and offline build notes](vendor/README.md) and [historical Napplet pins](scripts/flow/README.md).
+
 Run `pnpm build` for the self-contained studio in `apps/studio/dist`. A static host can serve it at the root or a subdirectory. Serve `.wasm` as `application/wasm`. The browser does the work locally.
+
+The [disconnected reload check](tests/e2e/flow-studio.mjs) saves previously requested assets in a disposable browser cache, closes the static host and reloads a mixed project. Studio needs a local copy of its assets to reopen offline. The test supplies that cache. Studio itself does not install a service worker.
 
 For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
@@ -111,23 +115,30 @@ pnpm slop           # what your change adds, held to AGENTS.md; also runs before
 pnpm test:push      # all three Push models, sampler, MIDI ports and displays in Chromium
 pnpm test:e2e       # headless studio journeys and static hosting checks
 pnpm test:tooling   # conformance on built modules + a dry-run deploy
-pnpm wubl check acid
+pnpm wubl check --flow tests/tooling/fixtures/gain.html --json
 ```
 
 ## How it works
 
-The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. During playback the host requests one `render` per 512-frame block. Its adaptive lead starts at 40 ms and can range from 20 to 150 ms. Each module runs in a sandboxed NIP-5D Web frame. It answers each [NAP-FLOW pull](site/dev/protocol/index.md#transport) with one PCM block for that interval. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
+The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. The adaptive lead starts at 40 ms. During playback the host requests 512 frames at a time. Effects receive the previous stage’s samples, and the mixer plays each result at its scheduled frame.
+
+The 50 built-ins use [standalone FLOW](https://flow.wubl.one/) with Wubl’s [`wubl.audio/1` profile](site/dev/protocol/standalone.md). Acid and Saturate also have compiled WebAssembly versions. Each project pins its choice. Historical Napplet modules keep their original binding. See [architecture](docs/01-architecture.md) for isolation and compatibility.
+
+Studio routes timed renders through [workspace packages](docs/01-architecture.md#package-boundaries). The host can transfer a whole buffer to its last reader. Fan-out, recovery and peak validation keep the snapshots they need. The same project can combine HTML and compiled guests without exposing a guest's private memory. The [application benchmark](tests/bench/standalone/README.md) checks these paths against the original INC engine and the earlier standalone build.
 
 ## Build a module
 
-Build a `DeviceDefinition` with the DSP blocks in `@wubl/device` and call `runDevice`. The studio supplies the binding, so modules work offline without a signer or network access. The [device template](skills/build-device) and [direct Web example](site/dev/protocol/index.md#implementing-a-device-without-the-sdk) both run through `wubl check`.
+Open **BENCH › + FLOW** in Studio. Edit the included instrument or paste the [single-file gain effect](tests/tooling/fixtures/gain.html). Choose **AUDITION**, then **ADD TO TRACK**. The [Workbench guide](docs/module-workbench.md) covers editing, comparing and forking a module offline.
+
+From a checkout with the dependencies installed, check the same file in headless Chromium.
 
 ```bash
-npm install -g @wubl.one/cli
-wubl check ./my-module    # any module directory
+pnpm build:flow
+pnpm exec playwright install chromium
+pnpm wubl check --flow tests/tooling/fixtures/gain.html
 ```
 
-The module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`, `cli`) is published as `@wubl/*` on [JSR](https://jsr.io/@wubl) and `@wubl.one/*` on [npm](https://www.npmjs.com/org/wubl.one), at the same version. See [docs/tooling.md](docs/tooling.md) and [packages](https://docs.wubl.one/dev/tooling/packages).
+For an existing Napplet project, keep the [device template](skills/build-device) and use `pnpm wubl check ./my-module`. A local scaffold never joins the trusted built-ins automatically. See [module tooling](docs/tooling.md) for both publication formats and [packages](https://docs.wubl.one/dev/tooling/packages) for the JSR and npm import names.
 
 ## What's inside
 
@@ -136,7 +147,8 @@ apps/
   desktop/     Electron shell, loopback server and native Rust audio, capture and MIDI
   studio/      the studio UI (Svelte 5), audio adapters and the agent in src/agent
   web/         the wubl.one homepage
-devices/       the 50 first-party modules
+devices/       the first-party HTML modules and local projects
+flow-guests/   compiled FLOW variants of Acid and Saturate
 docs/          design notes, feature write-ups and screenshots
 iso/           the bootable live image
 packages/
@@ -160,6 +172,7 @@ skills/        how to build a module for wubl, plus a template
 | [docs.wubl.one/dev](https://docs.wubl.one/dev/) | developer docs, module SDK and package reference |
 | [docs/00-mvp-and-roadmap.md](docs/00-mvp-and-roadmap.md) | MVP and roadmap |
 | [docs/01-architecture.md](docs/01-architecture.md) | architecture |
+| [flow.wubl.one](https://flow.wubl.one/) | standalone protocol, host integration and examples |
 | [DESIGN.md](DESIGN.md) | design philosophy |
 | [docs/releasing.md](docs/releasing.md) | versions, changesets and releases |
 

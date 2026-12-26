@@ -1,18 +1,18 @@
 ---
 layout: home
 title: wubl for developers
-description: Build a module that plays on wubl's clock. The device protocol over NAP-FLOW, JSON Schemas, the device SDK, the wubl CLI, conformance, publishing and the agent tools.
+description: Build and verify a standalone FLOW instrument or effect, work on a historical SDK project and publish a signed module.
 hero:
   name: wubl for developers
   text: Build a module that plays on wubl's clock.
-  tagline: A module is a NIP-5D napplet. It renders PCM blocks a horizon ahead and answers the shell using NAP-FLOW. This site specifies that protocol and documents the tools that check and publish modules.
+  tagline: Studio schedules stereo audio in sample frames. Write one restricted HTML document or compile a WebAssembly processor. Historical Napplet projects keep their original binding.
   actions:
     - theme: brand
       text: Your first module →
       link: /start/first-module
     - theme: alt
-      text: Protocol messages
-      link: /reference/messages
+      text: Standalone audio profile
+      link: /protocol/standalone
 features:
   - title: protocol/
     details: Handshake, configure, render, block, state and faults. Timing, encodings and versioning.
@@ -36,11 +36,15 @@ features:
 
 ## Quickstart
 
+In Studio, choose **BENCH › + FLOW** to edit and audition a complete instrument offline. To check a file from a repository checkout, use the [first module guide](/start/first-module) and the [FLOW audio profile](/protocol/standalone).
+
 ```sh
-pnpm install
-pnpm wubl new wobble     # devices/wobble from the template
-pnpm wubl check wobble   # protocol + napplet conformance, headless
-pnpm dev                 # the studio at http://localhost:4317, with wobble in the browser
+pnpm install --frozen-lockfile
+pnpm build:flow
+pnpm exec playwright install chromium
+pnpm wubl check --flow tests/tooling/fixtures/gain.html --json
 ```
+
+The [standalone FLOW site](https://flow.wubl.one/) documents the protocol shared by HTML and WebAssembly hosts. The [historical SDK](/sdk/) covers existing TypeScript modules.
 
 Every reference page on this site is generated from the code on each deploy. Making music rather than code? The [user guide](https://docs.wubl.one/guide/) is the place to start.

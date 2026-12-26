@@ -1,0 +1,1063 @@
+{
+  "configDigest": "ada3401bf4749c104ad74606585a5c91e0a57ada6b7ca24467c0892dc10c483b",
+  "harnessDigest": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+  "runtime": {
+    "node": "v26.14.0",
+    "playwright": "1.65.1",
+    "browser": {
+      "selection": "playwright-default",
+      "version": "159.0.8154.6",
+      "pathHash": "1fd4947723532866157f06fc5089deed99526b1045346eb673cffd67529b72dd",
+      "helperPathHash": "8f93bc7c50245a3d9a48e4b61f825adf1526c07996ce7235f96250f1c72a51a7",
+      "program": "cc8feb37062c287a2670c2dcb5d4de081a5fbeeb4a1a152e0ad2399b5bc6416f",
+      "framework": "a0a2e8854ce90268f5d9b32210cf53fc0709f4b798b3c3a96964ba3ebce4bc4b",
+      "crashpad": "8ba4e6401525d72455d7d0c9ac51f587a8b40b32f39a66ab3abe7627f43ba992"
+    },
+    "os": "darwin",
+    "release": "24.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M4 Max",
+    "cores": 16,
+    "ram": 51539607552
+  },
+  "builds": {
+    "A": {
+      "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "8949f37671dd95b5c02c214e899a09218af7f9471448f61fc64e6e9c99c3c254",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "nativeBuildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+        "helperHash": "21ed7392a3dd5b526b3313800b7e55aea556541399e618cb5cbeae90a1f1dd3c"
+      },
+      "unavailable": {},
+      "transfer": {
+        "files": 184,
+        "bytes": 13094002,
+        "gzipBytes": 4810839,
+        "wasmBytes": 0,
+        "wasmGzipBytes": 0
+      },
+      "plain": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "source": {
+        "commit": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+        "vendor": null,
+        "lockSha256": "7415318f1eddd3260ecdb0ca5a93fb47775706787f3d88b4dd2db6d4241684cb",
+        "staged": {
+          "files": 1002,
+          "sha256": "c0885378d5e8b292b650214fb3be40bc58dd75fd16de64ded10a5aca67ca72f9"
+        },
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patchBytes": 0
+      },
+      "stage": {
+        "sha256": "1aa7ca02ebf9eae552e0263758a4c123016b9e44c59750ffbcb2995ca57cf74d",
+        "receipt": {
+          "arm": "A",
+          "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+          "vendor": null,
+          "original": {
+            "studio": "a8bd501ffa232ab31283f73ab1559ef1744b95ecb9e5238e7fc5d4df6472c7fa",
+            "audio": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76",
+            "lock": "7415318f1eddd3260ecdb0ca5a93fb47775706787f3d88b4dd2db6d4241684cb"
+          },
+          "phase": "instrumented",
+          "overlay": [
+            {
+              "path": "apps/studio/src/audio/backend.ts",
+              "from": "744c79ec889696e399568b677a52f87fc4596d2baa7fc75c444d8a3ef360c6fc",
+              "to": "8354ea656e5c2bf6aff4ffa9f21aacd0c504aa8541325a09a3ef9de1f0bba245"
+            },
+            {
+              "path": "apps/studio/src/audio/module-router.ts",
+              "from": "c1a3333d97248b4f9a5a5515bcf8ab98a1833d29296c3758d85e20426c0b9032",
+              "to": "64eb8fe05cda69c7dda56978c88837b222d5dc1e49a41be0de166d78373bb447"
+            },
+            {
+              "path": "apps/studio/src/audio/studio.ts",
+              "from": "e1d3b3646b3d817f2c6eff0a0f4fdcbe529a5b3e06dad6ee5006093829741f85",
+              "to": "1ae910cfa7583a64f3e078b81842b8bed3e34454a37c0b807a071a9a049f76c4"
+            },
+            {
+              "path": "packages/host/src/device-handle.ts",
+              "from": "b10b1a5135aa1d0cd9d7ff6d517bbc7aace1a12e45df17f72b07c56c8a7381f2",
+              "to": "fc9ecf95a0b35f9bf6c0e17e32ed20f0443bf3e8e5d78148998eefec6b4694d8"
+            },
+            {
+              "path": "packages/host/src/index.ts",
+              "from": "2e7bcfe1fd1c01b2037cbfaa19b9fafdc8044021aeae67527c7ddad7ce214bd3",
+              "to": "e45d1ced580071e301376b68021bba7089620f188c9042d8ac57e9e22b55f62f"
+            },
+            {
+              "path": "packages/worklet/src/bench-format.mjs",
+              "from": null,
+              "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+            },
+            {
+              "path": "packages/worklet/src/bench-port.mjs",
+              "from": null,
+              "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+            },
+            {
+              "path": "packages/worklet/src/bench-record.mjs",
+              "from": null,
+              "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+            },
+            {
+              "path": "packages/worklet/src/mixer.ts",
+              "from": "9f4d0158575a9334a5b4cbda9ce0e8588a4db1f50c0311f774c5acb2458cbfb1",
+              "to": "23c5666216ea40aa9345994a87e4285e6d712c9dd9b44f804938cf4b769504bf"
+            },
+            {
+              "path": "packages/worklet/src/pcm-rings.ts",
+              "from": "5e46374fad75290071ba5f372ce866a9b433f93cc6d46f959e88f69027a4f826",
+              "to": "ef861cb650165aaf9626c1559bfc9dba5d36ea7fe3adc23fbfe23b1fee061e4e"
+            }
+          ],
+          "plain": {
+            "hashFormat": "tree-v1",
+            "executableHash": "de28a9f43aa7928ac2604654784b08a79e0b214ca71e4e1ef9bd84b5901bbb62",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+            "nativeBuildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+            "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+            "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+          },
+          "measured": {
+            "hashFormat": "tree-v1",
+            "executableHash": "8949f37671dd95b5c02c214e899a09218af7f9471448f61fc64e6e9c99c3c254",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+            "nativeBuildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+            "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+            "helperHash": "21ed7392a3dd5b526b3313800b7e55aea556541399e618cb5cbeae90a1f1dd3c"
+          },
+          "helper": {
+            "original": {
+              "apps/desktop/audio/Cargo.lock": "1f19d8eedf657502dffeacd49be6fb139058bd8ad4d0ba6f1d583b5204b0f93d",
+              "apps/desktop/audio/Cargo.toml": "392400cf9c8e91dec332e18abf23a081bd307746c8d864aa3d286c4d6ab2f061",
+              "apps/desktop/audio/src/device.rs": "fb4617390501b5912b7203a94d7e10573dedf1c3a1ca51fa94c0b91e646b9db6",
+              "apps/desktop/audio/src/main.rs": "df14fd38fab365d439a62b04c77493bb1b4209afa7359381c305a7c21d914b36",
+              "apps/desktop/audio/src/mixer.rs": "57165f08ad8ebc3b7d055e4d5c085a5fcc483fc3b12a03ec229d9ad2686dd249",
+              "apps/desktop/audio/src/routing_timeline.rs": "5624614a8fc141898290632e093a01decbc3f22797a40bddbd79fce324a81d10",
+              "apps/desktop/audio/src/system.rs": "62ae67cdc969160a06f31ebf98c2e1242156601d22e16bcd1193b496e154ec35",
+              "apps/desktop/audio/src/worker_pcm.rs": "948e9eb6dc9033be9aad8674563dfaaa53ca0d71d3cc0348163be9c522e83059"
+            },
+            "patched": {
+              "apps/desktop/audio/Cargo.lock": "1f19d8eedf657502dffeacd49be6fb139058bd8ad4d0ba6f1d583b5204b0f93d",
+              "apps/desktop/audio/Cargo.toml": "392400cf9c8e91dec332e18abf23a081bd307746c8d864aa3d286c4d6ab2f061",
+              "apps/desktop/audio/src/device.rs": "fb4617390501b5912b7203a94d7e10573dedf1c3a1ca51fa94c0b91e646b9db6",
+              "apps/desktop/audio/src/main.rs": "73c12390fada38e852861081f68fec111c47e69f4381a89a3204cf3738fd7165",
+              "apps/desktop/audio/src/mixer/consumption.rs": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+              "apps/desktop/audio/src/mixer.rs": "51db51f0982e0367f45a886e91c4e5168ea44e80b4b2187ab96d20f4bae4208a",
+              "apps/desktop/audio/src/routing_timeline.rs": "5624614a8fc141898290632e093a01decbc3f22797a40bddbd79fce324a81d10",
+              "apps/desktop/audio/src/system.rs": "62ae67cdc969160a06f31ebf98c2e1242156601d22e16bcd1193b496e154ec35",
+              "apps/desktop/audio/src/worker_pcm.rs": "948e9eb6dc9033be9aad8674563dfaaa53ca0d71d3cc0348163be9c522e83059"
+            },
+            "signature": "35b539f8b70dc6884c5a981ffb29f99cbf76761aa5e7785540826dc3dd03c992",
+            "command": [
+              "build",
+              "--release",
+              "--offline",
+              "--locked",
+              "--bin",
+              "wubl-audio",
+              "--manifest-path",
+              "apps/desktop/audio/Cargo.toml"
+            ],
+            "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+            "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 15.6.0 [64-bit]",
+            "environment": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "binary": "wubl-audio",
+            "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+            "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
+            "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+            "sha256": "21ed7392a3dd5b526b3313800b7e55aea556541399e618cb5cbeae90a1f1dd3c"
+          },
+          "runtime": {
+            "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+            "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+          }
+        }
+      }
+    },
+    "B": {
+      "revision": "a156c42bf0063e6f0444003263940ca2ffe05460",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "11dfd3a642a2b9c4cbae26e4e90ae797f373bc6ce72f429a6c04ceb1f20a99e4",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "nativeBuildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "desktopHostHash": "fc480e907305ca6243da2c92634bb330374279793e65c67a903f22c363876da1",
+        "helperHash": "deb6c8f176114bbfc0c85b0245a199c267143254994e84190331e71c0568aadc"
+      },
+      "unavailable": {},
+      "transfer": {
+        "files": 217,
+        "bytes": 14821413,
+        "gzipBytes": 5456290,
+        "wasmBytes": 1549448,
+        "wasmGzipBytes": 591185
+      },
+      "source": {
+        "commit": "a156c42bf0063e6f0444003263940ca2ffe05460",
+        "vendor": null,
+        "lockSha256": "fe39c0b658e9fe4c33f8b05faa6b70d553d3b3a913d534e06ac1e7b32e8a2e89",
+        "staged": {
+          "files": 1269,
+          "sha256": "4b048e0b6ddbda97b13c16555fe1d7a7d7b5b29ace2580722d17928a4a02862f"
+        },
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patchBytes": 0
+      },
+      "stage": {
+        "sha256": "9e859f6a4b19c32b7b936c183946372b2c2b824d861ef7aade4aee8cbf443e49",
+        "receipt": {
+          "arm": "B",
+          "revision": "a156c42bf0063e6f0444003263940ca2ffe05460",
+          "vendor": null,
+          "original": {
+            "studio": "2dfd134cf9fa787565e492ea3171cde3d24559bfea177d0021451c79bd25e5d4",
+            "audio": "e521330e078619a9b33e17653ad8d7b5a131833499eab2a6314734b41fe25c45",
+            "lock": "fe39c0b658e9fe4c33f8b05faa6b70d553d3b3a913d534e06ac1e7b32e8a2e89"
+          },
+          "phase": "instrumented",
+          "overlay": [
+            {
+              "path": "apps/studio/src/audio/backend.ts",
+              "from": "72aa3f71ff01027698994696eb6057a1581cca8385066c7d9fc7eea1679dae8e",
+              "to": "27bd01056d6c23b9557fef6dd8cde8d6ad1ffab3f2f4c765141c5e664bc63dd0"
+            },
+            {
+              "path": "apps/studio/src/audio/module-router.ts",
+              "from": "e764590dfd6a63bcb67308b4a21d8b1623d1451b9edd288bf36b6dcb52d6f097",
+              "to": "7b2a88d680316583eae8b8776131aaa05ed8c852186c4d476c64b4befce95153"
+            },
+            {
+              "path": "apps/studio/src/audio/studio.ts",
+              "from": "506f676b473dbe8b3ac93d56c12b0e49efcdd8c1b7e39ca191b1d7f82a4dddd4",
+              "to": "d512daa0ef351dc22a2449ecc419f3b49b02c3618f53d01157f999374fcd1c95"
+            },
+            {
+              "path": "packages/host/src/device-handle.ts",
+              "from": "b10b1a5135aa1d0cd9d7ff6d517bbc7aace1a12e45df17f72b07c56c8a7381f2",
+              "to": "fc9ecf95a0b35f9bf6c0e17e32ed20f0443bf3e8e5d78148998eefec6b4694d8"
+            },
+            {
+              "path": "packages/host/src/index.ts",
+              "from": "35d683d8acb72464963e5402fdafff7650ffca27f95b2421e604b16c53c0cc8e",
+              "to": "e3330de78d21e22b9ddbf4e936f047fd93bd6fb91b2f626f0bd8262b08135ce9"
+            },
+            {
+              "path": "packages/worklet/src/bench-format.mjs",
+              "from": null,
+              "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+            },
+            {
+              "path": "packages/worklet/src/bench-port.mjs",
+              "from": null,
+              "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+            },
+            {
+              "path": "packages/worklet/src/bench-record.mjs",
+              "from": null,
+              "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+            },
+            {
+              "path": "packages/worklet/src/mixer.ts",
+              "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+              "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+            },
+            {
+              "path": "rust/worklet/src/lib.rs",
+              "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+              "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+            },
+            {
+              "path": "rust/worklet/src/pcm.rs",
+              "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+              "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+            },
+            {
+              "path": "rust/worklet/src/render.rs",
+              "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+              "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+            }
+          ],
+          "plain": {
+            "hashFormat": "tree-v1",
+            "executableHash": "188ab6678384f27c88d4edb1f90c142667e010989c6e55a2e84caae23150ec1f",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "6534f10f7f1e05c63e630e8ef8202d2ac181570895690df26204a6c22345da9b",
+            "nativeBuildHash": "6534f10f7f1e05c63e630e8ef8202d2ac181570895690df26204a6c22345da9b",
+            "desktopHostHash": "fc480e907305ca6243da2c92634bb330374279793e65c67a903f22c363876da1",
+            "helperHash": "e521330e078619a9b33e17653ad8d7b5a131833499eab2a6314734b41fe25c45"
+          },
+          "measured": {
+            "hashFormat": "tree-v1",
+            "executableHash": "11dfd3a642a2b9c4cbae26e4e90ae797f373bc6ce72f429a6c04ceb1f20a99e4",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+            "nativeBuildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+            "desktopHostHash": "fc480e907305ca6243da2c92634bb330374279793e65c67a903f22c363876da1",
+            "helperHash": "deb6c8f176114bbfc0c85b0245a199c267143254994e84190331e71c0568aadc"
+          },
+          "helper": {
+            "original": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "1a486eb61bac24427fad474d68e53a02073e4160376ee16f23e851d403e73daa",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "118c52f0413081c4772a15d8209916379eea8a234fe4dede24419a5c4f878498",
+              "apps/desktop/audio/src/main.rs": "8ebdd8e48aa46222c5516516117653ae885a121771691f9064bf50cb85e80de8",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "6512b327ace93eca6852e5b806fb51f2092429e7cb0130d503d357808f33968f",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "patched": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "1a486eb61bac24427fad474d68e53a02073e4160376ee16f23e851d403e73daa",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "118c52f0413081c4772a15d8209916379eea8a234fe4dede24419a5c4f878498",
+              "apps/desktop/audio/src/main.rs": "2d30c53ca781d3e07405a0307960658363cdad2443074e13ec7024c927a651ae",
+              "apps/desktop/audio/src/mixer/consumption.rs": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "8fdb95083c2f5ae9ff39ce003ee8dbdc7fd884a4f2a2311c554a25970694ee56",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "signature": "21dd54f09a133b1e31f43bdbfeb311dabc3999466c013a721ada49a09d5d2d21",
+            "command": [
+              "build",
+              "--release",
+              "--offline",
+              "--locked",
+              "--bin",
+              "wubl-audio",
+              "--manifest-path",
+              "apps/desktop/audio/Cargo.toml"
+            ],
+            "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+            "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 15.6.0 [64-bit]",
+            "environment": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "binary": "wubl-audio",
+            "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+            "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
+            "revision": "a156c42bf0063e6f0444003263940ca2ffe05460",
+            "sha256": "deb6c8f176114bbfc0c85b0245a199c267143254994e84190331e71c0568aadc"
+          },
+          "runtime": {
+            "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+            "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+          }
+        }
+      }
+    },
+    "C": {
+      "revision": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "a1343ea5bcb170ed4db28e7066a5644ca29b7383cc3b3e8396a0a340a8525fc8",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "847f2bd295c562d2c6456e5d7724886799d885d06f392289ea008b07379cfdf1",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "a1343ea5bcb170ed4db28e7066a5644ca29b7383cc3b3e8396a0a340a8525fc8",
+        "nativeBuildHash": "a1343ea5bcb170ed4db28e7066a5644ca29b7383cc3b3e8396a0a340a8525fc8",
+        "desktopHostHash": "5bc88216e5afa27b3719d749c523275d959f1757c3f0514fbe982fdc4d44ab09",
+        "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+      },
+      "unavailable": {},
+      "transfer": {
+        "files": 158,
+        "bytes": 12391524,
+        "gzipBytes": 4966167,
+        "wasmBytes": 1349118,
+        "wasmGzipBytes": 487402
+      },
+      "source": {
+        "commit": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+        "vendor": null,
+        "lockSha256": "dbe92bc3afac8e6d98bbce26b053d41a4d956b6b1397178fc202949ee6398208",
+        "staged": {
+          "files": 1309,
+          "sha256": "6b3027b3a8a404f271102ba5d528942e12f6dca84428fb3f5f118f6a91d3462c"
+        },
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patchBytes": 0
+      },
+      "stage": {
+        "sha256": "d6a752a24c83617680bb92ea67e13dbf7dae89355003d4715fdf209794b29b41",
+        "receipt": {
+          "arm": "C",
+          "revision": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+          "vendor": null,
+          "original": {
+            "studio": "8cf118f446fcba78f5f987d42aaa0be7c891beb69ec1661d3447e84127db5e70",
+            "audio": "5185fcbd7e2709f645bd0a867e3466891fb1d1a81ec06b7e56891baf716e8388",
+            "lock": "dbe92bc3afac8e6d98bbce26b053d41a4d956b6b1397178fc202949ee6398208"
+          },
+          "phase": "instrumented",
+          "overlay": [
+            {
+              "path": "apps/studio/src/audio/backend.ts",
+              "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+              "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+            },
+            {
+              "path": "apps/studio/src/audio/module-router.ts",
+              "from": "d59d22918f07217646f4636942a625627a3f8c68d169c070488998a6fea82119",
+              "to": "b51306852b40b10f6ba011c252f2d118f2a769cf6ebd7c2524dedd77bfb35b01"
+            },
+            {
+              "path": "apps/studio/src/audio/studio.ts",
+              "from": "62c0237078c2638ddc1c96e3a7d184342d8230fb4b82458ea18b18f8aead7941",
+              "to": "2cd5f2239396c45339f1216c542ad51ba17b19c0f809c3e3e4212fd770121fd2"
+            },
+            {
+              "path": "packages/host/src/device-flow.ts",
+              "from": "e2360f738e2d81e166ca4024fccfddcce918a41579445914c294fa91115e127c",
+              "to": "0f94af9b31271175030cc185ebf2ff80dc7142242059ba26240029c14d647bff"
+            },
+            {
+              "path": "packages/host/src/device-handle.ts",
+              "from": "9e93d136958d3e461bde4338c47640197e93fb9f0d306f38a99660f114703183",
+              "to": "58918f294a244dffa60d2446bc4fd75e679d9cb95a9b48b499e0af9fdbd1745e"
+            },
+            {
+              "path": "packages/worklet/src/bench-format.mjs",
+              "from": null,
+              "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+            },
+            {
+              "path": "packages/worklet/src/bench-port.mjs",
+              "from": null,
+              "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+            },
+            {
+              "path": "packages/worklet/src/bench-record.mjs",
+              "from": null,
+              "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+            },
+            {
+              "path": "packages/worklet/src/mixer.ts",
+              "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+              "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+            },
+            {
+              "path": "rust/worklet/src/lib.rs",
+              "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+              "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+            },
+            {
+              "path": "rust/worklet/src/pcm.rs",
+              "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+              "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+            },
+            {
+              "path": "rust/worklet/src/render.rs",
+              "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+              "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+            }
+          ],
+          "plain": {
+            "hashFormat": "tree-v1",
+            "executableHash": "099e426b301c399d64ce2b680f8be9411cf12e28f95abb1353a43ca1ce53c5b1",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "f253cb76922bb1c44a74ffb1ae3464dfd18917083a033c0611908d1b6e1b23ef",
+            "nativeBuildHash": "f253cb76922bb1c44a74ffb1ae3464dfd18917083a033c0611908d1b6e1b23ef",
+            "desktopHostHash": "5bc88216e5afa27b3719d749c523275d959f1757c3f0514fbe982fdc4d44ab09",
+            "helperHash": "5185fcbd7e2709f645bd0a867e3466891fb1d1a81ec06b7e56891baf716e8388"
+          },
+          "measured": {
+            "hashFormat": "tree-v1",
+            "executableHash": "847f2bd295c562d2c6456e5d7724886799d885d06f392289ea008b07379cfdf1",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "a1343ea5bcb170ed4db28e7066a5644ca29b7383cc3b3e8396a0a340a8525fc8",
+            "nativeBuildHash": "a1343ea5bcb170ed4db28e7066a5644ca29b7383cc3b3e8396a0a340a8525fc8",
+            "desktopHostHash": "5bc88216e5afa27b3719d749c523275d959f1757c3f0514fbe982fdc4d44ab09",
+            "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+          },
+          "helper": {
+            "original": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "8ebdd8e48aa46222c5516516117653ae885a121771691f9064bf50cb85e80de8",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "6512b327ace93eca6852e5b806fb51f2092429e7cb0130d503d357808f33968f",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "patched": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "2d30c53ca781d3e07405a0307960658363cdad2443074e13ec7024c927a651ae",
+              "apps/desktop/audio/src/mixer/consumption.rs": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "8fdb95083c2f5ae9ff39ce003ee8dbdc7fd884a4f2a2311c554a25970694ee56",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "signature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c",
+            "command": [
+              "build",
+              "--release",
+              "--offline",
+              "--locked",
+              "--bin",
+              "wubl-audio",
+              "--manifest-path",
+              "apps/desktop/audio/Cargo.toml"
+            ],
+            "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+            "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 15.6.0 [64-bit]",
+            "environment": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "binary": "wubl-audio",
+            "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+            "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
+            "revision": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+            "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+          },
+          "runtime": {
+            "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+            "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+          }
+        }
+      }
+    },
+    "D": {
+      "revision": "622bcff337c4a3961cfdd46c9473301751502d6d",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "15da05f414424f70fc469059e75726f4e776a8494cea80ed9c71d809f98ba314",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "cac655c00ee24670d51b9502be422d5343cf609bcf9cb4fe8c3511598e52ddee",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "15da05f414424f70fc469059e75726f4e776a8494cea80ed9c71d809f98ba314",
+        "nativeBuildHash": "15da05f414424f70fc469059e75726f4e776a8494cea80ed9c71d809f98ba314",
+        "desktopHostHash": "35cae26d707deb8550da8f2fb18da799f0edc7838cdd9371fb7b69febba56b70",
+        "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+      },
+      "unavailable": {},
+      "transfer": {
+        "files": 166,
+        "bytes": 21374232,
+        "gzipBytes": 8261737,
+        "wasmBytes": 1359595,
+        "wasmGzipBytes": 491135
+      },
+      "source": {
+        "commit": "622bcff337c4a3961cfdd46c9473301751502d6d",
+        "vendor": "71874992069f69f76759d7f5665f0b3f2ef11838",
+        "lockSha256": "01ccbf4dee35af6aa0380a6a6b67ee0461c3f917b54af941aa4d4f1a43b1ce0a",
+        "staged": {
+          "files": 1510,
+          "sha256": "f27b03969de629c380866a65c52cd2ead9d64683443593ffdfc8d79837703824"
+        },
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patchBytes": 0
+      },
+      "stage": {
+        "sha256": "87a705db84e697c015b3d1a1db3849aa0e86e777d351bfecc3ffca9c6b901e08",
+        "receipt": {
+          "arm": "D",
+          "revision": "622bcff337c4a3961cfdd46c9473301751502d6d",
+          "vendor": "71874992069f69f76759d7f5665f0b3f2ef11838",
+          "original": {
+            "studio": "cdc3bc839c26a4a4b5b335e7ef258f53c0386650ce6ccef6206c475e1e481359",
+            "audio": "020821c7db378ed75ad99be11680ffa67ebe17cce078b77e923c10aee2a293eb",
+            "lock": "01ccbf4dee35af6aa0380a6a6b67ee0461c3f917b54af941aa4d4f1a43b1ce0a"
+          },
+          "phase": "instrumented",
+          "overlay": [
+            {
+              "path": "apps/studio/src/audio/backend.ts",
+              "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+              "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+            },
+            {
+              "path": "apps/studio/src/audio/module-router.ts",
+              "from": "88d45f4dac292c440106e3c6091dd75d316990cbf796625dd4a76ec9d47d54b3",
+              "to": "c2635ad8a75066acb3515d1f109191df558ed9324a6a103bb3e189826f929de3"
+            },
+            {
+              "path": "apps/studio/src/audio/studio.ts",
+              "from": "e8bbd8011aeabc0efdad1359d9dee24b4fe87ef19c4a77f9ee52752d39b317bb",
+              "to": "31e6967dc188b2adc32bbe768a04c840da01bf4020d85233f74c8623abdfd65e"
+            },
+            {
+              "path": "packages/host/src/device-flow.ts",
+              "from": "1c51d9e247a5fa00690526fe76d92ebfefcce643fbe644848ba821b066b29333",
+              "to": "352cfdf66cbc25b8234ed088fece7cb94ed56ab25f1030442e3f92fa1615b00c"
+            },
+            {
+              "path": "packages/host/src/device-handle.ts",
+              "from": "512a82496e7cd1d60edf9083862f951412e99e5cd2b72be06d6e5d279fffc469",
+              "to": "bdf84871ff8197b7704d498d6ab07cdaafb06a065b038798fbd412cfadf9ea56"
+            },
+            {
+              "path": "packages/host/src/flow-processor.ts",
+              "from": "e4cadc4c107410a779575547b4de30e839f7d2b3d99ea97a090c8e03282e5547",
+              "to": "5eeb71a1832ee39881ef25a3f5fc2ff5659b286ad8b1ab3289a091c1f4fd6409"
+            },
+            {
+              "path": "packages/worklet/src/bench-format.mjs",
+              "from": null,
+              "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+            },
+            {
+              "path": "packages/worklet/src/bench-port.mjs",
+              "from": null,
+              "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+            },
+            {
+              "path": "packages/worklet/src/bench-record.mjs",
+              "from": null,
+              "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+            },
+            {
+              "path": "packages/worklet/src/mixer.ts",
+              "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+              "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+            },
+            {
+              "path": "rust/worklet/src/lib.rs",
+              "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+              "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+            },
+            {
+              "path": "rust/worklet/src/pcm.rs",
+              "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+              "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+            },
+            {
+              "path": "rust/worklet/src/render.rs",
+              "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+              "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+            }
+          ],
+          "plain": {
+            "hashFormat": "tree-v1",
+            "executableHash": "b5acbee58f1bc442b76431bf7c9e4b6e6c9da7eee9ef6c3a50e74c74d054622e",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "5f76e82e05e44d1f1f44e62795306b571455fd54476d9c5e43a4d4dc4aebcc70",
+            "nativeBuildHash": "5f76e82e05e44d1f1f44e62795306b571455fd54476d9c5e43a4d4dc4aebcc70",
+            "desktopHostHash": "35cae26d707deb8550da8f2fb18da799f0edc7838cdd9371fb7b69febba56b70",
+            "helperHash": "020821c7db378ed75ad99be11680ffa67ebe17cce078b77e923c10aee2a293eb"
+          },
+          "measured": {
+            "hashFormat": "tree-v1",
+            "executableHash": "cac655c00ee24670d51b9502be422d5343cf609bcf9cb4fe8c3511598e52ddee",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "15da05f414424f70fc469059e75726f4e776a8494cea80ed9c71d809f98ba314",
+            "nativeBuildHash": "15da05f414424f70fc469059e75726f4e776a8494cea80ed9c71d809f98ba314",
+            "desktopHostHash": "35cae26d707deb8550da8f2fb18da799f0edc7838cdd9371fb7b69febba56b70",
+            "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+          },
+          "helper": {
+            "original": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "8ebdd8e48aa46222c5516516117653ae885a121771691f9064bf50cb85e80de8",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "6512b327ace93eca6852e5b806fb51f2092429e7cb0130d503d357808f33968f",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "patched": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "2d30c53ca781d3e07405a0307960658363cdad2443074e13ec7024c927a651ae",
+              "apps/desktop/audio/src/mixer/consumption.rs": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "8fdb95083c2f5ae9ff39ce003ee8dbdc7fd884a4f2a2311c554a25970694ee56",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "signature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c",
+            "command": [
+              "build",
+              "--release",
+              "--offline",
+              "--locked",
+              "--bin",
+              "wubl-audio",
+              "--manifest-path",
+              "apps/desktop/audio/Cargo.toml"
+            ],
+            "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+            "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 15.6.0 [64-bit]",
+            "environment": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "binary": "wubl-audio",
+            "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+            "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
+            "revision": "622bcff337c4a3961cfdd46c9473301751502d6d",
+            "sharedWith": "C",
+            "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+          },
+          "runtime": {
+            "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+            "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+          }
+        }
+      }
+    },
+    "I": {
+      "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "c95ba4ba3e91ee7e760999de101032f2ab5de733dc67e8d56e6e3ac381d0347a",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+        "nativeBuildHash": "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+        "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+        "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+      },
+      "unavailable": {},
+      "transfer": {
+        "files": 328,
+        "bytes": 29274834,
+        "gzipBytes": 14106724,
+        "wasmBytes": 1363302,
+        "wasmGzipBytes": 492972
+      },
+      "plain": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "source": {
+        "commit": "81748594207bc90dd94021ddac05911f2245bc6f",
+        "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
+        "lockSha256": "fea321f2a5880041cb746a53c7bd50ec8219c301f5e51d0357b635a643fb7203",
+        "staged": {
+          "files": 1758,
+          "sha256": "d1d622fa7b5887247e6747c78b8044562cbc78ba92e60b8a27dc8f54e631338f"
+        },
+        "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "patchBytes": 0
+      },
+      "stage": {
+        "sha256": "fc409ef30c47bc58b2131eee97eaa678cbb5832ce7ef65871b825e367ed0bc2b",
+        "receipt": {
+          "arm": "I",
+          "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+          "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
+          "original": {
+            "studio": "7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921",
+            "audio": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+            "lock": "fea321f2a5880041cb746a53c7bd50ec8219c301f5e51d0357b635a643fb7203"
+          },
+          "phase": "instrumented",
+          "overlay": [
+            {
+              "path": "apps/studio/src/audio/backend.ts",
+              "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+              "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+            },
+            {
+              "path": "apps/studio/src/audio/effect-placement.ts",
+              "from": "0be157ff8aa5d96b71c12ab5708317287de8f95a514895be00544dc2511964f7",
+              "to": "30edd4156e1c13ce5039bc7d8fbbcb702d1437fc72ed8004701d1e9ce6dc5b1e"
+            },
+            {
+              "path": "apps/studio/src/audio/module-router.ts",
+              "from": "f8a8bea1ac24dc908a405a0629de08c082fabfb33b1d954eea86ccbd68f952ac",
+              "to": "222758671dced26b66263bcffdbbeffe96c87a2578ba1832077af8d1ac1fecf4"
+            },
+            {
+              "path": "apps/studio/src/audio/studio.ts",
+              "from": "7d5fed0e91d91199c066e931fd628bb9d9d6830f85c560ed7ebb3c8b75f154b2",
+              "to": "778463a384aa5a2af400f2c5ab61cd17a159d5d5b7af53d283144d227e2b4022"
+            },
+            {
+              "path": "packages/host/src/benchmark-relay.ts",
+              "from": null,
+              "to": "5b4ac34554536afdb4d07a4a82c8ccaae28320f99c92842273f175333d5dfa94"
+            },
+            {
+              "path": "packages/host/src/device-flow.ts",
+              "from": "561aba23cb4ad494f0ccc9e7b2ca0b0280b5bb1847574ef23bf36dd5c5f2fc19",
+              "to": "967207331dd7489d8c302d76f7292609a0f0d3a1e641f169179f5765c3c823f7"
+            },
+            {
+              "path": "packages/host/src/device-handle.ts",
+              "from": "42eeeb76ca116de6b6bacc9773d10981957c6e22715f83b0a23ed137a36890c5",
+              "to": "c173a99033190c015c71e4888abbe403bb7dee714e05f51c640b9d4154e03591"
+            },
+            {
+              "path": "packages/host/src/flow-mount.ts",
+              "from": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+              "to": "99dbfa1833c5fdda7d4d8653492e16304eee532441450477f1b30fe21701b6f9"
+            },
+            {
+              "path": "packages/host/src/flow-processor.ts",
+              "from": "39a2c8d3ecf05d470aa901bd7b6972598ab64b1613a5d34954c6d84a153b7ab8",
+              "to": "d5128aa92327a531a6ef697116be39689c8e24ead01a9de5a3e3d6b84d0dc149"
+            },
+            {
+              "path": "packages/worklet/src/bench-format.mjs",
+              "from": null,
+              "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+            },
+            {
+              "path": "packages/worklet/src/bench-port.mjs",
+              "from": null,
+              "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+            },
+            {
+              "path": "packages/worklet/src/bench-record.mjs",
+              "from": null,
+              "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+            },
+            {
+              "path": "packages/worklet/src/mixer.ts",
+              "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+              "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+            },
+            {
+              "path": "rust/worklet/src/lib.rs",
+              "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+              "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+            },
+            {
+              "path": "rust/worklet/src/pcm.rs",
+              "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+              "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+            },
+            {
+              "path": "rust/worklet/src/render.rs",
+              "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+              "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+            }
+          ],
+          "plain": {
+            "hashFormat": "tree-v1",
+            "executableHash": "cd03d67c270e67690932e7d2252b17653e819fd07d2e241cf9ade8fec3cc8872",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+            "nativeBuildHash": "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+            "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+            "helperHash": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf"
+          },
+          "measured": {
+            "hashFormat": "tree-v1",
+            "executableHash": "c95ba4ba3e91ee7e760999de101032f2ab5de733dc67e8d56e6e3ac381d0347a",
+            "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+            "runtimeSampleFormat": "sample-v1",
+            "buildHash": "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+            "nativeBuildHash": "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+            "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+            "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+          },
+          "helper": {
+            "original": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "8ebdd8e48aa46222c5516516117653ae885a121771691f9064bf50cb85e80de8",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "6512b327ace93eca6852e5b806fb51f2092429e7cb0130d503d357808f33968f",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "patched": {
+              "apps/desktop/audio/Cargo.lock": "e48a2418c63b2b5173156d86cfbf37122cab49a4dcb68c15751a5ac15484681c",
+              "apps/desktop/audio/Cargo.toml": "7fa1f17b6869f36b859c4c0253e4667cb7285c13b8e9d0c883fc4f0949a34eb3",
+              "apps/desktop/audio/src/device/midi_monitor.rs": "58c18842873352740276f7c5f0f6625cca1096eacff938d0fbc2d6bf934f53fb",
+              "apps/desktop/audio/src/device/stream_tests.rs": "152f41597cfd3f44b82f4e54b7ca6cfab374eaa405dd150e99337a9f129a6e4a",
+              "apps/desktop/audio/src/device/virtual_host.rs": "cdea642858b0c52d897c29bcab676302259b6ba13a36278e6d47542288d6fa80",
+              "apps/desktop/audio/src/device/virtual_midi.rs": "c36cad0e18673049c8c36f26905b07792bc40abf6fb09eac590766a1a28a2cb1",
+              "apps/desktop/audio/src/device.rs": "713381ba17d08abfeb0d924c0cc042a528fbd20195ba9d9c2318026b59f30dff",
+              "apps/desktop/audio/src/main.rs": "2d30c53ca781d3e07405a0307960658363cdad2443074e13ec7024c927a651ae",
+              "apps/desktop/audio/src/mixer/consumption.rs": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+              "apps/desktop/audio/src/mixer/tests/callback_edges.rs": "b41a423cdd95568be5b6f87782ba2a475f3292b41114eaf190025bcb962e0ff1",
+              "apps/desktop/audio/src/mixer.rs": "8fdb95083c2f5ae9ff39ce003ee8dbdc7fd884a4f2a2311c554a25970694ee56",
+              "apps/desktop/audio/src/routing_timeline.rs": "a16f915f8811862dbd11e324699bc661c7fff981e93369ece1b611fe73eb58ba",
+              "apps/desktop/audio/src/stream_tests.rs": "bd71c84a1a201c88c507859eb385c978b668c4cd42c14c11d0378e007d658a33",
+              "apps/desktop/audio/src/system.rs": "53104d35c88cdc51446fcd4bb4564378777e8cd4c1d2cefae53233e80c3486d7",
+              "apps/desktop/audio/src/worker_pcm.rs": "0eac69454813f63c01640b6da9bc814031c615d191f7a619e6d34e7f52a581c2",
+              "rust/mixer/Cargo.toml": "4cb23d308860cf92043882fe3465f67042eaf50047354eefb23a37debed6190a",
+              "rust/mixer/src/click.rs": "83152882a50bc084041100489ccde3a7dd36f4492ed3c0f924eb3779056d7702",
+              "rust/mixer/src/lib.rs": "a001970dfb4ffd63221aef4069b3090a6b3643457dacfc819fcb6a256b067692"
+            },
+            "signature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c",
+            "command": [
+              "build",
+              "--release",
+              "--offline",
+              "--locked",
+              "--bin",
+              "wubl-audio",
+              "--manifest-path",
+              "apps/desktop/audio/Cargo.toml"
+            ],
+            "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+            "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: aarch64-apple-darwin\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.7.1 (sys:0.4.90+curl-8.21.0 system ssl:(SecureTransport) LibreSSL/3.3.6)\nssl: OpenSSL 3.6.3 9 Jun 2026\nos: Mac OS 15.6.0 [64-bit]",
+            "environment": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "binary": "wubl-audio",
+            "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
+            "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
+            "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+            "sharedWith": "C",
+            "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
+            "builtRevision": "622bcff337c4a3961cfdd46c9473301751502d6d"
+          },
+          "runtime": {
+            "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+            "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+          }
+        }
+      }
+    }
+  },
+  "policy": {
+    "workers": true,
+    "pins": [
+      "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d"
+    ],
+    "reason": "Bounded trial on reviewed JavaScript Saturate document 67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0. Four workers at 32 or more eligible inserts, by canonical order. Exact paired PCM, lifecycle, UI and refusal checks passed on all three engines. Placement remains subject to application results."
+  },
+  "deadlineUnixMs": null
+}

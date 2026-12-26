@@ -49,6 +49,37 @@ stick after loading into RAM and requires nonzero samples at the virtual sound c
 Space. The BIOS job also boots twice directly from the stick with a disposable ext4 `WUBLDATA`
 disk. It checks that the studio reopens IndexedDB on the same local port after shutdown.
 
+### Mixed FLOW playback
+
+The Linux desktop smoke also supplies `desktop/flow-live.json` from the same package. It creates a
+blank browser partition with just one synthetic song, then reopens that song in a fresh profile.
+The packaged Rust mixer uses a simulated output clock. Its report in `desktop/flow.json` includes
+the four projection pairings, reference PCM and export hashes, the restored pins and the recorded
+gain changes. Only the fixture's port and database files go into the temporary Live profile.
+
+The BIOS and UEFI jobs each boot into RAM twice with the same disposable data disk. Each boot
+removes the virtual USB stick before playing this song offline. The test checks the seeded port
+and verifies that the second boot rotated the first boot's IndexedDB log.
+Acid alternates left and right at 120 BPM. The left track runs Wasm Acid through iframe Saturate.
+The right runs iframe Acid through Wasm Saturate. Between each track's two notes, the left insert
+drops 18 dB and the right rises 18 dB. The test checks the order, spacing and relative levels at
+the virtual sound card. This rejects the demo, a missing track and a bypassed insert. Equivalent
+implementations produce identical audio, so the WAV alone cannot identify the projection used by
+the guest. The desktop report checks each loaded projection against its saved artifact hash.
+
+On a Linux host with KVM and e2fsprogs, use the matching desktop artifact and verified image.
+
+```sh
+iso/test/flow-live.sh iso/out/wubl-live-*.iso linux/desktop/flow-live.json test-results/iso/bios/flow bios
+iso/test/flow-live.sh iso/out/wubl-live-*.iso linux/desktop/flow-live.json test-results/iso/uefi/flow uefi
+```
+
+In `flow/first/result.json` and `flow/second/result.json`, `checks.flow` records note onsets
+and both gain changes. The QEMU WAV
+recording tests playback through the guest OS. It gives no measurement of physical audio latency.
+
+### Evidence artifacts
+
 The `live-image-<commit>` artifact includes `provenance.json` with the image and Linux package
 hashes. The top-level `bytes` counts the ISO. Each `iso-boot-<firmware>-<commit>` artifact includes
 the last report with the stick attached and a newer report showing it gone while the studio,

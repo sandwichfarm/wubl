@@ -37,9 +37,9 @@ A change that breaks these rules needs a new major version, which current shells
 
 ## Identifying the binding
 
-The application protocol stays at `0.6.0` on [NAP-FLOW](/protocol/#transport). Direct clients should include `transport: 'flow'` in `hello`. For an older build, a compatibility adapter inside the guest translates its existing API calls to FLOW and adds `transport: 'legacy'` to its outgoing `hello`. The original bytes, hashes and publication stay intact. There is only one transport on the wire.
+The device message version, FLOW session version, Wasm ABI and publication selector are independent. Check the [signed selector](/tooling/publishing) or the trusted local source decision before allocating a guest. Reopen a saved processor with its original projection and exact bytes.
 
-This optional field is advisory. Missing or unfamiliar values leave the client type unknown. No marker grants permissions. See [helping with an upgrade](/agents/runtime-modules#helping-with-an-upgrade).
+Both a [standalone FLOW processor](/protocol/standalone) and a historical NAP-FLOW client can send `transport: 'flow'` in `hello`. The adapter for older inbound callbacks stamps `transport: 'legacy'`. Older clients may omit the field. This diagnostic can never select a binding or grant permissions. See [runtime modules](/agents/runtime-modules) for comparing and approving a fork.
 
 ## History
 

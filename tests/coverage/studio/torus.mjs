@@ -1,9 +1,15 @@
 // Real Torus surfaces in the studio's sandbox. Mobile sites may have immediate
 // motion readings, a permission prompt or a blocked WebGL context.
 import assert from 'node:assert/strict';
+import { torusStage } from '../../e2e/fixtures/torus.mjs';
 import { openEditor } from './notes-controls.mjs';
 
 export async function configure(page) {
+  // Match the Torus e2e session. Replacing a demo instrument retains its
+  // inserts, so the short audition would also measure the lead's delay and reverb.
+  await page.addInitScript(() => {
+    if (self === top) history.replaceState(history.state, '', '?starter');
+  });
   const emulation = await page.context().newCDPSession(page);
   await emulation.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 }
@@ -14,14 +20,15 @@ async function mount(page, track, environment) {
     const id = await page.evaluate(track => {
       const studio = window.__wubl;
       studio.track = track;
+      const { instrument, effects } = studio.selectedTrack;
+      if (instrument || effects.length) throw Error('Expected an empty Torus track');
       studio.addDevice('torus', track);
       return studio.selectedTrack.instrument.id;
     }, track);
     await page.waitForFunction(id => window.__wubl.devices.some(d =>
       d.instanceId === id && d.status === 'streaming'), id);
     await page.evaluate(id => window.__wubl.openWindow(id), id);
-    const iframe = page.locator('iframe[data-instance="' + id + '"]');
-    const frame = await (await iframe.elementHandle()).contentFrame();
+    const frame = await torusStage(page, id);
     await frame.waitForFunction(() => window.__torus?.ready);
     return frame;
   } finally {
@@ -30,11 +37,15 @@ async function mount(page, track, environment) {
 }
 
 async function fullscreen(frame) {
+  const page = frame.page();
   const toggle = frame.getByTestId('fullscreen-toggle');
+  // The host can expand the focused stage. No fullscreen capability goes to its child.
+  assert.equal(await frame.evaluate(() => document.fullscreenEnabled), false);
   await toggle.click();
-  await frame.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await page.waitForFunction(() => document.fullscreenElement?.tagName === 'IFRAME');
+  assert.equal(await frame.evaluate(() => document.fullscreenElement), null);
   await frame.getByRole('button', { name: 'Exit fullscreen' }).click();
-  await frame.waitForFunction(() => !document.fullscreenElement);
+  await page.waitForFunction(() => !document.fullscreenElement);
   await frame.getByRole('button', { name: 'Enter fullscreen' }).waitFor();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
 }
@@ -213,14 +224,6 @@ async function rotate(frame) {
 
 function olderBrowser() {
   if (self === top) return;
-  delete window.DeviceOrientationEvent;
-  delete window.DeviceMotionEvent;
-  delete window.ondeviceorientation;
-  // Keep the browser's real fullscreen implementation under the old names.
-  Element.prototype.webkitRequestFullscreen = Element.prototype.requestFullscreen;
-  Document.prototype.webkitExitFullscreen = Document.prototype.exitFullscreen;
-  delete Element.prototype.requestFullscreen;
-  delete Document.prototype.exitFullscreen;
   const allowed = new Promise(resolve => window.addEventListener('playbackallowed', resolve, { once: true }));
   window.AudioContext = class extends AudioContext {
     constructor(options) {
@@ -235,6 +238,16 @@ function olderBrowser() {
 }
 
 async function deferredPreview(page) {
+  await page.evaluate(() => {
+    delete window.DeviceOrientationEvent;
+    delete window.DeviceMotionEvent;
+    delete window.ondeviceorientation;
+    // Keep the browser's real fullscreen implementation under the old names.
+    Element.prototype.webkitRequestFullscreen = Element.prototype.requestFullscreen;
+    Document.prototype.webkitExitFullscreen = Document.prototype.exitFullscreen;
+    delete Element.prototype.requestFullscreen;
+    delete Document.prototype.exitFullscreen;
+  });
   const frame = await mount(page, 6, olderBrowser);
   // A real click creates the graph. Finish suspending it before choosing the voice.
   await fullscreen(frame);
@@ -285,8 +298,7 @@ async function spatialHandoff(page, frame) {
   assert.equal(await frame.evaluate(() => window.__torus.getSpatialMode()), 'inside');
 }
 
-function restrictedBrowser() {
-  if (self === top) return;
+function restrictedMotion() {
   // Simulate a webview withdrawing its permission method after a failed
   // request. A tap during that gap must leave the next retry available.
   window.motionAccess = 'prompt';
@@ -300,6 +312,10 @@ function restrictedBrowser() {
       };
     }
   };
+}
+
+function restrictedBrowser() {
+  if (self === top) return;
   const getContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
     return kind.startsWith('webgl') ? null : getContext.call(this, kind, ...options);
@@ -318,19 +334,28 @@ function restrictedBrowser() {
   };
 }
 
+async function requestTilt(page, frame) {
+  await frame.getByTestId('gyro-toggle').click();
+  await page.getByRole('button', { name: 'Allow tilt' }).click();
+}
+
 async function recover(page) {
+  await page.evaluate(restrictedMotion);
   const frame = await mount(page, 5, restrictedBrowser);
   assert.equal(await frame.evaluate(() => window.__torus.getBounds()), null);
   await frame.getByTestId('voice-organ').click();
   assert.equal(await frame.getByTestId('voice-organ').getAttribute('aria-pressed'), 'true');
   await frame.getByTestId('preset-next').click();
   await frame.waitForFunction(() => window.__torus.getNotes()[0]?.length === 1);
-  assert.equal(await frame.evaluate(() => window.motionAccess), 'missing');
+  assert.equal(await page.evaluate(() => window.motionAccess), 'prompt');
   assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
-  await frame.getByTestId('gyro-toggle').click();
-  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
-  await frame.evaluate(() => { window.motionAccess = 'granted'; });
-  await frame.getByTestId('gyro-toggle').click();
+  await requestTilt(page, frame);
+  await frame.waitForFunction(() => window.__torus.getGyroState() === 'denied');
+  assert.equal(await page.evaluate(() => window.motionAccess), 'missing');
+  await requestTilt(page, frame);
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'denied');
+  await page.evaluate(() => { window.motionAccess = 'granted'; });
+  await requestTilt(page, frame);
   await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
   const enable = frame.getByTestId('enable-sound');
   await enable.waitFor();
@@ -341,10 +366,16 @@ async function recover(page) {
 }
 
 export async function exercise(page) {
-  const frame = await mount(page, 4, () => {
-    if (self !== top) window.DeviceOrientationEvent = window.DeviceMotionEvent = class extends Event {};
+  await page.evaluate(() => {
+    window.DeviceOrientationEvent = window.DeviceMotionEvent = class extends Event {};
   });
-  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'on');
+  const frame = await mount(page, 4, () => {
+    delete window.DeviceOrientationEvent;
+    delete window.DeviceMotionEvent;
+  });
+  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
+  await requestTilt(page, frame);
+  await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
   await fullscreen(frame);
   await browse(frame);
   await releaseDrone(frame);

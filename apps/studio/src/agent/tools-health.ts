@@ -11,6 +11,7 @@
  *         makes sound" can be told from "this instance is stuck".
  */
 import { chainInstrument, chainName, MAX_TRACKS } from '@wubl/engine';
+import { instancePin } from './module-authoring.ts';
 import type { ModuleHealth } from '../audio/studio.ts';
 import { duplicateProjection } from '../track-projection.ts';
 import { readOutput, unheard } from '../audio/output.ts';
@@ -153,7 +154,7 @@ export const HEALTH_TOOLS: readonly AgentTool[] = [
         const r = readSilence(h.state === 'running', notes, peak, w.ticks > 0);
         let quarantine: { makes_sound: boolean; peak_dbfs: number | null } | { error: string } | undefined;
         if (exercise && (r.verdict === 'renderer silent' || r.verdict === 'not running')) {
-          const src = await store.moduleBytes(ref.kind);
+          const src = await store.moduleBytes(ref.kind, instancePin(store, ref));
           const q = src ? await studio.probeSource(src, { exercise: true }) : null;
           quarantine = !q ? { error: 'module bytes not available' } : q.ok ? { makes_sound: (q.peak ?? 0) > 0, peak_dbfs: toDb(q.peak ?? 0) } : { error: q.reason };
         }

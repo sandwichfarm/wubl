@@ -6,6 +6,7 @@ import type { Store } from '../state.svelte.ts';
 import { MAX_CHAIN, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
 import { dryRunner } from './dry-run.ts';
 import { checkLiveAction } from './live-tools.ts';
+import { instanceHello } from './module-authoring.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
@@ -104,7 +105,7 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
     inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, values: { type: 'object', additionalProperties: { type: 'number' } } }, ['track', 'chain', 'values']),
     run(store: Store, a) {
       const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
-      const h = store.hello(ref) ?? store.studio.helloOfKind(ref.kind);
+      const h = instanceHello(store, ref);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       if (!a.values || typeof a.values !== 'object' || Array.isArray(a.values)) throw new ToolError('values must be { param id: number }');
       const entries = Object.entries(a.values as Record<string, unknown>);

@@ -1,6 +1,7 @@
 // Additional controls on the live instrument. The separate Torus journey
 // verifies playback, sequence editing, undo and restoration across reloads.
 import assert from 'node:assert/strict';
+import { torusStage } from '../e2e/fixtures/torus.mjs';
 import { phone, shelves, shortcuts } from './web-torus-gestures.mjs';
 
 const snapshot = frame => frame.evaluate(() => window.__torus.snapshotSetup());
@@ -236,37 +237,43 @@ async function camera(frame) {
 
 async function openStage(page, instance) {
   await page.evaluate(id => window.__wubl.openWindow(id), instance);
-  const iframe = page.locator('iframe[data-instance="' + instance + '"]');
-  const frame = await (await iframe.elementHandle()).contentFrame();
+  const frame = await torusStage(page, instance);
   await frame.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds()?.width > 400);
   return frame;
 }
 
-async function motion(frame) {
+async function motion(page, frame) {
   const toggle = () => frame.getByTestId('gyro-toggle').click();
+  const allow = () => page.getByRole('button', { name: 'Allow tilt' }).click();
+  assert.equal(await frame.evaluate(() => typeof window.motionAccess), 'undefined');
   await toggle();
+  await page.getByRole('dialog', { name: 'Share tilt with Torus?' }).press('Escape');
+  await frame.waitForFunction(() => window.__torus.getGyroState() === 'off');
+  await toggle();
+  await allow();
   await frame.waitForFunction(() => window.__torus.getGyroState() === 'denied');
   await frame.getByText('Motion access is turned off in your browser settings.').waitFor();
-  await frame.evaluate(() => { window.motionAccess = 'granted'; });
+  await page.evaluate(() => { window.motionAccess = 'granted'; });
   await toggle();
+  await allow();
   await frame.waitForFunction(() => window.__torus.getGyroState() === 'on');
   // Motion is the fallback until the first orientation reading. A relative
   // reading then takes precedence over absolute events from the same frame.
-  await frame.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', {
+  await page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', {
     accelerationIncludingGravity: { x: 0, y: 0, z: 9.2 },
   })));
   await frame.waitForFunction(() => Math.abs(window.__torus.getGravity().z) > 7);
-  await frame.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {
+  await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', {
     beta: 90, gamma: 0, absolute: true,
   })));
   await frame.waitForFunction(() => Math.abs(window.__torus.getGravity().z) < 2);
-  await frame.evaluate(() => {
+  await page.evaluate(() => {
     window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 0, gamma: 0 }));
     window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { beta: 90, gamma: 0 }));
   });
   await frame.waitForFunction(() => window.__torus.getGravity().z < -7);
   await toggle();
-  assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'off');
+  await frame.waitForFunction(() => window.__torus.getGyroState() === 'off');
   assert.deepEqual(await frame.evaluate(() => window.__torus.getGravity()), { x: 0, y: -9.2, z: 0 });
 }
 
@@ -278,7 +285,7 @@ async function touch(page) {
   mobile.on('pageerror', error => errors.push(error));
   try {
     await mobile.addInitScript(() => {
-      if (window === window.top) return;
+      if (window !== window.top) return;
       window.motionAccess = 'denied';
       class MotionReading extends Event {
         static async requestPermission() { return window.motionAccess; }
@@ -300,7 +307,7 @@ async function touch(page) {
     await mobile.waitForFunction(id => window.__wubl.devices.some(d => d.instanceId === id && d.status === 'streaming'), id);
     const frame = await openStage(mobile, id);
     assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
-    await motion(frame);
+    await motion(mobile, frame);
     await phone(frame);
     assert.deepEqual(errors, []);
   } finally {
@@ -317,9 +324,12 @@ export async function exerciseTorus(page, instance) {
   await encoders(page, frame);
   await glassGesture(frame, 'remove');
   assert.equal(await snapshot(frame), null);
+  // Removal updates the model immediately. Wait for the next placement to
+  // retire its pickable mesh before using the glass to turn the camera.
+  await frame.waitForFunction(() => window.__torus.probeScreen().length === 0);
   const tilt = frame.getByTestId('gyro-toggle');
   assert.equal(await tilt.getAttribute('aria-pressed'), 'false');
-  assert.match(await tilt.getAttribute('aria-label'), /motion sensor unavailable/);
+  assert.match(await tilt.getAttribute('aria-label'), /tap to enable tilt/);
   await camera(frame);
   assert.equal(await tilt.getAttribute('aria-pressed'), 'true');
   await shortcuts(frame);

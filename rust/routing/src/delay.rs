@@ -31,11 +31,11 @@ impl DelayBank {
         pcm: &'a [f32],
         frames: usize,
     ) -> &'a [f32] {
-        let key = (pair.0.to_bits(), Some(pair.1.to_bits()));
         if delay <= 0 {
-            self.lines.remove(&key);
+            self.forget_edge(pair.0, pair.1);
             return pcm;
         }
+        let key = (pair.0.to_bits(), Some(pair.1.to_bits()));
         let mut buffer = std::mem::take(&mut self.scratch);
         buffer.resize(frames * 2, 0.);
         let input = (!pcm.is_empty()).then_some(pcm);
@@ -52,6 +52,12 @@ impl DelayBank {
 
     pub fn forget(&mut self, key: f64) {
         self.lines.remove(&(key.to_bits(), None));
+    }
+
+    pub fn forget_edge(&mut self, source: f64, bus: f64) {
+        if !self.lines.is_empty() {
+            self.lines.remove(&(source.to_bits(), Some(bus.to_bits())));
+        }
     }
 
     pub fn clear(&mut self) {

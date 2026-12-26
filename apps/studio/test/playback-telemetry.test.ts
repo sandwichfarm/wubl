@@ -76,6 +76,16 @@ describe('track load preview', () => {
     expect(emptyTrackHint(store as never)).toContain('53%. 1 of 64 tracks');
   });
 
+  it('projects a duplicate against the saved implementation and treats an unpinned slot as historical', () => {
+    const {store, track, projectedLoadBasis, projectedLoad} = source();
+    const pin = { protocol: 'flow', projection: 'wasm', hash: 'compiled' };
+    Object.assign(track.instrument!, { pin });
+    track.effects = [{ kind: 'fx-saturate' }];
+    duplicateProjection(store as never, 0);
+    expect(projectedLoadBasis.mock.calls).toEqual([['poly', pin], ['fx-saturate', null]]);
+    expect(projectedLoad.mock.calls).toEqual(projectedLoadBasis.mock.calls);
+  });
+
   it('withholds estimates for an unavailable cost, inactive report or fully occupied mixer', () => {
     const {store,track,report,projectedLoad}=source();
     projectedLoad.mockReturnValue(Number.NaN);

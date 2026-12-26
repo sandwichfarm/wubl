@@ -1,4 +1,41 @@
 import assert from 'node:assert/strict';
+import { torusStage } from './fixtures/torus.mjs';
+
+async function recordTilt(page, stage) {
+  // Only Studio receives readings. Observe the timestamp on the existing recording callback.
+  await page.evaluate(() => {
+    window.DeviceOrientationEvent = class extends Event {
+      beta = 35;
+      gamma = 10;
+    };
+    delete window.DeviceMotionEvent;
+    const studio = window.__wubl.studio;
+    const write = studio.onTorusGesture;
+    studio.onTorusGesture = (...args) => {
+      if (args[3] !== undefined) {
+        window.tiltFrame = args[3];
+        studio.onTorusGesture = write;
+      }
+      write(...args);
+    };
+  });
+  const button = stage.getByTestId('gyro-toggle');
+  await button.click();
+  await page.getByRole('button', { name: 'Allow tilt' }).click();
+  await stage.waitForFunction(() => window.__torus.getGyroState() === 'on');
+  const [before, after] = await page.evaluate(() => {
+    const studio = window.__wubl.studio;
+    const first = studio.audibleFrame;
+    window.dispatchEvent(new DeviceOrientationEvent('deviceorientation'));
+    return [first, studio.audibleFrame];
+  });
+  await page.waitForFunction(() => window.__wubl.selectedClip.torus.events.some(e =>
+    e.action === 'scene' && e.tick > 0 && e.scene.gz < -2));
+  const recorded = await page.evaluate(() => window.tiltFrame);
+  assert(recorded >= before && recorded <= after, 'sample carries the original audible frame');
+  await button.click();
+  await stage.waitForFunction(() => window.__torus.getGyroState() === 'off');
+}
 
 /** Called by torus.mjs with the same muted browser and built studio. */
 export async function checkSequence(browser, url) {
@@ -74,7 +111,7 @@ export async function checkSequence(browser, url) {
 
   await press('STAGE ↗');
   const id = await ev(() => window.__wubl.selectedTrack.instrument.id);
-  const stage = await (await page.locator('iframe[data-instance="' + id + '"]').elementHandle()).contentFrame();
+  const stage = await torusStage(page, id);
   await stage.waitForFunction(() => window.__torus?.ready);
   await press('▶ LAUNCH');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 3);
@@ -122,9 +159,11 @@ export async function checkSequence(browser, url) {
   await stage.getByTestId('size-up').click();
   await stage.getByTestId('spin-lock').click();
   await page.waitForFunction(() => window.__wubl.selectedClip.torus?.events.some(e => e.action === 'scene'));
+  await recordTilt(page, stage);
   await press('● END REC');
   await ev(() => window.__wubl.togglePlay());
   const take = await events();
+  assert.doesNotMatch(JSON.stringify(take), /beta|gamma|requestPermission|tiltFrame/);
   assert.equal(take[0].action, 'snapshot');
   assert.ok(take.some(e => e.tick > 0 && e.action === 'spawn' && e.body.shape === 'triangle'));
   assert.ok(take.some(e => e.action === 'edit' && e.body.instrument === 'bell' && e.body.scale > 1));

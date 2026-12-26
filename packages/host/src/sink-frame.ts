@@ -1,9 +1,10 @@
 import { originRegistry, resolveShellEnvironment, type ShellAdapter } from '@kehto/shell';
 import { prepareGuestDocument } from './guest-document.ts';
+import type { Presentation } from './device-registration.ts';
 
 type ShellBridge = ReturnType<typeof import('@kehto/shell').createShellBridge>;
 
-export interface DeviceMountFrame {
+interface DeviceMountFrame {
   frame: HTMLIFrameElement;
   windowId: string;
   unobserve: () => void;
@@ -13,7 +14,8 @@ interface PrepareFrameOptions {
   container: HTMLElement;
   bridge: ShellBridge;
   adapter: ShellAdapter;
-  sequence: number;
+  windowId: string;
+  windows: WeakSet<Window>;
   instanceId: string;
   html: string;
   title: string;
@@ -22,19 +24,17 @@ interface PrepareFrameOptions {
   interactive: boolean;
 }
 
-export function prepareDeviceFrame({container, bridge, adapter, sequence, instanceId, html, title, hash, dTag, interactive}: PrepareFrameOptions) {
+export function prepareDeviceFrame({container, bridge, adapter, windowId, windows, instanceId, html, title, hash, dTag, interactive}: PrepareFrameOptions): Presentation {
   const frame = document.createElement('iframe');
   frame.title = title;
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.sandbox.value = 'allow-scripts';
   frame.dataset.instance = instanceId;
-  // Opt-in from the bundled registry only, never from untrusted device HTML.
+  // Only the verified historical Torus bundle uses its original in-frame consent UI.
   if (interactive) {
     frame.dataset.interactive = 'true';
     frame.allow = 'fullscreen *; accelerometer *; gyroscope *';
   }
-  // Undo can restore a device before its old frame finishes tearing down.
-  const windowId = `dev-${instanceId}-${sequence}`;
   // A publication can have several live endpoints, including those with an empty d-tag.
   const identity = { dTag: dTag ?? `wubl-${instanceId}`, aggregateHash: hash };
   const env = resolveShellEnvironment(adapter, identity);
@@ -50,7 +50,15 @@ export function prepareDeviceFrame({container, bridge, adapter, sequence, instan
     originRegistry.setEnvironment(target, env);
     const unobserve = bridge.observeFrame(frame, windowId);
     // Install the pending mount first. The bridge can publish a binding from inside handleMessage.
-    return { frame, windowId, unobserve, start: () => { frame.srcdoc = srcdoc; } };
+    windows.add(target);
+    return {
+      protocol: 'napplet', projection: 'iframe', frame, surface: frame,
+      start: () => { frame.srcdoc = srcdoc; },
+      dispose() {
+        windows.delete(target);
+        cleanupDeviceFrame(bridge, { frame, windowId, unobserve });
+      },
+    };
   } catch (error) {
     releaseFrame(bridge, { windowId, frame });
     throw error;
@@ -63,7 +71,7 @@ function releaseFrame(bridge: ShellBridge, mounted: Pick<DeviceMountFrame, 'wind
   finally { mounted.frame.remove(); }
 }
 
-export function cleanupDeviceFrame(bridge: ShellBridge, mounted: DeviceMountFrame): void {
+function cleanupDeviceFrame(bridge: ShellBridge, mounted: DeviceMountFrame): void {
   try { mounted.unobserve(); }
   catch (error) { console.warn('[wubl] device observation cleanup failed', error); }
   finally { releaseFrame(bridge, mounted); }

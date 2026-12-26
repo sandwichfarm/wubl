@@ -10,9 +10,11 @@ import { COMPOSITION_SCRIPT_TOOLS } from './tools-composition-script.ts';
  */
 import { PROPOSAL_TOOLS } from './tools-proposals.ts';
 import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, clipBars, emptyClip, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_CLIP_BARS, MAX_TRACKS, METER_UNITS, meterBar, validMeter, type Meter, type DeviceRef, type Note } from '@wubl/engine';
-import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
-import { isLocalKind, moduleHtml } from '../modules.ts';
+import { isLocalKind } from '../modules.ts';
+import { consumeSwitchApproval } from './module-revisions.ts';
+import { samePin } from '../module-kind.ts';
+import { authorModule, copyRefusal, FORMAT, instanceHello } from './module-authoring.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
 import { MAX_CHAIN, barTicks, beats, bindProject, bool, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
@@ -44,23 +46,23 @@ function titleOf(store: Store, kind: string): string {
   return BUNDLED_DEVICES.find((d) => d.id === kind)?.title ?? store.loaded.find((m) => m.address === kind)?.title ?? kind;
 }
 
-function helloOf(store: Store, ref: DeviceRef): Hello | null {
-  return store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
-}
-
-// A kind's cached hello may come from quarantine, a previous version or a different instance.
-function moduleTransport(store: Store, ref: DeviceRef) {
-  const live = store.studio.deviceInfo(ref.id);
-  if (live?.kind !== ref.kind || live.status === 'stopped') return 'unknown';
-  return live.hello?.transport ?? 'unknown';
-}
-
+// A greeting alone cannot tell the historical direct route from standalone FLOW.
 function upgradeHint(store: Store, ref: DeviceRef) {
-  if (moduleTransport(store, ref) !== 'legacy') return;
+  const live = store.studio.deviceInfo(ref.id);
+  if (live?.kind !== ref.kind || live.status === 'stopped' || !live.hello) return;
+  const { pin } = live;
+  if (pin?.protocol === 'flow' || ref.pin?.protocol === 'flow') return;
+  if (ref.pin && !samePin(pin, ref.pin)) return;
+  const transport = live.hello.transport;
+  if (!pin && transport !== 'legacy') return;
   const source = isLocalKind(ref.kind)
-    ? 'Check get_module_source for editable code before offering a Workbench fork.'
-    : 'Ask for editable source and preserve the signed original.';
-  return { transport: 'legacy', upgrade: `Guest compatibility adapter active. ${source} Get explicit consent before rebuilding for FLOW.` };
+    ? 'Check get_module_source for editable code.'
+    : 'Check get_module_source or ask for editable source. Preserve the signed original.';
+  const route = transport === 'flow' ? 'Historical direct binding' : 'Guest compatibility adapter';
+  return {
+    transport, ...(pin ? { binding: pin.protocol, hash: pin.hash, event_id: pin.eventId } : {}),
+    upgrade: `${route} active. ${source} Get explicit consent to make a separate FLOW fork. Compare it before offering a switch.`,
+  };
 }
 
 /** `track` is a chain index: a track 0–31, a return RETURN_A.. or the master chain MASTER_CHAIN. */
@@ -69,8 +71,10 @@ function moduleAt(store: Store, track: number, chain: number): DeviceRef {
 }
 
 function moduleSummary(store: Store, ref: DeviceRef, chain: number) {
+  const error = copyRefusal(ref);
+  if (error !== undefined) return { chain, module: ref.kind, title: ref.kind, status: 'stopped', error };
   const info = store.devices.find((d) => d.instanceId === ref.id);
-  const hello = helloOf(store, ref);
+  const hello = instanceHello(store, ref);
   return {
     chain, module: ref.kind, title: hello?.name ?? titleOf(store, ref.kind), status: info?.status ?? 'loading',
     ...upgradeHint(store, ref),
@@ -172,7 +176,7 @@ export const TOOLS: readonly AgentTool[] = [
     readOnly: true,
     run(store, a) {
       const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
-      const h = helloOf(store, ref);
+      const h = instanceHello(store, ref);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       return {
         module: ref.kind, title: h.name, role: h.role,
@@ -226,7 +230,7 @@ export const TOOLS: readonly AgentTool[] = [
     inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
     run(store, a) {
       const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
-      const h = helloOf(store, ref);
+      const h = instanceHello(store, ref);
       const spec = h?.params.find((p) => p.id === a.param);
       if (!spec) throw new ToolError(`no param "${String(a.param)}"${h ? `; it has ${h.params.map((p) => p.id).join(', ')}` : ' (the module has not started yet)'}`);
       const v = Math.min(spec.max, Math.max(spec.min, numIn(a.value, -1e9, 1e9, 'value')));
@@ -333,26 +337,28 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'create_module',
-    description: `Write a new module (instrument or effect) as plain JavaScript and put it on a track. The studio wraps the code with its device SDK, starts it in quarantine, plays it once, and only then places it. If it is refused, the reason comes back: fix the code and call again.\n\n${MODULE_GUIDE}`,
-    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, ['name', 'code']),
+    description: `Create an instrument or effect. Prefer format "flow" and one complete HTML document. Studio checks the module and plays it in quarantine before placing it on the track.\n\n${MODULE_GUIDE}`,
+    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, format: FORMAT, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, ['name', 'code']),
     consequential: true,
     async run(store, a) {
       const name = str(a.name, 'name', 24).trim();
-      const code = str(a.code, 'code', 400_000);
+      const { html, options } = authorModule(name, a.code, a.format);
       const track = opt(a.track, track0);
-      return installed(store, await store.loadBytes(moduleHtml(name, code), { title: name, track }));
+      return installed(store, await store.loadBytes(html, { ...options, track }));
     },
   },
   {
     name: 'load_module',
-    description: 'Load a module someone built: either a published address (naddr1… / nevent1…) or the complete single-file HTML of a module. It is checked in quarantine (and played once, for HTML) before it goes on a track. Anything that fails is refused with the reason.',
+    description: 'Load a published address (naddr1… / nevent1…) or a complete standalone FLOW HTML document. A signed address always uses its verified binding. Studio checks the module in quarantine before placing it on a track.',
     inputSchema: obj({ address: { type: 'string' }, html: { type: 'string' }, title: { type: 'string', maxLength: 24 }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }),
     consequential: true,
     async run(store, a) {
       const track = opt(a.track, track0);
-      if (typeof a.html === 'string') {
-        const html = str(a.html, 'html', 8 * 1024 * 1024);
-        return installed(store, await store.loadBytes(html, { title: opt(a.title, (v) => str(v, 'title', 24)), track }));
+      if (a.html !== undefined) {
+        if (a.address !== undefined) throw new ToolError('Provide just one of address or html.');
+        const html = str(a.html, 'html', 1024 * 1024);
+        const title = opt(a.title, (v) => str(v, 'title', 24));
+        return installed(store, await store.loadBytes(html, { title, track, protocol: 'flow', source: html, sourceFormat: 'html' }));
       }
       const address = str(a.address, 'address (or html)', 2000).trim();
       if (isLocalKind(address)) throw new ToolError('that is a module already in this studio: use add_module');
@@ -447,6 +453,7 @@ async function runToolInner(store: Store, name: string, input: unknown, signal?:
     }
     return await store.transact(async writer => {
       const result = await tool.run(writer, args, signal);
+      if (name === 'patch_module' && consumeSwitchApproval(result)) return withMedia(result);
       const p = writer.recordProposal(name, args);
       if (!p || !result || typeof result !== 'object' || Array.isArray(result)) return withMedia(result);
       const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };

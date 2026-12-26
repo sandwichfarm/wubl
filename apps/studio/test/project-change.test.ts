@@ -150,13 +150,18 @@ it.each(['ready', 'failed', 'frozen'])('resolves a pending mount against the lat
   const p = song(), { studio } = studioFor(p);
   const close = vi.fn();
   const handle = { close, onClosed:vi.fn(), onMessage:vi.fn() } as unknown as Session['handle'];
-  const mount = vi.spyOn(studio.host, 'mount');
-  if (status === 'failed') {
-    vi.spyOn(console,'warn').mockImplementation(() => {});
-    mount.mockRejectedValue(new Error('device missing'));
-  } else mount.mockResolvedValue(handle);
+  let starting!: () => void;
+  const started = new Promise<void>(resolve => { starting = resolve; });
+  if (status === 'failed') vi.spyOn(console,'warn').mockImplementation(() => {});
+  const mount = vi.spyOn(studio.host, 'mount').mockImplementation(async () => {
+    starting();
+    if (status === 'failed') throw new Error('device missing');
+    return handle;
+  });
   vi.spyOn(samples, 'getSample').mockResolvedValue(null);
   const pending = studio.syncDevices();
+  // The historical registry may be loaded lazily. Move the track during the actual mount.
+  await started;
   const now = status === 'frozen' ? first(p, { frozen }) : { ...p, tracks:[...p.tracks].reverse() };
   studio.setProject(now);
   const moved = studio.syncDevices();
