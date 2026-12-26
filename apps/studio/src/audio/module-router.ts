@@ -459,11 +459,12 @@ export abstract class ModuleRouter {
 
   protected sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array; handOffInput?: boolean }): void {
     let events = !this.exporting && s.quality ? s.quality.events(r.t0, r.events) : r.events;
+    let restored = 0;
     if (s.recovery && !this.exporting) {
       const ledger = s.recovery.events;
       const before = ledger.reconciled;
       events = ledger.next(r.t0, events);
-      this.reconciledEvents += ledger.reconciled - before;
+      restored = ledger.reconciled - before;
       ledger.sent(r.t0, events);
     }
     // Audio can start seconds after ready. Charge only time waiting for a local reply.
@@ -478,15 +479,16 @@ export abstract class ModuleRouter {
     if (r.input) msg.input = encodePcm(r.input, s.encoding);
     if (r.sidechain) msg.sidechain = encodePcm(r.sidechain, s.encoding);
     if (this.offlineSpans) return this.offlineSpans.send(s, msg, r.handOffInput);
+    const destination = s.handle;
     try {
       s.handle.send(msg, r.handOffInput);
     } catch (error) {
-      // This can run inside another processor's valid result callback. Charge only the destination.
-      const job = this.jobs.get(r.t0 * RINGS + s.info.track);
-      if (this.exporting || job?.owner !== s) throw error;
-      this.refusedRender(s, job, error);
+      this.refusedRender(s, r.t0, error, restored > 0);
       return;
     }
+    // Synchronous queue refusal releases its temporary handle. Successful
+    // queue admission counts here, even if subsequent replay fails.
+    if (restored && destination === s.handle) this.reconciledEvents += restored;
     this.flowCount++;
   }
 
@@ -498,14 +500,17 @@ export abstract class ModuleRouter {
     console.error(`[wubl] ${source} could not be dispatched (${this.lostBlocks} lost so far)`, error);
   }
 
-  private refusedRender(s: Session, job: ChainJob, error: unknown) {
+  private refusedRender(s: Session, t0: number, error: unknown, restoring: boolean) {
+    // This can run inside another processor's valid result callback. Charge only the destination.
     const { track, slot, kind } = s.info;
-    // Keep retrying a direct instrument on the next clock. A failed transfer from another
-    // processor stops the receiving stage, just like a rejected pull on the worker route.
-    const forwarded = slot > 0 || this.inputs[track]?.kind === 'track';
+    const job = this.jobs.get(t0 * RINGS + track);
+    if (this.exporting || job?.owner !== s) throw error;
+    // A retry can lose restored releases or a forwarded buffer. Reset the
+    // receiving stage in those cases. Ordinary instruments retry next clock.
+    const stop = restoring || slot > 0 || this.inputs[track]?.kind === 'track';
     job.interrupted = true;
-    this.retireRequests((owner, pending) => owner === s && (forwarded || pending === job), true);
-    if (!forwarded) return this.dispatchError(error, `${kind} on ${chainLabel(track)}`);
+    this.retireRequests((owner, pending) => owner === s && (stop || pending === job), true);
+    if (!stop) return this.dispatchError(error, `${kind} on ${chainLabel(track)}`);
     this.stopDevice(s, `render refused: ${error instanceof Error ? error.message : String(error)}`);
   }
 

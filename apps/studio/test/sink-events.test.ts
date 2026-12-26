@@ -126,3 +126,193 @@ it('requires a new processor for unconfirmed sample writes, without retaining th
   confirmed.settled(0);
   expect(confirmed.disconnect()).toBe(true);
 });
+
+it('retains scalar transitions only and preserves count charges for opaque commands', () => {
+  const ledger = new SinkEvents();
+  const data = new Uint8Array(4 << 20).subarray(456, 459);
+  const note = { kind:'on' as const, t:101, note:66, vel:.75, extension:data };
+  ledger.sent(0, [{ kind:'data', t:100, data }, note]);
+  note.note = 69;
+  const row = ledger['rows'].get(0);
+  expect(row).toEqual({ charged:2, edits:[{kind:'on', t:101, note:66, vel:.75}] });
+  expect(ledger.disconnect('poly')).toBe(true);
+  expect(ledger.next(512, []).map(e => e.kind)).toEqual(['off', 'on']);
+  expect(ledger.next(1024, [])).toEqual([]);
+});
+
+it.each(['opaque', 'overflow', 'malformed'])('drops the journal on %s refusal before remount', mode => {
+  const ledger = new SinkEvents();
+  const data = new Uint8Array(4 << 20).subarray(456, 459);
+  if (mode === 'opaque') ledger.changedState(true);
+  for (let i = 0; i < (mode === 'overflow' ? 33 : 1); i++) ledger.sent(i, [{kind:'data', t:i, data}]);
+  if (mode === 'malformed') ledger.sent(500, [{kind:'param', t:500, id:'x'.repeat(257), value:1}]);
+  expect(ledger.disconnect()).toBe(false);
+  expect(ledger['rows'].size).toBe(0);
+  expect(ledger['count']).toBe(0);
+  expect(ledger['change']).toBeUndefined();
+  expect(ledger.next(1024, [])).toEqual([]);
+});
+
+it('refuses unbounded restored parameter identifiers instead of retaining them', () => {
+  const ledger = new SinkEvents();
+  ledger.restoreParams({ ['x'.repeat(257)]: 1 });
+  expect(ledger.disconnect()).toBe(false);
+  expect(ledger['change']).toBeUndefined();
+});
+
+it('does not retain hidden values or invoke changing getters in a patch', () => {
+  const marker = new Uint8Array(32);
+  let reads = 0;
+  const hidden = Object.defineProperty({}, 'mix', { value:marker });
+  const getter = Object.defineProperty({}, 'mix', { enumerable:true, get:() => ++reads === 1 ? .75 : marker });
+  for (const bad of [hidden, getter, {'':1}, {mix:Infinity}]) {
+    const ledger = new SinkEvents();
+    ledger.sent(0, [{ kind:'param', t:0, id:'mix', value:.1 }]);
+    ledger.restoreParams(bad);
+    expect(ledger['rows'].size).toBe(0);
+    expect(ledger['change']).toBeUndefined();
+    expect(ledger.disconnect()).toBe(false);
+    expect(ledger.next(512, [])).toEqual([]);
+  }
+  expect(reads).toBe(0);
+});
+
+it('uses one validated parameter snapshot to replace old controls and suppress stale replay', () => {
+  let reads = 0;
+  const changing = new Proxy({ mix:.25 }, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'mix' && ++reads > 1) return { configurable:true, enumerable:true, value:new Uint8Array(32) };
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+    get() { throw Error('value read twice'); },
+  });
+  const ledger = new SinkEvents();
+  ledger.sent(0, [{ kind:'off', t:0, note:64 }]);
+  ledger.sent(512, [{ kind:'param', t:512, id:'mix', value:.1 }]);
+  ledger.restoreParams(changing);
+  expect(reads).toBe(1);
+  expect(ledger['rows'].get(512)!.edits).toEqual([{kind:'param', t:512, id:'mix', value:.25}]);
+  expect(ledger.disconnect()).toBe(true);
+  ledger.restoreParams({ mix:.75 });
+  expect(ledger.next(1024, [])).toEqual([{ kind:'off', t:1024, note:64 }]);
+});
+
+it('charges dense event slots exactly once independent of a custom iterator', () => {
+  const event = { kind:'param' as const, id:'cutoff', t:0, value:3 };
+  const events = [event];
+  Object.defineProperty(events, Symbol.iterator, { value:function*() { yield event; yield event; } });
+  const ledger = new SinkEvents();
+  ledger.sent(0, events);
+  expect(ledger['count']).toBe(1);
+  expect(ledger['rows'].get(0)).toEqual({ charged:1, edits:[event] });
+  ledger.discarded(0);
+  expect(ledger['count']).toBe(0);
+});
+
+it('refuses missing slots, changing lengths and unknown kinds without leaving a partial journal', () => {
+  const event = { kind:'panic' as const, t:0 };
+  const sparse = [event];
+  sparse.length = 2;
+  const growing = new Proxy([event], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === '0') target.push(event);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const changing = new Proxy([event], {
+    get(target, key) { return key === 'length' ? NaN : Reflect.get(target, key); },
+  });
+  const unknown = Object.defineProperty({ ...event }, 'kind', { value:'unknown' });
+  for (const values of [sparse, growing, changing, [unknown]]) {
+    const ledger = new SinkEvents();
+    ledger.sent(0, values);
+    expect(ledger.disconnect()).toBe(false);
+    expect(ledger['rows'].size).toBe(0);
+    expect(ledger.next(512, [])).toEqual([]);
+  }
+});
+
+it('refuses invalid quality, timestamp, or an excess unique ID without losing the map bound', () => {
+  const first = new SinkEvents();
+  first.sent(-1, []);
+  expect(first.disconnect()).toBe(false);
+  expect(new SinkEvents().disconnect('poly', NaN)).toBe(false);
+  const ledger = new SinkEvents();
+  const patch = Object.fromEntries(Array.from({ length:4096 }, (_, id) => [String(id), .5]));
+  ledger.restoreParams(patch);
+  ledger.restoreParams({ '0':.8 });
+  expect(ledger['change']?.params.size).toBe(4096);
+  ledger.restoreParams({ overflow:1 });
+  expect(ledger.disconnect()).toBe(false);
+  expect(ledger['change']).toBeUndefined();
+});
+
+it('refuses duplicate unsettled rows without leaking a charge or silently losing the first transition', () => {
+  const ledger = new SinkEvents();
+  ledger.sent(0, [{ kind:'off', t:0, note:64 }]);
+  ledger.sent(0, [{ kind:'on', t:0, note:64, vel:1 }]);
+  ledger.settled(0);
+  expect(ledger['count']).toBe(0);
+  expect(ledger['rows'].size).toBe(0);
+  expect(ledger.disconnect()).toBe(false);
+});
+
+it.each(['cancel','state','restore','send'])('does not resurrect the journal when projection reenters %s', action => {
+  const ledger = new SinkEvents();
+  const events = new Proxy([{ kind:'panic' as const, t:0 }], {
+    getOwnPropertyDescriptor(target, key) {
+      if (action === 'cancel') ledger.dispose();
+      if (action === 'state') ledger.changedState();
+      if (action === 'restore') ledger.restoreParams({ mix:.5 });
+      if (action === 'send') ledger.sent(512, []);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  ledger.sent(0, events);
+  expect(ledger.disconnect()).toBe(false);
+  expect(ledger['rows'].size).toBe(0);
+  expect(ledger['count']).toBe(0);
+});
+
+it.each(['reply', 'refusal', 'expired', 'state'])(
+  'refuses a second unresolved timestamp, including an empty retry with %s', outcome => {
+    const ledger = new SinkEvents();
+    if (outcome === 'state') {
+      ledger.restoreParams({ cutoff:.6 });
+      ledger.sent(0, []);
+    } else ledger.sent(0, [{ kind:'off', t:0, note:60 }]);
+    // Expiry removes the host key but does not confirm delivery in Studio.
+    ledger.sent(0, []);
+    if (outcome === 'refusal') ledger.discarded(0);
+    if (outcome === 'reply' || outcome === 'state') ledger.settled(0);
+    expect(ledger.disconnect()).toBe(false);
+    expect(ledger['count']).toBe(0);
+    expect(ledger.next(512, [])).toEqual([]);
+  },
+);
+
+it('permits settled reuse and retains no rows for an arbitrary run of empty intervals', () => {
+  const ledger = new SinkEvents();
+  for (let i = 0; i < 8192; ++i) ledger.sent(i, []);
+  expect(ledger['rows'].size).toBe(0);
+  ledger.settled(0);
+  ledger.restoreParams({ cutoff:.6 });
+  ledger.sent(0, [{ kind:'off', t:0, note:60 }]);
+  ledger.settled(0);
+  ledger.sent(0, [{ kind:'off', t:0, note:64 }]);
+  expect(ledger.disconnect()).toBe(true);
+  expect(ledger.next(0, [])).toEqual([{ kind:'off', t:0, note:64 }]);
+});
+
+it.each([3840, 3841, 3968])('bounds final pending edits after synthesizing releases with %i modifiers', count => {
+  const ledger = new SinkEvents();
+  const fx = { kind:'fx', t:0, note:0, id:'slide', value:.5 } as const;
+  const ons = Array.from({ length:128 }, (_, note) => ({ kind:'on' as const, t:0, note, vel:1 }));
+  ledger.sent(0, [...Array.from({ length:count }, () => fx), ...ons]);
+  expect(ledger['count']).toBe(count + ons.length);
+  expect(ledger.disconnect()).toBe(count === 3840);
+  expect(ledger['count']).toBe(0);
+  const next = ledger.next(512, []);
+  expect(next.length).toBe(count === 3840 ? 4096 : 0);
+  expect(ledger.next(1024, [])).toEqual([]);
+});

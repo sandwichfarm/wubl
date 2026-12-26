@@ -80,3 +80,5 @@ export function isolateRenderForHost(render: unknown, exclusive: boolean): Trans
   if (side) payload.sidechain = plane(side, transfer, false);
   return { payload, transfer };
 }
+
+export { recoveryCommand, recoveryParameters, recoverySnapshot, recoveryTransitions } from './recovery-payload.ts';

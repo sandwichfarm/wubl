@@ -47,7 +47,9 @@ export function recoverRoutes(reason: string, recovery: Recovery): void {
   recovery.finishWork();
   for (const route of recovery.routes) {
     if (route.disposed) continue;
-    if (!opted.has(route)) { recovery.dispose(route, reason); continue; }
+    // Account for abandoned pulls before retiring an ambiguous owner. Its
+    // temporary queue is cancelled at close, never replayed to a processor.
+    if (!opted.has(route) || route.ambiguousRecovery) { recovery.dispose(route, reason); continue; }
     route.reconnectTimer = setTimeout(() => recovery.dispose(route, 'sink worker recovery timed out'), 2000);
     try { recovery.reopen(route.channelId); }
     catch (error) {
@@ -60,7 +62,7 @@ export function recoverRoutes(reason: string, recovery: Recovery): void {
 /** Accept a replacement only for the same open frame and its retired route. */
 export function restoreRoute(routes: Map<string, DeviceRoute>, windowId: string, previous: string, channel: string) {
   const route = routes.get(previous);
-  if (!route?.reconnecting || route.disposed || route.windowId !== windowId) return false;
+  if (!route?.reconnecting || route.ambiguousRecovery || route.disposed || route.windowId !== windowId) return false;
   clearTimeout(route.reconnectTimer);
   routes.delete(previous);
   route.channelId = channel;

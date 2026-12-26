@@ -251,7 +251,9 @@ export class DeviceHost {
     else owner.postMessage({ t: 'device', channel, payload } satisfies HostWorkerMessage, transfer);
     if (key) {
       route.queuedRenders++;
-      this.normal.set(key, (this.normal.get(key) ?? 0) + 1);
+      const count = (this.normal.get(key) ?? 0) + 1;
+      this.normal.set(key, count);
+      if (count > 1 && this.worker) route.ambiguousRecovery = true;
       this.sinkMonitor.start();
     }
   }

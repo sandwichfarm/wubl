@@ -154,3 +154,14 @@ export function exclusiveRenderInput(render: unknown): ArrayBuffer | undefined {
   if (!buffer || size.call(buffer) !== frames * STEREO_BYTES) return;
   if (separate(render, buffer, 0, { fields: 16_384 })) return buffer;
 }
+
+/** Intrinsic geometry only. The caller budgets the disclosed bytes before copying them. */
+export function recoverySpan(value: ArrayBuffer | ArrayBufferView) {
+  if (!ArrayBuffer.isView(value)) {
+    requireAudio(fixed(value), 'recovery backing');
+    return { type: 'ArrayBuffer', data: new Uint8Array(value) };
+  }
+  const buffer = backing.call(value);
+  requireAudio(fixed(buffer), 'recovery storage');
+  return { type: kind.call(value), data: new Uint8Array(buffer, offset.call(value), length.call(value)) };
+}

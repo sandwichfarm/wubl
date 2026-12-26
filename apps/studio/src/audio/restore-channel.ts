@@ -1,10 +1,13 @@
 import type { DeviceHandle } from '@wubl/host';
+import { recoveryCommand, recoverySnapshot } from '@wubl/protocol/host';
 import type { Hello } from '@wubl/protocol';
 import { SinkEvents } from './sink-events.ts';
 import type { Session } from './sessions.ts';
 
 const TIMEOUT = 500;
 const QUEUE_LIMIT = 32;
+// Per recovering session, including control fields, event bytes and borrowed planes.
+const QUEUE_BYTES = 4 * 1024 * 1024;
 
 /**
  * A replacement host endpoint may open a fresh authorized channel to the
@@ -14,11 +17,14 @@ const QUEUE_LIMIT = 32;
  */
 export class ChannelResume {
   resumed = 0;
-  readonly events = new SinkEvents();
+  readonly events = new SinkEvents(() => this.fail('invalid state while restoring pending sink events'));
   private timer?: ReturnType<typeof setTimeout>;
   private open = false;
   private preparation?: true | string;
   private pending?: unknown[];
+  private queuedBytes = 0;
+  private cancelled = false;
+  private staging = false;
   private readonly original: DeviceHandle;
 
   constructor(private readonly session: Session, private readonly active: () => boolean,
@@ -57,31 +63,52 @@ export class ChannelResume {
 
   private enqueue(message: unknown) {
     if (!this.pending) return;
-    const type = (message as { type?: string } | null)?.type;
+    if (this.staging) return this.fail('reentrant queued device message');
+    this.staging = true;
+    try { this.snapshot(message, this.pending); }
+    catch { if (this.pending) this.fail('invalid queued device message'); }
+    finally { this.staging = false; }
+  }
+
+  private snapshot(message: unknown, queue: unknown[]) {
+    const type = recoveryCommand(message);
+    if (this.pending !== queue) return;
     // Sample buffers can be much larger than the render queue. A reset
     // needs normal reconfiguration, including the offline ready barrier.
-    if (this.pending.length >= QUEUE_LIMIT || type === 'sample.load' || type === 'configure') {
+    if (queue.length >= QUEUE_LIMIT || !type) {
       this.fail('processor changed or queue filled during sink recovery');
       return;
     }
-    try { this.pending.push(structuredClone(message)); }
-    catch { this.fail('invalid queued device message'); }
+    const { payload, bytes } = recoverySnapshot(message, QUEUE_BYTES - this.queuedBytes);
+    if (this.pending !== queue) return;
+    // Check the final private command, including both exclusions, before admission.
+    if (recoveryCommand(payload) !== type) return this.fail('changed queued device message');
+    this.queuedBytes += bytes;
+    queue.push(payload);
   }
 
   /** Returns true only for the replacement channel's initial hello. */
   consume(hello: Hello): boolean {
     const queue = this.pending;
     if (!queue) return false;
-    if (!this.open || !this.active() || JSON.stringify(hello) !== JSON.stringify(this.session.info.hello)) {
+    if (this.staging || !this.open || !this.active() || JSON.stringify(hello) !== JSON.stringify(this.session.info.hello)) {
       this.fail('unexpected processor on replacement channel');
       return true;
     }
-    this.cancel();
+    // A successful hello must preserve uncertain note/parameter transitions
+    // until the first new render, even when there was no queued render.
+    this.releaseQueue();
     try {
-      for (const payload of queue) this.original.send(payload);
+      for (const payload of queue) {
+        this.original.send(payload);
+        if (this.cancelled || !this.active()) {
+          this.cancel();
+          return true;
+        }
+      }
       this.resumed++;
-    }
-    catch { this.fail('replacement sink rejected queued work'); }
+    } catch { this.fail('replacement sink rejected queued work'); }
+    finally { queue.length = 0; }
     return true;
   }
 
@@ -91,9 +118,18 @@ export class ChannelResume {
     this.failed(reason);
   }
 
-  cancel() {
+  private releaseQueue() {
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.pending = undefined;
+    this.queuedBytes = 0;
     this.session.handle = this.original;
+  }
+
+  cancel() {
+    this.cancelled = true;
+    if (this.pending) this.pending.length = 0;
+    this.releaseQueue();
+    this.events.dispose();
   }
 }

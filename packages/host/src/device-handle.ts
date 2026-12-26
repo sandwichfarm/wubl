@@ -50,6 +50,8 @@ export interface DeviceRoute {
   uploads?: DeviceSamples;
   channelId: string;
   queuedRenders: number;
+  /** A duplicate pull made its channel/timestamp receipt ambiguous, even after drain. */
+  ambiguousRecovery?: true;
   reconnecting: boolean;
   disposed: boolean;
   reconnectTimer?: ReturnType<typeof setTimeout>;
