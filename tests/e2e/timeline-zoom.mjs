@@ -372,6 +372,32 @@ try {
     });
   }, last, { timeout: 5000 }).then(() => true, () => false);
   check('TRACKER keeps the cursor visible and fills every visible column during playback', trackerReady);
+
+  // Observe another real entry before its first reveal. Focusing the note button must
+  // neither scroll the window nor replace the selected control as the grid fills.
+  await page.keyboard.press('3');
+  await page.locator('.mix [data-strip="0"]').waitFor();
+  const entry = await page.evaluateHandle(() => {
+    const first = {};
+    const watcher = new MutationObserver(() => {
+      const button = document.querySelector('.tk .cell .n.cur');
+      if (!button) return;
+      watcher.disconnect();
+      first.cells = button.closest('.grid').querySelectorAll('.cell').length;
+      first.button = button;
+      button.focus({ preventScroll: true });
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+    return first;
+  });
+  await page.keyboard.press('4');
+  const retained = await page.waitForFunction(({ button, cells }) => {
+    const g = button?.closest('.grid');
+    return cells === 1 && button === document.activeElement && button.matches('.n.cur')
+      && g.scrollLeft > 0 && g.querySelectorAll('.cell').length > 72 && !g.querySelector('[data-cell="0:0"]');
+  }, entry, { timeout: 5000 }).then(() => true, () => false);
+  await entry.dispose();
+  check('TRACKER mounts the selected control first and keeps keyboard focus through subsequent batches', retained);
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, bottom: { open: true, view: 'roll', max: false } })));
   const ready = await page.waitForFunction(() => {
     const roll = document.querySelector('.roll');
