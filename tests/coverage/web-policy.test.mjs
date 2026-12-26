@@ -44,7 +44,7 @@ test('diagnostic documents, pins and dispatch are a single verified registry and
   assert.equal(digest(dispatch), identity.policy);
   for (const { id, hash } of devices) {
     for (const code of [registry, pins, dispatch]) assert(code.includes(hash));
-    assert(dispatch.includes('"' + hash + '": "' + (id === 'torus' ? 'deferred' : 'guarded') + '"'));
+    assert(dispatch.includes('"' + hash + '": "guarded"'));
     assert.equal(identity.documents[id], hash);
   }
   assert.equal(await plugin.load(policy), dispatch);

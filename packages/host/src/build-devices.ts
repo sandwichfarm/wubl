@@ -48,7 +48,9 @@ export function devicePolicies(entries: readonly Builtin[], reviewed: readonly s
     if (!allowed.delete(entry.id) || pin !== entry.hash || Object.hasOwn(dispatch, pin)) {
       throw new Error('Unreviewed or inconsistent built-in ' + entry.id);
     }
-    dispatch[pin] = entry.id === 'torus' ? 'deferred' : 'guarded';
+    // The current Torus renderer handles an absent legacy event. Guarding it
+    // also keeps cold WebGL startup out of the deferred port's timer queue.
+    dispatch[pin] = 'guarded';
     if (entry.id === processor && entry.role === 'effect' && !entry.interactive) documentPin = pin;
   }
   if (allowed.size || !documentPin) throw new Error('Incomplete reviewed device set');

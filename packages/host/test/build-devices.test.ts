@@ -27,7 +27,7 @@ it('builds a separate reviewed entry with production and diagnostic settings', (
 it('emits frozen current HTML dispatch choices and separate exact worker authority', () => {
   const source = devicePolicies(entries, ids, asset);
   expect(source).toContain(JSON.stringify({
-    [digest('torus')]: 'deferred', [digest('fx-saturate')]: 'guarded', [digest('acid')]: 'guarded',
+    [digest('torus')]: 'guarded', [digest('fx-saturate')]: 'guarded', [digest('acid')]: 'guarded',
   }, null, 2));
   expect(source).toContain('REVIEWED_EFFECT = Object.freeze(' + JSON.stringify({
     source: code, applicationPin: digest(code), documentPin: digest('fx-saturate'), digest: digest(code),
