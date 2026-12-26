@@ -109,7 +109,8 @@ test('editor and note evidence retain WAVs, masked startup and CPU continuity', 
   const edit = measured.find(r => r.kind === 'workload');
   assert.equal(edit.values.totalCpuPct,100);
   assert.equal(edit.values.settledTotalCpuPct,100);
-  assert.equal(edit.fromStart,'unverifiable');
+  assert.equal(edit.fromStart,'clean');
+  assert.equal(measured.find(r => r.kind === 'startup').fromStart,'unverifiable');
   const matched = summary.comparisons.filter(c => c.matched);
   assert.ok(matched.every(c => c.wavMatches === 3 && c.pcmMatches === 3));
   assert.equal(matched.find(c => c.pair === 'AI' && c.kind === 'workload').deltas.secondFramesPerSec.medianImprovementPct,25);
@@ -225,6 +226,21 @@ test('a self-consistent corrupted master and a legacy graph cannot prove a fixed
   assert.match(legacy.issue,/independent score/);
   assert.equal(incorrect.issue,undefined);
   assert.deepEqual(deliveryIssues(dirty,incorrect.row.observation),['Unverified score']);
+});
+
+test('fresh chains must observe every processor streaming once before readiness', t => {
+  const {out,state,put} = fixture(t);
+  const faults = [
+    a => a.records.pop(), a => { a.records[0].reused = true; }, a => { a.records[0].attempts = 2; },
+    a => { a.records[0].status = 'stopped'; }, a => { a.readyMs = null; }, a => { a.records[0].mounted = 161; },
+    a => { a.records[0].streaming = 181; }, a => { a.records[0].streaming = null; },
+  ];
+  const jobs = [...web('sustained','I'),...web('capacity','I')];
+  for (const [i,change] of faults.entries()) {
+    const job = jobs[i];
+    put(job,[capacity(job)],'recorded',record => change(record.admission));
+  }
+  for (const result of evidenceFor(out,state)) assert.match(result.issue,/startup|reused|readiness/);
 });
 
 test('interruption, malformed route, driver and graph evidence fail independently', t => {

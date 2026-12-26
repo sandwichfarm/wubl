@@ -2,21 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criteria, deadlineMargin } from './criteria.mjs';
 import { pairedDeltas } from './pairs.mjs';
-import { schedule } from './plan.mjs';
+import { counts, schedule } from './plan.mjs';
+import { capacity as sample, fixture, web } from './matrix-fixtures.mjs';
+import { summarize } from './report.mjs';
 
 // The synthetic corpus contains no product measurements. It exercises each
 // acceptance rule with deliberately contradictory trial directions.
 function corpus() {
   const capacity = { AI:{fromStart:[] } };
   for (const channel of ['chromium','electron-native']) {
-    const arms = { A:{confirmedClean:true}, I:{confirmedClean:true} };
-    capacity.AI.fromStart.push({scenario:{channel},points:[{arms}]});
+    const arm = () => ({confirmedClean:true,matchedClean:4});
+    const points = counts.map(N => ({N, arms:{A:arm(),I:arm()}}));
+    capacity.AI.fromStart.push({scenario:{channel},points});
   }
   const rows = schedule().filter(job => job.arm).map(job => {
     const faster = job.arm === 'I';
     return {
       ...job, status:'recorded', steady:'clean', fromStart:'clean', checksPassed:true,
-      coverageComplete:true, within40:true, placement:{workers:0, eligible:16, indices:[],workerPins:[]},
+      coverageComplete:true, graphCleanFromStart:true, within40:true, placement:{workers:0, eligible:16, indices:[],workerPins:[]},
       startupPcm:'aligned', exportPcm:'scene', wav:'drained', inputPcm:'note',
       precision:{clockStepMs:.125,cursorStepFrames:128,skewBoundMs:2},
       values:{
@@ -27,7 +30,7 @@ function corpus() {
       },
     };
   });
-  const result = () => criteria(pairedDeltas(rows),capacity);
+  const result = () => criteria(pairedDeltas(rows),capacity,rows);
   const primary = rows.filter(r => r.kind === 'capacity' && r.arm === 'I' && r.target === 'browser' && r.count === 64);
   return { rows, primary, result, capacity };
 }
@@ -78,6 +81,15 @@ test('paired median, three favorable pairs, matching PCM and direction in sustai
   for (const row of rows.filter(r => r.kind === 'sustained' && r.arm === 'I')) row.values.cpuPerAudioSec=1040;
   assert.equal(result()[0].sustainedDirection,'not-met');
   const edit = rows.find(r => r.kind === 'workload' && r.arm === 'I' && r.target === 'browser');
+  edit.graphCleanFromStart=false;
+  assert.equal(result()[0].throughput,'not-met');
+  const settled = pairedDeltas(rows).find(c => c.kind === 'workload' && c.target === 'browser' && c.pair === 'AI');
+  assert.equal(settled.editFailures[0].graphCleanFromStart,false);
+  assert.equal(settled.deltas.secondFramesPerSec.n,3);
+  edit.graphCleanFromStart=true;
+  edit.fromStart='unverifiable';
+  assert.equal(result()[0].throughput,'not-met');
+  edit.fromStart='clean';
   edit.checksPassed=false;
   assert.equal(result()[0].throughput,'not-met');
 });
@@ -98,10 +110,12 @@ test('the route gate rejects a total CPU trade even when three of four pairs imp
 test('capacity regression, failed startup, absent baseline and censored tails never qualify', () => {
   const { capacity, rows, result } = corpus();
   const arms = capacity.AI.fromStart[0].points[0].arms;
-  arms.I = {confirmedClean:false, dirty:1};
+  const trial = rows.find(r => r.kind === 'capacity' && r.target === 'browser' && r.arm === 'I' && r.count === 16);
+  trial.fromStart = 'dirty';
   assert.equal(result()[0].capacityStatus,'not-met');
-  arms.I.dirty = 0;
+  trial.fromStart = 'unverifiable';
   assert.equal(result()[0].capacityStatus,'unverified');
+  trial.fromStart = 'clean';
   arms.A.confirmedClean = false;
   assert.equal(result()[0].capacityStatus,'unverified');
   const cell = pairedDeltas(rows).find(c => c.kind === 'capacity' && c.pair === 'AI');
@@ -109,4 +123,55 @@ test('capacity regression, failed startup, absent baseline and censored tails ne
   assert.equal(deadlineMargin(cell).dispatch.status,'unverified');
   cell.cleanPlayback=false;
   assert.equal(deadlineMargin(cell).observed,'unverified');
+});
+
+test('a crashed 96-module candidate cannot erase four clean INC trials from wire-to-report replay', t => {
+  const {out,state,put} = fixture(t,'I');
+  for (const job of [...web('capacity','AI'),...web('sustained','AI')]) {
+    if (job.kind === 'capacity' && job.arm === 'I' && job.count === 96 && job.trial === 4) {
+      put(job,null,'failed');
+      state.attempts.at(-1).child = {code:null,signal:'SIGSEGV'};
+    } else put(job,[sample(job)]);
+  }
+  const report = summarize(out,state);
+  const [webResult] = report.criteria;
+  assert.equal(webResult.primary.appGain,'met');
+  assert.equal(webResult.primary.applicationMargin.status,'met');
+  assert.equal(webResult.sustainedDirection,'met');
+  const point = webResult.capacityPoints.find(p => p.count === 96);
+  assert.equal(point.A.confirmedClean,false);
+  assert.equal(point.A.clean,4);
+  assert.equal(point.I.failed,1);
+  assert.equal(point.status,'not-met');
+  assert.equal(webResult.capacityStatus,'not-met');
+  assert.equal(webResult.cpu,'not-met');
+});
+
+test('unobserved, masked, dirty and unpaired counts stay visible independently on each host', () => {
+  const {rows,result,capacity} = corpus();
+  const [a,i] = [...'AI'].map(arm => rows.find(r => r.kind === 'capacity' && r.arm === arm &&
+    r.count === 96 && r.trial === 4 && r.target === 'browser'));
+  i.status = 'unstarted';
+  assert.equal(result()[0].cpu,'unverified');
+  assert.equal(result()[0].capacityPoints.at(-1).I.missing,1);
+  a.status = 'unstarted';
+  assert.equal(result()[0].capacityPoints.at(-1).A.clean,3);
+  assert.equal(result()[0].cpu,'unverified');
+  a.status = 'recorded';
+  a.fromStart = 'dirty';
+  assert.equal(result()[0].capacityPoints.at(-1).status,'baseline-dirty');
+  assert.equal(result()[0].cpu,'met');
+  assert.equal(result()[1].cpu,'met');
+  a.fromStart = 'clean';
+  i.status = 'recorded';
+  i.failure = {graphVerified:true, invalid:['silent output']};
+  assert.equal(result()[0].capacityStatus,'not-met');
+  delete i.failure;
+  i.within40 = false;
+  assert.equal(result()[0].capacityStatus,'unverified');
+  i.within40 = true;
+  capacity.AI.fromStart[0].points.pop();
+  assert.equal(result()[0].capacityStatus,'unverified');
+  for (const row of rows.filter(r => r.arm === 'A' && r.kind === 'capacity')) row.fromStart = 'dirty';
+  assert.equal(result()[0].capacityStatus,'unverified');
 });

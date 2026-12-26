@@ -119,6 +119,6 @@ export function summarize(out, state) {
     complete:Object.values(status).every(s => s.complete), series:status,
     scheduledObservations:plan.rows.length, aggregateStatuses:aggregateStatuses(records,plan),
     rows, capacity, sustained:capacityTables(records, rows, 'sustained'),
-    comparisons, criteria:criteria(comparisons, capacity), failureCensus:failureCensus(rows,capacity),
+    comparisons, criteria:criteria(comparisons, capacity, rows), failureCensus:failureCensus(rows,capacity),
   };
 }

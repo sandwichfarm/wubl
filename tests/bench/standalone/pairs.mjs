@@ -95,6 +95,17 @@ function editorBudget(kind, pairs, scheduled) {
     r.status === 'recorded' && r.uiBudgetPassed === true));
 }
 
+function editQualification(kind,pairs,scheduled) {
+  if (kind !== 'workload') return {completeEdits:false};
+  const editFailures = [];
+  for (const row of pairs.flat()) {
+    if (clean(row) && row.graphCleanFromStart === true && row.checksPassed === true) continue;
+    const {id,trial,arm,status,steady,fromStart,graphCleanFromStart,coverageComplete,checksPassed} = row;
+    editFailures.push({id,trial,arm,status,steady,fromStart,graphCleanFromStart,coverageComplete,checksPassed});
+  }
+  return { completeEdits:pairs.length === scheduled && !editFailures.length, editFailures };
+}
+
 // Preserve negative and incomplete trials. Descriptive changes are published
 // even when a dirty pair or unknown denominator prevents a claim.
 export function compare(rows, pair) {
@@ -126,8 +137,7 @@ export function compare(rows, pair) {
     wavMatches:locked ? null : pairs.filter(wav).length,
     pcmMatches:pairs.filter(pcm).length, cleanPlayback:pairs.length === scheduled && observations.every(o => o.clean),
     withinUiBudget:editorBudget(kind,pairs,scheduled),
-    completeEdits:kind === 'workload' && pairs.length === scheduled && pairs.every(group => group.every(r =>
-      r.status === 'recorded' && r.steady === 'clean' && r.coverageComplete && r.checksPassed)),
+    ...editQualification(kind,pairs,scheduled),
   };
   return { ...result, ...thresholds(result) };
 }

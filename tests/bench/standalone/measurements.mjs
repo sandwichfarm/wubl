@@ -119,6 +119,7 @@ export function detail(record) {
     placement:o.placement, startupPcm:o.pcm?.sha256, consumedFrames:o.consumedFrames,
     stages:o.stages, stageFrames:o.stageFrames, failures:o.failures, coverageComplete:o.coverageComplete,
     actualLeadFrames:o.actualLeadFrames, graphFlags:o.flags, graphFaults:o.faults,
+    graphCleanFromStart:o.cleanFromStart,
     precision:{ clockStepMs:o.clockStepMs, cursorStepFrames:o.cursorStepFrames, skewBoundMs:o.skewBoundMs },
     ...health, values:Object.fromEntries(values),
   };

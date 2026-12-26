@@ -46,6 +46,17 @@ function routes(job, placement) {
   assert.equal(faults, 0, 'Relay failed');
 }
 
+function freshChain({ records, readyMs, elapsedMs }, count) {
+  assert.equal(records.length,count,'Incomplete chain startup census');
+  assert.ok(Number.isFinite(readyMs) && Number.isFinite(elapsedMs) && readyMs >= 0 && readyMs <= elapsedMs,
+    'Missing observed readiness');
+  for (const {reused,attempts,status,mounted,streaming} of records) {
+    assert.ok(reused === false && attempts === 1 && status === 'streaming','Chain reused or replaced a processor');
+    assert.ok(Number.isFinite(mounted) && Number.isFinite(streaming) &&
+      mounted >= 0 && mounted <= streaming && streaming <= readyMs,'Invalid processor readiness');
+  }
+}
+
 export function checkDelivery(dir, job, row, { policy, builds }) {
   const graph = readJson(join(dir, 'graph.json'));
   const fixture = lockedPlayback(job) ? 'chains' : job.kind === 'input' ? 'input' : 'workload';
@@ -62,6 +73,7 @@ export function checkDelivery(dir, job, row, { policy, builds }) {
   assert.deepEqual(identity(graph.graph.roster), identity(row.placements), 'Observer saw different devices');
   if (lockedPlayback(job)) {
     assert.equal(graph.version, 2, 'The chain requires an independent score reference');
+    freshChain(graph.admission,job.count);
     const roster = graph.graph.roster.map(({id,lane}) => [id,lane]);
     assert.deepEqual(roster, row.placements.map(({id},i) => [id, Math.floor(i / 2)]), 'Wrong lane binding');
   }
