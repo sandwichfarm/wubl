@@ -17,7 +17,7 @@ The independent FLOW package implements the port, negotiation, restricted docume
 
 | Package | Owned decisions |
 |---|---|
-| [`@wubl/host`](../packages/host/package.json) | Select the binding, check pins, start and supervise it, own reservations and deliver validated blocks. Its authoring, artifact, archive and build exports serve Studio and the generators. |
+| [`@wubl/host`](../packages/host/package.json) | Select the binding, check pins, supervise it, own reservations and deliver validated blocks. [Channel recovery](../packages/host/src/restore-channel.ts) bounds retained messages and [reconciles unconfirmed events](../packages/host/src/sink-events.ts). The application chooses when to remount the device. |
 | [`@wubl/protocol`](../packages/protocol/README.md) | Map audio semantics, validate complete intervals, check reports, prove sample bounds and choose the authorized spans. |
 | [`@wubl/device`](../packages/device/README.md) and [the compiled device crate](../flow-guests/device) | Adapt the same controls and timed render calls to each guest. Individual signal processors implement their own DSP. |
 | [`@wubl/engine`](../packages/engine) | Plan the graph and clock, sum in deterministic order and lend or consume exact sample ranges. |

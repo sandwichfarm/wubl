@@ -1,8 +1,16 @@
-import type { DeviceHandle } from '@wubl/host';
+import type { DeviceHandle } from './device-handle.ts';
 import { recoveryCommand, recoverySnapshot } from '@wubl/protocol/host';
 import type { Hello } from '@wubl/protocol';
 import { SinkEvents } from './sink-events.ts';
-import type { Session } from './sessions.ts';
+
+/** Recovery needs the attached handle and the last confirmed device state.
+ * The application owns the graph, transport, slot lifetime and failure policy. */
+interface RecoverableDevice {
+  handle: DeviceHandle;
+  readonly ready: boolean;
+  readonly info: { readonly kind: string; readonly hello: Hello | null };
+  readonly quality?: { readonly sentTier: number };
+}
 
 const TIMEOUT = 500;
 const QUEUE_LIMIT = 32;
@@ -17,7 +25,7 @@ const QUEUE_BYTES = 4 * 1024 * 1024;
  */
 export class ChannelResume {
   resumed = 0;
-  readonly events = new SinkEvents(() => this.fail('invalid state while restoring pending sink events'));
+  readonly events: SinkEvents = new SinkEvents(() => this.fail('invalid state while restoring pending sink events'));
   private timer?: ReturnType<typeof setTimeout>;
   private open = false;
   private preparation?: true | string;
@@ -27,7 +35,7 @@ export class ChannelResume {
   private staging = false;
   private readonly original: DeviceHandle;
 
-  constructor(private readonly session: Session, private readonly active: () => boolean,
+  constructor(private readonly session: RecoverableDevice, private readonly active: () => boolean,
     private readonly abandoned: (times: readonly number[]) => void, private readonly failed: (reason: string) => void) {
     this.original = session.handle;
     this.original.onReconnecting?.((_reason, times) => {
@@ -126,7 +134,7 @@ export class ChannelResume {
     this.session.handle = this.original;
   }
 
-  cancel() {
+  cancel(): void {
     this.cancelled = true;
     if (this.pending) this.pending.length = 0;
     this.releaseQueue();

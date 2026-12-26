@@ -1,9 +1,9 @@
 import type { DeviceRef, MixLatency, SlotMs } from '@wubl/engine';
 import type { DeviceHandle } from '@wubl/host';
+import type { ChannelResume } from '@wubl/host/recovery';
 import { archivePermit } from '@wubl/host/archive';
 import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
 import type { LiveQuality, ModuleCost } from './load.ts';
-import type { SinkEvents } from './sink-events.ts';
 import type { SidechainOrder, SidechainRender } from './sidechain-order.ts';
 import { refusedCopy, samePin } from '../module-kind.ts';
 import { builtinPin } from '../builtin-projection.ts';
@@ -90,7 +90,7 @@ export interface Session {
   /** Events that expired before a dependent processor was asked to render. */
   missedParams?: Map<string, number>;
   missedReleases?: Set<number> | 'panic';
-  recovery?: { readonly events: SinkEvents; readonly resumed: number; consume(hello: Hello): boolean; cancel(): void };
+  recovery?: Pick<ChannelResume, 'events' | 'resumed' | 'consume' | 'cancel'>;
 }
 
 /** New modules use the current iframe. A null pin identifies an unpinned legacy project. */

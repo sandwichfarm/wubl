@@ -8,7 +8,7 @@ const owners = ['cli', 'conformance', 'device', 'host', 'protocol'];
 const exported = Object.keys(JSON.parse(readFileSync('vendor/flow/package.json', 'utf8')).exports)
   .map(entry => sdk + entry.slice(1));
 const sdkPath = /@sandwichfarm\/flow\b|(?:^|\/)vendor\/flow(?:\/|$)|\/flow\/web\/(?:src|generated)\//;
-const internals = /(?:packages|@wubl)\/(?:host|device|protocol)\/(?:src|test)\/(?:audio-)?flow[./-]|@wubl\/protocol\/host\b/;
+const internals = /(?:packages|@wubl)\/(?:host|device|protocol)\/(?:src|test)\/(?:(?:audio-)?flow[./-]|(?:restore-channel|sink-events|recovery-payload)\b)|@wubl\/protocol\/host\b/;
 const wire = /\b(?:encode(?:Native)?AudioWork|decode(?:Native)?Audio(?:Work|Result|Report)|writeAudioResult|AUDIO_PROFILE|SampleSender|ShellSignalReceiver|(?:encode|decode)(?:Device|Shell)Signal|parseStrictDocument)\b/;
 const raw = /flow\.descriptor|flow_(?:region|version|call|guest)\b|wubl\.audio\/1|\bflow\.define\b/;
 const selector = /(?:\[|===?|!==?|,|\()\s*['"`]T['"`]|['"`]wasm\/1['"`]/;
@@ -135,6 +135,9 @@ it.each([
   ['apps/studio/src/main.ts', 'new Worker(new URL(path, import.meta.url))'],
   ['apps/studio/src/index.ts', "export { encodeNativeAudioWork as write } from '@wubl/protocol'"],
   ['apps/studio/src/index.ts', "import { isolateRenderForHost } from '@wubl/protocol/host'"],
+  ['apps/studio/src/ports.ts', "import { ChannelResume } from '../../../packages/host/src/restore-channel.ts'"],
+  ['apps/studio/test/events.ts', "import { SinkEvents } from '@wubl/host/src/sink-events'"],
+  ['apps/studio/src/queue.ts', "import { recoverySnapshot } from '@wubl/protocol/src/recovery-payload.ts'"],
   ['apps/studio/src/guest.ts', 'window.flow.define({})'],
   ['apps/studio/src/audio/copy.ts', "event.tags.filter(tag => tag[0] === 'T')"],
   ['apps/studio/src/nostr/deploy.ts', "tags.push(['T', 'flow'])"],
@@ -160,6 +163,7 @@ it('permits semantic package access and projection selection', () => {
   expect(violation('packages/cli/src/flow-deploy.ts', "tags.push(['T', 'flow'])")).toBeUndefined();
   expect(violation('packages/cli/src/deploy.ts', "event.tags.filter(t => t[0] === 'T')")).toBeUndefined();
   expect(violation('apps/studio/src/editor.ts', "import { readModuleDocument } from '@wubl/host/authoring'")).toBeUndefined();
+  expect(violation('apps/studio/src/ports.ts', "import { ChannelResume } from '@wubl/host/recovery'")).toBeUndefined();
   expect(violation('devices/example/src/main.ts', "import { runDevice } from '@wubl/device/flow'")).toBeUndefined();
   expect(violation('apps/studio/src/device.ts', "type Item = {protocol: 'flow', projection: 'wasm'}")).toBeUndefined();
   expect(violation('apps/studio/src/make.ts', "const format = ['flow', 'javascript']")).toBeUndefined();

@@ -1,5 +1,20 @@
 import { expect, it } from 'vitest';
-import { SinkEvents } from '../src/audio/sink-events.ts';
+import { SinkEvents } from '../src/sink-events.ts';
+import { workerEnvelope } from '../src/device-payload.ts';
+
+it.each([8, 65480])('charges recovered releases to the same worker envelope as %i new bytes', length => {
+  const ledger = new SinkEvents();
+  ledger.sent(0, [{ kind:'off', t:0, note:60 }]);
+  expect(ledger.disconnect()).toBe(true);
+  const interval = { t0:1024, frames:512 };
+  const request = { type:'render', ...interval, bpm:120, playing:true,
+    events:[{ kind:'data' as const, t:1024, data:new Uint8Array(length) }] };
+  expect(() => workerEnvelope(request, true, false, interval)).not.toThrow();
+  const events = ledger.next(interval.t0, request.events);
+  const send = () => workerEnvelope({ ...request, events }, true, false, interval);
+  if (length === 8) expect(send().payload).toMatchObject({ events });
+  else expect(send).toThrow();
+});
 
 it('keeps already sounding keys and reconciles only unresolved transitions', () => {
   const ledger = new SinkEvents();

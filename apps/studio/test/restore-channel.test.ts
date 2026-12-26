@@ -1,12 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RINGS } from '@wubl/engine';
-import { isolateRenderForHost } from '@wubl/protocol/host';
 import type { DeviceHandle } from '@wubl/host';
+import { ChannelResume } from '@wubl/host/recovery';
 import { PROTOCOL_VERSION, type Hello } from '@wubl/protocol';
 import { Studio } from '../src/audio/studio.ts';
 import { LiveQuality } from '../src/audio/load.ts';
 import type { Session } from '../src/audio/sessions.ts';
-import { ChannelResume } from '../src/audio/restore-channel.ts';
 
 const hello: Hello = { type:'hello', role:'instrument', protocol:PROTOCOL_VERSION, name:'Poly', pages:[], params:[], encodings:['f32'] };
 function recovering(beforeDisconnect?: (session: Session) => void) {
@@ -377,13 +376,14 @@ it.each(['merged', 'ordinary', 'accepted'])('charges only admitted edits and rem
   const data = new Uint8Array(mode === 'accepted' ? 8 : 65480);
   const request = { type:'render', t0:1024, frames:512, bpm:120, playing:true,
     events:[{ kind:'data', t:1024, data }] };
-  expect(() => isolateRenderForHost(request, false)).not.toThrow();
-  vi.mocked(original.send).mockImplementation(message => {
+  vi.mocked(original.send).mockImplementation(() => {
     if (mode === 'ordinary') throw Error('unavailable');
-    isolateRenderForHost(message, false);
+    if (mode === 'merged') throw Error('recovered events exceed device limit');
   });
   studio.sendRender(session, request);
   expect(original.send).toHaveBeenCalledOnce();
+  const edits = mode === 'ordinary' ? [] : [{ kind:'off', t:1024, note:60 }];
+  expect(vi.mocked(original.send).mock.calls[0]![0]).toMatchObject({ events:[...edits, ...request.events] });
   expect(job.interrupted).toBe(mode !== 'accepted');
   expect(retireRequests).toHaveBeenCalledTimes(mode === 'accepted' ? 0 : 1);
   expect(stopDevice).toHaveBeenCalledTimes(mode === 'merged' ? 1 : 0);

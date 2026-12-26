@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyProject, LiveFifo, MASTER_CHAIN, NO_LATENCY, RETURN_A, RINGS } from '@wubl/engine';
 import type { ChainReply, DeviceHandle } from '@wubl/host';
+import { ChannelResume } from '@wubl/host/recovery';
 import { PROTOCOL_VERSION, type Hello } from '@wubl/protocol';
 import { BLOCK } from '../src/audio/backend.ts';
 import { moduleHealth, reportXruns, sameInfo, XRUN_WINDOW_MS } from '../src/audio/health.ts';
-import { ChannelResume } from '../src/audio/restore-channel.ts';
 import type { ChainJob, Session } from '../src/audio/sessions.ts';
 import { Studio } from '../src/audio/studio.ts';
 

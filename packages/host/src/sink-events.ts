@@ -28,7 +28,7 @@ export class SinkEvents {
     if (uncertain) this.remount?.();
   }
 
-  sent(t0: number, events: readonly DeviceEvent[]) {
+  sent(t0: number, events: readonly DeviceEvent[]): void {
     if (!this.watching || this.overflow) return;
     if (this.projecting || !Number.isSafeInteger(t0) || t0 < 0) return this.dispose();
     // A previous pull may have expired without a Studio reply. An empty
@@ -56,12 +56,12 @@ export class SinkEvents {
     finally { this.projecting = false; }
   }
 
-  settled(t0: number) {
+  settled(t0: number): void {
     if (this.change?.following.has(t0)) this.change = undefined;
     this.discarded(t0);
   }
 
-  discarded(t0: number) {
+  discarded(t0: number): void {
     this.change?.following.delete(t0);
     if (this.rows.size === 0) return;
     const events = this.rows.get(t0);
@@ -72,7 +72,7 @@ export class SinkEvents {
 
   /** Opaque patches and samples must be remounted if delivery is uncertain.
    * Keep no sample, state object or PCM references in the recovery ledger. */
-  changedState(opaque = true) {
+  changedState(opaque = true): void {
     if (!this.watching) return;
     if (this.projecting) return this.dispose();
     const change = this.change ??= {params:new Map<string, number>(), following:new Set<number>(), opaque:false};
@@ -84,7 +84,7 @@ export class SinkEvents {
   // render on the replacement channel. Never replay a superseded value.
   // If the old endpoint is still live, either message might be lost. In
   // that case reconcile any outstanding parameter at its restored value.
-  restoreParams(params: Readonly<Record<string, number>>, opaque = false) {
+  restoreParams(params: Readonly<Record<string, number>>, opaque = false): void {
     if (this.projecting) return this.refusePatch();
     if (!this.watching && !this.pending?.length) return;
     let values: ReadonlyMap<string, number>;
@@ -109,7 +109,7 @@ export class SinkEvents {
     }
   }
 
-  dispose() {
+  dispose(): void {
     this.watching = false;
     this.change = undefined;
     this.pending = undefined;

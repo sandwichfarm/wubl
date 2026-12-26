@@ -9,6 +9,7 @@
     "./artifact": "./src/artifact.ts",
     "./authoring": "./src/authoring.ts",
     "./build": "./src/build.ts",
+    "./recovery": "./src/restore-channel.ts",
     "./resolve": "./src/resolve.ts"
   },
   "dependencies": {

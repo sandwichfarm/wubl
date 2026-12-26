@@ -12,7 +12,6 @@ import { chainLabel, moduleHealth, moduleProblem, reportXruns, sameInfo, XRUN_WI
 export { BLOCK_MS, chainLabel, SLOW_SHARE } from './health.ts';
 import { ModuleRouter } from './module-router.ts';
 import { liveCutoff, recentRestart, replyGrace, restartDelay, retryCurrent, staleJob, watchdogLimit } from '@wubl/engine/lifecycle';
-import { ChannelResume } from './restore-channel.ts';
 import type { ChainJob, DeviceInfo, DeviceStatus, Meters, ModuleHealth, Session, XrunReport } from './sessions.ts';
 export type { DeviceInfo, DeviceStatus, Meters, ModuleHealth, XrunReport } from './sessions.ts';
 import { rememberRole } from '../nostr/roles.ts';
@@ -22,6 +21,7 @@ import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, RenderLead, returnsOf, slotOutput, StripBank, type MixLatency, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, frozenBlockReader, isTrackChain, mergeEvents, mixAutoKey, mixPlan, mixStrip, renderBase, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
 import { checkDeviceAudio, checkedBlock, listenDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { ChannelResume } from '@wubl/host/recovery';
 import { EffectPlacement, wantedProcessors } from './effect-placement.ts';
 import type { DevicePin } from '@wubl/engine';
 import { matchesSession, sessionCost, timingKey, verifiedBuiltin } from './sessions.ts';

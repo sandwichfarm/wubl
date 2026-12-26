@@ -228,9 +228,9 @@ A [sink failure][worker-loss] with a surviving session owner can reopen eligible
 [reconnect-studio]: ../../../apps/studio/test/sidechain-order.test.ts#L314-L377
 [reconnect-host]: ../../../packages/host/test/sink-reconnect-order.test.ts#L6-L83
 [reconnect-bus]: ../../../apps/studio/test/sidechain-order.test.ts#L423-L453
-[resume-clone]: ../../../apps/studio/src/audio/restore-channel.ts#L58-L85
+[resume-clone]: https://github.com/sandwichfarm/wubl/blob/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4/apps/studio/src/audio/restore-channel.ts#L58-L85
 [resume-send]: ../../../packages/host/src/device-handle.ts#L139-L146
-[restore-test]: ../../../apps/studio/test/restore-channel.test.ts#L33-L92
+[restore-test]: https://github.com/sandwichfarm/wubl/blob/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4/apps/studio/test/restore-channel.test.ts#L33-L92
 [native]: ../../../packages/protocol/src/audio-flow-native.ts
 [processor]: ../../../packages/host/src/flow-processor.ts#L120-L149
 [envelope]: https://github.com/sandwichfarm/flow/blob/f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e/web/src/native.ts#L134-L189
@@ -358,8 +358,8 @@ A [sink failure][worker-loss] with a surviving session owner can reopen eligible
 [samples]: ../../../packages/protocol/src/audio-flow-samples.ts
 [host-samples]: ../../../packages/host/src/device-samples.ts
 [upload-test]: ../../../packages/protocol/test/audio-flow-samples.test.ts
-[recovery]: ../../../apps/studio/src/audio/sink-events.ts#L3-L145
-[restore]: ../../../apps/studio/src/audio/restore-channel.ts#L24-L85
+[recovery]: https://github.com/sandwichfarm/wubl/blob/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4/apps/studio/src/audio/sink-events.ts#L3-L145
+[restore]: https://github.com/sandwichfarm/wubl/blob/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4/apps/studio/src/audio/restore-channel.ts#L24-L85
 [restart]: ../../../apps/studio/test/sink-recovery.test.ts
 [driver]: ../../../apps/studio/src/bench/driver.ts#L47-L70
 [bench]: ../../../apps/studio/src/audio/studio.ts#L1348-L1375
