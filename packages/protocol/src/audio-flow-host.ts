@@ -1,4 +1,4 @@
-import { decodeValue, encodeValue } from '@sandwichfarm/flow/cbor';
+import { decodeValue, encodeValue, MAX_METADATA_BYTES } from '@sandwichfarm/flow/cbor';
 import { record, requireAudio } from './audio-flow-fields.ts';
 import { interval, STEREO_BYTES } from './audio-flow-pcm.ts';
 import { exclusiveRenderInput, hostSpan, whole } from './audio-flow-spans.ts';
@@ -20,6 +20,38 @@ function envelope(render: Record<string, unknown>, start: number, count: number,
   const snapshot = decodeValue(encodeValue(meta));
   requireAudio(record(snapshot), 'worker metadata');
   return { type: 'render', t0: start, frames: count, ...timing(snapshot, start, count) };
+}
+
+// Reserve 64 bytes for the clock and outer headers. Each field costs at
+// most 16 bytes for headers and a scalar, plus three per UTF-16 code unit.
+// Fall back to the exact codec when the estimate runs out, including for
+// large but valid numeric lists. Never borrow sparse or accessor-backed data.
+function scalarBudget(value: unknown, depth: number, left: number): number {
+  const list = Array.isArray(value);
+  if (!list && (!record(value) || ArrayBuffer.isView(value))) return -1;
+  if (list) requireAudio(value.length <= MAX_METADATA_BYTES, 'event array');
+  let entries = 0;
+  for (const key in value) {
+    const field = Object.getOwnPropertyDescriptor(value, key);
+    requireAudio(field && Object.hasOwn(field, 'value'), 'event field');
+    const child: unknown = field.value;
+    entries++;
+    left -= 16 + 3 * key.length;
+    if (typeof child === 'string') left -= 3 * child.length;
+    else if (child !== null && typeof child === 'object') left = depth ? scalarBudget(child, depth - 1, left) : -1;
+    else if (child !== null && child !== undefined && typeof child !== 'number' && typeof child !== 'boolean') return -1;
+    if (left < 0) return -1;
+  }
+  return list && entries !== value.length ? -1 : left;
+}
+
+/** Borrow until the immediate private post. The sink supplies PCM later.
+ * Snapshot complex metadata once, before a subview can clone a whole slab. */
+export function isolateStageEvents(events: readonly unknown[], clock: Pick<AudioRender, 't0' | 'frames' | 'bpm' | 'playing'>) {
+  if (!events.length) return EMPTY_EVENTS;
+  if (scalarBudget(events, 2, MAX_METADATA_BYTES - 64) >= 0) return events;
+  const { t0, frames, bpm, playing } = clock;
+  return envelope({ bpm, playing, events }, t0, frames).events;
 }
 
 function plane(data: Uint8Array<ArrayBuffer>, transfer: ArrayBuffer[], move: boolean): Float32Array {

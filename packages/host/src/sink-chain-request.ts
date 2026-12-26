@@ -1,3 +1,5 @@
+import { isolateStageEvents } from '@wubl/protocol/host';
+import type { DeviceRoute } from './device-handle.ts';
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
 import { record } from './device-payload.ts';
 import { validChainInterval } from './worker-protocol.ts';
@@ -26,8 +28,10 @@ export function resolveStages<Handle>(
   const resolved: Stage[] = [];
   for (const stage of stages) {
     const ref = resolve(stage.handle);
-    if (!ref?.channel || !Array.isArray(stage.events) || resolved.some(item => item.channel === ref.channel)) return null;
-    const item: Stage = {channel:ref.channel, events:stage.events};
+    if (!ref?.channel || resolved.some(item => item.channel === ref.channel)) return null;
+    const events = stage.events;
+    if (!Array.isArray(events)) return null;
+    const item: Stage = { channel: ref.channel, events };
     const requestedSlot = stage.slot;
     if (requestedSlot !== undefined) {
       if (!resolved.length) return null;
@@ -38,6 +42,22 @@ export function resolveStages<Handle>(
     resolved.push(item);
   }
   return resolved;
+}
+
+/** Resolve the entire chain before borrowing any events for the private post.
+ * Each admitted route selects its own profile, including in a mixed chain. */
+export function admitStageEvents(stages: readonly Stage[], block: ChainBlock, routes: ReadonlyMap<string, DeviceRoute>) {
+  try {
+    for (const stage of stages) {
+      const route = routes.get(stage.channel);
+      if (!route || route.disposed || route.reconnecting) return false;
+      if (route.identity.protocol === 'flow') stage.events = isolateStageEvents(stage.events, block);
+    }
+    return true;
+  } catch {
+    // Refuse malformed or oversized metadata before opening a mixer lease.
+    return false;
+  }
 }
 
 function readSlot(value: unknown): NonNullable<Stage['slot']> | null {

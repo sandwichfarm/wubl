@@ -9,7 +9,7 @@ import { createDelivery, createDeviceHandle, type DeviceHandle, type DeviceRoute
 import { DeviceFlows, type DeviceNotice, type DeviceTransport, type RenderControl } from './device-flow.ts';
 import { record, readRenderInterval, workerEnvelope } from './device-payload.ts';
 import { RuntimeDeviceClient } from './runtime-device-flows.ts';
-import { openMixerRoute, resolveStages, validChainRequest, type ChainStageRequest } from './sink-chain-request.ts';
+import { admitStageEvents, openMixerRoute, resolveStages, validChainRequest, type ChainStageRequest } from './sink-chain-request.ts';
 import { prepareFlow } from './flow-mount.ts';
 import {
   assertBinding, checkLegacyInteraction, message, registerDevice, settleRegistration, sha256Hex,
@@ -312,6 +312,8 @@ export class DeviceHost {
     this.worker.postMessage({t:'mixer',port,transfer}, [port]);
   }
 
+  /** openMixer is a trusted synchronous lease operation. It must not re-enter
+   * the host or mutate borrowed stage data before the private post. */
   sendChain(stages: readonly ChainStageRequest<DeviceHandle>[], block: ChainBlock, done: (reply: ChainReply) => void, openMixer?: () => number | undefined, onSlow?: (stage: number) => void): boolean {
     if (!this.worker || !validChainRequest(stages, block) || this.chains.size >= 2048) return false;
     const resolved = resolveStages(stages, handle => {
@@ -322,7 +324,7 @@ export class DeviceHost {
       if (active >= 32 || route.queuedRenders + active >= WUBL_FLOW.capacity) return null;
       return { channel:route.channelId };
     });
-    if (!resolved) return false;
+    if (!resolved || !admitStageEvents(resolved, block, this.routes)) return false;
     const now = Date.now();
     this.prune(now);
     const keys = resolved.map(s => `${s.channel}:${block.t0}`);
