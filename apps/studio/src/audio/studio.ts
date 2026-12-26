@@ -32,7 +32,7 @@ import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type Modul
 import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
 
 export { normalizeAddress, type AddressDevice, type ModuleSource };
-import { isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { MAX_OFFLINE_BLOCKS, isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { exportWavs } from './wav-export.ts';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
@@ -2119,12 +2119,14 @@ export class Studio extends ModuleRouter {
         if (watch.turnDue(performance.now())) await sleep(0);
       }
       if (this.exportAbort) throw aborted('rendering');
-      // Yield until at most 32 positions are incomplete. A slow guest gets a turn
-      // even when the remaining tracks answer synchronously from frozen audio.
-      while (watch.backpressure(b + 1)) {
+      // Once the window fills, make room for a whole span. Refilling one row
+      // per master reply forces every upstream guest to send single blocks.
+      let through = b + 1;
+      while (watch.backpressure(through)) {
         this.offlineSpans.flush();
         checkStall('rendering');
-        await watch.waitForRow(b + 1);
+        through = b + MAX_OFFLINE_BLOCKS;
+        await watch.waitForRow(through);
       }
     }
     this.offlineSpans.flush();
