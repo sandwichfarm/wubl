@@ -1,0 +1,356 @@
+{
+  "before": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+  "after": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+  "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+  "plan": "eab9b2dcdca50bdf404fbdf54f0d243f074a8ac9ccbd88cc88bb98fa80a708e5",
+  "sequence": "e35ab32f4e02a53e770b0e5a49dd3a462255a7b738197e801206e49f3b43817d",
+  "changed": [
+    "apps/studio/src/audio-work.ts",
+    "apps/studio/src/audio/expired-events.ts",
+    "apps/studio/src/audio/module-router.ts",
+    "apps/studio/src/audio/restore-channel.ts",
+    "apps/studio/src/audio/sessions.ts",
+    "apps/studio/src/audio/sidechain-order.ts",
+    "apps/studio/src/audio/studio.ts",
+    "apps/studio/test/processor-ownership.test.ts",
+    "apps/studio/test/sidechain-order.test.ts",
+    "apps/studio/test/signed-project-frames.test.ts",
+    "apps/studio/test/store-recording.test.ts",
+    "docs/performance/flow/registration/README.md",
+    "docs/performance/flow/registration/SHA256SUMS",
+    "docs/performance/flow/registration/freeze.json",
+    "docs/performance/flow/registration/preflight-w3.json",
+    "docs/performance/flow/registration/requalification.json",
+    "packages/engine/src/sidechain.ts",
+    "packages/engine/test/planner-wasm.test.ts",
+    "packages/engine/test/routing-cost.test.ts",
+    "packages/engine/test/sidechain-retention.test.ts",
+    "packages/host/src/device-handle.ts",
+    "packages/host/src/index.ts",
+    "packages/host/src/sink-chain-request.ts",
+    "packages/host/src/sink-reconnect.ts",
+    "packages/host/test/flow-saturation.test.ts",
+    "packages/host/test/flow-sink-cost.test.ts",
+    "packages/host/test/sink-reconnect-order.test.ts",
+    "packages/protocol/src/audio-flow-host.ts",
+    "rust/planner/src/clock.rs",
+    "rust/planner/src/notes.rs",
+    "rust/planner/src/score.rs",
+    "rust/planner/src/tests/mod.rs",
+    "rust/planner/src/tests/resume.rs",
+    "rust/planner/src/window.rs",
+    "site/dev/protocol/standalone.md",
+    "site/dev/protocol/timing.md"
+  ],
+  "product": [
+    "apps/studio/src/audio-work.ts",
+    "apps/studio/src/audio/expired-events.ts",
+    "apps/studio/src/audio/module-router.ts",
+    "apps/studio/src/audio/restore-channel.ts",
+    "apps/studio/src/audio/sessions.ts",
+    "apps/studio/src/audio/sidechain-order.ts",
+    "apps/studio/src/audio/studio.ts",
+    "packages/engine/src/sidechain.ts",
+    "packages/host/src/device-handle.ts",
+    "packages/host/src/index.ts",
+    "packages/host/src/sink-chain-request.ts",
+    "packages/host/src/sink-reconnect.ts",
+    "packages/protocol/src/audio-flow-host.ts",
+    "rust/planner/src/clock.rs",
+    "rust/planner/src/notes.rs",
+    "rust/planner/src/score.rs",
+    "rust/planner/src/window.rs"
+  ],
+  "pin": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+  "guarded": "2a8e2d39124a4019636db88c5d1af4bcb2c4a3df33df858f2f1b76ca7d08932a",
+  "unchangedGuestPolicy": true,
+  "alteredOverlaySources": [
+    "apps/studio/src/audio/module-router.ts",
+    "apps/studio/src/audio/studio.ts",
+    "packages/host/src/device-handle.ts"
+  ],
+  "diff": [
+    [
+      "revision",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "a92266a67897c5e8c4ae0b725bccaca58111c05a"
+    ],
+    [
+      "browser.buildHash",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611"
+    ],
+    [
+      "desktop.executableHash",
+      "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65",
+      "fbdaf577a2f1f7957c56c8e9eba1bde144286354b01de9359651e4735eb6da69"
+    ],
+    [
+      "desktop.buildHash",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611"
+    ],
+    [
+      "desktop.nativeBuildHash",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611"
+    ],
+    [
+      "transfer.bytes",
+      29274833,
+      29271533
+    ],
+    [
+      "transfer.gzipBytes",
+      14106797,
+      14107425
+    ],
+    [
+      "transfer.wasmBytes",
+      1363302,
+      1356384
+    ],
+    [
+      "transfer.wasmGzipBytes",
+      492972,
+      492531
+    ],
+    [
+      "plain.buildHash",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+      "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327"
+    ],
+    [
+      "source.commit",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "a92266a67897c5e8c4ae0b725bccaca58111c05a"
+    ],
+    [
+      "source.staged.files",
+      1758,
+      1766
+    ],
+    [
+      "source.staged.sha256",
+      "0eaf9ac1811d928970e79c533c0aaa5dab5f10d71d76ee8ae0a2888c0edd67ea",
+      "6adb19eae6042302d27fc95291777b5774bd420f413ab1fbbf0832638d3a017c"
+    ],
+    [
+      "stage.sha256",
+      "525b7f40e63bd2bdf10daec8c791ea1b061a2b626515afc03796efeb64dbfe84",
+      "e5a943918ac8d32287eed52c136435ec2a14c8af517cb0c49ab711cbc876ab91"
+    ],
+    [
+      "stage.receipt.revision",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "a92266a67897c5e8c4ae0b725bccaca58111c05a"
+    ],
+    [
+      "stage.receipt.original.studio",
+      "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+      "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62"
+    ],
+    [
+      "stage.receipt.overlay",
+      [
+        {
+          "path": "apps/studio/src/audio/backend.ts",
+          "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+          "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+        },
+        {
+          "path": "apps/studio/src/audio/effect-placement.ts",
+          "from": "0be157ff8aa5d96b71c12ab5708317287de8f95a514895be00544dc2511964f7",
+          "to": "30edd4156e1c13ce5039bc7d8fbbcb702d1437fc72ed8004701d1e9ce6dc5b1e"
+        },
+        {
+          "path": "apps/studio/src/audio/module-router.ts",
+          "from": "f8a8bea1ac24dc908a405a0629de08c082fabfb33b1d954eea86ccbd68f952ac",
+          "to": "222758671dced26b66263bcffdbbeffe96c87a2578ba1832077af8d1ac1fecf4"
+        },
+        {
+          "path": "apps/studio/src/audio/studio.ts",
+          "from": "7d5fed0e91d91199c066e931fd628bb9d9d6830f85c560ed7ebb3c8b75f154b2",
+          "to": "778463a384aa5a2af400f2c5ab61cd17a159d5d5b7af53d283144d227e2b4022"
+        },
+        {
+          "path": "packages/host/src/benchmark-relay.ts",
+          "from": null,
+          "to": "5b4ac34554536afdb4d07a4a82c8ccaae28320f99c92842273f175333d5dfa94"
+        },
+        {
+          "path": "packages/host/src/device-flow.ts",
+          "from": "561aba23cb4ad494f0ccc9e7b2ca0b0280b5bb1847574ef23bf36dd5c5f2fc19",
+          "to": "967207331dd7489d8c302d76f7292609a0f0d3a1e641f169179f5765c3c823f7"
+        },
+        {
+          "path": "packages/host/src/device-handle.ts",
+          "from": "42eeeb76ca116de6b6bacc9773d10981957c6e22715f83b0a23ed137a36890c5",
+          "to": "c173a99033190c015c71e4888abbe403bb7dee714e05f51c640b9d4154e03591"
+        },
+        {
+          "path": "packages/host/src/flow-mount.ts",
+          "from": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+          "to": "99dbfa1833c5fdda7d4d8653492e16304eee532441450477f1b30fe21701b6f9"
+        },
+        {
+          "path": "packages/host/src/flow-processor.ts",
+          "from": "39a2c8d3ecf05d470aa901bd7b6972598ab64b1613a5d34954c6d84a153b7ab8",
+          "to": "d5128aa92327a531a6ef697116be39689c8e24ead01a9de5a3e3d6b84d0dc149"
+        },
+        {
+          "path": "packages/worklet/src/bench-format.mjs",
+          "from": null,
+          "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+        },
+        {
+          "path": "packages/worklet/src/bench-port.mjs",
+          "from": null,
+          "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+        },
+        {
+          "path": "packages/worklet/src/bench-record.mjs",
+          "from": null,
+          "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+        },
+        {
+          "path": "packages/worklet/src/mixer.ts",
+          "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+          "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+        },
+        {
+          "path": "rust/worklet/src/lib.rs",
+          "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+          "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+        },
+        {
+          "path": "rust/worklet/src/pcm.rs",
+          "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+          "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+        },
+        {
+          "path": "rust/worklet/src/render.rs",
+          "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+          "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+        }
+      ],
+      [
+        {
+          "path": "apps/studio/src/audio/backend.ts",
+          "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+          "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+        },
+        {
+          "path": "apps/studio/src/audio/effect-placement.ts",
+          "from": "0be157ff8aa5d96b71c12ab5708317287de8f95a514895be00544dc2511964f7",
+          "to": "30edd4156e1c13ce5039bc7d8fbbcb702d1437fc72ed8004701d1e9ce6dc5b1e"
+        },
+        {
+          "path": "apps/studio/src/audio/module-router.ts",
+          "from": "6fee59c7acbcd2e349c50babe40d5de150d452709e4530ee328c9ff7f3ee2711",
+          "to": "dd21e5679324761ae64a35c5baa93570c7abcf4bccce6657e5bdb75f846644de"
+        },
+        {
+          "path": "apps/studio/src/audio/studio.ts",
+          "from": "dbbfac55e8c8362400a3ae793939a67fb828b3d7ff5be64a5934a3b321ba3632",
+          "to": "ab59199ee4d23a7e0cd15d9436808afb92da7e61be7cd4ac6a6940373aa2cbc9"
+        },
+        {
+          "path": "packages/host/src/benchmark-relay.ts",
+          "from": null,
+          "to": "5b4ac34554536afdb4d07a4a82c8ccaae28320f99c92842273f175333d5dfa94"
+        },
+        {
+          "path": "packages/host/src/device-flow.ts",
+          "from": "561aba23cb4ad494f0ccc9e7b2ca0b0280b5bb1847574ef23bf36dd5c5f2fc19",
+          "to": "967207331dd7489d8c302d76f7292609a0f0d3a1e641f169179f5765c3c823f7"
+        },
+        {
+          "path": "packages/host/src/device-handle.ts",
+          "from": "ac667282782ed69a28e01776d79577a5a4603e4e7e8885cdde06b5b2f72635cf",
+          "to": "7414d7393019a10e10f80ac119729ca97dbbd1287667fdea9c5e56367e08efad"
+        },
+        {
+          "path": "packages/host/src/flow-mount.ts",
+          "from": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+          "to": "99dbfa1833c5fdda7d4d8653492e16304eee532441450477f1b30fe21701b6f9"
+        },
+        {
+          "path": "packages/host/src/flow-processor.ts",
+          "from": "39a2c8d3ecf05d470aa901bd7b6972598ab64b1613a5d34954c6d84a153b7ab8",
+          "to": "d5128aa92327a531a6ef697116be39689c8e24ead01a9de5a3e3d6b84d0dc149"
+        },
+        {
+          "path": "packages/worklet/src/bench-format.mjs",
+          "from": null,
+          "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+        },
+        {
+          "path": "packages/worklet/src/bench-port.mjs",
+          "from": null,
+          "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+        },
+        {
+          "path": "packages/worklet/src/bench-record.mjs",
+          "from": null,
+          "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+        },
+        {
+          "path": "packages/worklet/src/mixer.ts",
+          "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+          "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+        },
+        {
+          "path": "rust/worklet/src/lib.rs",
+          "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+          "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+        },
+        {
+          "path": "rust/worklet/src/pcm.rs",
+          "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+          "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+        },
+        {
+          "path": "rust/worklet/src/render.rs",
+          "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+          "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+        }
+      ]
+    ],
+    [
+      "stage.receipt.plain.executableHash",
+      "9fb8ff376b653a4f0072b6ff1f133e4b91222a82b054cb26f6fdc50e3a137ebf",
+      "99e9e9c2f7cce90bf21e8041b3f5d4fc1fe9cd8f7fefad0c6c50d081362aafed"
+    ],
+    [
+      "stage.receipt.plain.buildHash",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+      "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327"
+    ],
+    [
+      "stage.receipt.plain.nativeBuildHash",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+      "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327"
+    ],
+    [
+      "stage.receipt.measured.executableHash",
+      "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65",
+      "fbdaf577a2f1f7957c56c8e9eba1bde144286354b01de9359651e4735eb6da69"
+    ],
+    [
+      "stage.receipt.measured.buildHash",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611"
+    ],
+    [
+      "stage.receipt.measured.nativeBuildHash",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611"
+    ],
+    [
+      "stage.receipt.helper.revision",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "a92266a67897c5e8c4ae0b725bccaca58111c05a"
+    ]
+  ]
+}

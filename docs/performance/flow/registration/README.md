@@ -10,9 +10,11 @@ The design, bounded worker experiment and measurement budget were approved on 26
 | [Order](order.json) | All 590 application observations, 127 diagnostic positions, blocks, predecessors and budgets across 442 launcher jobs |
 | [Builds and policy](freeze.json) | Git revisions, source and binary digests, toolchain, processor identity and fixed placement |
 
-The [operator](../../../../tests/bench/standalone/README.md) was frozen at [81748594](https://github.com/sandwichfarm/wubl/commit/81748594207bc90dd94021ddac05911f2245bc6f). The measured application is [3b59dea8](https://github.com/sandwichfarm/wubl/commit/3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571). The runner sets the deadline to 600 minutes from the first launch session. The manifest uses no additional calendar cutoff. Use the plain build for observer controls. The config digest identifies the private local file containing absolute paths. Another machine will have different paths. Check the build and harness identities independently.
+The [operator](../../../../tests/bench/standalone/README.md) was frozen at [81748594](https://github.com/sandwichfarm/wubl/commit/81748594207bc90dd94021ddac05911f2245bc6f). The measured application is [a92266a6](https://github.com/sandwichfarm/wubl/commit/a92266a67897c5e8c4ae0b725bccaca58111c05a). The runner sets the deadline to 600 minutes from the first launch session. The manifest uses no additional calendar cutoff. Use the plain build for observer controls. The config digest identifies the private local file containing absolute paths. Another machine will have different paths. Check the build and harness identities independently.
 
 Before any timed position, the [first build](preflight-w3.json) lost a Torus iframe during software graphics startup. A queued delivery waited 1,089 ms against a 1,000 ms deadline. A separate trace found a 1,075 ms renderer task during the first software draw. The [replacement](requalification.json) changes one production assignment. The current Torus pin now uses the same guarded receiver as the other reviewed built-ins. Older documents keep deferred dispatch. This keeps the private event hidden and leaves all deadlines intact. Compare both manifests for the updated I build and packaging hashes. Controls A through D, all guest bytes, processor eligibility, order, thresholds, operator and budget are unchanged.
+
+The [second candidate](preflight-w4.json) passed its local checks, then [failed the packaged Linux playback gate](https://github.com/sandwichfarm/wubl/issues/226). A separate macOS pressure reproduction exposed [overdue release and sidechain ordering defects](https://github.com/sandwichfarm/wubl/issues/227). The [third candidate](playback-requalification.json) retires overdue voices before new attacks, keeps launch and playback on the integer grid, preserves dependency order and installs all recovery queues before notifying abandoned work. It also bounds event backing stores before a trusted sink hop. The Studio and host files receiving observation code changed. The observer source, insertion points, control builds, guest pins, processor eligibility, order, thresholds and budgets remain fixed. These corrections and the previous candidate's [checks](../verification/w4/) predate the first measured position. They used no optimization rounds.
 
 ## Decisions fixed in advance
 
@@ -24,7 +26,7 @@ Before any timed position, the [first build](preflight-w3.json) lost a Torus ifr
 
 ## Verify the register
 
-The [checksum file](SHA256SUMS) has SHA-256 `aeb6d2b0f3ec1051f6307a76d076593adfb74cc78dcd1a1623aeb2fdb5375b5d`. Run from the Wubl root with the locked dependencies. Printing the schedule launches no browser.
+The [checksum file](SHA256SUMS) has SHA-256 `af828191f424d1c2329b9d02d5502c617182aaef10e68025a095d200e8c1199d`. Run from the Wubl root with the locked dependencies. Printing the schedule launches no browser.
 
 ```sh
 set -eu

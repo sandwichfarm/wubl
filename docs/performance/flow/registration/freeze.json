@@ -1,5 +1,5 @@
 {
-  "configDigest": "6d20e34996c5a12bd388e80f6db5758c924c73d7f1d32c5728a297637ef01a12",
+  "configDigest": "9c306880a94592628f8b793c571fff8425ca7210ca8a2138ecedc1084b882af5",
   "harnessDigest": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
   "runtime": {
     "node": "v26.14.0",
@@ -818,64 +818,64 @@
       }
     },
     "I": {
-      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
       "browser": {
         "hashFormat": "tree-v1",
         "executableHash": null,
         "runtimeSampleHash": null,
         "runtimeSampleFormat": null,
-        "buildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+        "buildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
         "nativeBuildHash": null,
         "desktopHostHash": null,
         "helperHash": null
       },
       "desktop": {
         "hashFormat": "tree-v1",
-        "executableHash": "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65",
+        "executableHash": "fbdaf577a2f1f7957c56c8e9eba1bde144286354b01de9359651e4735eb6da69",
         "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
         "runtimeSampleFormat": "sample-v1",
-        "buildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
-        "nativeBuildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+        "buildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
+        "nativeBuildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
         "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
         "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
       },
       "unavailable": {},
       "transfer": {
         "files": 328,
-        "bytes": 29274833,
-        "gzipBytes": 14106797,
-        "wasmBytes": 1363302,
-        "wasmGzipBytes": 492972
+        "bytes": 29271533,
+        "gzipBytes": 14107425,
+        "wasmBytes": 1356384,
+        "wasmGzipBytes": 492531
       },
       "plain": {
         "hashFormat": "tree-v1",
         "executableHash": null,
         "runtimeSampleHash": null,
         "runtimeSampleFormat": null,
-        "buildHash": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+        "buildHash": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
         "nativeBuildHash": null,
         "desktopHostHash": null,
         "helperHash": null
       },
       "source": {
-        "commit": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+        "commit": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
         "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
         "lockSha256": "fea321f2a5880041cb746a53c7bd50ec8219c301f5e51d0357b635a643fb7203",
         "staged": {
-          "files": 1758,
-          "sha256": "0eaf9ac1811d928970e79c533c0aaa5dab5f10d71d76ee8ae0a2888c0edd67ea"
+          "files": 1766,
+          "sha256": "6adb19eae6042302d27fc95291777b5774bd420f413ab1fbbf0832638d3a017c"
         },
         "patchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "patchBytes": 0
       },
       "stage": {
-        "sha256": "525b7f40e63bd2bdf10daec8c791ea1b061a2b626515afc03796efeb64dbfe84",
+        "sha256": "e5a943918ac8d32287eed52c136435ec2a14c8af517cb0c49ab711cbc876ab91",
         "receipt": {
           "arm": "I",
-          "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+          "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
           "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
           "original": {
-            "studio": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+            "studio": "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62",
             "audio": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
             "lock": "fea321f2a5880041cb746a53c7bd50ec8219c301f5e51d0357b635a643fb7203"
           },
@@ -893,13 +893,13 @@
             },
             {
               "path": "apps/studio/src/audio/module-router.ts",
-              "from": "f8a8bea1ac24dc908a405a0629de08c082fabfb33b1d954eea86ccbd68f952ac",
-              "to": "222758671dced26b66263bcffdbbeffe96c87a2578ba1832077af8d1ac1fecf4"
+              "from": "6fee59c7acbcd2e349c50babe40d5de150d452709e4530ee328c9ff7f3ee2711",
+              "to": "dd21e5679324761ae64a35c5baa93570c7abcf4bccce6657e5bdb75f846644de"
             },
             {
               "path": "apps/studio/src/audio/studio.ts",
-              "from": "7d5fed0e91d91199c066e931fd628bb9d9d6830f85c560ed7ebb3c8b75f154b2",
-              "to": "778463a384aa5a2af400f2c5ab61cd17a159d5d5b7af53d283144d227e2b4022"
+              "from": "dbbfac55e8c8362400a3ae793939a67fb828b3d7ff5be64a5934a3b321ba3632",
+              "to": "ab59199ee4d23a7e0cd15d9436808afb92da7e61be7cd4ac6a6940373aa2cbc9"
             },
             {
               "path": "packages/host/src/benchmark-relay.ts",
@@ -913,8 +913,8 @@
             },
             {
               "path": "packages/host/src/device-handle.ts",
-              "from": "42eeeb76ca116de6b6bacc9773d10981957c6e22715f83b0a23ed137a36890c5",
-              "to": "c173a99033190c015c71e4888abbe403bb7dee714e05f51c640b9d4154e03591"
+              "from": "ac667282782ed69a28e01776d79577a5a4603e4e7e8885cdde06b5b2f72635cf",
+              "to": "7414d7393019a10e10f80ac119729ca97dbbd1287667fdea9c5e56367e08efad"
             },
             {
               "path": "packages/host/src/flow-mount.ts",
@@ -964,21 +964,21 @@
           ],
           "plain": {
             "hashFormat": "tree-v1",
-            "executableHash": "9fb8ff376b653a4f0072b6ff1f133e4b91222a82b054cb26f6fdc50e3a137ebf",
+            "executableHash": "99e9e9c2f7cce90bf21e8041b3f5d4fc1fe9cd8f7fefad0c6c50d081362aafed",
             "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
             "runtimeSampleFormat": "sample-v1",
-            "buildHash": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
-            "nativeBuildHash": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+            "buildHash": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
+            "nativeBuildHash": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
             "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
             "helperHash": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf"
           },
           "measured": {
             "hashFormat": "tree-v1",
-            "executableHash": "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65",
+            "executableHash": "fbdaf577a2f1f7957c56c8e9eba1bde144286354b01de9359651e4735eb6da69",
             "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
             "runtimeSampleFormat": "sample-v1",
-            "buildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
-            "nativeBuildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+            "buildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
+            "nativeBuildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
             "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
             "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
           },
@@ -1039,7 +1039,7 @@
             "binary": "wubl-audio",
             "observer": "10a4e5a4896807302a91dade9b0d82d895190086e0d5fd683befc5fc6cdb9f28",
             "overlay": "c9911ca7e100da04145dc5777336b393c557922e7369e6ba7b8cc1a1b82234e3",
-            "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+            "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
             "sharedWith": "C",
             "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
             "builtRevision": "622bcff337c4a3961cfdd46c9473301751502d6d"
