@@ -4,6 +4,7 @@
 mod automation;
 mod notes;
 mod preview;
+mod projection;
 mod resume;
 mod scenes;
 mod time;

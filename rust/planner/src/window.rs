@@ -26,8 +26,9 @@ impl Planner {
             .begin(start, self.clock.frames, self.tracks.len());
         self.automation.begin(start, &mut self.block.params);
         if self.panic_pending {
+            self.panic_pending = false;
             base.observe(self);
-            self.flush_panic(base);
+            self.release_all(Release::Panic(start), base);
         }
         if self.playing() {
             self.advance(end, beats, base, jumped);
@@ -66,8 +67,7 @@ impl Planner {
         }
     }
 
-    fn flush_panic(&mut self, base: Base<'_>) {
-        self.panic_pending = false;
+    fn release_all(&mut self, cause: Release, base: Base<'_>) {
         let time = Timing {
             segment: self.clock.segment,
             rate: self.clock.rate,
@@ -76,7 +76,9 @@ impl Planner {
         for i in 0..self.tracks.len() {
             let state = &mut self.tracks[i];
             let out = &mut self.block.notes[i];
-            out.push(Event::new(self.clock.frontier, Payload::Panic));
+            if let Release::Panic(frame) = cause {
+                out.push(Event::new(frame, Payload::Panic));
+            }
             let voices = Voices {
                 track: &self.score.tracks[i],
                 automation: &self.automation,
@@ -84,7 +86,7 @@ impl Planner {
                 base,
                 bpm: self.score.bpm,
             };
-            voices.release(&mut state.held, Release::Panic(self.clock.frontier), out);
+            voices.release(&mut state.held, cause, out);
         }
     }
 
@@ -98,6 +100,20 @@ impl Planner {
         } else {
             self.clock.position(self.frontier())
         };
+        let mut to = self.clock.position(end);
+        // A slow clock can put the next whole tick beyond this block.
+        // A gap can still have left voices due before the frontier.
+        if from >= to {
+            if jumped {
+                base.observe(self);
+                let gap = Release::Resume {
+                    before: from,
+                    frame: self.frontier(),
+                };
+                self.release_all(gap, base);
+            }
+            return;
+        }
         loop {
             self.scenes.apply_exact(&self.score, &mut self.tracks, from);
             if steps {
@@ -105,9 +121,9 @@ impl Planner {
                 let desired = self.tempo_for(from);
                 if desired != self.bpm() {
                     self.clock.switch(from, desired);
+                    to = self.clock.position(end);
                 }
             }
-            let to = self.clock.first(end);
             let mut next = self.scenes.next();
             if steps {
                 next = next.min(self.split_at(from, to));
