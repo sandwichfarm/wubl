@@ -41,23 +41,35 @@ function before(target, method, callback) {
   };
 }
 
+// Console messages can originate in a guest. Reconstruct only the bounded
+// watchdog fields for this 32-track fixture. They carry no assertion credit.
+function reportWatchdog(message) {
+  if (message.type() !== 'warning') return;
+  const match = /^\[wubl\] (acid|fx-saturate) on track ([1-9]|[12]\d|3[0-2]) stopped: no audio for ([1-9]\d{0,5}) ms$/.exec(message.text());
+  if (!match) return;
+  const [, kind, track, ms] = match;
+  console.warn(`[wubl coverage] ${kind} track ${Number(track)} watchdog ${Number(ms)} ms`);
+}
+
 async function observe(page) {
   if (active.has(page)) return;
   await localOnly(page.context());
   const cdp = await page.context().newCDPSession(page);
-  const sample = await observePage(cdp);
+  // Only the four worker programs contribute counters to the processor run.
+  // Precise page coverage would disable optimization on the live Studio graph.
+  const sample = processor ? undefined : await observePage(cdp);
   const children = [];
   const errors = [];
   const targets = processor ? throughFrames(cdp, errors) : cdp;
-  const snapshot = process.env.WUBL_V8_REALMS === '1' ? await watchChildren(targets, children, { blobs: processor }) : undefined;
+  const snapshot = processor || process.env.WUBL_V8_REALMS === '1' ? await watchChildren(targets, children, { blobs: processor }) : undefined;
   const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
-  await start();
+  if (sample) await start();
   const flush = async (final = false) => {
     if (page.isClosed()) return;
     await snapshot?.(final);
     if (errors.length) throw new AggregateError(errors, 'Frame profiling failed');
     if (!inline && page.url() === 'about:blank') return;
-    const values = (await sample()).filter(script => inline || assets.test(script.url) || guestScript(script));
+    const values = sample ? (await sample()).filter(script => inline || assets.test(script.url) || guestScript(script)) : [];
     for (const { realm, result } of children.splice(0)) {
       for (const script of result) {
         const blob = processor && realm === 'worker' && script.url.startsWith('blob:');
@@ -71,7 +83,7 @@ async function observe(page) {
   // The protocol disables optimized code while precise counters are enabled.
   // Save all prior page and guest ranges, allow normal optimization during
   // a timed check, then profile the same still-playing rig for a full window.
-  page[Symbol.for('wubl.coverage.deferSample')] = async () => {
+  if (sample) page[Symbol.for('wubl.coverage.deferSample')] = async () => {
     await flush();
     await cdp.send('Profiler.stopPreciseCoverage');
     return async ms => {
@@ -79,7 +91,10 @@ async function observe(page) {
       await page.waitForTimeout(ms);
     };
   };
-  if (processor) page[Symbol.for('wubl.coverage.sample')] = () => flush();
+  if (processor) {
+    page[Symbol.for('wubl.coverage.sample')] = () => flush();
+    page.on('console', reportWatchdog);
+  }
   active.set(page, flush);
   before(page, 'reload', flush);
   before(page, 'goto', flush);
