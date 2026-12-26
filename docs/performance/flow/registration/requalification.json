@@ -1,0 +1,143 @@
+{
+  "before": "81748594207bc90dd94021ddac05911f2245bc6f",
+  "after": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+  "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+  "plan": "eab9b2dcdca50bdf404fbdf54f0d243f074a8ac9ccbd88cc88bb98fa80a708e5",
+  "sequence": "e35ab32f4e02a53e770b0e5a49dd3a462255a7b738197e801206e49f3b43817d",
+  "changed": [
+    "docs/performance/flow/registration/README.md",
+    "docs/performance/flow/registration/SHA256SUMS",
+    "docs/performance/flow/registration/freeze.json",
+    "docs/performance/flow/registration/ledger.txt",
+    "docs/performance/flow/registration/matrix.txt",
+    "docs/performance/flow/registration/order.json",
+    "docs/performance/flow/registration/proposal.txt",
+    "packages/host/src/build-devices.ts",
+    "packages/host/test/build-devices.test.ts",
+    "scripts/coverage/web-cdp.mjs",
+    "scripts/coverage/web-frame-targets.mjs",
+    "scripts/coverage/web-journeys.mjs",
+    "scripts/coverage/web-profile.mjs",
+    "tests/coverage/attached-frame.test.mjs",
+    "tests/coverage/flow-observer.test.mjs",
+    "tests/coverage/studio/torus.mjs",
+    "tests/coverage/web-controls.mjs",
+    "tests/coverage/web-iframe-targets.test.mjs",
+    "tests/coverage/web-policy.test.mjs",
+    "tests/coverage/web-torus.mjs",
+    "tests/e2e/fixtures/attached-frame.mjs",
+    "tests/e2e/fixtures/flow.mjs",
+    "tests/e2e/fixtures/torus.mjs",
+    "tests/e2e/flow-host-legacy.mjs",
+    "tests/e2e/torus-sequence.mjs",
+    "tests/e2e/torus.mjs"
+  ],
+  "product": [
+    "packages/host/src/build-devices.ts"
+  ],
+  "pin": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+  "guarded": "2a8e2d39124a4019636db88c5d1af4bcb2c4a3df33df858f2f1b76ca7d08932a",
+  "deferred": "7759650809b99a6d4375e25ce4a2ad116dc010b9f6284e4e3d26b4a855ff440e",
+  "diff": [
+    [
+      "revision",
+      "81748594207bc90dd94021ddac05911f2245bc6f",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571"
+    ],
+    [
+      "browser.buildHash",
+      "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f"
+    ],
+    [
+      "desktop.executableHash",
+      "c95ba4ba3e91ee7e760999de101032f2ab5de733dc67e8d56e6e3ac381d0347a",
+      "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65"
+    ],
+    [
+      "desktop.buildHash",
+      "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f"
+    ],
+    [
+      "desktop.nativeBuildHash",
+      "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f"
+    ],
+    [
+      "transfer.bytes",
+      29274834,
+      29274833
+    ],
+    [
+      "transfer.gzipBytes",
+      14106724,
+      14106797
+    ],
+    [
+      "plain.buildHash",
+      "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1"
+    ],
+    [
+      "source.commit",
+      "81748594207bc90dd94021ddac05911f2245bc6f",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571"
+    ],
+    [
+      "source.staged.sha256",
+      "d1d622fa7b5887247e6747c78b8044562cbc78ba92e60b8a27dc8f54e631338f",
+      "0eaf9ac1811d928970e79c533c0aaa5dab5f10d71d76ee8ae0a2888c0edd67ea"
+    ],
+    [
+      "stage.sha256",
+      "fc409ef30c47bc58b2131eee97eaa678cbb5832ce7ef65871b825e367ed0bc2b",
+      "525b7f40e63bd2bdf10daec8c791ea1b061a2b626515afc03796efeb64dbfe84"
+    ],
+    [
+      "stage.receipt.revision",
+      "81748594207bc90dd94021ddac05911f2245bc6f",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571"
+    ],
+    [
+      "stage.receipt.original.studio",
+      "7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921",
+      "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a"
+    ],
+    [
+      "stage.receipt.plain.executableHash",
+      "cd03d67c270e67690932e7d2252b17653e819fd07d2e241cf9ade8fec3cc8872",
+      "9fb8ff376b653a4f0072b6ff1f133e4b91222a82b054cb26f6fdc50e3a137ebf"
+    ],
+    [
+      "stage.receipt.plain.buildHash",
+      "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1"
+    ],
+    [
+      "stage.receipt.plain.nativeBuildHash",
+      "83f932b691cc75dd007a50d32bdfafd91ba13fbb1e561073efc2231b10cd9c23",
+      "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1"
+    ],
+    [
+      "stage.receipt.measured.executableHash",
+      "c95ba4ba3e91ee7e760999de101032f2ab5de733dc67e8d56e6e3ac381d0347a",
+      "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65"
+    ],
+    [
+      "stage.receipt.measured.buildHash",
+      "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f"
+    ],
+    [
+      "stage.receipt.measured.nativeBuildHash",
+      "c08c47259d727a97b5e9993448f634a19fd733a7c976110d278fb4e4112a8682",
+      "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f"
+    ],
+    [
+      "stage.receipt.helper.revision",
+      "81748594207bc90dd94021ddac05911f2245bc6f",
+      "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571"
+    ]
+  ]
+}
