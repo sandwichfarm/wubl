@@ -1,6 +1,6 @@
 # A full offline refill restores export throughput
 
-**The planner change removed 1.55 seconds from the median paired warm WAV export and reduced whole-app CPU time by 45.33%.** All four pairs favored the new code. Peak resident memory rose by a median 76.34 MiB (+3.91%) in four of four pairs. Peak physical footprint increased in three pairs, with a paired median rise of 52.81 MiB (+3.43%). This experiment qualifies the offline change for the tested scene. The [original INC comparison](../) and [full release requirements](../registration/) stay separate.
+**The planner change removed 1.55 seconds from the median paired warm WAV export and reduced whole-app CPU time by 45.33%.** All four pairs favored the new code. Peak resident memory rose by a median 76.34 MiB (+3.91%) in four of four pairs. Peak physical footprint increased in three pairs, with a paired median rise of 52.80 MiB (+3.43%). This experiment qualifies the offline change for the tested scene. The [original INC comparison](../) and [full release requirements](../registration/) stay separate.
 
 ## A completed export in Studio
 
@@ -40,11 +40,11 @@ The [new regression](https://github.com/sandwichfarm/wubl/blob/b5cc1af4ec6341ad7
 
 ## Decision and limitations
 
-The private plan recorded this rule before the change. The released registration substitutes the output path and leaves the decision text here.
+The private plan recorded this rule before the change. The public plan and registration replace the local output path. The archived operator plan carries the registration digest.
 
 > Retain only with four eligible before/after WAV pairs, at least three faster directions, median paired relative second-export frame rate increase >=5%, unchanged required hashes, no new audio loss, and regression and independent review. This short editor study cannot replace any registered W8 gate.
 
-The [initial plan](plan.json) and [completed registration](registration.json) set four eligible pairs, at least three favorable directions, at least 5% median second-export rate improvement, unchanged hashes, no new audio loss, regression checks and independent review. **Keep the refill change.** All eight runs checked 96 switches, clean steady playback and an independently complete graph from Play with zero reported XRUNs and skips. The immediate fixture masks application-level startup. Each run exceeded the existing 8 ms JavaScript switch budget once. No UI, sustained playback, route or hardware latency claim is made.
+The [initial plan](plan.json) and [completed registration](registration.json) set four eligible pairs, at least three favorable directions, at least 5% median second-export rate improvement, unchanged hashes, no new audio loss, regression checks and independent review. The [independent reviewer](independent.md) checked all 16 resource windows, the release archive and the regression. **Keep the refill change.** All eight runs checked 96 switches, clean steady playback and an independently complete graph from Play with zero reported XRUNs and skips. The immediate fixture masks application-level startup. Each run exceeded the existing 8 ms JavaScript switch budget once. No UI, sustained playback, route or hardware latency claim is made.
 
 The first 45-minute allowance began at 22:41:41.540 UTC on 26 December 2026. Timing ended at 22:52:32.979 after 10.86 minutes of that allowance. No replacement ran. See the [before](before.json) and [after](after.json) machine snapshots. The Mac stayed on AC, both endpoint censuses were empty and no thermal warning was reported. Measured whole-machine busy readings ranged from 24.09% to 28.54%.
 
