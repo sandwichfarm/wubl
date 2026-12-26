@@ -4,6 +4,7 @@ import { archivePermit } from '@wubl/host/archive';
 import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
 import type { LiveQuality, ModuleCost } from './load.ts';
 import type { SinkEvents } from './sink-events.ts';
+import type { SidechainOrder, SidechainRender } from './sidechain-order.ts';
 import { refusedCopy, samePin } from '../module-kind.ts';
 import { builtinPin } from '../builtin-projection.ts';
 
@@ -85,8 +86,10 @@ export interface Session {
   /** Since when its average has been over its share of the real-time budget (null: within it). */
   slowSince: number | null;
   quality?: LiveQuality;
-  /** Project edits whose upstream audio expired before this effect was asked to render. */
+  sidechainOrder?: SidechainOrder;
+  /** Events that expired before a dependent processor was asked to render. */
   missedParams?: Map<string, number>;
+  missedReleases?: Set<number> | 'panic';
   recovery?: { readonly events: SinkEvents; readonly resumed: number; consume(hello: Hello): boolean; cancel(): void };
 }
 
@@ -135,6 +138,7 @@ export interface ChainJob {
   /** A track number can be reassigned before this particular processor replies. */
   owner?: Session;
   waitingForSource?: boolean;
+  sourceRender?: SidechainRender;
   /** Routing and delay on dispatch, even if a different plan owns the following block. */
   readonly direct: boolean;
   readonly lat: MixLatency;

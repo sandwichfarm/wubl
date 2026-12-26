@@ -40,6 +40,8 @@ type Receive = (pcm: Float32Array | null) => void;
 export class SidechainRouter {
   private readonly subscriptions = new Subscriptions();
   private readonly waiting = new Map<number, Receive[]>();
+  private borrowed?: Float32Array;
+  private retained?: Float32Array;
 
   wait(track: number, t0: number, cb: Receive): void {
     const token = this.subscriptions.wait(track, t0);
@@ -57,7 +59,22 @@ export class SidechainRouter {
     const callbacks = this.waiting.get(token);
     if (!callbacks) return;
     this.waiting.delete(token);
-    for (const cb of callbacks) cb(pcm);
+    if (callbacks.length === 1) return callbacks[0]!(pcm);
+    // A listener can synchronously complete a downstream source. Restore
+    // the outer delivery before invoking its next listener.
+    const borrowed = this.borrowed;
+    const retained = this.retained;
+    this.borrowed = pcm ?? undefined;
+    this.retained = undefined;
+    try { for (const cb of callbacks) cb(pcm); }
+    finally { this.borrowed = borrowed; this.retained = retained; }
+  }
+
+  /** Only deferred readers need a copy. During fan-out they share one
+   * immutable snapshot, borrowed only within this synchronous delivery. */
+  retain(pcm: Float32Array): Float32Array {
+    if (this.borrowed !== pcm) return pcm.slice();
+    return this.retained ??= pcm.slice();
   }
 
   failTrack(track: number): void { this.fail(track); }

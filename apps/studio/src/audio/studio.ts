@@ -694,6 +694,7 @@ export class Studio extends ModuleRouter {
     // After a long stall the frontier can fall behind the clock; skip ahead instead of rendering the past.
     const resumedAt = this.renderLead.resume(this.scheduler.frontier, frame, this.horizonLock ?? this.horizonMs, restart);
     if (resumedAt !== undefined) {
+      if (this.sidechains.pending) this.expireLiveGraph(frame);
       if (this.scheduler.playing) this.skippedBlocks += this.renderLead.skipped(this.scheduler.frontier, resumedAt);
       this.scheduler.frontier = resumedAt;
       this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
@@ -896,7 +897,7 @@ export class Studio extends ModuleRouter {
   protected chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
-    // A FLOW pull snapshots borrowed sidechains before returning. Every sidechain has finished reading before the mixer transfer.
+    // Both synchronous pulls and reordered sidechain waits finish reading this store before mixer transfer.
     const key = job.lat.delayKeys?.[job.track] ?? job.track;
     if (isTrackChain(job.track) && this.sidechains.wants(key, t0)) this.sidechains.deliver(key, t0, pcm);
     const strip = this.stripOf(job.position ?? job.track);
@@ -954,10 +955,14 @@ export class Studio extends ModuleRouter {
       const problem = moduleProblem(s, now, limit, horizon);
       if (problem) this.stopDevice(s, problem);
     }
+    this.expireLiveGraph(this.audibleFrame);
+  }
+
+  protected expireLiveGraph(frame: number): void {
     // Drop chain jobs that can never complete (older than the audible frame). Never during a render: its blocks sit
     // on its own timeline, only 10 s ahead of the live clock, which keeps running; a render slower than real time
     // falls behind it within seconds, and dropping its jobs then lost every block in flight (issue #94).
-    const cutoff = liveCutoff(this.audibleFrame, SAMPLE_RATE);
+    const cutoff = liveCutoff(frame, SAMPLE_RATE);
     for (const [k, j] of this.jobs) if (staleJob(j.t0, j.frames, cutoff)) {
       this.keepUnsentEdits(j, j.stage);
       this.dropRequest(k, j);
@@ -968,7 +973,7 @@ export class Studio extends ModuleRouter {
       this.busPlans.delete(k);
     }
     // A sidechain block not in by the time it is audible never will be (a lost chain job): render with silence.
-    this.sidechains.failBefore(this.audibleFrame);
+    this.sidechains.failBefore(frame);
   }
 
   protected stopDevice(s: Session, reason: string): void {
@@ -1439,10 +1444,9 @@ export class Studio extends ModuleRouter {
       for (const t0 of times) {
         const key = t0 * RINGS + s.info.track;
         const job = this.jobs.get(key);
-        if (!job || job.owner !== s || job.stage !== s.info.slot) continue;
-        this.jobs.delete(key);
-        s.outstanding = Math.max(0, s.outstanding - 1);
-        this.lostBlocks++;
+        if (!job || job.owner !== s || job.stage !== s.info.slot || job.waitingForSource) continue;
+        this.dropRequest(key, job);
+        this.retireChain(job, true);
       }
     }, reason => { if (current()) this.stopDevice(s, reason); });
   }

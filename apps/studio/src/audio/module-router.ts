@@ -9,6 +9,8 @@ import { chainLabel } from './health.ts';
 import { movedTracks } from '../project-change.ts';
 import { matchesSession, type ChainJob, type Session } from './sessions.ts';
 import type { OfflineSpans } from './offline-spans.ts';
+import { SidechainOrder } from './sidechain-order.ts';
+import { rememberReceiver, restoreEdits } from './expired-events.ts';
 
 const NO_EVENTS: readonly DeviceEvent[] = [];
 type BlockSource = Session | 'frozen' | undefined;
@@ -27,6 +29,7 @@ export abstract class ModuleRouter {
   protected abstract chainDone(job: ChainJob, pcm: Float32Array): void;
   protected abstract stopDevice(session: Session, reason: string): void;
   protected abstract retireChain(job: ChainJob, failed?: boolean): void;
+  protected abstract expireLiveGraph(frame: number): void;
   protected abstract readonly inputs: ReturnType<typeof resolveSidechains>;
   protected abstract readonly plan: MixPlan;
   abstract scheduler: Scheduler;
@@ -206,25 +209,33 @@ export abstract class ModuleRouter {
     this.jobs.set(job.t0 * RINGS + track, job);
     const render = { t0: job.t0, frames: job.frames, events, bpm: job.bpm, playing: job.playing };
     // Sidechains go only to an instrument that declared one.
-    const src = inst.info.hello?.sidechain ? this.inputs[track] : null;
-    if (!src) { this.sendRender(inst, render); return; }
-    if (src.kind === 'live') {
-      // The authorized frame port snapshots live sidechain inputs on send. Use one
-      // block-sized buffer so the clone never includes the rest of the capture ring.
-      const pcm = this.exporting ? null : this.liveFifo?.take(job.t0, job.frames, this.liveInputBlock) ?? null;
-      this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
-      return;
-    }
-    if (!insts[src.track]) { this.sendRender(inst, render); return; }
-    // Same block, no added latency: render once the source track's chain output for t0 is in.
-    job.waitingForSource = true;
-    this.sidechains.wait(this.delayKeys?.[src.track] ?? src.track, job.t0, (pcm) => {
-      const position = job.position ?? track;
-      if (this.jobs.get(job.t0 * RINGS + position) !== job || inst.info.track !== position ||
+    if (!inst.info.hello?.sidechain) return this.sendRender(inst, render);
+    const src = this.inputs[track];
+    let input: number | Float32Array | null = null;
+    if (src?.kind === 'track' && insts[src.track]) input = this.delayKeys?.[src.track] ?? src.track;
+    else if (src?.kind === 'live' && !this.exporting) input = this.liveFifo?.take(job.t0, job.frames, this.liveInputBlock) ?? null;
+    if (typeof input !== 'number' && !inst.sidechainOrder?.pending && !inst.missedReleases && !inst.missedParams)
+      return this.sendRender(inst, input ? { ...render, sidechain: input } : render);
+    const order = inst.sidechainOrder ??= new SidechainOrder(this.sidechains, (pending, request) => {
+      const position = pending.position ?? pending.track;
+      if (this.jobs.get(pending.t0 * RINGS + position) !== pending || inst.info.track !== position ||
           this.sessionAt(position, 0) !== inst || inst.info.status === 'stopped') return;
-      job.waitingForSource = false;
-      this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
+      pending.waitingForSource = false;
+      if (this.exporting || (!inst.missedReleases && !inst.missedParams)) return this.sendRender(inst, request);
+      const events = restoreEdits(inst, this.scheduler, this.project, request);
+      // The next render can be requested synchronously from a sink callback.
+      const { missedReleases, missedParams } = inst;
+      inst.missedReleases = undefined;
+      inst.missedParams = undefined;
+      this.sendRender(inst, { ...request, events });
+      if (pending.interrupted) {
+        inst.missedReleases = missedReleases;
+        inst.missedParams = missedParams;
+      }
+    }, earliest => {
+      if (!this.exporting && earliest < this.audibleFrame) this.expireLiveGraph(this.audibleFrame);
     });
+    order.schedule(job, render, input);
   }
 
   private openMixerRoute(track: number, stages: Session[], t0: number): number | undefined {
@@ -268,7 +279,8 @@ export abstract class ModuleRouter {
    * sidechain has not sent its request and owns no outstanding credit. */
   protected dropRequest(key: number, job: ChainJob) {
     this.jobs.delete(key);
-    if (job.owner && !job.waitingForSource) {
+    if (job.waitingForSource) job.owner?.sidechainOrder?.discard(job);
+    else if (job.owner) {
       job.owner.outstanding = Math.max(0, job.owner.outstanding - 1);
     }
   }
@@ -285,7 +297,10 @@ export abstract class ModuleRouter {
       this.dropRequest(k, job);
       retired.push(job);
     }
-    for (const job of retired) this.retireChain(job, failed);
+    for (const job of retired) {
+      this.retireChain(job, failed);
+      if (job.waitingForSource) job.owner?.sidechainOrder?.flush();
+    }
   }
 
   protected releaseRoute(s: Session) {
@@ -332,7 +347,7 @@ export abstract class ModuleRouter {
     }
   }
 
-  private routeFailed(job: ChainJob, stages: Session[], token: number | undefined, reply: ChainReply) {
+  private routeFailed(job: ChainJob, stages: Session[], token: number | undefined, reply: ChainReply, feedsGraph: boolean) {
     for (const s of stages) {
       s.recovery?.events.discarded(job.t0);
       s.outstanding = Math.max(0, s.outstanding - 1);
@@ -345,7 +360,8 @@ export abstract class ModuleRouter {
       return;
     }
     this.failSink(job.track, token, stages, reply);
-    this.lostBlocks++;
+    if (feedsGraph) this.retireChain(job, true);
+    else this.lostBlocks++;
   }
 
   /** Route chains without Studio-owned dry history. */
@@ -353,15 +369,16 @@ export abstract class ModuleRouter {
     const path = this.stagesFor(inst, track, job, notes);
     if (!path) return false;
     const { stages, events, slots } = path;
-    const direct = job.direct && !this.plan.busy && job.lat.out[job.track] === 0
-      && !stripActive(track) && !this.inputTracks.has(job.track);
+    // An edit can disconnect a listener while this interval still owes it input.
+    const feedsGraph = this.plan.busy || this.inputTracks.has(job.track);
+    const direct = job.direct && !feedsGraph && job.lat.out[job.track] === 0 && !stripActive(track);
     let token: number | undefined;
     const openPcm = direct ? () => token = this.openMixerRoute(job.track, stages, job.t0) : undefined;
     const done = (reply: ChainReply) => {
       const position = inst.info.track;
       if (position !== job.track && this.project.tracks[position]?.id === track.id) job.position = position;
       if (reply.error || this.exporting || stages.some(s => this.devices.get(s.info.instanceId) !== s || s.info.track !== (job.position ?? job.track))) {
-        this.routeFailed(job, stages, token, reply);
+        this.routeFailed(job, stages, token, reply, feedsGraph);
         return;
       }
       this.chainCompleted(stages, job.t0, reply.ms);
@@ -409,7 +426,8 @@ export abstract class ModuleRouter {
 
   /** The planner drained these edits once. A late upstream block must not
    * take the downstream settings with it. Keep no audio or job references. */
-  protected keepUnsentEdits(plan: Pick<ChainJob, 'effects' | 'fxEvents'>, sent: number) {
+  protected keepUnsentEdits(plan: Pick<ChainJob, 'effects' | 'fxEvents' | 'sourceRender' | 'owner'>, sent: number) {
+    if (plan.sourceRender && plan.owner) rememberReceiver(plan.owner, this.scheduler, plan.sourceRender.events);
     for (let i = sent; i < plan.fxEvents.length; i++) {
       const events = plan.fxEvents[i]!;
       if (!events.length) continue;
@@ -423,19 +441,6 @@ export abstract class ModuleRouter {
     }
   }
 
-  private restoreEdits(s: Session, job: ChainJob, events: readonly DeviceEvent[]) {
-    const device = s.info.instanceId;
-    const pending: DeviceEvent[] = [];
-    for (const [id, value] of s.missedParams!) {
-      if (value !== this.scheduler.baseParam(device, id)) continue;
-      if (events.some(e => e.kind === 'param' && e.id === id)) continue;
-      // Automation can hold a different value without emitting another event.
-      if (job.playing && this.project.arrangement?.automation?.some(l => l.device === device && l.param === id && l.points.length)) continue;
-      pending.push({ kind: 'param', id, value, t: job.t0 });
-    }
-    return [...pending, ...events];
-  }
-
   /** Shaped slots retain the dry input until the wet block returns. */
   protected sendStage(s: Session, job: ChainJob, input: Float32Array): void {
     job.owner = s;
@@ -446,7 +451,8 @@ export abstract class ModuleRouter {
     const wet = shaped ? slotInput(input, job.frames, ref.ms) : input;
     const events = job.fxEvents[job.stage - 1] ?? NO_EVENTS;
     const recover = s.missedParams && !this.exporting;
-    this.sendRender(s, { t0: job.t0, frames: job.frames, events: recover ? this.restoreEdits(s, job, events) : events,
+    const edits = recover ? restoreEdits(s, this.scheduler, this.project, { t0: job.t0, playing: job.playing, events }) : events;
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: edits,
       bpm: job.bpm, playing: job.playing, input: wet, handOffInput: wet !== job.slot?.dry });
     if (recover) s.missedParams = undefined;
   }
