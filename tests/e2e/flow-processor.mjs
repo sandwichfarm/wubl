@@ -7,6 +7,7 @@ import { builtins } from '../../scripts/device-registry.ts';
 import { prepareChains } from '../bench/standalone/chains.mjs';
 import { launchBrowser } from './fixtures/static-probe.mjs';
 import { visitStudio } from './fixtures/flow-studio-browser.mjs';
+import { awaitProcessorReadiness } from './fixtures/processor-readiness.mjs';
 
 // The reference scene repeats its pitch pattern every five tracks. Each
 // selected effect and its counterpart get the same sample-accurate score.
@@ -106,12 +107,7 @@ async function arrange(page) {
     if (s.studio.placement.minimum !== 32) throw new Error('Unexpected placement threshold');
   });
   await prepareChains(page, { arm: 'I', count: 64 });
-  await page.waitForFunction(() => {
-    const devices = window.__wubl.devices;
-    const failed = devices.find(d => d.status === 'stopped');
-    if (failed) throw new Error(failed.kind + ' stopped ' + failed.error);
-    return devices.length === 64 && devices.every(d => d.status === 'streaming');
-  }, undefined, { timeout: 8000 });
+  await awaitProcessorReadiness(page);
   return { pins: digest(JSON.stringify(pins)), documents: builtins.length, refused, example };
 }
 

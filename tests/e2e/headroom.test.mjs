@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertHealthy, assertProgress, awaitPlayback, checkStartup, observeHeadroom } from './fixtures/headroom.mjs';
+import { awaitProcessorReadiness } from './fixtures/processor-readiness.mjs';
 
 // Model one Playwright evaluation at a time and publish only when the test asks.
 function fixture(t) {
@@ -151,4 +152,150 @@ test('discarded replies and pre-edit audio cannot complete a new interval', asyn
   await assert.rejects(assertProgress(page, 'MIX', 512), /missing accepted interval .*voice-5/);
   reply(sessions[5], 512, true);
   await assertProgress(page, 'MIX', 512);
+});
+
+function processors(t) {
+  const f = fixture(t);
+  const { sessions, studio, publish } = f;
+  for (const [i, session] of sessions.entries()) {
+    session.info.track = Math.floor(i / 2);
+    session.info.slot = i % 2;
+  }
+  Object.assign(studio, {
+    audio:{ running:true }, audibleFrame:96000, horizonMs:40, host:{ pending:new Set() },
+    placement:{ held:new Set(), selected:new Map() }, lastWatch:0,
+  });
+  publish();
+  return f;
+}
+
+function postFailure(error) {
+  const prefix = 'Processor readiness failed, post-failure sample ';
+  assert.ok(error.message.startsWith(prefix));
+  assert.ok(error.message.length < 4096);
+  return JSON.parse(error.message.slice(prefix.length));
+}
+
+test('processor readiness uses the original published predicate and samples nothing on success', async t => {
+  const { page, store, sessions } = processors(t);
+  sessions[0].info.status = 'starved';
+  page.evaluate = () => assert.fail('Unexpected diagnostic');
+  page.waitForFunction = (predicate, arg, options) => {
+    assert.equal(arg, undefined);
+    assert.deepEqual(options, { timeout:8000 });
+    const last = store.devices.pop();
+    assert.equal(predicate(), false);
+    store.devices.push(last);
+    last.status = 'loading';
+    assert.equal(predicate(), false);
+    last.status = 'streaming';
+    assert.equal(predicate(), true);
+  };
+  await awaitProcessorReadiness(page);
+});
+
+test('processor failure samples both views, real block ages, worker placement and strict retention', async t => {
+  const { page, studio, store, sessions } = processors(t);
+  const start = Math.round(performance.now());
+  const session = sessions[5];
+  const id = session.info.instanceId;
+  Object.assign(session, {
+    blocks:9, outstanding:3, sinkOutstanding:1, lastReply:start - 20, lastBlockAt:start - 300,
+    handle:{ processingWorkerHash:'secret' },
+  });
+  session.info.status = 'starved';
+  session.info.error = 'private failure';
+  sessions[6].info.status = 'private state';
+  store.devices[8].status = 'loading';
+  studio.lastWatch = start - 9;
+  studio.placement.held.add(id);
+  studio.placement.selected.set('private id', {});
+  studio.mounting.set(id, 1);
+  studio.jobs.set(1, { t0:47488, frames:512 });
+  studio.jobs.set(2, { t0:47487, frames:512 });
+  studio.jobs.set(3, { t0:96000, frames:512 });
+  const timeout = Error('Readiness timeout');
+  page.waitForFunction = () => { throw timeout; };
+  await assert.rejects(awaitProcessorReadiness(page), error => {
+    assert.equal(error.cause, timeout);
+    assert.doesNotMatch(error.message, /voice-|secret|private|poly|fx-squash/);
+    const s = postFailure(error);
+    assert.deepEqual(s.engine, { total:64, sampled:64, streaming:62, starved:1, other:1 });
+    assert.deepEqual(s.published, { total:64, sampled:64, streaming:63, loading:1 });
+    assert.deepEqual(s.placement, { held:1, selected:1 });
+    assert.equal(s.mounting, 1);
+    assert.equal(s.clock.audible, 96000);
+    assert.equal(s.clock.frontier, 512);
+    assert.deepEqual(s.jobs, { total:3, sampled:3, firstT0:47487, lastT0:96000,
+      endedBeforeAudible:2, retentionCutoff:48000, endedBeforeCutoff:1 });
+    const elapsed = s.pageNowMs - start;
+    assert.equal(s.lastWatchAgeMs, elapsed + 9);
+    assert.deepEqual(s.slots[5], [2,1,s.states.indexOf('starved'),s.states.indexOf('streaming'),
+      1,9,3,1,elapsed + 20,elapsed + 300,1,1,1]);
+    assert.equal(s.slots[0][s.columns.indexOf('lastBlockAgeMs')], null);
+    return true;
+  });
+  assert.equal(studio.jobs.size, 3);
+  assert.equal(session.info.status, 'starved');
+  assert.equal(session.outstanding, 3);
+});
+
+test('a stopped processor still fails immediately even if the late sample sees recovery', async t => {
+  const { page, store, publish } = processors(t);
+  const failed = store.devices[2];
+  failed.status = 'stopped';
+  failed.error = 'original reason';
+  const read = page.evaluate;
+  page.evaluate = fn => { publish(); return read(fn); };
+  await assert.rejects(awaitProcessorReadiness(page), error => {
+    assert.equal(error.cause.message, 'poly stopped original reason');
+    assert.doesNotMatch(error.message, /original reason/);
+    const sample = postFailure(error);
+    assert.equal(sample.published.streaming, 64);
+    assert.equal(sample.lastWatchAgeMs, null);
+    assert.equal(sample.jobs.firstT0, null);
+    return true;
+  });
+});
+
+test('processor diagnostics cap rows and job scans and mark missing views explicitly', async t => {
+  const { page, store, studio, sessions } = processors(t);
+  store.devices.shift();
+  studio.devices.delete(sessions[1].info.instanceId);
+  sessions.push(sessions[1]);
+  studio.horizonLock = 50;
+  for (let i = 0; i <= 4096; i++) studio.jobs.set(i, { t0:i * 512, frames:512 });
+  await assert.rejects(awaitProcessorReadiness(page), error => {
+    assert.equal(error.cause.message, 'Condition unmet');
+    const sample = postFailure(error);
+    assert.equal(sample.engine.total, 65);
+    assert.equal(sample.published.total, 63);
+    assert.equal(sample.slots.length, 64);
+    assert.equal(sample.slots[0][sample.columns.indexOf('published')], null);
+    assert.equal(sample.slots[1][sample.columns.indexOf('blocks')], null);
+    assert.equal(sample.clock.horizonMs, 50);
+    assert.equal(sample.jobs.total, 4097);
+    assert.equal(sample.jobs.sampled, 4096);
+    assert.equal(sample.jobs.lastT0, 4095 * 512);
+    return true;
+  });
+});
+
+test('a closed or unresponsive diagnostic page cannot replace the readiness error', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const cause = Error('original wait failure');
+  const waitForFunction = () => { throw cause; };
+  const closed = () => Promise.reject(Error('page closed'));
+  const stalled = () => new Promise(() => {});
+  for (const evaluate of [closed, stalled]) {
+    const pending = awaitProcessorReadiness({ waitForFunction, evaluate });
+    if (evaluate === stalled) t.mock.timers.tick(750);
+    await assert.rejects(pending, error => {
+      assert.equal(error.cause, cause);
+      const sample = postFailure(error);
+      assert.equal(sample.unavailable, true);
+      assert.equal(!!sample.timedOut, evaluate === stalled);
+      return true;
+    });
+  }
 });
