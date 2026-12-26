@@ -173,6 +173,47 @@ it('keeps integer notes aligned beyond the swing lookback with a dormant fractio
   expect(live.next().notes[0]).toEqual([on(6250, 36), off(6325, 36)]);
 });
 
+it('waits for the initial launch when the frontier moves back before the first pull', () => {
+  const live = new Scheduler(song(clip(hit(36, 0, 0.5))), 48_000, 512);
+  live.frontier = 512;
+  live.launch(0, 0);
+  live.frontier = 0;
+  expect(live.next().notes[0]).toEqual([]);
+  expect(live.next().notes[0]).toEqual([on(512, 36), off(524, 36)]);
+  expect(live.next().notes[0]).toEqual([]);
+});
+
+it('keeps the release due on the next grid tick through an empty slow block', () => {
+  const project = { ...song(clip(hit(36, 0, 6), hit(37, 0, 2))), bpm: 20 };
+  for (const jump of [false, true]) {
+    const live = new Scheduler(project, 96_000, 256);
+    live.launch(0, 0);
+    expect(live.next().notes[0]).toEqual([on(0, 36), on(0, 37)]);
+    if (jump) {
+      live.frontier = 1536;
+      expect(live.next().notes[0]).toEqual([off(1536, 37)]);
+    } else {
+      const span = Array.from({ length: 6 }, () => live.next().notes[0]).flat();
+      expect(span).toEqual([off(600, 37)]);
+    }
+    expect(live.next().notes[0]).toEqual([off(1800, 36)]);
+  }
+});
+
+it('keeps the tempo anchor when a lane already agrees with a faster live change', () => {
+  const project = { ...song(clip(hit(36, 11, 0.5))), bpm: 60, arrangement: lane(0) };
+  const live = new Scheduler(project, 48_000, 512);
+  live.play();
+  expect(live.next().notes[0]).toEqual([]);
+  const tempo = [{ tick: 0, bpm: 240 }];
+  live.project = { ...project, arrangement: { ...project.arrangement, tempo } };
+  live.setBpm(240);
+  const block = live.next();
+  expect(block.notes[0]).toEqual([on(550, 36), off(556, 36)]);
+  expect(block.song).toEqual([{ frame: 512, tick: 8 }]);
+  expect(block.bpm).toBe(240);
+});
+
 it('lands the song, beat, automation and notes on the same first frame after a fractional seek', () => {
   const points = [{ tick: 0, value: 0 }, { tick: 38_400, value: 1 }, { tick: 39_400, value: 0 }];
   const arrangement = { ...lane(38_400), automation: [{ device: 'kit', param: 'cut', points }] };

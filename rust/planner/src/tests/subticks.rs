@@ -250,6 +250,82 @@ fn a_queued_scene_cannot_close_a_take_in_the_previous_block() {
 }
 
 #[test]
+fn a_repositioned_frontier_before_the_first_pull_preserves_the_original_landing() {
+    let mut p = Planner::new(48000., 512.);
+    p.revise(revision(1));
+    p.set_clip(0, 0, Some(plain(960.)), &[0., 0.5, 60., 1., 0.]);
+    p.set_frontier(512.);
+    p.launch(0, Some(0));
+    p.set_frontier(0.);
+    assert!(events(&mut p).is_empty());
+    assert_eq!(events(&mut p), [(512., On(60., 1.)), (524., Off(60.))]);
+    assert!(events(&mut p).is_empty());
+}
+
+#[test]
+fn a_normal_slow_clock_keeps_its_pending_voice_across_an_empty_block() {
+    let mut p = Planner::new(96000., 256.);
+    let mut r = revision(1);
+    r.bpm = 20.;
+    p.revise(r);
+    p.set_clip(0, 0, Some(plain(960.)), &[0., 6., 60., 1., 0.]);
+    p.launch(0, Some(0));
+    assert_eq!(events(&mut p), [(0., On(60., 1.))]);
+    for _ in 0..6 {
+        assert!(events(&mut p).is_empty());
+    }
+    assert_eq!(events(&mut p), [(1800., Off(60.))]);
+}
+
+#[test]
+fn a_matching_tempo_lane_and_an_absent_lane_keep_the_same_faster_edit() {
+    for lane in [false, true] {
+        let mut p = Planner::new(48000., 512.);
+        let mut r = revision(1);
+        r.bpm = 60.;
+        p.revise(r);
+        p.set_clip(0, 0, Some(plain(960.)), &[11., 0.5, 60., 1., 0.]);
+        p.lane(0, &[1., 0., 0., 960., 0.]);
+        p.play(None);
+        assert!(events(&mut p).is_empty());
+        if lane {
+            let mut r = revision(1);
+            r.bpm = 60.;
+            r.tempo = Some(vec![TempoPoint {
+                tick: 0.,
+                bpm: 240.,
+                ramp: None,
+            }]);
+            p.revise(r);
+        }
+        p.set_bpm(240.);
+        assert_eq!(events(&mut p), [(550., On(60., 1.)), (556., Off(60.))]);
+        assert_eq!(p.block.song, [(512., 8.)]);
+        assert_eq!(p.bpm(), 240.);
+    }
+}
+
+#[test]
+fn a_fractional_seek_without_a_loop_uses_the_first_step_from_the_new_position() {
+    let mut p = Planner::new(48000., 512.);
+    let mut r = revision(1);
+    r.quantum = 41.25;
+    r.tempo = Some(vec![TempoPoint {
+        tick: 105.,
+        bpm: 90.,
+        ramp: None,
+    }]);
+    p.revise(r);
+    p.lane(0, &[1., 0., 0., 960., 0.]);
+    p.set_clip(0, 0, Some(plain(960.)), &[105., 5., 60., 1., 0.]);
+    p.play(None);
+    next(&mut p);
+    p.seek(100.);
+    assert!(events(&mut p).is_empty());
+    assert_eq!(events(&mut p), [(1156., On(60., 1.)), (1322., Off(60.))]);
+}
+
+#[test]
 fn a_seek_with_a_large_song_origin_moves_pulses_automation_and_notes_together() {
     let mut p = Planner::new(48000., 512.);
     let mut r = revision(1);

@@ -2,7 +2,7 @@
 //! tracks decide whether to read their timeline lane or a launched slot.
 
 use crate::automation::Interval;
-use crate::clock::{Piece, Song};
+use crate::clock::Song;
 use crate::notes::{Release, Voices};
 use crate::timeline::{self, Output};
 use crate::torus::{self, Timing, TorusWindow};
@@ -188,12 +188,16 @@ impl Planner {
         if !timeline {
             return bpm.clamp(MIN_BPM, MAX_BPM);
         }
-        let song = self
-            .clock
-            .seek
-            .filter(|s| s.at <= tick)
-            .map_or_else(|| self.song_at(tick), |s| s.song);
-        tempo_at(&self.score.steps, bpm, song).clamp(MIN_BPM, MAX_BPM)
+        let steps = &self.score.steps;
+        let tempo = if let Some(seek) = self.clock.seek.filter(|s| s.at <= tick) {
+            tempo_at(steps, bpm, seek.song)
+        } else if self.clock.subticks {
+            let i = self.clock.map.position(tick).tempo_index(steps);
+            steps[..i].last().map_or(bpm, |step| step.bpm)
+        } else {
+            tempo_at(steps, bpm, self.song_at(tick))
+        };
+        tempo.clamp(MIN_BPM, MAX_BPM)
     }
 
     fn split_at(&mut self, from: f64, to: f64) -> f64 {
@@ -218,9 +222,17 @@ impl Planner {
         } else {
             for piece in self.clock.map.pieces(from, to) {
                 consider(piece.from);
-                let step = next_tempo_step(&self.score.steps, piece.song);
-                if step < piece.end() {
-                    consider(piece.transport(step));
+                let steps = &self.score.steps;
+                let step = if self.clock.subticks {
+                    steps
+                        .get(piece.tempo_index(steps))
+                        .map_or(f64::INFINITY, |s| s.tick)
+                } else {
+                    next_tempo_step(steps, piece.song)
+                };
+                let at = piece.transport(step);
+                if at < piece.to {
+                    consider(at);
                 }
             }
         }
@@ -286,60 +298,47 @@ impl Planner {
                 window.render(range.clone(), seek);
             }
         }
-        // A note may precede the first grid tick in a block. Keep the
-        // original song and automation samples unless a seek lands first.
-        let grid = if self.clock.subticks {
-            self.clock
-                .position(self.frontier())
-                .min(seek.unwrap_or(to))
-                .max(from)
-        } else {
-            from
-        };
-        if to > self.clock.song_from {
-            let pieces = self.clock.map.pieces(grid.max(self.clock.song_from), to);
-            for p in pieces {
+        let start = from.max(self.clock.song_from);
+        if start < to {
+            let mut grid = start;
+            if self.clock.subticks {
+                grid = self
+                    .clock
+                    .position(self.frontier())
+                    .min(seek.unwrap_or(to))
+                    .max(start);
+                if start < grid {
+                    self.controls(start..grid, &time, false);
+                }
+            }
+            if grid < to {
+                self.controls(grid..to, &time, true);
+            }
+        }
+        if beats {
+            self.clock.pulses(&self.score, range, &mut self.block.beats);
+        }
+    }
+
+    // Keep interpolation on its original grid. Only anchors and actual
+    // curve events start a new value in the leading sub-tick interval.
+    fn controls(&mut self, range: Range<f64>, time: &Timing, grid: bool) {
+        let pieces = self.clock.map.pieces(range.start, range.end);
+        for p in pieces {
+            if grid || p.from == p.origin.0 {
                 self.block
                     .song
                     .push((frame_at(time.segment, p.from, time.rate), p.song));
             }
-            let interval = Interval {
-                pieces,
-                tracks: &self.tracks,
-                segment: time.segment,
-                rate: time.rate,
-            };
-            self.automation.render(interval, &mut self.block.params);
         }
-        if beats {
-            self.pulses(range, time);
-        }
-    }
-
-    fn pulses(&mut self, range: Range<f64>, time: Timing) {
-        let from = range.start;
-        let to = range.end;
-        let groove = [Piece {
-            from,
-            to,
-            song: from,
-            cap: f64::INFINITY,
-            origin: (0., 0.),
-        }];
-        let windows = if self.groove_only() {
-            &groove[..]
-        } else {
-            self.clock.map.pieces(from, to)
+        let interval = Interval {
+            pieces,
+            grid,
+            tracks: &self.tracks,
+            segment: time.segment,
+            rate: time.rate,
         };
-        for p in windows {
-            for (tick, accent) in self.score.meter.pulses(p.song, p.end()) {
-                let at = p.transport(tick);
-                if at >= p.from && at < p.to {
-                    let frame = frame_at(time.segment, at, time.rate);
-                    self.block.beats.push((frame, accent));
-                }
-            }
-        }
+        self.automation.render(interval, &mut self.block.params);
     }
 }
 

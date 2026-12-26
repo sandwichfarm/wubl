@@ -59,22 +59,25 @@ impl Curve {
         }
     }
 
-    fn sample(&self, piece: Piece, mut emit: impl FnMut(f64, f64)) {
-        let mut tick = piece.song;
+    fn sample(&self, piece: Piece, at_start: bool, mut emit: impl FnMut(f64, f64)) {
+        // The short interval before the first transport grid sample can
+        // contain a real breakpoint. Seek just before it, then use the
+        // forward map to decide which side of the physical edge owns it.
+        let mut tick = if at_start {
+            piece.song
+        } else {
+            piece.song.floor() - 1.
+        };
         let mut index = self.after(tick);
+        if at_start {
+            emit(piece.from, self.before(index, tick));
+        }
         let mut grid = ((tick / STEP).floor() + 1.) * STEP;
-        while tick < piece.end() {
-            let at = if tick == piece.song {
-                piece.from
-            } else {
-                piece.transport(tick)
-            };
-            if at < piece.to {
-                emit(at.max(piece.from), self.before(index, tick));
-            }
+        loop {
             let point = self.0.get(index).map_or(f64::INFINITY, |p| p.tick);
             let next = grid.min(point);
-            if next <= tick {
+            let at = piece.transport(next);
+            if next <= tick || next >= piece.cap || at >= piece.to {
                 break;
             }
             tick = next;
@@ -83,6 +86,9 @@ impl Curve {
             }
             if tick == point {
                 index += 1;
+            }
+            if at >= piece.from {
+                emit(at, self.before(index, tick));
             }
         }
     }
@@ -197,6 +203,7 @@ pub(crate) struct Automation {
 
 pub(crate) struct Interval<'a> {
     pub pieces: &'a [Piece],
+    pub grid: bool,
     pub tracks: &'a States,
     pub segment: TempoSegment,
     pub rate: f64,
@@ -289,7 +296,8 @@ impl Automation {
             for &piece in window.pieces {
                 let target = lane.target;
                 let mut previous = lane.previous;
-                lane.curve.sample(piece, |tick, value| {
+                let at_start = window.grid || piece.from == piece.origin.0;
+                lane.curve.sample(piece, at_start, |tick, value| {
                     let i = *previous.get_or_insert_with(|| slot(&mut self.last, target));
                     if self.last[i].1 != value {
                         self.last[i].1 = value;

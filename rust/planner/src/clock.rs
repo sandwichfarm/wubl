@@ -33,7 +33,12 @@ impl Anchor {
                 to = to.min(wrap(cycle + 1.));
             }
         }
-        let song = origin.1 + (from - origin.0);
+        let mut song = origin.1 + (from - origin.0);
+        // A projected integer breakpoint can invert to its immediate
+        // neighbor. Restore it only on an exact forward match.
+        if song.fract() != 0. && origin.0 + (song.round() - origin.1) == from {
+            song = song.round();
+        }
         Piece {
             from,
             to,
@@ -62,6 +67,10 @@ impl Piece {
     /// origin at a moving block edge can shift an attack by a sample.
     pub fn transport(self, tick: f64) -> f64 {
         self.origin.0 + (tick - self.origin.1)
+    }
+
+    pub fn tempo_index(self, steps: &[wubl_time::TempoStep]) -> usize {
+        steps.partition_point(|step| self.transport(step.tick) <= self.from)
     }
 }
 
@@ -232,6 +241,42 @@ impl Clock {
         f64::from_bits(hi)
     }
 
+    pub fn pulses(
+        &mut self,
+        score: &Score,
+        range: std::ops::Range<f64>,
+        beats: &mut Vec<(f64, bool)>,
+    ) {
+        let from = range.start;
+        let to = range.end;
+        let groove = [Piece {
+            from,
+            to,
+            song: from,
+            cap: f64::INFINITY,
+            origin: (0., 0.),
+        }];
+        let windows = if self.song_from.is_infinite() {
+            &groove[..]
+        } else {
+            self.map.pieces(from, to)
+        };
+        for p in windows {
+            let candidates = if self.subticks {
+                p.song.floor()..(p.end().ceil() + 1.).min(p.cap)
+            } else {
+                p.song..p.end()
+            };
+            for (tick, accent) in score.meter.pulses(candidates.start, candidates.end) {
+                let at = p.transport(tick);
+                if at >= p.from && at < p.to {
+                    let frame = frame_at(self.segment, at, self.rate);
+                    beats.push((frame, accent));
+                }
+            }
+        }
+    }
+
     pub fn switch(&mut self, tick: f64, bpm: f64) {
         if self.previous.len() == 64 {
             self.previous.remove(0);
@@ -286,8 +331,12 @@ impl Song {
     }
 
     pub fn at(&self, tick: f64) -> f64 {
+        self.position(tick).song
+    }
+
+    pub fn position(&self, tick: f64) -> Piece {
         let i = self.anchors.partition_point(|a| a.tick <= tick);
-        self.anchors[i.saturating_sub(1)].piece(tick, tick).song
+        self.anchors[i.saturating_sub(1)].piece(tick, tick)
     }
 
     /// Intersect a tick range with all seeks and exact loop boundaries in it.
