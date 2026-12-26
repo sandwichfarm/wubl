@@ -47,7 +47,9 @@ function scalarBudget(value: unknown, depth: number, left: number): number {
 
 /** Borrow until the immediate private post. The sink supplies PCM later.
  * Snapshot complex metadata once, before a subview can clone a whole slab. */
-export function isolateStageEvents(events: readonly unknown[], clock: Pick<AudioRender, 't0' | 'frames' | 'bpm' | 'playing'>) {
+export function isolateStageEvents(
+  events: readonly unknown[], clock: Pick<AudioRender, 't0' | 'frames' | 'bpm' | 'playing'>,
+): readonly unknown[] {
   if (!events.length) return EMPTY_EVENTS;
   if (scalarBudget(events, 2, MAX_METADATA_BYTES - 64) >= 0) return events;
   const { t0, frames, bpm, playing } = clock;
