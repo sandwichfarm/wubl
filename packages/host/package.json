@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./archive": "./src/archive.ts",
     "./artifact": "./src/artifact.ts",
+    "./audition": "./src/device-audition.ts",
     "./authoring": "./src/authoring.ts",
     "./build": "./src/build.ts",
     "./recovery": "./src/restore-channel.ts",

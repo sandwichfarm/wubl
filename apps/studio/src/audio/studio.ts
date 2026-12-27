@@ -20,7 +20,8 @@ import { AdaptiveQualityPolicy, LiveQuality, type ModuleCost, type PerformanceRe
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, RenderLead, returnsOf, slotOutput, StripBank, type MixLatency, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, frozenBlockReader, isTrackChain, mergeEvents, mixAutoKey, mixPlan, mixStrip, renderBase, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
-import { checkDeviceAudio, checkedBlock, listenDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { checkedBlock, listenDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { openDeviceAudition } from '@wubl/host/audition';
 import { ChannelResume } from '@wubl/host/recovery';
 import { EffectPlacement, wantedProcessors } from './effect-placement.ts';
 import type { DevicePin } from '@wubl/engine';
@@ -32,7 +33,7 @@ import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type Modul
 import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
 
 export { normalizeAddress, type AddressDevice, type ModuleSource };
-import { MAX_OFFLINE_BLOCKS, isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { MAX_OFFLINE_BLOCKS, isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, negotiateEncoding, PROTOCOL_VERSION, type Hello, type ReportMessage } from '@wubl/protocol';
 import { exportWavs } from './wav-export.ts';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
@@ -1239,10 +1240,10 @@ export class Studio extends ModuleRouter {
    */
   async probeSource(src: ModuleSource, opts: { exercise?: boolean; restore?: DeviceRef } = {}): Promise<ProbeResult> {
     const q = await this.quarantine(src);
-    if (!q.ok) return { ok: false, reason: q.reason, ...(q.hello ? { hello: q.hello } : {}) };
+    if (!q.ok) return q;
     const { hello } = q;
     try {
-      const trial = await checkDeviceAudio(q, {
+      const trial = await q.check({
         ...opts, sampleRate: SAMPLE_RATE, frames: BLOCK, bpm: this.project.bpm, timeoutMs: PROBE_RENDER_MS,
       });
       return trial.ok ? { ...trial, hello, title: src.title, hash: src.hash, pin: pinOf(src) } : { ...trial, hello };
@@ -1253,35 +1254,15 @@ export class Studio extends ModuleRouter {
     }
   }
 
-  /**
-   * Start a module in a quarantine frame: mounted on no track (never routed to the mixer), out of sight, and
-   * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
-   */
-  private async quarantine(src: ModuleSource): Promise<
-    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown, handOffInput?: boolean): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; interrupt(): void; close(): void }
-    | { ok: false; reason: string; hello?: Hello }
-  > {
+  /** Keep the audition hidden and off every track. A successful caller owns close. */
+  private async quarantine(src: ModuleSource) {
     const id = newId('probe');
     const helloDeadline = performance.now() + PROBE_HELLO_MS;
-    let done = false;
-    let handle: DeviceHandle | null = null;
-    const inbox: Record<string, unknown>[] = [];
-    const reports: unknown[] = [];
-    const wakers = new Set<() => void>();
-    const wake = () => { for (const w of [...wakers]) w(); };
-    // One rejected render can end a batch while siblings still await replies.
-    let generation = 0;
-    const interrupt = () => {
-      generation++;
-      inbox.length = 0;
-      wake();
-    };
     let closedReason: string | null = null;
     const controller = new AbortController();
     const mounting = mountProcessor(this.host, id, src, SAMPLE_RATE, { timeoutMs: PROBE_HELLO_MS, signal: controller.signal }).then(
       (h) => {
-        if (done) { h.close(); return null; }
-        handle = h;
+        if (controller.signal.aborted) { h.close(); return null; }
         if (h.surface) h.surface.hidden = true;
         return h;
       },
@@ -1290,55 +1271,15 @@ export class Studio extends ModuleRouter {
     // The frame is appended synchronously by mount: keep it out of sight.
     const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
     if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
-    const close = () => {
-      done = true;
-      if (!handle) controller.abort();
-      interrupt();
-      (handle as DeviceHandle | null)?.close();
-      if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
-    };
-    const fault = () => {
-      const f = inbox.find((m) => m.type === 'fault');
-      return f ? `fault: ${String(f.message ?? 'device fault')}` : closedReason !== null ? `closed: ${closedReason}` : null;
-    };
-    /** Wait for a message matching `pred` until `deadline` (performance.now ms); null on timeout, fault or close. */
-    const waitFor = async (pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null> => {
-      const current = generation;
-      while (current === generation) {
-        const i = inbox.findIndex(pred);
-        if (i >= 0) return inbox.splice(i, 1)[0]!;
-        if (fault() !== null) return null;
-        const left = deadline - performance.now();
-        if (left <= 0) return null;
-        await new Promise<void>((resolve) => {
-          const resume = () => { clearTimeout(timer); wakers.delete(resume); resolve(); };
-          const timer = setTimeout(resume, left);
-          wakers.add(resume);
-        });
-      }
-      throw new Error('Workbench interrupted before reply');
-    };
     const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
-    if (!h) { close(); return { ok: false, reason: closedReason ? `handshake failed. ${closedReason}` : 'no handshake in 8 s' }; }
-    h.onClosed((r) => { closedReason = r; wake(); });
-    h.onMessage((p) => {
-      if (typeof p !== 'object' || p === null) return;
-      // Protocol 0.6 reports are kept apart (never mistaken for a reply), bounded.
-      if ((p as { type?: unknown }).type === 'report') { if (reports.length < 4096) reports.push(p); return; }
-      inbox.push(p as Record<string, unknown>); wake();
-    });
-    const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
-    if (!raw) {
-      const reason = fault() ?? 'no handshake in 8 s';
-      close();
-      return { ok: false, reason };
+    if (!h) {
+      controller.abort();
+      this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
+      return { ok: false as const, reason: closedReason ? `handshake failed. ${closedReason}` : 'no handshake in 8 s' };
     }
-    const hello = checkHello(raw);
-    if (typeof hello === 'string') { close(); return { ok: false, reason: hello }; }
-    this.kindHellos.set(src.address, hello);
-    const enc = negotiateEncoding(hello.encodings);
-    if (!enc) { close(); return { ok: false, reason: 'no common encoding', hello }; }
-    return { ok: true, hello, enc, inbox, reports, send: (m, own) => own ? h.send(m, true) : h.send(m), waitFor, fault, interrupt, close };
+    const audition = await openDeviceAudition(h, helloDeadline);
+    if (audition.hello) this.kindHellos.set(src.address, audition.hello);
+    return audition;
   }
 
   /**
@@ -1349,35 +1290,10 @@ export class Studio extends ModuleRouter {
   async benchDriver(src: ModuleSource): Promise<Driver> {
     const q = await this.quarantine(src);
     if (!q.ok) throw new Error(q.reason);
-    const enc: Encoding = q.hello.encodings.includes('f32') ? 'f32' : q.enc;
     this.quiet.begin();
     let open = true;
-    const fail = (what: string) => new Error(q.fault() ?? what);
     return {
-      hello: q.hello,
-      async reset() {
-        q.interrupt();
-        q.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
-        if (!(await q.waitFor((m) => m.type === 'ready', performance.now() + 5000))) throw fail('no ready after configure');
-        // A worker can post a completed block just before processing configure.
-        // Until ready arrives, every block still belongs to the previous run.
-        for (let i = q.inbox.length - 1; i >= 0; i--) if (q.inbox[i]!.type === 'block') q.inbox.splice(i, 1);
-      },
-      async render(t0, frames, events, input) {
-        // The workbench reuses its stimulus. Copy only when transferring the Float32 allocation.
-        const own = !!input && enc === 'f32';
-        const source = input ? { input: encodePcm(own ? input.slice() : input, enc) } : {};
-        q.send({ type: 'render', t0, frames, events, bpm: 120, playing: true, ...source }, own);
-        const b = await q.waitFor((m) => m.type === 'block' && m.t0 === t0, performance.now() + 10000);
-        if (!b) throw fail(`no block for the render at frame ${t0} within 10 s`);
-        const pcm = b.frames === frames ? decodePcm(b.pcm, frames) : null;
-        if (!pcm) throw fail(`a malformed block at frame ${t0}`);
-        return { pcm, ms: typeof b.ms === 'number' && Number.isFinite(b.ms) ? b.ms : null };
-      },
-      reports(): ReportMessage[] {
-        // Protocol 0.6: only a module that declared reports is listened to.
-        return q.reports.splice(0).map((m) => acceptReport(q.hello, m)).filter((r): r is ReportMessage => r !== null);
-      },
+      ...q.workbench({ sampleRate: SAMPLE_RATE, frames: BLOCK, bpm: 120 }),
       close: () => {
         if (!open) return;
         open = false;

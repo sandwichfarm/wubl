@@ -12,7 +12,7 @@ interface TrialPort {
   fault(): string | null;
 }
 
-interface TrialOptions {
+export interface TrialOptions {
   readonly sampleRate: number;
   readonly frames: number;
   readonly bpm: number;
@@ -22,6 +22,10 @@ interface TrialOptions {
 }
 
 type Result = { ok: true; peak?: number } | { ok: false; reason: string };
+
+export function configureTrial(port: TrialPort, { sampleRate, frames }: Pick<TrialOptions, 'sampleRate' | 'frames'>) {
+  port.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate, blockFrames: frames, channels: 2, encoding: port.enc });
+}
 
 function render(port: TrialPort, { sampleRate, frames, bpm }: TrialOptions, t0: number) {
   const events = port.hello.role === 'instrument' && t0 === frames ? [{ t: t0, kind: 'on', note: 60, vel: 0.8 }] : [];
@@ -56,10 +60,10 @@ async function exercise(port: TrialPort, options: TrialOptions): Promise<Result>
 
 /** Qualify an isolated candidate without ever routing its output into the mixer. */
 export async function checkDeviceAudio(port: TrialPort, options: TrialOptions): Promise<Result> {
-  const { sampleRate, frames, timeoutMs, restore } = options;
+  const { frames, timeoutMs, restore } = options;
   const deadline = performance.now() + timeoutMs;
   const bad = (): Result => ({ ok: false, reason: port.fault() ?? 'bad test render' });
-  port.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate, blockFrames: frames, channels: 2, encoding: port.enc });
+  configureTrial(port, options);
   if (!(await port.waitFor((m) => m.type === 'ready', deadline))) return bad();
   if (restore) port.send({ type: 'state.set', state: { params: restore.params, device: restore.state ?? null } });
   render(port, options, 0);

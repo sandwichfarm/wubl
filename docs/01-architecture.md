@@ -24,6 +24,8 @@ The independent FLOW package implements the port, negotiation, restricted docume
 
 Studio schedules a render and decides when no reader remains. It passes a semantic render and an ownership grant to the host. A device, project or port message cannot manufacture that grant or select a more privileged session.
 
+For Workbench, Studio chooses the source and mounts it off the project graph. [`@wubl/host/audition`](../packages/host/src/device-audition.ts) owns the handshake, encoding, ready barrier and block matching for the test handle. A transferable Workbench stimulus is copied because later trials reuse its original samples. During normal playback, Studio delegates interrupted channel recovery to [`@wubl/host/recovery`](../packages/host/src/restore-channel.ts).
+
 ### One block from source to output
 
 1. Establish the exact artifact, profile and projection once. Use a fresh generation and a bounded request table. The current binding negotiates separate buffers. Packed sessions remain available for earlier reviewed documents. Controls and work stay ordered.
