@@ -15,6 +15,7 @@ import { verifyIdentity, verifyRevision } from './source-identity.mjs';
 import { unminifiedGuests, verifyRegistries } from './web-guests.mjs';
 import { checkPolicies, policyAsset } from './web-policy.mjs';
 import { verifyProcessor } from './web-processor.mjs';
+import { verifyLegacy } from './web-legacy.mjs';
 import { verifyTemplate } from './web-instrument.mjs';
 import { flowJourneys } from './web-journeys.mjs';
 import { inventory, scopedLines, uncoveredLines } from './web-report.mjs';
@@ -34,7 +35,7 @@ async function checkWeb(report) {
   assert.deepEqual(report.unmapped, [], 'Missing Web maps');
   assert.deepEqual(uncoveredLines(report, 'web'), [], 'Uncovered production lines');
   const required = ['unit', 'node', 'browser', 'page', 'worker', 'worklet', 'guest', 'unminifiedGuest',
-    'homepage', 'flowHost', 'flowWorker', 'processorWorker', 'flowConformance', 'quickjs', 'fixtures', 'views', 'torusLifecycle'];
+    'homepage', 'flowHost', 'flowWorker', 'legacyGuest', 'processorWorker', 'flowConformance', 'quickjs', 'fixtures', 'views', 'torusLifecycle'];
   for (const runner of required) assert(report.runners[runner]?.all.lines.covered > 0, 'Missing ' + runner);
   const { runs, measured, unmeasured, unminified, artifacts, instrument } = report.journeys;
   verifyTemplate(root, instrument.identity);
@@ -43,7 +44,8 @@ async function checkWeb(report) {
   const { BUNDLED_DEVICES: devices } = await import('../../apps/studio/src/generated/devices.ts');
   const { BUNDLED_DEVICE_PINS: pins } = await import('../../apps/studio/src/generated/device-pins.ts');
   const out = join(root, 'test-results/coverage/extended');
-  replayWeb(out, current, report);
+  const { legacyGuest } = replayWeb(out, current, report);
+  await verifyLegacy({ root, sources: current.sources, out }, report.journeys.legacy, legacyGuest);
   await verifyProcessor({ root, pins, sources: current.sources, out }, report.journeys.processor);
   const diagnostic = await unminifiedGuests(root, devices);
   const release = await policyAsset(root, devices, true);

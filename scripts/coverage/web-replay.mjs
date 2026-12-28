@@ -44,4 +44,5 @@ export function replayWeb(directory, current, report) {
   }
   assert.deepEqual(replay.lines, report.lines, 'Inconsistent executable line totals');
   assert.deepEqual(replay.runners, report.runners, 'Different per-runner totals');
+  return maps;
 }

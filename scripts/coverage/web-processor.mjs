@@ -79,9 +79,15 @@ function preciseCounters(script) {
   return { ...script, functions };
 }
 
-export function workerSample({ hash, offset, length, total }, samples) {
-  const matching = observed(hash, samples);
+export function workerSample(identity, samples) {
+  const matching = observed(identity.hash, samples);
   assert(matching.length, 'No observed worker of the reviewed identity');
+  return embeddedSample(identity, matching);
+}
+
+// Each caller authenticates its own program and realm. The reviewed entry
+// can be embedded in a worker or in a historical iframe's installation code.
+export function embeddedSample({ offset, length, total }, matching) {
   for (const sample of matching) validateSample(sample, total);
   const merged = mergeScriptCovs(structuredClone(matching).map(preciseCounters));
   const to = offset + length;

@@ -12,6 +12,7 @@ import { parseAstAsync } from 'vite';
 import { browserCoverage, sourceCoverage, verifyEmbeddedMap } from './web-map.mjs';
 import { digest } from './source-identity.mjs';
 import { collectProcessor } from './web-processor.mjs';
+import { collectLegacy } from './web-legacy.mjs';
 
 function snapshots({ root, out, script, env }) {
   const directory = mkdtempSync(join(out, 'snapshots-'));
@@ -43,9 +44,10 @@ export async function flowHostCoverage({ root, out, sources }) {
     const samples = snapshots({
       root, out, script: 'tests/e2e/flow-host.mjs',
       env: { WUBL_V8_REALMS: '1', WUBL_FLOW_HOST_BUNDLE: directory },
-    }).filter(script => script.url.startsWith('http:'));
-    for (const script of samples) assert(script.hash, 'Unknown host asset identity');
-    const realms = Map.groupBy(samples, sample => sample.realm ?? 'page');
+    });
+    const assets = samples.filter(script => script.url.startsWith('http:'));
+    for (const script of assets) assert(script.hash, 'Unknown host asset identity');
+    const realms = Map.groupBy(assets, sample => sample.realm ?? 'page');
     const profiles = Array.from(realms, ([realm, result]) => ({ realm, result }));
     const maps = await browserCoverage({ directory, profiles, root, sources });
     const host = join(root, 'packages/host/src/');
@@ -54,7 +56,8 @@ export async function flowHostCoverage({ root, out, sources }) {
       const executed = map.files().some(file => file.startsWith(host) && map.fileCoverageFor(file).toSummary().lines.covered);
       assert(executed, 'No mapped DeviceHost code ran in the ' + realm);
     }
-    return { flowHost: maps.page, flowWorker: maps.worker };
+    const legacy = await collectLegacy({ root, out, sources }, samples);
+    return { maps: { flowHost: maps.page, flowWorker: maps.worker, legacyGuest: legacy.map }, identity: legacy.identity };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

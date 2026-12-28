@@ -5,6 +5,7 @@
 // The timed Vitest project runs separately. The Vite output and Chromium profile are private.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { channel } from 'node:diagnostics_channel';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -154,7 +155,9 @@ async function journeyTests(directory) {
     const { checkTorusLifecycle } = await import('../../tests/coverage/torus-lifecycle/check.mjs');
     const trace = await checkTorusLifecycle(root);
     maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);
-    Object.assign(maps, await flowHostCoverage({ ...sources, out }));
+    const host = await flowHostCoverage({ ...sources, out });
+    Object.assign(maps, host.maps);
+    evidence.legacy = host.identity;
     const processor = await flowProcessorCoverage({ ...sources, out, pins, directory });
     maps.processorWorker = processor.map;
     evidence.processor = processor.identity;
@@ -175,6 +178,10 @@ async function browserTests() {
   const { profiles, recording, chromium } = await collectProfiles(directory);
   const extra = journeys ? await journeyTests(directory) : null;
   if (extra) profiles.push(extra.profile);
+  // An opt-in local replay can retain the Studio assets and profiles before
+  // the temporary build goes away. Subscribers cannot edit the runner input.
+  const diagnostics = channel('wubl.coverage.studio');
+  if (diagnostics.hasSubscribers) diagnostics.publish({ directory, profiles: structuredClone(profiles) });
   const maps = await browserCoverage({ directory, profiles, root, sources: sources.sources });
   if (extra) Object.assign(maps, extra.maps);
   rmSync(directory, { recursive: true, force: true });

@@ -147,6 +147,25 @@ async function virtualInput(page) {
   });
 }
 
+// A stopped transport deliberately drops hidden views. Switch both editors
+// while the starter plays so the outgoing scroll handlers run in Studio.
+async function retainedEditors(page) {
+  const original = await page.evaluate(() => window.__wubl.preset);
+  const show = async (preset, selector) => {
+    await page.evaluate(name => window.__wubl.usePreset(name), preset);
+    await page.locator(selector + ':visible').first().waitFor();
+    assert(await page.evaluate(() => window.__wubl.playing), 'Editor switch interrupted playback');
+  };
+  await show('ARRANGE', '.tlwrap');
+  await show('MIX', '.centrehost .mix');
+  const mixer = await page.locator('.centrehost .mix:visible').elementHandle();
+  await show('ARRANGE', '.tlwrap');
+  assert(await mixer.evaluate(node => node.isConnected && node.hidden && node.inert), 'Inactive mixer was not retained');
+  await show('MIX', '.centrehost .mix');
+  assert(await mixer.isVisible(), 'The retained mixer did not return');
+  await page.evaluate(name => window.__wubl.usePreset(name), original);
+}
+
 async function play(page, origin, query = '') {
   const profiles = [];
   const errors = [];
@@ -166,6 +185,7 @@ async function play(page, origin, query = '') {
       const state = window.__wubl;
       return state.playing && state.tick > 0 && Math.max(...state.meters.master) > 0.01;
     });
+    if (!query) await retainedEditors(page);
     let route;
     if (query) {
       const sink = new URLSearchParams(query).get('sink') === 'worker';

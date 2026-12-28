@@ -20,6 +20,7 @@ const production = [
   'scripts/flow-source.mjs',
   'scripts/build-flow-guests.mjs',
   'scripts/build-devices.mjs',
+  'scripts/flow/legacy-guest.mjs',
   'scripts/device-registry.ts',
   'flow-guests/build.mjs',
   'apps/studio/vite.config.ts',
@@ -35,6 +36,7 @@ function releases() {
     ...['devices', 'device-pins', 'device-runtime', 'wasm-devices', 'legacy-devices']
       .map(name => 'apps/studio/src/generated/' + name + '.ts'),
     ...['compiled', 'device'].map(name => 'packages/host/src/generated/' + name + '-policies.ts'),
+    'packages/host/src/generated/legacy-guest.ts',
     'apps/studio/public/flow-notices.txt',
   ];
   return Object.fromEntries(files.map(path => [path, digest(readFileSync(join(root, path)))]));
