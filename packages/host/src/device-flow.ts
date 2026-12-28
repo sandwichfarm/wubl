@@ -166,7 +166,9 @@ export class DeviceFlows implements DeviceTransport {
     const stream = this.streams.get(channel);
     if (!stream) throw new Error('device flow closed');
     if (!readRenderInterval(value, this.interval)) {
-      if (job !== undefined || !this.signal(stream, value)) throw new Error('device signal refused');
+      if (job !== undefined) throw new Error('device signal refused');
+      const configuration = stream.handle.signal(value, () => this.reset(stream));
+      if (configuration !== undefined) stream.configuration = configuration;
       return;
     }
     if (job !== undefined && this.jobs.has(job)) throw new Error('chain already awaiting a block');
@@ -179,13 +181,6 @@ export class DeviceFlows implements DeviceTransport {
     pull.pending = true;
     if (job !== undefined) this.jobs.set(job, pull);
     else this.schedule(pull);
-  }
-
-  private signal(stream: Stream, value: unknown): boolean {
-    if (record(value)?.type !== 'configure') return stream.handle.signal(value);
-    stream.handle.signal(value, () => this.reset(stream));
-    stream.configuration = (stream.configuration ?? 0) + 1;
-    return true;
   }
 
   // The export can be held indefinitely. Quarantine owns its own timeout
@@ -232,9 +227,11 @@ export class DeviceFlows implements DeviceTransport {
       && (offlineEpoch === undefined || offlineEpoch === this.offlineEpoch);
   }
 
-  private reset(stream: Stream) {
+  private reset(stream: Stream): boolean {
+    let retired = false;
     for (const pull of stream.slots) {
       if (!pull.pending) continue;
+      retired = true;
       if (pull.job === undefined) this.release(pull, 'cancelled');
       else {
         const { job } = pull;
@@ -242,6 +239,7 @@ export class DeviceFlows implements DeviceTransport {
         this.chainFailure?.(job, stream.channel, 'processor reconfigured');
       }
     }
+    return retired;
   }
 
   private release(pull: Pull, reason: 'expired' | 'cancelled') {

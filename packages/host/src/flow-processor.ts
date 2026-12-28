@@ -222,21 +222,26 @@ export class FlowProcessor {
     }
   };
 
-  signal(value: unknown, beforeConfigure?: () => void): boolean {
+  /** Return an epoch only after accepting a replacement configuration. */
+  signal(value: unknown, retire?: () => boolean): number | undefined {
+    let retired = false;
     const sample = record(value)?.type === 'sample.load';
     try {
       if (sample && !this.hello?.samples) throw new Error('sample transfer refused');
       const { meta: signal, data } = sample ? { meta: value, data: undefined } : encodeShellControl(value);
       const control = record(signal);
-      if (control?.type === 'configure' && control.sampleRate !== this.binding.rate) throw new Error('device sample rate mismatch');
-      beforeConfigure?.();
+      if (control?.type === 'configure') {
+        if (control.sampleRate !== this.binding.rate) throw new Error('device sample rate mismatch');
+        // Cancel before Configure. If posting then fails, the old epoch
+        // cannot continue as though its outstanding work were still live.
+        retired = retire?.() === true;
+      }
       if (this.blocked()) this.queue.add(signal, undefined, data);
       else this.control(signal, data);
-      if (control?.type === 'configure') this.epoch++;
       if (control?.type === 'configure' || control?.type === 'state.set') this.saves.supersede();
-      return true;
+      if (control?.type === 'configure') return ++this.epoch;
     } catch (error) {
-      if (sample) this.session.close(message(error));
+      if (sample || retired) this.session.close(message(error));
       throw error;
     }
   }

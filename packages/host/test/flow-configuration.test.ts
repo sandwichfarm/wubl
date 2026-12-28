@@ -70,3 +70,20 @@ it('closes on an overdue ready even if the command arrives before its timer task
   await until(() => expect(closed).toHaveBeenCalledExactlyOnceWith('missing processor ready'));
   host.dispose();
 });
+
+it('closes a cancelled stream if the replacement configure cannot obtain signal credit', async () => {
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+  const host = start('main'), peer = new FlowPeer();
+  const handle = await peer.mountReady(host);
+  const closed = vi.fn();
+  handle.onClosed(closed);
+  handle.send(render);
+  await peer.expectWork(1);
+  // Ready returned the initial configure credit. Exhaust the fresh signal budget.
+  for (let i = 0; i < 256; i++) handle.send({ type: 'state.get', id: 'value' });
+  expect(() => handle.send(configure)).toThrow('signal refused');
+  expect(closed).toHaveBeenCalledExactlyOnceWith('device signal refused');
+  expect(() => handle.send(render)).toThrow('closed');
+  expect(host['local']['streams'].size).toBe(0);
+  host.dispose();
+});
