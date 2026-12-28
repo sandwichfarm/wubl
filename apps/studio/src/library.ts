@@ -7,7 +7,7 @@ import { ALL_RIGHTS_RESERVED } from './licenses/catalogue.ts';
 import { settings } from './settings/instance.ts';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
-import { addressRefs, localKinds, needsZip, packSong, songSamples, unpackSong, withRefusedCopies, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { addressRefs, localKinds, needsZip, packSong, songSamples, unpackSong, withSignedCopies, type AddressCopy, type SampleBytes } from './song-file.ts';
 import type { ConvFile, Imported } from './agent/conversation-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
@@ -235,13 +235,13 @@ export function openedNote(r: OpenedNote): string {
 export async function openSongFile(store: Store, file: Blob | Uint8Array, opts: { origin?: SongOrigin } = {}): Promise<OpenedNote> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const s = unpackSong(bytes);
-  const { refused, refusedCopies } = await store.keepSongParts(s.project, s);
-  const song = refusedCopies ? withRefusedCopies(s.project, refusedCopies) : s.project;
+  const { refused, signedCopies } = await store.keepSongParts(s.project, s);
+  const song = signedCopies ? withSignedCopies(s.project, signedCopies) : s.project;
   // A song from DISCOVER keeps the licence its signed event carried, not what its project.json says.
   const project = await startProject(store, opts.origin ? stampOrigin(song, opts.origin, ALL_RIGHTS_RESERVED) : song);
   // What the song needs that is neither in the file nor already here (a .wubl.json carries none of it).
   // Modules loaded by address are left out: they are fetched from their address.
-  const blocked = refusedCopies?.size ?? 0;
+  const blocked = signedCopies ? [...signedCopies.values()].filter(selection => typeof selection === 'string').length : 0;
   let skipped = blocked;
   for (const k of localKinds(s.project)) if (!s.modules.has(k) && !(await loadLocalModule(k))) skipped++;
   for (const id of songSamples(s.project)) if (!s.samples.has(id) && !(await getSample(id))) skipped++;

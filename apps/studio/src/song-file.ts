@@ -9,7 +9,7 @@
  *   modules/<hex>.wasm    local binary, named by SHA-256 of its exact bytes
  *   samples.json          { "sha256:<hex>": { name, about?, generated?, editOf? } } for each sample below
  *   samples/<hex>.wav     a sample as a 32-bit float stereo 48 kHz WAV; <hex> is the sha256 of its PCM (the data chunk)
- *   addresses.json        { "<address>": { title, event, blobs: [<hex>…] } } for each module loaded by address:
+ *   addresses.json        { "<address>[#<eventId>]": { title, event, blobs: [<hex>…] } } for each signed module:
  *                         the author's signed manifest event and the blobs it names
  *   blobs/<hex>           one blob of those modules, by its sha256
  *   conversations.json    { "format": "wubl-agent-conversations/1", conversations: [...] }: the project's agent
@@ -93,12 +93,17 @@ export function localKinds(p: Project): string[] {
   return [...out].sort();
 }
 
-/** Never let a cached publication fill the slot of a rejected attachment, including in archived variants. */
-export function withRefusedCopies(project: Project, refused: ReadonlyMap<string, string>): Project {
+/** A historical attachment either supplies the exact signed version or records why that slot must stay stopped. */
+export type SignedCopies = ReadonlyMap<string, DevicePin | string>;
+
+/** Bind the imported song and its archived variants before any device can consult the address cache. */
+export function withSignedCopies(project: Project, copies: SignedCopies): Project {
   const song = structuredClone(project);
   for (const ref of processors(song)) {
-    const reason = refused.get(ref.kind);
-    if (reason !== undefined && !ref.pin) Object.assign(ref, { refusedCopy: { address: ref.kind, reason } });
+    const selection = copies.get(ref.kind);
+    if (selection === undefined || ref.pin || refusedCopy(ref) !== undefined) continue;
+    if (typeof selection === 'string') Object.assign(ref, { refusedCopy: { address: ref.kind, reason: selection } });
+    else Object.assign(ref, { pin: selection });
   }
   return song;
 }
@@ -251,12 +256,39 @@ function parseProject(text: string): Project {
   return project;
 }
 
-const record = (b: Uint8Array | undefined): Record<string, unknown> => {
-  try { const m = b && JSON.parse(strFromU8(b)); if (m && typeof m === 'object' && !Array.isArray(m)) return m as Record<string, unknown>; } catch { /* titles only */ }
+const record = (b: Uint8Array | undefined, required?: string): Record<string, unknown> => {
+  if (!b) return {};
+  try {
+    const value = obj(JSON.parse(strFromU8(b)));
+    if (value) return value;
+  } catch { /* Optional labels can be omitted. An unreadable signed inventory must fail closed below. */ }
+  if (required) throw new Error(`unreadable ${required}`);
   return {};
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+
+/** A missing address may be resolved later. A supplied but unreadable copy must never discover other bytes. */
+function readAddressCopy(files: Record<string, Uint8Array>, entry: unknown, pin?: DevicePin): AddressCopy {
+  const metadata = obj(entry);
+  const event = obj(metadata?.event);
+  const names: unknown = metadata?.blobs;
+  if (!metadata || !event || !Array.isArray(names) || !names.length) throw new Error('incomplete signed module copy');
+  if (pin && event.id !== pin.eventId) throw new Error('signed module event does not match its pin');
+  const blobs = new Map<string, Uint8Array>();
+  let size = 0;
+  for (const hex of names) {
+    if (typeof hex !== 'string' || !HEX.test(hex)) throw new Error('invalid signed module blob name');
+    if (blobs.has(hex)) continue;
+    const raw = files[`blobs/${hex}`];
+    if (!raw) throw new Error('a signed module blob is missing or too large');
+    size += raw.length;
+    if (size > MAX_MODULE_BYTES) throw new Error('signed module copy is too large');
+    if (hexOf(raw) !== hex) throw new Error(`a blob of ${str(metadata.title) || 'a module'} does not match its hash: the file was changed`);
+    blobs.set(hex, raw);
+  }
+  return { title: str(metadata.title) || 'module', event, blobs };
+}
 
 /** Which zip entries are read at all: known names only, each under its cap, and no more than MAX_SONG_BYTES in all. */
 function entryFilter(): (f: { name: string; originalSize: number }) => boolean {
@@ -270,7 +302,10 @@ function entryFilter(): (f: { name: string; originalSize: number }) => boolean {
     const key = f.name.replace(/\.(?:html|wasm)$/, '');
     if (seen.has(key)) throw new Error('duplicate song entry');
     seen.add(key);
-    if (f.originalSize > cap || total + f.originalSize > MAX_SONG_BYTES) return false;
+    if (f.originalSize > cap || total + f.originalSize > MAX_SONG_BYTES) {
+      if (f.name === 'addresses.json') throw new Error('signed module inventory is too large');
+      return false;
+    }
     total += f.originalSize;
     return true;
   };
@@ -316,25 +351,12 @@ export function unpackSong(bytes: Uint8Array): OpenedSong {
     });
   }
 
-  const addrMeta = record(files['addresses.json']);
+  const addrMeta = record(files['addresses.json'], 'signed module inventory');
   const addresses = new Map<string, AddressCopy>();
   const skippedAddresses: string[] = [];
-  for (const { key: a, pin } of addressRefs(project)) {
-    const m = obj(addrMeta[a]);
-    const event = obj(m?.event);
-    if (event && pin && event.id !== pin.eventId) throw new Error('signed module event does not match its pin');
-    const names = Array.isArray(m?.blobs) ? (m!.blobs as unknown[]).filter((h): h is string => typeof h === 'string' && HEX.test(h)) : [];
-    const blobs = new Map<string, Uint8Array>();
-    let size = 0;
-    for (const hex of names) {
-      const raw = files[`blobs/${hex}`];
-      if (!raw) continue;
-      if (hexOf(raw) !== hex) throw new Error(`a blob of ${str(m?.title) || 'a module'} does not match its hash: the file was changed`);
-      size += raw.length;
-      blobs.set(hex, raw);
-    }
-    if (!event || !blobs.size || size > MAX_MODULE_BYTES) { skippedAddresses.push(a); continue; }
-    addresses.set(a, { title: str(m!.title) || 'module', event, blobs });
+  for (const { key, pin } of addressRefs(project)) {
+    if (!Object.hasOwn(addrMeta, key)) skippedAddresses.push(key);
+    else addresses.set(key, readAddressCopy(files, addrMeta[key], pin));
   }
 
   // Conversations are extra: a file whose conversations can't be read still opens as a song.

@@ -60,10 +60,11 @@ function publication(bytes) {
   const ref = [track.instrument, ...track.effects].find(device => device?.kind === address);
   assert.ok(ref, 'Expected the signed instrument or effect on the first track');
   if (ref.pin) assert.deepEqual(ref.pin, pin(event));
+  assert.equal(key, ref.pin ? address + '#' + event.id : address);
   const index = event.tags.find(([name, path]) => name === 'path' && ['/', 'index.html', '/index.html'].includes(path));
   const html = new TextDecoder().decode(files['blobs/' + (index?.[2] ?? pin(event).hash)]);
   const api = html.includes('.flow.onOpened') ? 'napplet' : 'legacy';
-  return { id: ref.id, api, digest: sha(html), signed: pin(event), stored: ref.pin, blobs: [...blobs].sort(), signature: sha(event.sig) };
+  return { id: ref.id, api, address: sha(address), digest: sha(html), signed: pin(event), stored: ref.pin, blobs: [...blobs].sort(), signature: sha(event.sig) };
 }
 
 async function importProject(page, bytes, original, observe) {
@@ -206,9 +207,9 @@ async function open(page, bytes, original, witness, exporting = false) {
   await audition(page, original);
   const pcm = await render(page);
   const saved = exporting && await save(page);
-  if (saved) assert.deepEqual(publication(saved), original);
+  if (saved) assert.deepEqual(publication(saved), { ...original, stored: original.signed });
   await revoke(page, original.id);
-  if (!original.stored) assert.ok(blockedRelays > 0, 'Expected historical offline address lookup');
+  assert.equal(blockedRelays, 0, 'A verified historical attachment must precede the mutable relay address');
   return { pcm, ...live, blockedRelays, saved, witness };
 }
 

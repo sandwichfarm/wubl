@@ -1,11 +1,12 @@
 import './nostr/no-network.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
+import { unzipSync, zipSync } from 'fflate';
 import { checkProject, emptyProject, type DeviceRef, type Project } from '@wubl/engine';
 import * as host from '@wubl/host';
-import { library, openSongFile, setAddressCopies, songFile } from '../src/library.ts';
+import { library, openProject, openSongFile, setAddressCopies, songFile } from '../src/library.ts';
 import { Store } from '../src/state.svelte.ts';
-import { addressRefs, packSong, unpackSong, withRefusedCopies } from '../src/song-file.ts';
+import { addressRefs, packSong, unpackSong, withSignedCopies } from '../src/song-file.ts';
 import { keepSignedCopies } from '../src/audio/signed-devices.ts';
 import { hexOf } from '../src/module-bytes.ts';
 import * as modules from '../src/modules.ts';
@@ -46,7 +47,16 @@ function publication() {
   const ref = { id: 'key', kind: address, params: {} };
   const copy = { title: 'Tone', event: structuredClone({ ...event }), blobs: new Map([[hash, bytes]]) };
   const archive = (e = copy.event) => packSong(playable(ref), { addresses: new Map([[address, { ...copy, event: e }]]) }, 'Song');
-  return { address, ref, copy, sign, archive, hash };
+  const version = (name: string, flow = false) => {
+    const raw = new TextEncoder().encode('<!doctype html><title>' + name + '</title>');
+    const hash = hexOf(raw);
+    const tags = [['d', 'tone'], ['title', name], ['x', hash], ['server', 'https://files.invalid']];
+    if (flow) tags.unshift(['T', 'flow']);
+    const event = finalizeEvent({ kind: 35129, created_at: 1700000010, tags, content: name }, key);
+    const pin = { eventId: event.id, protocol: flow ? 'flow' as const : 'napplet' as const, projection: 'iframe' as const, hash };
+    return { copy: { title: name, event: structuredClone({ ...event }), blobs: new Map([[hash, raw]]) }, pin };
+  };
+  return { address, ref, copy, sign, archive, hash, version };
 }
 
 function openStore(project = emptyProject('Before')) {
@@ -126,7 +136,7 @@ it('only records confirmed legacy failures, leaving pins, selectors and other ki
   const save = vi.spyOn(modules, 'saveAddressCopy');
   const verify = vi.spyOn(host, 'verifyDevice').mockRejectedValueOnce(new Error('interrupted'));
   const keep = (event: Record<string, unknown>) => keepSignedCopies(playable(ref), new Map([[address, { ...copy, event }]]));
-  expect((await keep(copy.event)).size).toBe(0);
+  expect((await keep(copy.event)).get(address)).toEqual({ eventId: copy.event.id, protocol: 'napplet', projection: 'iframe', hash });
   expect(verify).toHaveBeenCalledTimes(2);
   expect(save).toHaveBeenCalledOnce();
   for (const patch of [{ kind: 1063 }, { tags: null }, { tags: [['T', 'draft']] }, { tags: [['T', 'napplet'], ['T', 'napplet']] }]) {
@@ -144,7 +154,7 @@ it('isolates refusals to unpinned references, including saved variants, without 
   const pinned: DeviceRef = { ...ref, id: 'second', pin };
   const variant = { id: 'alternate', name: 'Alternate', at: 1, by: 'you' as const, project: playable(ref) };
   const original: Project = { ...playable(ref, [pinned]), context: { variants: [variant] } };
-  const guarded = withRefusedCopies(original, new Map([[address, 'signature']]));
+  const guarded = withSignedCopies(original, new Map([[address, 'signature']]));
   expect(original.tracks[0]?.instrument).not.toHaveProperty('refusedCopy');
   expect(guarded.context?.variants?.[0]?.project?.tracks[0]?.instrument?.refusedCopy?.address).toBe(address);
   expect(addressRefs(guarded)).toEqual([{ key: address + '#' + pin.eventId, address, pin }]);
@@ -184,4 +194,89 @@ it('allows an explicit verified replacement without borrowing a cached address o
   expect(fetch).not.toHaveBeenCalled();
   expect(session.info.pin).toEqual(pin);
   expect(copy).toEqual(original);
+});
+
+it.each([true, false])('pins two imported songs independently of the cached latest publication (FLOW %s)', async flow => {
+  const { address, ref, copy, archive, hash, version } = publication();
+  const next = version('Second');
+  const current = version('Latest', flow);
+  const old = { eventId: copy.event.id, protocol: 'napplet', projection: 'iframe', hash };
+  const latest = await host.verifyDevice(address, current.copy);
+  const fetch = vi.spyOn(host, 'resolveDevice').mockResolvedValue(latest);
+  const store = openStore();
+  const mount = vi.spyOn(store.studio.host, 'mount').mockImplementation(async id => channel(id).handle);
+  await store.studio.resolveAddress('nostr:' + address);
+  const first = await openSongFile(store, archive().bytes);
+  await vi.advanceTimersByTimeAsync(610);
+  expect(store.project.tracks[0]?.instrument).toEqual({ ...ref, pin: old });
+  expect(store.studio.deviceInfo(ref.id)?.pin).toEqual(old);
+  const other = packSong(playable(ref), { addresses: new Map([[address, next.copy]]) }, 'Other');
+  await openSongFile(store, other.bytes);
+  await vi.advanceTimersByTimeAsync(610);
+  expect(store.project.tracks[0]?.instrument?.pin).toEqual(next.pin);
+  expect(store.studio.deviceInfo(ref.id)?.pin).toEqual(next.pin);
+  await openProject(store, first.project.id);
+  await vi.advanceTimersByTimeAsync(610);
+  expect(store.studio.deviceInfo(ref.id)?.pin).toEqual(old);
+  expect(mount.mock.calls.map(([, html]) => html)).toEqual(['Tone', 'Second', 'Tone'].map(name => '<!doctype html><title>' + name + '</title>'));
+  expect((await store.studio.resolveAddress(address)).eventId).toBe(current.pin.eventId);
+  expect((await modules.loadAddressCopy(address))?.event.id).toBe(flow ? old.eventId : current.pin.eventId);
+  expect(fetch).toHaveBeenCalledOnce();
+  setAddressCopies(store.studio.addressCopy.bind(store.studio));
+  const saved = unpackSong((await songFile(store.project)).bytes);
+  expect(saved.project.tracks[0]?.instrument).toEqual({ ...ref, pin: old });
+  expect(saved.addresses.get(address + '#' + old.eventId)).toEqual(copy);
+  expect(saved.addresses.has(address)).toBe(false);
+});
+
+it('binds only unpinned references, preserving explicit variants and old refusals at the same coordinate', async () => {
+  const { address, ref, copy, hash, version } = publication();
+  const existing = version('Explicit');
+  const explicit = { ...ref, pin: existing.pin };
+  const refused = { ...ref, refusedCopy: { address, reason: 'older refusal' } };
+  const variant = (r: DeviceRef, id: string) => ({ id, name: id, at: 1, by: 'you' as const, project: playable(r) });
+  const variants = [variant(explicit, 'explicit'), variant(ref, 'old'), variant(refused, 'denied')];
+  const project: Project = { ...playable(ref), context: { variants } };
+  const copies = await keepSignedCopies(project, new Map([
+    [address + '#' + existing.pin.eventId, existing.copy], [address, copy],
+  ]));
+  const bound = withSignedCopies(project, copies);
+  const pin = { eventId: copy.event.id, protocol: 'napplet', projection: 'iframe', hash };
+  expect(project.tracks[0]?.instrument).not.toHaveProperty('pin');
+  expect(bound.tracks[0]?.instrument?.pin).toEqual(pin);
+  expect(bound.context?.variants?.map(v => v.project?.tracks[0]?.instrument)).toEqual([explicit, { ...ref, pin }, refused]);
+  expect((await modules.loadAddressCopy(address))?.event.id).toBe(copy.event.id);
+  expect((await modules.loadAddressCopy(address, existing.pin.eventId))?.event.id).toBe(existing.pin.eventId);
+  expect(checkProject(bound)).toEqual(bound);
+});
+
+it('keeps an address-only project live and an explicit discovery result free of an imported-copy warning', async () => {
+  const { address, ref, copy } = publication();
+  const live = await host.verifyDevice(address, copy);
+  const fetch = vi.spyOn(host, 'resolveDevice').mockResolvedValue(live);
+  const store = openStore();
+  vi.spyOn(store.studio.host, 'mount').mockImplementation(async id => channel(id).handle);
+  await openSongFile(store, packSong(playable(ref), {}, 'Address only').bytes);
+  await vi.advanceTimersByTimeAsync(610);
+  expect(store.project.tracks[0]?.instrument).toEqual(ref);
+  expect(fetch).toHaveBeenCalledOnce();
+  const pin = store.studio.deviceInfo(ref.id)?.pin;
+  expect(pin?.eventId).toBe(live.eventId);
+  expect((await store.studio.resolveAddress(address, pin)).fromCopy).toBeUndefined();
+});
+
+
+it('refuses an attached event with missing files before consulting a valid cached version or the network', async () => {
+  const { address, archive, hash, version } = publication();
+  const recent = version('Later revision');
+  await modules.saveAddressCopy(address, recent.copy);
+  const load = vi.spyOn(modules, 'loadAddressCopy');
+  const fetch = vi.spyOn(host, 'resolveDevice');
+  const store = openStore();
+  const files = unzipSync(archive().bytes);
+  delete files[`blobs/${hash}`];
+  await expect(openSongFile(store, zipSync(files))).rejects.toThrow(/signed module blob is missing/);
+  expect(store.project.name).toBe('Before');
+  expect(load).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });

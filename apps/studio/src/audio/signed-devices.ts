@@ -3,7 +3,7 @@ import { DeviceUnavailableError, resolveDevice, verifyDevice, type ArtifactPin, 
 import { hasLegacyWebSelector } from '@wubl/nostr/web-selector';
 import { addressRelays } from '../nostr/address-relays.ts';
 import { loadAddressCopy, saveAddressCopy, type AddressCopy } from '../modules.ts';
-import { addressRefs, MAX_MODULE_BYTES } from '../song-file.ts';
+import { addressRefs, MAX_MODULE_BYTES, type SignedCopies } from '../song-file.ts';
 
 export type AddressDevice = ResolvedDevice & { readonly fromCopy?: boolean };
 
@@ -19,10 +19,10 @@ export function eventPin(pin?: DevicePin): ArtifactPin | undefined {
 }
 
 /** Check the signed identity and pin before a song import can update a kept copy. */
-export async function keepSignedCopies(project: Project, copies: ReadonlyMap<string, AddressCopy>) {
+export async function keepSignedCopies(project: Project, copies: ReadonlyMap<string, AddressCopy>): Promise<SignedCopies> {
   const refs = new Map(addressRefs(project).map(r => [r.key, r]));
-  const checked: { address: string; copy: AddressCopy; protocol: DevicePin['protocol'] }[] = [];
-  const refused = new Map<string, string>();
+  const checked: { address: string; copy: AddressCopy; protocol: DevicePin['protocol']; pinned: boolean }[] = [];
+  const selections = new Map<string, DevicePin | string>();
   for (const [key, copy] of copies) {
     const ref = refs.get(key);
     const address = ref?.address ?? key;
@@ -34,7 +34,7 @@ export async function keepSignedCopies(project: Project, copies: ReadonlyMap<str
       // Confirm against the same archive before recording a refusal across project saves.
       // A transient verifier failure alone must not disable an otherwise valid instrument.
       return verifyDevice(address, copy).catch(reason => {
-        refused.set(address, (reason instanceof Error ? reason.message : String(reason)).slice(0, 512));
+        selections.set(address, (reason instanceof Error ? reason.message : String(reason)).slice(0, 512));
         return null;
       });
     });
@@ -42,10 +42,15 @@ export async function keepSignedCopies(project: Project, copies: ReadonlyMap<str
     if (!pin && verified.protocol !== 'napplet') throw new Error('signed FLOW module needs a pin');
     const snapshot = copyOf(verified);
     if (!snapshot) throw new Error('signed module is too large to keep');
-    checked.push({ address, copy: snapshot, protocol: verified.protocol });
+    const { hash, eventId, protocol, projection } = verified;
+    if (ref && !pin) selections.set(address, { hash, eventId, protocol, projection });
+    checked.push({ address, copy: snapshot, protocol, pinned: !!pin });
   }
-  for (const { address, copy, protocol } of checked) await saveAddressCopy(address, copy, protocol);
-  return refused;
+  // Prefer an unpinned attachment for an empty historical fallback key. Each
+  // imported project plays by event ID, independently of this mutable alias.
+  checked.sort((a, b) => Number(a.pinned) - Number(b.pinned));
+  for (const { address, copy, protocol } of checked) await saveAddressCopy(address, copy, protocol, 'song');
+  return selections;
 }
 
 function cacheKey(address: string, pin?: DevicePin): string {
@@ -62,7 +67,10 @@ async function fetchDevice(address: string, pin?: ArtifactPin): Promise<AddressD
   // Reopening an exact saved version never needs to query its mutable address.
   if (pin) {
     const saved = await loadAddressCopy(address, pin.eventId);
-    if (saved) return verifyDevice(address, saved, pin);
+    if (saved) {
+      const device = await verifyDevice(address, saved, pin);
+      return saved.fromSong ? { ...device, fromCopy: true } : device;
+    }
   }
   try {
     const resolved = await resolveDevice(address, { relays: addressRelays(), pin });

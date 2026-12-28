@@ -79,10 +79,12 @@ export async function listLocalModules(): Promise<string[]> {
 
 /**
  * Copies of modules loaded by address: the author's signed manifest event and the blobs it names, kept in the
- * same store by address and immutable event ID. A song file carries them, and the studio mounts one (after checking the
- * signature, the address and every blob) when the address can't be reached.
+ * same store by address and immutable event ID. An imported attachment is verified at import and again on mount.
+ * An unpinned address without an attachment can fall back to the last saved historical copy when offline.
  */
 export interface AddressCopy {
+  /** Local provenance for the COPY indicator. Never part of the signed archive. */
+  readonly fromSong?: true;
   readonly title: string;
   readonly event: Record<string, unknown>;
   readonly blobs: ReadonlyMap<string, Uint8Array>;
@@ -90,22 +92,40 @@ export interface AddressCopy {
 const copies = new Map<string, AddressCopy>();
 const copyKey = (address: string, id?: string) => `address:${address.trim().replace(/^nostr:/, '')}${id ? '#' + id : ''}`;
 
-export async function saveAddressCopy(address: string, c: AddressCopy, protocol: 'napplet' | 'flow' = 'napplet'): Promise<void> {
-  // The unqualified key belongs to historical projects. A later FLOW event may share its coordinate.
-  const keys = protocol === 'napplet' ? [copyKey(address)] : [];
+export async function saveAddressCopy(
+  address: string, c: AddressCopy, protocol: 'napplet' | 'flow' = 'napplet', origin: 'address' | 'song' = 'address',
+): Promise<void> {
+  // Imports keep an existing fallback for unrelated unpinned projects. Only
+  // historical documents may populate it, even at a shared FLOW coordinate.
+  const alias = copyKey(address);
+  const imported = origin === 'song' && protocol === 'napplet';
+  const keepFallback = imported && !copies.has(alias);
+  const keys = protocol === 'napplet' && !imported ? [alias] : [];
   if (typeof c.event.id === 'string') keys.push(copyKey(address, c.event.id));
-  if (!keys.length) throw new Error('signed FLOW module is missing its event ID');
-  const copy = structuredClone({ title: c.title, event: c.event, blobs: new Map(c.blobs) });
+  if (!keys.length) throw new Error('signed module is missing its event ID');
+  const copy: AddressCopy = structuredClone({
+    title: c.title, event: c.event, blobs: new Map(c.blobs), ...(imported && { fromSong: true as const }),
+  });
   for (const key of keys) copies.set(key, copy);
+  let onDisk = false;
   try {
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      for (const key of keys) tx.objectStore(STORE).put(copy, key);
+      const store = tx.objectStore(STORE);
+      for (const key of keys) store.put(copy, key);
+      if (keepFallback) {
+        const read = store.getKey(alias);
+        read.onsuccess = () => {
+          onDisk = read.result !== undefined;
+          if (!onDisk && !copies.has(alias)) store.put(copy, alias);
+        };
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   } catch (e) { console.warn('[wubl] could not keep a module copy', e); }
+  if (keepFallback && !onDisk && !copies.has(alias)) copies.set(alias, copy);
 }
 
 export async function loadAddressCopy(address: string, eventId?: string): Promise<AddressCopy | null> {
@@ -119,6 +139,8 @@ export async function loadAddressCopy(address: string, eventId?: string): Promis
       req.onsuccess = () => resolve(req.result as AddressCopy | undefined);
       req.onerror = () => reject(req.error);
     });
+    const updated = copies.get(key);
+    if (updated) return structuredClone(updated);
     if (c && c.event && c.blobs instanceof Map) { copies.set(key, c); return structuredClone(c); }
   } catch { /* no store yet */ }
   return null;

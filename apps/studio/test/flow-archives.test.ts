@@ -78,12 +78,21 @@ it('keeps the original binding in preset ancestry and stops at a cross-protocol 
   expect(kindState(address)).toBe('from-others');
 });
 
-it('writes the original address and immutable key in one transaction, leaving the legacy key intact on migration', async () => {
+function addressStorage() {
   const rows = new Map<string, unknown>();
-  const objectStore = () => ({ put: (value: unknown, key: string) => rows.set(key, value) });
+  function read(result: unknown) {
+    const request = { result, onsuccess: () => undefined };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  }
+  const objectStore = () => ({
+    put: (value: unknown, key: string) => rows.set(key, value),
+    getKey: (key: string) => read(rows.has(key) ? key : undefined),
+    get: (key: string) => read(rows.get(key)),
+  });
   const transaction = vi.fn(() => {
     const tx = { objectStore, oncomplete: () => undefined };
-    queueMicrotask(() => tx.oncomplete());
+    queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
     return tx;
   });
   vi.stubGlobal('indexedDB', { open: () => {
@@ -91,6 +100,11 @@ it('writes the original address and immutable key in one transaction, leaving th
     queueMicrotask(() => req.onsuccess());
     return req;
   } });
+  return { rows, transaction };
+}
+
+it('writes the original address and immutable key in one transaction, leaving the legacy key intact on migration', async () => {
+  const { rows, transaction } = addressStorage();
   const old = { title: 'Hall', event: { id: '1'.repeat(64) }, blobs: new Map([[hash, strToU8(html)]]) };
   const newer = { ...old, event: { id: '2'.repeat(64) } };
   await saveAddressCopy(address, old);
@@ -170,4 +184,30 @@ it('protects stored binary bytes and lineage even when browser persistence is un
   await saveAddressCopy(address, { ...copy, event: { id: 'b'.repeat(64) } });
   expect(await loadAddressCopy(address, event.id)).toEqual(copy);
   expect((await loadAddressCopy(address))?.event).not.toEqual(event);
+});
+
+
+it('seeds only missing address aliases and retains concurrent discovery during a song import or stale read', async () => {
+  const { rows } = addressStorage();
+  const copy = { title: 'Archived', event: { id: '1'.repeat(64) }, blobs: new Map([[hash, strToU8(html)]]) };
+  const online = { ...copy, title: 'Live', event: { id: '2'.repeat(64) } };
+  const present = 'naddr1present';
+  const empty = 'naddr1empty';
+  const busy = 'naddr1busy';
+  rows.set('address:' + present, online);
+  await saveAddressCopy(present, copy, 'napplet', 'song');
+  await saveAddressCopy(empty, copy, 'napplet', 'song');
+  expect(rows.get('address:' + present)).toEqual(online);
+  expect(await loadAddressCopy(present)).toEqual(online);
+  expect(rows.get('address:' + empty)).toEqual({ ...copy, fromSong: true });
+  const reading = loadAddressCopy(busy);
+  const importing = saveAddressCopy(busy, copy, 'napplet', 'song');
+  await saveAddressCopy(busy, online);
+  await importing;
+  expect(await reading).toEqual(online);
+  expect(await loadAddressCopy(busy)).toEqual(online);
+  expect(rows.get('address:' + busy)).toEqual(online);
+  for (const address of [present, empty, busy]) {
+    expect(rows.get('address:' + address + '#' + copy.event.id)).toEqual({ ...copy, fromSong: true });
+  }
 });

@@ -17,7 +17,7 @@ import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
 import { saveLocalModule, type LocalModule } from './modules.ts';
-import { MAX_MODULE_BYTES, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { MAX_MODULE_BYTES, type AddressCopy, type SampleBytes, type SignedCopies } from './song-file.ts';
 import { parseLocalKind } from './module-kind.ts';
 import { prepareLocal, type LoadOptions } from './module-bytes.ts';
 import { builtinPin, switchProjection } from './builtin-projection.ts';
@@ -834,10 +834,10 @@ export class Store {
   /**
    * Keep what came with a song file, before the song goes on screen (mounting and the sampler read from the
    * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
-   * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
+   * full) are returned; an attached signed module is verified and kept by its immutable event ID.
    */
-  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[]; refusedCopies?: ReadonlyMap<string, string> }> {
-    const refusedCopies = parts.addresses && await keepSignedCopies(p, parts.addresses);
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[]; signedCopies?: SignedCopies }> {
+    const signedCopies = parts.addresses && await keepSignedCopies(p, parts.addresses);
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
     for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
@@ -848,7 +848,7 @@ export class Store {
       const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
       if (!r.ok) refused.push(r.reason);
     }
-    return refusedCopies?.size ? { refused, refusedCopies } : { refused };
+    return signedCopies?.size ? { refused, signedCopies } : { refused };
   }
 
   undo(): void { this.goto(this.edits.past - 1); }

@@ -7,7 +7,7 @@ import {
 } from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { newAudioClip } from '../src/audio-clips.ts';
-import { addressKinds, isZip, localKinds, needsZip, packSong, songSamples, unpackSong, wavPcm, type AddressCopy, type ModuleBytes, type SampleBytes } from '../src/song-file.ts';
+import { addressKinds, isZip, localKinds, MAX_MODULE_BYTES, needsZip, packSong, songSamples, unpackSong, wavPcm, type AddressCopy, type ModuleBytes, type SampleBytes } from '../src/song-file.ts';
 
 const kindOf = (html: string) => `sha256:${createHash('sha256').update(html, 'utf8').digest('hex')}`;
 const synth = '<!doctype html><title>fuzz synth</title><script>/* é ü — a module */</script>';
@@ -219,35 +219,64 @@ describe('song files', () => {
       expect([...back.samples.keys()]).toEqual([idOf(PAD)]);
     });
   });
+});
 
-  describe('modules loaded by address', () => {
-    const ADDR = 'naddr1qqxnzdesxqmnxvpexqunzvpcqyt8wumn8ghj7un9d3shjtnwdaehgu3wvfskueqzyp3x7tn0wfn';
-    const html = strToU8('<!doctype html><title>by address</title>');
-    const hex = createHash('sha256').update(html).digest('hex');
-    const copy = (): AddressCopy => ({ title: 'GLASS', event: { kind: 35128, pubkey: 'ab', sig: 'cd', tags: [['x', hex, '/index.html']] }, blobs: new Map([[hex, html]]) });
-    const p = () => { const q = emptyProject('glass'); return { ...q, tracks: q.tracks.map((t, i) => (i === 0 ? { ...t, instrument: dev('g', ADDR) } : t)) }; };
+describe('song modules loaded by address', () => {
+  const ADDR = 'naddr1qqxnzdesxqmnxvpexqunzvpcqyt8wumn8ghj7un9d3shjtnwdaehgu3wvfskueqzyp3x7tn0wfn';
+  const html = strToU8('<!doctype html><title>by address</title>');
+  const hex = createHash('sha256').update(html).digest('hex');
+  const copy = (): AddressCopy => ({ title: 'GLASS', event: { kind: 35128, pubkey: 'ab', sig: 'cd', tags: [['x', hex, '/index.html']] }, blobs: new Map([[hex, html]]) });
+  const p = () => { const q = emptyProject('glass'); return { ...q, tracks: q.tracks.map((t, i) => (i === 0 ? { ...t, instrument: dev('g', ADDR) } : t)) }; };
 
-    it('finds them and carries the signed event with its blobs', () => {
-      expect(addressKinds(p())).toEqual([ADDR]);
-      const f = packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'glass');
-      expect(f).toMatchObject({ name: 'glass.wubl.zip', modules: 1 });
-      expect(Object.keys(unzipSync(f.bytes)).sort()).toEqual(['addresses.json', `blobs/${hex}`, 'project.json']);
-      const back = unpackSong(f.bytes);
-      expect(back.addresses.get(ADDR)!.event).toEqual(copy().event);
-      expect(strFromU8(back.addresses.get(ADDR)!.blobs.get(hex)!)).toBe(strFromU8(html));
-    });
+  it('finds them and carries the signed event with its blobs', () => {
+    expect(addressKinds(p())).toEqual([ADDR]);
+    const f = packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'glass');
+    expect(f).toMatchObject({ name: 'glass.wubl.zip', modules: 1 });
+    expect(Object.keys(unzipSync(f.bytes)).sort()).toEqual(['addresses.json', `blobs/${hex}`, 'project.json']);
+    const back = unpackSong(f.bytes);
+    expect(back.addresses.get(ADDR)!.event).toEqual(copy().event);
+    expect(strFromU8(back.addresses.get(ADDR)!.blobs.get(hex)!)).toBe(strFromU8(html));
+  });
 
-    it('stays JSON with no copy, and refuses a blob that does not match its hash', () => {
-      expect(packSong(p(), {}, 'glass').name).toBe('glass.wubl.json');
-      const files = unzipSync(packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'x').bytes);
-      files[`blobs/${hex}`] = strToU8('<script>other</script>');
-      expect(() => unpackSong(zipSync(files))).toThrow(/does not match its hash/);
-    });
+  it('stays JSON with no copy, and refuses a blob that does not match its hash', () => {
+    expect(packSong(p(), {}, 'glass').name).toBe('glass.wubl.json');
+    const files = unzipSync(packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'x').bytes);
+    files[`blobs/${hex}`] = strToU8('<script>other</script>');
+    expect(() => unpackSong(zipSync(files))).toThrow(/does not match its hash/);
+  });
 
-    it('skips a copy without its event', () => {
-      const files = unzipSync(packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'x').bytes);
-      files['addresses.json'] = strToU8(JSON.stringify({ [ADDR]: { title: 'GLASS', blobs: [hex] } }));
-      expect(unpackSong(zipSync(files)).skipped.addresses).toEqual([ADDR]);
-    });
+  it('keeps absent addresses discoverable and rejects malformed supplied records', () => {
+    const files = unzipSync(packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'x').bytes);
+    const load = (metadata: unknown) => unpackSong(zipSync({ ...files, 'addresses.json': strToU8(JSON.stringify(metadata)) }));
+    expect(load({}).skipped.addresses).toEqual([ADDR]);
+    files['samples.json'] = strToU8('{');
+    expect(unpackSong(zipSync(files)).addresses.get(ADDR)?.event).toEqual(copy().event);
+    const event = copy().event;
+    for (const entry of [null, { title: 'GLASS', blobs: [hex] }, { event }, { event, blobs: [] }]) {
+      expect(() => load({ [ADDR]: entry })).toThrow(/incomplete signed module/);
+    }
+    expect(() => load({ [ADDR]: { event, blobs: [hex, 'bad'] } })).toThrow(/invalid signed module blob/);
+    expect(load({ [ADDR]: { event, blobs: [hex, hex] } }).addresses.get(ADDR)?.blobs).toEqual(copy().blobs);
+    expect(() => load([])).toThrow(/unreadable signed module inventory/);
+    files['addresses.json'] = strToU8('{');
+    expect(() => unpackSong(zipSync(files))).toThrow(/unreadable signed module inventory/);
+  });
+
+  it('refuses oversized aggregate copies and oversized declared inventory entries before allocating them', () => {
+    const files = unzipSync(packSong(p(), { addresses: new Map([[ADDR, copy()]]) }, 'x').bytes);
+    const declared = (name: string, bytes: number) => {
+      const zip = Buffer.from(zipSync(files));
+      // The central file header is 46 bytes followed by the entry name.
+      const offset = zip.lastIndexOf(name) - 46;
+      expect(zip.readUInt32LE(offset)).toBe(0x02014b50);
+      zip.writeUInt32LE(bytes, offset + 24);
+      return zip;
+    };
+    expect(() => unpackSong(declared('addresses.json', 64 * 1024 * 1024 + 1))).toThrow(/zip is damaged/);
+    expect(() => unpackSong(declared(`blobs/${hex}`, MAX_MODULE_BYTES + 1))).toThrow(/missing or too large/);
+    const hash = 'a'.repeat(64);
+    files[`blobs/${hash}`] = new Uint8Array(MAX_MODULE_BYTES);
+    files['addresses.json'] = strToU8(JSON.stringify({ [ADDR]: { event: copy().event, blobs: [hex, hash] } }));
+    expect(() => unpackSong(zipSync(files))).toThrow(/signed module copy is too large/);
   });
 });
