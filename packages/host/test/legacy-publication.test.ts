@@ -55,9 +55,11 @@ it('rejects original-byte and saved-pin substitutions before an aggregate may re
   const tampered = { ...copy.event, content: 'replacement' };
   await expect(verifyDevice(address, { ...copy, event: tampered }, pin)).rejects.toThrow(/signature/);
   for (const bytes of copy.blobs.values()) {
-    bytes[0] ^= 1;
+    const first = bytes[0];
+    if (first === undefined) throw new Error('Expected a non-empty signed file');
+    bytes[0] = first ^ 1;
     await expect(verify()).rejects.toThrow(/hash/);
-    bytes[0] ^= 1;
+    bytes[0] = first;
   }
   expect(mountLegacyFrame).not.toHaveBeenCalled();
 });

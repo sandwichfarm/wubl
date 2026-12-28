@@ -88,9 +88,13 @@ it('relays only complete samples and reconstructs every unit of a wide historica
   expect(incoming).toHaveBeenLastCalledWith(restored);
   expect(handle.signal({ type: 'state', id: 'surface', state: text })).toBe(true);
   const receiver = new SurfaceStateReceiver();
-  const first = signal.mock.calls.at(-1)!;
-  deliver(receiver.begin(...first));
-  expect(receiver.finish(...signal.mock.calls.at(-1)!)).toEqual({ type: 'state', id: 'surface', state: text });
+  const packet = () => {
+    const [meta, data] = signal.mock.calls.at(-1)!;
+    if (!meta || typeof meta !== 'object' || !('type' in meta)) throw new Error('Expected state metadata');
+    return [meta, data] as const;
+  };
+  deliver(receiver.begin(...packet()));
+  expect(receiver.finish(...packet())).toEqual({ type: 'state', id: 'surface', state: text });
   expect(() => handle.signal({ type: 'state', id: 'surface', state: text + '界' })).toThrow(/state length/);
   expect(() => deliver({ type: 'state.ack', serial: 1 })).toThrow(/receipt/);
   remove();
