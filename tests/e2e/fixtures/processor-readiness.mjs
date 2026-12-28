@@ -90,3 +90,67 @@ export async function awaitProcessorReadiness(page) {
     throw new Error('Processor readiness failed, post-failure sample ' + JSON.stringify(sample), { cause });
   }
 }
+
+// Streaming can mean that the accepted blocks are already late. Check one
+// fixed window of actual playback, independently of the admission deadline.
+async function playScene() {
+  const app = window.__wubl, st = app.studio;
+  const { audio, onBlock, skippedBlocks, lostBlocks, xruns } = st;
+  const { send, ctx } = audio;
+  const expected = new Set(st.devices.values());
+  const rows = new Map();
+  const first = st.scheduler.frontier;
+  let quiet = st.quiet.until;
+  if (st.scheduler.playing || st.quiet.depth || expected.size !== 64) throw Error('Unexpected processor setup');
+  function interval(t0) {
+    if (!rows.has(t0)) rows.set(t0, { accepted:new Set(), posted:new Set() });
+    return rows.get(t0);
+  }
+  st.onBlock = function(session, reply, checked) {
+    const previous = session.blocks;
+    const ok = onBlock.call(this, session, reply, checked);
+    if (ok && session.blocks === previous + 1 && expected.has(session)) {
+      interval(reply.t0).accepted.add(session);
+    }
+    return ok;
+  };
+  audio.send = function(message, ...args) {
+    const sent = send.call(this, message, ...args);
+    if (message.t === 'quiet') quiet = message.reset ? message.until : Math.max(quiet, message.until);
+    if (message.t === 'blk' && message.track >= 0 && message.track < 32
+      && Math.round(ctx.currentTime * ctx.sampleRate) <= message.t0) {
+      interval(message.t0).posted.add(message.track);
+    }
+    return sent;
+  };
+  try {
+    app.togglePlay();
+    if (!st.scheduler.playing) throw Error('The processor scene did not start');
+    const { frame, pcm, missingFrames } = await st.listen(2, null);
+    if (!st.scheduler.playing) throw Error('The processor scene stopped during capture');
+    // Load quiet can cover the first second. Require the same unmasked
+    // interval for all 64 replies, 32 timely ring posts and master signal.
+    const complete = [...rows].filter(([t0, row]) => {
+      const offset = (t0 - frame) * 2;
+      return t0 >= Math.max(quiet, first, frame) && offset + 1024 <= pcm.length
+        && row.accepted.size === 64 && row.posted.size === 32
+        && pcm.subarray(offset, offset + 1024).some(sample => sample !== 0);
+    });
+    const intact = [...expected].every(s => st.devices.get(s.info.instanceId) === s && s.info.status !== 'stopped');
+    return { complete:complete.length, intact, frames:pcm.length / 2, finite:pcm.every(Number.isFinite),
+      missingFrames, xruns:st.xruns - xruns, skipped:st.skippedBlocks - skippedBlocks, lost:st.lostBlocks - lostBlocks };
+  } finally {
+    audio.send = send;
+    st.onBlock = onBlock;
+    if (st.scheduler.playing) app.togglePlay();
+  }
+}
+
+export async function verifyProcessorPlayback(page) {
+  const result = await page.evaluate(playScene);
+  if (!result.complete || !result.intact || !result.finite || result.frames !== 96000
+    || [result.missingFrames, result.xruns, result.skipped, result.lost].some(n => n !== 0)) {
+    throw Error('Incomplete processor playback ' + JSON.stringify(result));
+  }
+  return result;
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertHealthy, assertProgress, awaitPlayback, checkStartup, observeHeadroom } from './fixtures/headroom.mjs';
-import { awaitProcessorReadiness } from './fixtures/processor-readiness.mjs';
+import { awaitProcessorReadiness, verifyProcessorPlayback } from './fixtures/processor-readiness.mjs';
 
 // Model one Playwright evaluation at a time and publish only when the test asks.
 function fixture(t) {
@@ -174,6 +174,60 @@ function postFailure(error) {
   assert.ok(error.message.startsWith(prefix));
   assert.ok(error.message.length < 4096);
   return JSON.parse(error.message.slice(prefix.length));
+}
+
+function liveProcessors(t, fault) {
+  const { page, store, sessions, studio } = processors(t);
+  // The animation-frame copy can still show the previous transport state.
+  studio.scheduler.playing = false;
+  store.playing = fault === 'interrupted';
+  store.togglePlay = () => { studio.scheduler.playing = !studio.scheduler.playing; };
+  page.evaluate = fn => fn();
+  studio.quiet = { depth:0, until:1024 };
+  const ctx = studio.audio.ctx = { currentTime:0, sampleRate:48000 };
+  const send = studio.audio.send = () => true;
+  const reply = studio.onBlock = session => { session.blocks++; return true; };
+  studio.listen = async (seconds, track) => {
+    assert.deepEqual([studio.scheduler.playing, seconds, track], [true, 2, null]);
+    if (fault === 'rejected') throw Error('Mixer rejected the capture');
+    const pcm = new Float32Array(2 * 96000);
+    // The first complete row falls in load quiet and must never qualify.
+    for (const t0 of [512, 1024]) {
+      for (const session of sessions) {
+        if (fault === 'partial' && t0 === 1024 && session === sessions[0]) continue;
+        studio.onBlock(session, { t0 });
+      }
+      for (let ring = 0; ring < 32; ring++) {
+        if (fault === 'late' && t0 === 1024 && ring === 31) ctx.currentTime = 1536 / 48000;
+        studio.audio.send({ t:'blk', t0, track:ring });
+      }
+      pcm[(fault === 'unrelated' ? 1536 : t0) * 2] = 0.125;
+    }
+    if (fault === 'quiet') studio.audio.send({ t:'quiet', until:1536 });
+    if (fault === 'replaced') studio.devices.set(sessions[0].info.instanceId, { ...sessions[0] });
+    if (fault === 'interrupted') studio.scheduler.playing = false;
+    return { frame:0, pcm, missingFrames:fault === 'missing' ? 128 : 0 };
+  };
+  return { page, restored:() => !studio.scheduler.playing && studio.audio.send === send && studio.onBlock === reply };
+}
+
+test('the processor check releases its observers without relying on the published Play button', async t => {
+  const { page, restored } = liveProcessors(t, 'rejected');
+  await assert.rejects(verifyProcessorPlayback(page), /Mixer rejected/);
+  assert.ok(restored());
+  const interrupted = liveProcessors(t, 'interrupted');
+  await assert.rejects(verifyProcessorPlayback(interrupted.page), /stopped during capture/);
+  assert.ok(interrupted.restored());
+});
+
+for (const fault of ['late', 'partial', 'unrelated', 'quiet', 'missing', 'replaced', null]) {
+  test('streaming processor playback requires a shared, audible interval · ' + (fault ?? 'complete'), async t => {
+    const { page, restored } = liveProcessors(t, fault);
+    await awaitProcessorReadiness(page);
+    if (fault) await assert.rejects(verifyProcessorPlayback(page), /Incomplete processor playback/);
+    else assert.equal((await verifyProcessorPlayback(page)).complete, 1);
+    assert.ok(restored());
+  });
 }
 
 test('processor readiness uses the original published predicate and samples nothing on success', async t => {

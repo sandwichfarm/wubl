@@ -194,21 +194,14 @@ async function release(page) {
   assert.deepEqual(outstanding, [0, 0, 0]);
 }
 
-async function verify(page, effect) {
-  const census = await arrange(page);
-  await verifyPlacement(page, effect);
-  const documents = { 'fx-saturate': effect.documentPin };
-  assert.equal(await page.evaluate(checkRefusals, { documents, capped: true }), 1);
+async function verifyEdits(page) {
   const before = await readOutputs(page);
   const drive = await editDrive(page, 0);
   assert.equal(await editDrive(page, 5), drive);
   const after = await readOutputs(page);
   assert.notEqual(after[0], before[0]);
   assert.deepEqual(after.slice(2), before.slice(2));
-  await verifyPlacement(page, effect);
-  await page[Symbol.for('wubl.coverage.sample')]?.();
-  await release(page);
-  return { census, before, after, drive };
+  return { before, after, drive };
 }
 
 const effect = await reviewedEffect();
@@ -216,11 +209,28 @@ assert.match(effect.documentPin, /^[a-f0-9]{64}$/);
 assert.equal(effect.documentPin, pins['fx-saturate']);
 assert.equal(effect.digest, digest(effect.source));
 assert.equal(effect.digest, effect.applicationPin);
-const engines = process.env.WUBL_ENGINES || 'chromium,firefox,webkit';
-for (const name of engines.split(',').map(s => s.trim())) {
+export const processorEngines = (process.env.WUBL_ENGINES || 'chromium,firefox,webkit').split(',').map(s => s.trim());
+
+// Each check gets the same cold startup. An export flushes the live graph
+// and would hide a playback failure immediately after admission.
+export async function checkProcessorScene(name, check) {
   const browser = await launchBrowser(name);
   try {
-    const result = await visitStudio(browser, '/', page => verify(page, effect));
+    const result = await visitStudio(browser, '/', async page => {
+      const census = await arrange(page);
+      await verifyPlacement(page, effect);
+      const documents = { 'fx-saturate': effect.documentPin };
+      assert.equal(await page.evaluate(checkRefusals, { documents, capped: true }), 1);
+      const checked = await check(page);
+      await verifyPlacement(page, effect);
+      await page[Symbol.for('wubl.coverage.sample')]?.();
+      await release(page);
+      return { census, ...checked };
+    });
     console.log(JSON.stringify({ engine: name, version: browser.version(), workers, digest: effect.digest, ...result }));
   } finally { await browser.close(); }
+}
+
+if (import.meta.main) {
+  for (const name of processorEngines) await checkProcessorScene(name, verifyEdits);
 }
