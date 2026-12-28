@@ -1,6 +1,6 @@
 # Recheck the public application evidence
 
-Each observation is one real launch in its recorded order. `candidate` means K. `holdout` names *Where the River Widens*, the project originally withheld from the implementation team. There is one diagnostic input set per host and four scheduled sets per project and host. Match by project, host and trial against each control independently. Never borrow a missing pair from the other control, host, project or an earlier build.
+Each row preserves one position in the registered order. Only the attempted prefix represents launches. Any unstarted positions retain a missing-observation exclusion and cannot contribute values. `candidate` means K. `holdout` names *Where the River Widens*, the project originally withheld from the implementation team. There is one diagnostic input set per host and four scheduled sets per project and host. Match by project, host and trial against each control independently. Never borrow a missing pair from the other control, host, project or an earlier build.
 
 From this directory choose an evidence folder for `D`. The following checks verify the ledger checksums, application CPU denominator, editor switch count, public pair eligibility flags and unrounded median percentages. They read saved numbers without launching a browser, a player or the trial operator.
 
@@ -16,8 +16,14 @@ const id = JSON.parse(load('identity.json'))
 const records = rows('observations')
 const byId = new Map(records.map(row => [row.id, row]))
 assert.equal(byId.size, records.length)
-assert.equal(records.length, id.attempted)
-assert.ok(records.length <= 54)
+assert.equal(records.length, id.scheduled)
+assert.ok(id.scheduled === 54 && Number.isInteger(id.attempted))
+assert.ok(id.attempted >= 0 && id.attempted <= id.scheduled)
+for (const row of records.slice(id.attempted)) {
+  assert.equal(row.status, 'invalid')
+  assert.match(row.exclusion, /^Missing scheduled observation/)
+  assert.equal(row.values, null)
+}
 const median = xs => {
   xs.sort((a, b) => a - b)
   const n = xs.length
