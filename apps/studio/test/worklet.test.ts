@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import type { Render } from '@wubl/protocol';
 import { audioBackend, BLOCK, SAMPLE_RATE, type AudioEvent } from '../src/audio/backend.ts';
+import { Studio } from '../src/audio/studio.ts';
 import { prepareMixer } from '../src/audio/worklet.ts';
+import { builtinPin } from '../src/builtin-projection.ts';
+import { attach, instrument, playable } from './simulated-studio.ts';
 
 const ready = { t: 'ready', version: 1, engine: 'rust' };
 const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0).buffer;
@@ -121,6 +125,138 @@ it('catches up from queued worklet clocks without replaying expired pulls or dro
   expect(events.filter(e => e.t !== 'output')).toEqual([
     meters, { t: 'clock', frame: now }, { t: 'clock', frame: now + BLOCK },
   ]);
+});
+
+async function audition() {
+  vi.useFakeTimers();
+  const { nodes } = install({ currentTime: 0 });
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('Worker', undefined);
+  const device = (kind: string) => ({ id: kind, kind, pin: builtinPin(kind, 'iframe'), params: {} });
+  const acid = device('acid');
+  const saturation = device('fx-saturate');
+  const studio = new Studio(playable(acid, [saturation]), {} as HTMLElement);
+  await studio.start();
+  const source = await attach(studio, acid);
+  const insert = await attach(studio, saturation, { ...instrument, role: 'effect' });
+  const requests: Render[] = [];
+  source.respond(request => {
+    requests.push(request);
+    return new Float32Array(2 * request.frames).fill(0.125);
+  });
+  insert.respond(request => request.input instanceof Float32Array ? request.input : undefined);
+  let now = 0;
+  let latest = 0;
+  const node = nodes[0]!;
+  Object.defineProperty(studio.ctx, 'currentTime', { get: () => now / SAMPLE_RATE });
+  function clock(frame: number, current: number) {
+    now = current;
+    latest = frame;
+    node.emit({ t: 'clock', frame });
+  }
+  function advance(blocks: number, offset = 0) {
+    const end = latest + blocks * BLOCK;
+    while (latest < end) clock(latest + BLOCK, end + offset);
+    node.emit({ t: 'meters', frame: latest, peaks: [], master: [0, 0], starved: [0] });
+    return now;
+  }
+  return { studio, insert, requests, node, clock, advance };
+}
+
+it('reaches the mixer with the first stopped preview, live edits and releases after queued clocks', async () => {
+  const { studio, requests, node, advance } = await audition();
+  const { scheduler } = studio;
+  const preview = scheduler.previewNotes(0, { lengthTicks: 960, notes: [{ tick: 0, dur: 850, pitch: 60, vel: 1 }] });
+  scheduler.live(0, { kind: 'on', note: 50, vel: 0.75 });
+  scheduler.param('acid', 'cutoff', 0.5);
+  const first = advance(48);
+  const t = requests[0]!.t0;
+  expect(t).toBe(first);
+  expect(preview.start).toBe(t);
+  expect(requests[0]!.events).toEqual(expect.arrayContaining([
+    { kind: 'on', t, note: 60, vel: 1 }, { kind: 'on', t, note: 50, vel: 0.75 },
+    { kind: 'param', t, id: 'cutoff', value: 0.5 },
+  ]));
+  const pcm = node.port.postMessage.mock.calls.find(([m]) => m.t === 'blk' && m.track === 0)?.[0];
+  expect(pcm.t0).toBe(t);
+  expect(pcm.data[0]).toBe(0.125);
+  preview.stop();
+  scheduler.live(0, { kind: 'off', note: 50 });
+  const second = advance(24);
+  const releases = requests.flatMap(r => r.events).filter(e => e.kind === 'off');
+  expect(releases.map(e => e.note).sort()).toEqual([50, 60]);
+  expect(releases.map(e => e.t)).toEqual([second, second]);
+  expect(scheduler.playing).toBe(false);
+  expect(studio['jobs'].size).toBe(0);
+});
+
+it('releases a held preview once after a stall and keeps the attack in a partly audible block', async () => {
+  const { studio, requests, advance, node } = await audition();
+  const { scheduler } = studio;
+  const clip = { lengthTicks: 960, notes: [
+    { tick: 0, dur: 55, pitch: 62, vel: 1 },
+    { tick: 120, dur: 700, pitch: 60, vel: 1 },
+  ] };
+  const preview = scheduler.previewNotes(0, clip, 120);
+  advance(1);
+  const due = preview.start! + 3000;
+  expect(preview.start! + 1375).toBeGreaterThan(scheduler.frontier);
+  node.port.postMessage.mockClear();
+  const now = advance(8, 128);
+  expect(now).toBeLessThan(due);
+  expect(due - now).toBeLessThan(BLOCK - 128);
+  expect(requests.flatMap(r => r.events)).toEqual([
+    { kind: 'on', t: preview.start, note: 62, vel: 1 },
+    { kind: 'off', t: now - 128, note: 62 },
+    { kind: 'on', t: due, note: 60, vel: 1 },
+  ]);
+  expect(node.port.postMessage.mock.calls.some(([m]) => m.t === 'quiet')).toBe(false);
+  scheduler.panic();
+  const next = advance(10);
+  expect(requests.flatMap(r => r.events).filter(e => e.kind === 'panic')).toEqual([{ kind: 'panic', t: next }]);
+});
+
+it.each(['play', 'arm'])('retains the first real clock and meters when a stopped backlog crosses %s', async mode => {
+  const { studio, requests, advance, node, clock } = await audition();
+  advance(1);
+  node.port.postMessage.mockClear();
+  const now = 10 * BLOCK;
+  clock(2 * BLOCK, now);
+  expect(studio.scheduler.frontier).toBe(now);
+  if (mode === 'play') studio.scheduler.play();
+  else {
+    vi.spyOn(studio.audio, 'arm').mockResolvedValue();
+    expect(await studio.enableLive()).toBe(true);
+  }
+  studio.scheduler.live(0, { kind: 'on', note: 64, vel: 1 });
+  clock(3 * BLOCK, now);
+  expect(studio.audibleFrame).toBe(3 * BLOCK);
+  advance(7);
+  expect(requests.flatMap(r => r.events)).toContainEqual({ kind: 'on', t: now, note: 64, vel: 1 });
+  expect(studio.routingDiagnostics.skippedBlocks).toBe(0);
+  expect(node.port.postMessage.mock.calls.some(([m]) => m.t === 'quiet')).toBe(false);
+  node.emit({ t: 'meters', frame: now, peaks: [], master: [0, 0], starved: [12] });
+  expect(studio.xruns).toBe(12);
+});
+
+it('still stops a silent insert at the reply deadline after the oldest pulls expire', async () => {
+  const { insert, requests, advance, studio } = await audition();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const now = vi.spyOn(performance, 'now').mockReturnValue(3000);
+  insert.respond(() => undefined);
+  advance(1);
+  const first = requests[0]!.t0;
+  for (let i = 1; i <= 15; i++) {
+    now.mockReturnValue(3000 + 96 * i);
+    advance(9);
+  }
+  expect(studio['jobs'].size).toBeGreaterThan(0);
+  expect([...studio['jobs'].values()].every(job => job.t0 > first)).toBe(true);
+  expect(insert.session.info.status).toBe('starved');
+  expect(insert.session.lastReply).toBe(3000);
+  now.mockReturnValue(4501);
+  advance(6);
+  expect(insert.session.info).toMatchObject({ status: 'stopped', error: 'no audio for 1501 ms' });
 });
 
 it.each(['document', 'module'])('uses one %s mixer request and retains the clone fallback', async source => {

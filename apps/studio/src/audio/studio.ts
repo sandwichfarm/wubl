@@ -687,17 +687,26 @@ export class Studio extends ModuleRouter {
     }
   }
 
+  // During admission a stopped renderer can receive many queued clocks before
+  // any guest gets a turn. Keep the partly audible block and all future events.
+  private auditionFloor(frame: number) {
+    if (this.audio.native || this.live !== 'off' || this.scheduler.playing) return;
+    const now = Math.round(this.audio.ctx.currentTime * SAMPLE_RATE);
+    if (now - frame > BLOCK) return Math.floor(now / BLOCK) * BLOCK;
+  }
+
   /** Request blocks until the frontier is a lead ahead of the audible frame. */
   private pump(frame: number, target = frame + this.leadFrames, restart?: number): void {
     if (this.pendingGains) this.pushGains();
     // After a long stall the frontier can fall behind the clock; skip ahead instead of rendering the past.
-    const resumedAt = this.renderLead.resume(this.scheduler.frontier, frame, this.horizonLock ?? this.horizonMs, restart);
+    const floor = this.auditionFloor(frame);
+    const resumedAt = this.renderLead.resume(this.scheduler.frontier, floor ?? frame, this.horizonLock ?? this.horizonMs, floor ?? restart);
     if (resumedAt !== undefined) {
       if (this.sidechains.pending) this.expireLiveGraph(frame);
       if (this.scheduler.playing) this.skippedBlocks += this.renderLead.skipped(this.scheduler.frontier, resumedAt);
       this.liveFifo?.resume(this.scheduler.frontier, resumedAt);
       this.scheduler.frontier = resumedAt;
-      this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
+      if (floor === undefined) this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
     }
     let remaining = this.renderLead.dispatches(this.scheduler.frontier, target);
     while (remaining-- > 0) {
