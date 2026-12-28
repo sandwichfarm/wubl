@@ -1,73 +1,62 @@
+import './device-binding.ts';
+import { FlowPeer, hash, render, until } from './flow-peer.ts';
 import { expect, it, vi } from 'vitest';
-import { createRuntime, createFlowService, type FlowInboundMessage } from '@kehto/runtime';
-import { WUBL_FLOW } from '@wubl/protocol';
+import { mountIframe } from '@sandwichfarm/flow/iframe';
+import { DeviceHost } from '../src/index.ts';
 
-function twoProcessors(dTag: string, send: (windowId: string, message: FlowInboundMessage) => void) {
-  const flow = createFlowService();
-  const persist = { persist: vi.fn(), load: () => null };
-  const runtime = createRuntime({
-    sendToNapplet: () => false, services: { flow }, isDomainAllowed: (_id, domain) => domain === 'flow',
-    captureFlowTransport: windowId => ({
-      supportsTransfer: true, isCurrent: () => true,
-      post: (message, transfer) => send(windowId, structuredClone(message, { transfer: [...transfer ?? []] })),
-    }),
-    aclPersistence: persist,
-    manifestPersistence: persist,
-    statePersistence: {
-      get: () => null, set: () => false, remove: vi.fn(), clear: vi.fn(),
-      keys: () => [], calculateBytes: () => 0,
-    },
-    auth: { getUserPubkey: () => null, getSigner: () => null },
-    config: { getNappUpdateBehavior: () => 'banner' },
-    hotkeys: { executeHotkeyFromForward: vi.fn() },
-    crypto: {
-      verifyEvent: async () => false,
-      randomUUID: () => crypto.randomUUID(),
-      randomBytes: n => crypto.getRandomValues(new Uint8Array(n)),
-    },
-    windowManager: { createWindow: () => null },
-    relayConfig: {
-      addRelay: vi.fn(), removeRelay: vi.fn(), getNip66Suggestions: () => [],
-      getRelayConfig: () => ({ discovery: [], super: [], outbox: [] }),
-    },
-  });
-  for (const windowId of ['first', 'second']) {
-    runtime.sessionRegistry.register(windowId, {
-      pubkey: '', origin: '', type: 'nip5d', windowId, dTag,
-      aggregateHash: 'a'.repeat(64), registeredAt: 1, instanceId: 'guid-' + windowId,
-      provenance: 'nip-5d',
-    });
-  }
-  return { runtime, flow };
-}
-
-it.each(['duplicate', ''])('isolates two processors of a publication whose d-tag is %j', dTag => {
-  const send = vi.fn();
-  const { runtime, flow } = twoProcessors(dTag, send);
-  const first = { onResult: vi.fn(), onClosed: vi.fn() };
-  const second = { onResult: vi.fn(), onClosed: vi.fn() };
+it.each(['duplicate', ''])('isolates two processors of a publication whose d-tag is %j', async dTag => {
+  const host = new DeviceHost(document.createElement('main'));
+  const first = new FlowPeer(), second = new FlowPeer();
   try {
-    const a = flow.open('first', WUBL_FLOW, first), b = flow.open('second', WUBL_FLOW, second);
-    if (!a || !b) throw new Error('registration did not grant a flow');
-    expect(send.mock.calls).toEqual([
-      ['first', { type: 'flow.opened', flowId: a.flowId, ...WUBL_FLOW }],
-      ['second', { type: 'flow.opened', flowId: b.flowId, ...WUBL_FLOW }],
+    const a = await first.mountReady(host, { dTag }), b = await second.mountReady(host, { dTag });
+    const outputA = vi.fn(), outputB = vi.fn(), closedA = vi.fn(), closedB = vi.fn();
+    a.onMessage(outputA);
+    b.onMessage(outputB);
+    a.onClosed(closedA);
+    b.onClosed(closedB);
+    for (const handle of [a, b]) {
+      expect(handle).toMatchObject({ instanceId: 'instance', protocol: 'flow', hash, dTag });
+      handle.send(render);
+    }
+    await Promise.all([first.expectWork(1), second.expectWork(1)]);
+    const left = first.work[0]!, right = second.work[0]!;
+    expect(left.id).toBe(right.id);
+    expect(left.generation).not.toBe(right.generation);
+    expect(left.meta).toEqual(right.meta);
+    expect(first.messages[0]?.meta).not.toHaveProperty('dTag');
+    expect(second.messages[0]?.meta).not.toHaveProperty('dTag');
+
+    // The same ordinal on another port must not spend either reservation.
+    second.reply(0, 0.875, { generation: left.generation });
+    const barrier = { type: 'state', id: 'check', state: 1 };
+    second.signal(barrier);
+    await until(() => expect(outputB).toHaveBeenCalledExactlyOnceWith(barrier));
+    expect(outputA).not.toHaveBeenCalled();
+    for (const route of host['routes'].values()) {
+      expect(host['local']['streams'].get(route.channelId)?.inUse).toBe(1);
+    }
+    expect(host['routes'].size).toBe(2);
+
+    first.reply(0, 0.125);
+    first.reply(0, 0.75);
+    first.signal(barrier);
+    await until(() => expect(outputA).toHaveBeenLastCalledWith(barrier));
+    expect(outputA.mock.calls).toEqual([
+      [{ type: 'block', t0: render.t0, frames: 1, ms: 0.1, pcm: Float32Array.of(0.125, 0.125) }],
+      [barrier],
     ]);
-    const pull = a.pull(0, 1, { type: 'render', t0: 0, frames: 1 });
-    if (!pull) throw new Error('pull refused');
-    const payload = { type: 'block', t0: 0, frames: 1, pcm: Float32Array.of(0.125, -0.5) };
-    const result = { type: 'flow.pull.result', flowId: a.flowId, id: pull, payload };
-    runtime.handleMessage('second', result);
-    expect(a.outstanding).toBe(1);
-    expect(first.onResult).not.toHaveBeenCalled();
-    runtime.handleMessage('first', result);
-    runtime.handleMessage('first', result);
-    expect(first.onResult).toHaveBeenCalledExactlyOnceWith({ id: pull, payload });
-    expect(second.onResult).not.toHaveBeenCalled();
-    runtime.destroyWindow('first');
-    expect(first.onClosed).toHaveBeenCalledExactlyOnceWith('revoked');
-    expect(a.signal(null)).toBe(false);
-    expect(b.signal({ type: 'capture', id: 'key' })).toBe(true);
-    expect(second.onClosed).not.toHaveBeenCalled();
-  } finally { runtime.destroy(); }
+    vi.mocked(mountIframe).mock.calls[0]![0].onRevoked('frame revoked');
+    expect(closedA).toHaveBeenCalledExactlyOnceWith('frame revoked');
+    expect(() => a.send(render)).toThrow('closed');
+    expect(host['routes'].size).toBe(1);
+    second.reply(0, -0.5);
+    await until(() => expect(outputB).toHaveBeenCalledTimes(2));
+    expect(outputB).toHaveBeenLastCalledWith({
+      type: 'block', t0: render.t0, frames: 1, ms: 0.1, pcm: Float32Array.of(-0.5, -0.5),
+    });
+    const request = { type: 'capture', id: 'key' };
+    b.send(request);
+    await until(() => expect(second.controls.at(-1)?.meta).toEqual(request));
+    expect(closedB).not.toHaveBeenCalled();
+  } finally { host.dispose(); }
 });

@@ -1,86 +1,134 @@
-import { fixture, peers } from './device-binding.ts';
+import { fixture } from './device-binding.ts';
+import { configure, FlowPeer, hello, render, until } from './flow-peer.ts';
 import { expect, it, vi } from 'vitest';
+import { Op } from '@sandwichfarm/flow/types';
+import { encodeRecord } from '@sandwichfarm/flow/wire';
 import { WUBL_FLOW } from '@wubl/protocol';
+import { RuntimeDeviceClient } from '../src/runtime-device-flows.ts';
 import { start } from './sink-placement.ts';
 
-const render = { type: 'render', t0: 24, frames: 1, events: [], bpm: 105, playing: true };
 const offline = { ...render, offline: true };
-const options = { title: 'organ', hash: '8'.repeat(64) };
-const samples = Float32Array.of(0.5, -0.5);
+const group = { ...offline, frames: 2048, offlineBlockFrames: 512 };
 const placements = ['main', 'sink', 'combined'] as const;
 
-it.each(['sink', 'combined'] as const)('settles queued offline audio and faults without delivering them after cancellation on %s', async place => {
+async function processor(host: ReturnType<typeof start>, callerTimed = false) {
+  const peer = new FlowPeer({ reviewed: true, ready: { ...hello, offlineSpans: true }, maxBytes: 16_384 });
+  const handle = await peer.mountReady(host, { callerTimed });
+  const received = vi.fn();
+  handle.onMessage(received);
+  return { peer, handle, received };
+}
+
+function block(peak: number, frames = 1) {
+  return { type: 'block', t0: render.t0, frames, ms: 0.1, pcm: new Float32Array(frames * 2).fill(peak) };
+}
+
+function cancelled(peer: FlowPeer) {
+  return peer.messages.filter(row => row.op === Op.Cancel).map(row => row.id);
+}
+
+/** Pause at the page boundary after the remote sink has committed a block.
+ * Cancel the export while its first result is still in the page's inbox. */
+function cancelOnDelivery(host: ReturnType<typeof start>) {
+  const runtime = host['flows'];
+  if (!(runtime instanceof RuntimeDeviceClient)) throw Error('combined runtime unavailable');
+  const port = runtime['port'];
+  const receive = port.onmessage;
+  if (!receive) throw Error('missing runtime listener');
+  const cancel = vi.fn(() => host.cancelOffline());
+  port.onmessage = event => {
+    if (event.data.t === 'block' && event.data.offlineEpoch !== undefined) {
+      port.onmessage = receive;
+      cancel();
+    }
+    receive.call(port, event);
+  };
+  return cancel;
+}
+
+it.each(['sink', 'combined'] as const)('settles queued offline audio without publishing it after cancellation on %s', async place => {
   const host = start(place);
-  const song = await host.mount('song', '', options);
-  const probe = await host.mount('bench', '', { ...options, callerTimed: true });
-  const [peer, tested] = [peers[0]!, peers[1]!];
-  const played = vi.fn(), measured = vi.fn();
-  song.onMessage(played);
-  probe.onMessage(measured);
-  const group = { ...offline, frames: 2048 };
-  song.send(group);
-  song.send(group);
-  song.send(render);
-  probe.send(render);
-  await vi.waitFor(() => {
-    expect(peer.pulls).toHaveLength(3);
-    expect(tested.pulls).toHaveLength(1);
+  const song = await processor(host), probe = await processor(host, true);
+  const { peer, handle } = song;
+  handle.send(group);
+  handle.send(group);
+  handle.send(render);
+  probe.handle.send(render);
+  await Promise.all([peer.expectWork(3), probe.peer.expectWork(1)]);
+  const cancel = place === 'combined' ? cancelOnDelivery(host) : vi.fn(() => host.cancelOffline());
+  if (place === 'sink') {
+    cancel();
+    await until(() => expect(cancelled(peer)).toEqual(peer.work.slice(0, 2).map(row => row.id)));
+  }
+  peer.reply(0, 0.125);
+  peer.reply(1, -0.75);
+  await until(() => expect(cancel).toHaveBeenCalledOnce());
+  handle.send(group);
+  await peer.expectWork(4);
+  expect(peer.work[3]).toMatchObject({
+    start: group.t0, count: group.frames, outputBytes: 16_384, meta: { offline: true, offlineBlockFrames: 512 },
   });
-  // The standalone sink still has to echo cancellation to the local service.
-  // The combined worker already posted the results, but the page hasn't run yet.
-  if (place === 'sink') host.cancelOffline();
-  const result = { type: 'flow.pull.result', flowId: peer.flowId };
-  const block = { type: 'block', t0: group.t0, frames: group.frames, pcm: new Float32Array(4096) };
-  peer.service.handleMessage(peer.windowId, { ...result, id: peer.pulls[0]!.id, payload: block }, vi.fn());
-  peer.service.handleMessage(peer.windowId, { ...result, id: peer.pulls[1]!.id, error: 'old fault' }, vi.fn());
-  if (place === 'combined') host.cancelOffline();
-  song.send(group);
-  await vi.waitFor(() => expect(peer.pulls).toHaveLength(4));
-  expect(peer.messages.some(m => m.type === 'flow.cancel')).toBe(false);
-  expect(peer.pulls[3]!.payload).toStrictEqual(group);
-  const current = new Float32Array(4096).fill(0.25);
-  peer.reply(peer.pulls[2]!, samples);
-  peer.reply(peer.pulls[3]!, current);
-  tested.reply(tested.pulls[0]!, samples);
-  await vi.waitFor(() => expect(host['normal'].size).toBe(0));
-  const live = { type: 'block', t0: render.t0, frames: render.frames, pcm: samples };
-  expect(played.mock.calls).toStrictEqual([[live], [{ ...block, pcm: current }]]);
-  expect(measured).toHaveBeenCalledExactlyOnceWith(live);
-  expect(host['handles'].get(song)?.queuedRenders).toBe(0);
-  song.close();
-  probe.close();
+  peer.reply(2, 0.5);
+  peer.reply(3, 0.25);
+  probe.peer.reply(0, -0.5);
+  await until(() => expect(host['normal'].size).toBe(0));
+  expect(song.received.mock.calls).toStrictEqual([[block(0.5)], [block(0.25, 2048)]]);
+  expect(probe.received).toHaveBeenCalledExactlyOnceWith(block(-0.5));
+  expect(host['handles'].get(handle)?.queuedRenders).toBe(0);
+  host.dispose();
+});
+
+it.each(placements)('keeps stateful processor faults terminal even for a cancelled export on %s', async place => {
+  const host = start(place);
+  const { peer, handle, received } = await processor(host);
+  const closed = vi.fn();
+  handle.onClosed(closed);
+  handle.send(offline);
+  await peer.expectWork(1);
+  host.cancelOffline();
+  const { generation, id } = peer.work[0]!;
+  await until(() => expect(cancelled(peer)).toEqual([id]));
+  const fault = encodeRecord({ op: Op.Fault, generation, id, meta: 'offline-failed' });
+  peer.pair.port2.postMessage(fault, [fault]);
+  await until(() => expect(closed).toHaveBeenCalledExactlyOnceWith('fault-offline-failed'));
+  expect(received).not.toHaveBeenCalled();
+  expect(host['normal'].size).toBe(0);
+  expect(peer.dispose).toHaveBeenCalledOnce();
+  host.dispose();
 });
 
 it.each(['sink', 'combined'] as const)('resumes offline rendering when cancellation is lost on %s failure', async place => {
   const host = start(place);
-  const song = await host.mount('song', '', options);
-  const peer = peers[0]!;
-  const played = vi.fn();
-  song.onMessage(played);
-  song.onReconnecting?.(vi.fn());
-  song.onReconnected?.(() => song.send(offline));
+  const { handle, peer, received } = await processor(host);
+  const resumed = vi.fn();
+  handle.onReconnecting?.(vi.fn());
+  handle.onReconnected?.(resumed);
   const sink = host['worker'];
   if (!(sink instanceof MessagePort)) throw Error('sink unavailable');
   vi.spyOn(sink, 'postMessage').mockImplementationOnce(() => { throw Error('unavailable'); });
   host.cancelOffline();
-  await vi.waitFor(() => expect(peer.pulls).toHaveLength(1));
+  await until(() => expect(resumed).toHaveBeenCalledOnce());
+  await until(() => expect(received).toHaveBeenCalledWith(expect.objectContaining({ type: 'hello' })));
+  await peer.configure(handle);
+  await until(() => expect(received).toHaveBeenLastCalledWith({ type: 'ready' }));
+  received.mockClear();
+  handle.send(offline);
+  await peer.expectWork(1);
   expect(host.sinkWorkerFailures).toBe(1);
   // A control queued on the old port may still arrive after the fallback.
   const service = place === 'sink' ? host['local'] : fixture.native!;
   service.control({ t: 'cancelOffline', epoch: 1 });
-  peer.reply(peer.pulls[0]!, samples);
-  await vi.waitFor(() => expect(played).toHaveBeenCalledExactlyOnceWith({
-    type: 'block', t0: render.t0, frames: render.frames, pcm: samples,
-  }));
+  peer.reply(0, 0.5);
+  await until(() => expect(received).toHaveBeenCalledExactlyOnceWith(block(0.5)));
   expect(host['normal'].size).toBe(0);
-  song.close();
+  host.dispose();
 });
 
 it('retires the runtime if neither private control can deliver cancellation', async () => {
   const host = start('combined');
-  const song = await host.mount('song', '', options);
+  const { handle } = await processor(host);
   const closed = vi.fn();
-  song.onClosed(closed);
+  handle.onClosed(closed);
   const sink = host['worker'];
   if (!(sink instanceof MessagePort)) throw Error('sink unavailable');
   vi.spyOn(sink, 'postMessage').mockImplementationOnce(() => { throw Error('unavailable'); });
@@ -88,7 +136,8 @@ it('retires the runtime if neither private control can deliver cancellation', as
   host.cancelOffline();
   expect(closed).toHaveBeenCalledExactlyOnceWith('device render control unavailable');
   expect(host['routes'].size).toBe(0);
-  await expect(host.mount('next', '', options)).rejects.toThrow('device render control unavailable');
+  await expect(new FlowPeer().mount(host)).rejects.toThrow('device render control unavailable');
+  host.dispose();
 });
 
 it('drops a probe mount when its deadline control cannot be sent', async () => {
@@ -96,104 +145,113 @@ it('drops a probe mount when its deadline control cannot be sent', async () => {
   const sink = host['worker'];
   if (!(sink instanceof MessagePort)) throw Error('combined sink unavailable');
   vi.spyOn(sink, 'postMessage').mockImplementationOnce(() => { throw Error('unavailable'); });
-  await expect(host.mount('bench', '', { ...options, callerTimed: true })).rejects.toThrow('render control unavailable');
+  const peer = new FlowPeer({ reviewed: true });
+  await expect(peer.mount(host, { callerTimed: true })).rejects.toThrow('render control unavailable');
   expect(host.sinkWorkerFailures).toBe(1);
   expect(host['routes'].size).toBe(0);
+  expect(peer.dispose).toHaveBeenCalledOnce();
+  host.dispose();
 });
 
 it('releases work through the remaining private runtime control after sink loss', async () => {
   const host = start('combined');
   host['worker']!.dispatchEvent(new MessageEvent('messageerror'));
   expect(host.sinkWorkerFailures).toBe(1);
-  const handle = await host.mount('bench', '', { ...options, callerTimed: true });
-  const peer = peers[0]!;
+  const { handle, peer, received } = await processor(host, true);
   handle.send(offline);
   host.cancelOffline();
-  await vi.waitFor(() => {
-    expect(peer.messages.at(-1)).toMatchObject({ type: 'flow.cancel', reason: 'cancelled' });
+  await until(() => {
+    expect(cancelled(peer)).toEqual([peer.work[0]!.id]);
     expect(host['normal'].size).toBe(0);
   });
-  handle.close();
+  peer.reply(0);
+  const request = { type: 'state', id: 'check', state: 42 };
+  peer.signal(request);
+  await until(() => expect(received).toHaveBeenCalledExactlyOnceWith(request));
+  host.dispose();
 });
 
 it.each(placements)('keeps a held export and a Workbench reply outstanding while live work expires on %s', async place => {
   const host = start(place);
-  const song = await host.mount('song', '', options);
-  const probe = await host.mount('bench', '', { ...options, callerTimed: true });
-  const [instrument, tested] = [peers[0]!, peers[1]!];
-  const played = vi.fn(), measured = vi.fn();
-  song.onMessage(played);
-  probe.onMessage(measured);
+  const song = await processor(host), probe = await processor(host, true);
+  const { peer, handle } = song;
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-  song.send(offline);
-  probe.send(render);
-  song.send({ ...render, t0: 48 });
-  await vi.waitFor(() => {
-    expect(instrument.pulls).toHaveLength(2);
-    expect(tested.pulls).toHaveLength(1);
+  handle.send(offline);
+  probe.handle.send(render);
+  handle.send({ ...render, t0: 48 });
+  await Promise.all([peer.expectWork(2), probe.peer.expectWork(1)]);
+  expect(probe.peer.work[0]).toMatchObject({
+    start: render.t0, count: 1, meta: { events: [], playing: true, bpm: render.bpm },
   });
-  expect(tested.pulls[0]!.payload).toStrictEqual(render);
   vi.advanceTimersByTime(6000);
-  await vi.waitFor(() => expect(instrument.messages.at(-1)).toMatchObject({
-    type: 'flow.cancel', pullId: instrument.pulls[1]!.id, reason: 'expired',
-  }));
-  expect(instrument.messages.filter(m => m.type === 'flow.cancel')).toHaveLength(1);
-  expect(tested.messages.at(-1)?.type).toBe('flow.pull');
-  instrument.reply(instrument.pulls[0]!, samples);
+  await until(() => expect(cancelled(peer)).toEqual([peer.work[1]!.id]));
+  expect(cancelled(probe.peer)).toEqual([]);
+  peer.reply(0, 0.5);
+  peer.reply(1, 0.125);
   vi.advanceTimersByTime(3000);
-  tested.reply(tested.pulls[0]!, samples);
-  const block = { type: 'block', t0: 24, frames: 1, pcm: samples };
-  await vi.waitFor(() => {
-    expect(played).toHaveBeenCalledExactlyOnceWith(block);
-    expect(measured).toHaveBeenCalledExactlyOnceWith(block);
+  probe.peer.reply(0, -0.25);
+  await until(() => {
+    expect(song.received).toHaveBeenCalledExactlyOnceWith(block(0.5));
+    expect(probe.received).toHaveBeenCalledExactlyOnceWith(block(-0.25));
   });
   expect(host['normal'].size).toBe(0);
   expect(host.sinkWorkerFailures).toBe(0);
-  song.close();
-  probe.close();
+  host.dispose();
 });
 
 it.each(placements)('refunds cancelled exports without consuming a live or Workbench reply on %s', async place => {
   const host = start(place);
-  const handle = await host.mount('song', '', options);
-  const probe = await host.mount('bench', '', { ...options, callerTimed: true });
-  const [peer, tested] = [peers[0]!, peers[1]!];
-  const blocks = vi.fn(), measurements = vi.fn();
-  handle.onMessage(blocks);
-  probe.onMessage(measurements);
-  probe.send(render);
-  for (let i = 0; i < WUBL_FLOW.capacity; i++) handle.send({ ...offline, t0: i });
+  const song = await processor(host), probe = await processor(host, true);
+  const { peer, handle } = song;
+  const owner = place === 'combined' ? fixture.native! : host['local'];
+  const stream = owner['streams'].get(host['handles'].get(handle)!.channelId)!;
+  probe.handle.send(render);
+  const replay = 17;
+  for (let i = 0; i < WUBL_FLOW.capacity; i++) handle.send({ ...offline, t0: i === replay ? render.t0 : 1000 + i });
+  await until(() => expect(stream.inUse).toBe(WUBL_FLOW.capacity));
+  // 51 requests are on the wire. The other 205 must disappear without a guest post.
+  await peer.expectWork(51);
   host.cancelOffline();
-  await vi.waitFor(() => {
-    expect(peer.messages.filter(m => m.type === 'flow.cancel')).toHaveLength(WUBL_FLOW.capacity);
-    expect(tested.pulls).toHaveLength(1);
+  await until(() => {
+    expect(cancelled(peer)).toEqual(peer.work.map(row => row.id));
+    expect(stream.inUse).toBe(51);
+    expect(probe.peer.work).toHaveLength(1);
     expect(host['normal'].size).toBe(place === 'main' ? 0 : 1);
   });
-  expect(tested.messages.at(-1)?.type).toBe('flow.pull');
-  const current = WUBL_FLOW.capacity;
+  expect(cancelled(probe.peer)).toEqual([]);
   handle.send(render);
   host.cancelOffline();
-  await vi.waitFor(() => expect(peer.pulls).toHaveLength(current + 1));
-  peer.reply(peer.pulls[render.t0]!, Float32Array.of(0, 0));
-  peer.reply(peer.pulls[current]!, samples);
-  tested.reply(tested.pulls[0]!, samples);
-  await vi.waitFor(() => {
-    expect(blocks).toHaveBeenCalledExactlyOnceWith({ type: 'block', t0: 24, frames: 1, pcm: samples });
-    expect(measurements).toHaveBeenCalledOnce();
+  await until(() => expect(stream.inUse).toBe(52));
+  expect(peer.work).toHaveLength(51);
+  // Replay the old interval before dispatching its live replacement.
+  expect(peer.work[replay]!.start).toBe(render.t0);
+  peer.reply(replay, 0);
+  peer.reply(0, 0);
+  await peer.expectWork(52);
+  expect(peer.work[51]!.start).toBe(render.t0);
+  peer.reply(51, 0.5);
+  for (let i = 1; i < 51; i++) if (i !== replay) peer.reply(i, 0);
+  probe.peer.reply(0, -0.125);
+  await until(() => {
+    expect(stream.inUse).toBe(0);
+    expect(song.received).toHaveBeenCalledExactlyOnceWith(block(0.5));
+    expect(probe.received).toHaveBeenCalledExactlyOnceWith(block(-0.125));
   });
   expect(host['normal'].size).toBe(0);
-  handle.close();
-  probe.close();
+  host.dispose();
 });
 
 it.each(placements)('cancels the previous render before reconfiguring a Workbench device on %s', async place => {
   const host = start(place);
-  const probe = await host.mount('bench', '', { ...options, callerTimed: true });
-  const peer = peers[0]!;
-  probe.send(render);
-  probe.send({ type: 'configure' });
-  await vi.waitFor(() => expect(peer.messages.at(-1)?.type).toBe('flow.signal'));
-  expect(peer.messages.at(-2)).toEqual({ type: 'flow.cancel', flowId: peer.flowId, pullId: peer.pulls[0]!.id, reason: 'cancelled' });
-  await vi.waitFor(() => expect(host['normal'].size).toBe(0));
-  probe.close();
+  const { peer, handle, received } = await processor(host, true);
+  handle.send(render);
+  await peer.configure(handle);
+  expect(peer.messages.at(-1)?.meta).toEqual(configure);
+  expect(peer.messages.at(-2)).toMatchObject({ op: Op.Cancel, id: peer.work[0]!.id });
+  peer.reply(0);
+  const request = { type: 'state', id: 'check', state: 42 };
+  peer.signal(request);
+  await until(() => expect(received.mock.calls).toEqual([[{ type: 'ready' }], [request]]));
+  expect(host['normal'].size).toBe(0);
+  host.dispose();
 });

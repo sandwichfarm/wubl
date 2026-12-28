@@ -1,6 +1,6 @@
-import { FlowPeer, hello, identity, render, until } from './flow-peer.ts';
+import { configure, FlowPeer, hello, identity, render, until } from './flow-peer.ts';
 import { start } from './sink-placement.ts';
-import { peers } from './device-binding.ts';
+import { mountLegacyFrame } from '../src/legacy-supervision.ts';
 import { expect, it, vi } from 'vitest';
 import { installGuest } from '@sandwichfarm/flow/guest';
 import { Op } from '@sandwichfarm/flow/types';
@@ -9,6 +9,8 @@ import { isolateStageEvents } from '@wubl/protocol/host';
 import { decodeNativeAudioWork, type Block } from '@wubl/protocol';
 import { SinkWorkerCore } from '../src/sink-worker-core.ts';
 import type { WorkerHostMessage } from '../src/worker-protocol.ts';
+
+vi.mock('../src/legacy-supervision.ts', () => ({ mountLegacyFrame: vi.fn() }));
 
 const block = { track: 0, t0: 1234, frames: 512, bpm: 130, playing: true, direct: false };
 const parentBytes = 4 << 20;
@@ -40,9 +42,10 @@ function checkSpan(bytes: Uint8Array) {
   expect(bytes.buffer.byteLength).toBe(3);
 }
 
-// Keep the fixture's reviewed binding, but replace its scripted peer with the
-// live FLOW guest endpoint and decode inside the actual process callback.
-async function instrument(host: ReturnType<typeof start>, role: 'instrument' | 'effect' = 'instrument') {
+// Both frame selectors exercise the guest endpoint and decode inside the process callback.
+async function instrument(host: ReturnType<typeof start>, source: 'instrument' | 'effect' | 'legacy' = 'instrument') {
+  const role = source === 'legacy' ? 'instrument' : source;
+  const introduction = { ...hello, role, ...(source === 'legacy' && { legacy: true }) };
   const peer = new FlowPeer({ reviewed: true, silent: true });
   const port = peer.pair.port2;
   port.onmessage = null;
@@ -52,7 +55,11 @@ async function instrument(host: ReturnType<typeof start>, role: 'instrument' | '
   });
   const guest = installGuest(port, undefined, 'guarded');
   guest.define({ ...identity, role }, {
-    open() { if (!guest.signal({ ...hello, role })) throw new Error('introduction refused'); },
+    open() { if (!guest.signal(introduction)) throw new Error('introduction refused'); },
+    signal(meta) {
+      if (!meta || typeof meta !== 'object' || !('type' in meta) || meta.type !== 'configure'
+        || !guest.signal({ type: 'ready' })) throw new Error('configuration refused');
+    },
     process(work) {
       const job = decodeNativeAudioWork(work);
       if (job.events.length) fields.push(field(job));
@@ -60,7 +67,15 @@ async function instrument(host: ReturnType<typeof start>, role: 'instrument' | '
       job.destination.fill(0.25);
     },
   });
-  const handle = await peer.mount(host);
+  if (source === 'legacy') vi.mocked(mountLegacyFrame).mockResolvedValueOnce(peer.iframe);
+  const handle = source === 'legacy'
+    ? await host.mount('old', '<title>Legacy</title>', { title: 'Legacy', protocol: 'napplet' })
+    : await peer.mount(host);
+  const messages = vi.fn();
+  handle.onMessage(messages);
+  handle.send(configure);
+  const announced = source === 'legacy' ? { ...introduction, transport: 'legacy' } : introduction;
+  await until(() => expect(messages.mock.calls).toEqual([[announced], [{ type: 'ready' }]]));
   const control = host['worker'];
   if (!(control instanceof MessagePort)) throw new Error('test requires the real private sink channel');
   return { handle, control, packets, fields, destinations };
@@ -155,7 +170,7 @@ it('inspects note extensions after stage resolution and snapshots only their aut
   const host = start('combined');
   try {
     const peer = new FlowPeer({ reviewed: true });
-    const handle = await peer.mount(host);
+    const handle = await peer.mountReady(host);
     const sink = vi.spyOn(SinkWorkerCore.prototype, 'start');
     const { parent } = fixture(block.t0), done = vi.fn();
     const note = { kind: 'on', t: block.t0, note: 60, vel: 1 };
@@ -214,28 +229,38 @@ it('refuses changing, oversized, unsupported or withdrawn events before a mixer 
   } finally { host.dispose(); }
 });
 
-it.each(['sink', 'combined'] as const)('isolates the FLOW insert after a historical Kehto instrument on %s', async mode => {
+it.each(['sink', 'combined'] as const)('applies the same FLOW event limits to a historical source and current insert on %s', async mode => {
   const host = start(mode);
   try {
-    const source = await host.mount('legacy', '', { title: 'Legacy', hash: 'a'.repeat(64), protocol: 'napplet' });
-    const legacy = peers.at(-1)!;
-    legacy.onPull = pull => legacy.reply(pull, new Float32Array(block.frames * 2).fill(0.5), 1);
-    const { handle, fields } = await instrument(host, 'effect');
+    const source = await instrument(host, 'legacy');
+    const insert = await instrument(host, 'effect');
+    expect(source.handle.protocol).toBe('napplet');
+    expect(insert.handle.protocol).toBe('flow');
     const sink = vi.spyOn(SinkWorkerCore.prototype, 'start');
     const historical = Float32Array.of(0.125, -0.5), bytes = fixture(block.t0), done = vi.fn();
-    const events = [{ t: block.t0, kind: 'data', data: historical }];
-    expect(host.sendChain([{ handle: source, events }, { handle, events: bytes.events }], block, done)).toBe(true);
+    const unsupported = [{ t: block.t0, kind: 'data', data: historical }];
+    const effect = { handle: insert.handle, events: bytes.events };
+    const open = vi.fn(() => 7);
+    expect(host.sendChain([{ handle: source.handle, events: unsupported }, effect], { ...block, direct: true }, done, open))
+      .toBe(false);
+    expect(open).not.toHaveBeenCalled();
+    expect(historical.byteLength).toBe(8);
+    const events = [event(block.t0, new Uint8Array(historical.buffer))];
+    expect(host.sendChain([{ handle: source.handle, events }, effect], block, done)).toBe(true);
     historical.fill(0);
     bytes.parent.fill(0);
     await until(() => expect(done).toHaveBeenCalledOnce());
     expect(done.mock.calls[0]![0].pcm.byteLength).toBe(4096);
+    expect(sink).toHaveBeenCalledOnce();
     const stages = sink.mock.calls[0]![1];
-    const expected = [{ t: block.t0, kind: 'data', data: Float32Array.of(0.125, -0.5) }];
-    expect(stages[0]!.events).toStrictEqual(expected);
-    expect(legacy.pulls[0]!.payload).toMatchObject({ events: expected });
+    const expected = new Uint8Array(Float32Array.of(0.125, -0.5).buffer);
+    expect(field(stages[0])).toEqual(expected);
+    expect(source.fields).toEqual([expected]);
     checkSpan(field(stages[1]));
-    expect(fields).toHaveLength(1);
-    checkSpan(fields[0]!);
+    expect(insert.fields).toHaveLength(1);
+    checkSpan(insert.fields[0]!);
+    expect(source.destinations[0]!.byteLength).toBe(0);
+    expect(insert.destinations[0]!.byteLength).toBe(0);
   } finally { host.dispose(); }
 });
 
