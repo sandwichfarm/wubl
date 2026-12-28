@@ -5,8 +5,12 @@
   import EditorSide from './EditorSide.svelte';
   import { openMenu, primary, SEP } from './gesture.ts';
   import { rollNoteCells } from './roll-grid.ts';
+  import { retainedPointer } from './retained-pointer.ts';
+  import { retainedReads } from './retained-reads.ts';
 
-  let { store, pane }: { store: Store; pane: PaneId } = $props();
+  let { store: source, pane, active }: { store: Store; pane: PaneId; active: boolean } = $props();
+  const store = $derived(retainedReads(source, () => active));
+  const pointer = retainedPointer();
   const t = $derived(store.selectedTrack);
   const clip = $derived(store.selectedClip);
   // A project edit can invalidate several thousand cells through the selected
@@ -43,7 +47,7 @@
   const pageNotes = $derived(notes?.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
   const pageLabel = (index: number) => `Bars ${Math.floor(index * perPage / stepsPerBar) + 1}–${Math.ceil(Math.min(steps, (index + 1) * perPage) / stepsPerBar)}`;
   const tv = $derived(store.tracks[store.track]);
-  const playStep = $derived(tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
+  const playStep = $derived(active && tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
   // Reading playStep in every cell schedules the whole roll on each progress update. Only the two
   // columns that gain or lose the highlight need to react when the step actually changes.
   const highlighted = $state<boolean[]>([]);
@@ -64,6 +68,7 @@
   let low = $state(untrack(firstPitch));
   const noteCells = $derived(rollNoteCells(notes ?? [], { firstStep: pageStart, endStep: pageEnd, stepTicks, low, rows: ROWS }));
   let cur = $state({ row: 60, step: 0 });
+  const cursorPitch = $derived(store.focus === pane ? cur.row : null);
   let len = $state(2);
   let selected = $state.raw<Note[]>([]);
   const selectedNotes = $derived(new Set(selected));
@@ -86,7 +91,7 @@
   const rowBatch = () => store.playing ? Math.max(1, Math.floor(768 / Math.max(1, pageSteps.length))) : ROWS;
   onMount(() => { drawnRows = Math.min(ROWS, rowBatch()); });
   $effect(() => {
-    if (drawnRows >= lastRow - firstRow + 1) return;
+    if (!active || drawnRows >= lastRow - firstRow + 1) return;
     const timer = setTimeout(() => { drawnRows = Math.min(ROWS, drawnRows + rowBatch()); }, 12);
     return () => clearTimeout(timer);
   });
@@ -128,6 +133,7 @@
   }
   function audition(p: number) { store.noteOn(p); setTimeout(() => store.noteOff(p), 150); }
 
+  let stopMoving: (() => void) | undefined;
   let dragNote: { note: Note; startX: number; cellW: number } | null = null;
   function down(pitch: number, step: number, e: PointerEvent) {
     if (!primary(e)) return;
@@ -183,18 +189,23 @@
       document.documentElement.dataset.drag = ev.altKey ? 'copy' : 'move';
       apply(Math.round(dx / cell.width), -Math.round(dy / cell.height), ev.altKey);
     };
-    const done = (commit: boolean) => {
+    const release = () => {
+      stopMoving = undefined;
       window.removeEventListener('pointermove', mv, true);
       window.removeEventListener('pointerup', upH, true);
       window.removeEventListener('keydown', esc, true);
       delete document.documentElement.dataset.drag;
       dragCopy = null;
+    };
+    const done = (commit: boolean) => {
+      release();
       if (!moved) { if (commit && e.altKey) { store.setNotes((ns) => ns.filter((n) => n !== hit)); selected = []; } return; }
       if (!commit) { store.setNotes(() => [...base], key); selected = moving.filter((n) => base.includes(n)); }
       else if (last.ds !== 0 || last.dp !== 0) audition(selected[0]?.pitch ?? hit.pitch);
     };
     const upH = () => done(true);
     const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false); } };
+    stopMoving = release;
     window.addEventListener('pointermove', mv, true);
     window.addEventListener('pointerup', upH, true);
     window.addEventListener('keydown', esc, true);
@@ -242,7 +253,11 @@
     dragNote = { ...d, note: updated };
     len = Math.ceil(dur / stepTicks);
   }
-  function dragUp() { dragNote = null; window.removeEventListener('pointermove', dragMove); }
+  function dragUp() {
+    dragNote = null;
+    window.removeEventListener('pointermove', dragMove);
+    window.removeEventListener('pointerup', dragUp);
+  }
 
   function velDrag(n: Note, e: PointerEvent) {
     if (!primary(e)) return;
@@ -263,7 +278,8 @@
   const targets = () => (selected.length ? selected : [noteAt(cur.row, cur.step)].filter((n): n is Note => !!n));
 
   $effect(() => {
-    store.keyHandlers[pane] = (e, note) => {
+    if (!active) return;
+    const handler = (e: KeyboardEvent, note: number | null) => {
       if (!clip) { if (e.key === 'Enter') { store.createClip(); return true; } return false; }
       if (note !== null) {
         if (!store.rec) return false;
@@ -294,12 +310,18 @@
       if (k === 'Escape' && selected.length) { selected = []; return true; }
       return false;
     };
-    return () => { delete store.keyHandlers[pane]; };
+    store.keyHandlers[pane] = handler;
+    return () => {
+      if (store.keyHandlers[pane] === handler) delete store.keyHandlers[pane];
+      stopMoving?.();
+      dragUp();
+      pointer.cancel();
+    };
   });
 </script>
 
-<div class="ed">
-  <EditorSide {store} {selected} />
+<div class="ed rollhost" hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up}>
+  {#if active}<EditorSide {store} {selected} />{/if}
   {#if !clip}
     {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
   {:else}
@@ -315,7 +337,7 @@
           <button disabled={page + 1 >= pageCount} title="Next page" aria-label="Next clip page" onclick={() => selectPage(page + 1)}>›</button>
         </nav>
       {/if}
-      <div class="roll" style:--row-h={`${ROW_H}px`} style:--c={t.color} bind:this={rollEl} bind:clientHeight={height}
+      <div class="roll" style:--row-h={`${ROW_H}px`} style:--c={t.color} bind:this={rollEl} bind:clientHeight={null, h => { if (active && typeof h === 'number') height = h; }}
         onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
         <div class="keys">
           {#each pitches as p (p)}
@@ -324,13 +346,14 @@
         </div>
         <div class="lanes">
           {#each pitches as p, i (p)}
+            {@const cursorRow = cursorPitch === p}
             <div class="lane" class:black={isBlack(p)}>
-              {#if (i >= firstRow && i <= lastRow && i < firstRow + drawnRows) || (store.focus === pane && cur.row === p)}
+              {#if (i >= firstRow && i <= lastRow && i < firstRow + drawnRows) || cursorRow}
                 {@const row = noteCells.get(p)}
                 {#each pageSteps as s, i (i)}
                   {@const n = row?.[i]}
                   <button class="rc" class:bar={s % stepsPerBar === 0} class:beat={pulseSteps.includes(s % stepsPerBar)} class:on={!!n} class:head={n && n.tick === s * stepTicks}
-                    class:sel={!!n && selectedNotes.has(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
+                    class:sel={!!n && selectedNotes.has(n)} class:now={highlighted[s]} class:cursor={cursorRow && cur.step === s}
                     style:--v={n ? 0.45 + n.vel * 0.55 : null} tabindex="-1"
                     aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
                 {/each}
@@ -355,7 +378,8 @@
 </div>
 
 <style>
-  .ed { flex: 1; min-height: 0; display: flex; }
+  .rollhost[hidden] { display: none; }
+  .rollhost { flex: 1; min-height: 0; display: flex; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--soft); font-size: 13px; }
   .empty button { border: 0; border-radius: 3px; padding: 8px 12px; background: var(--orange); color: var(--ground); font: 800 11px var(--mono); }
   .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }

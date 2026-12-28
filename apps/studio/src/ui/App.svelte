@@ -16,7 +16,7 @@
   import Deck from './Deck.svelte';
   import Mix from './Mix.svelte';
   import Tracker from './Tracker.svelte';
-  import Roll from './Roll.svelte';
+  import RollSlot from './RollSlot.svelte';
   import TorusEditor from './TorusEditor.svelte';
   import Steps from './Steps.svelte';
   import Chain from './Chain.svelte';
@@ -530,15 +530,15 @@
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
     maxed={L.bottom.max} onmax={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: !l.bottom.max } }))}
     oncollapse={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false, max: false } }))}>
-    {#if store.bottomView === 'roll'}<Roll {store} pane="bottom" />
-    {:else if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
+    <RollSlot {store} />
+    {#if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
       {#key t.id + ':' + store.scene}<TorusEditor {store} tracker={store.bottomView === 'tracker'} />{/key}
     {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />
     {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
     {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />
     {:else if store.bottomView === 'deck'}<Deck {store} />
     {:else if store.bottomView === 'wave'}<Wave {store} />
-    {:else}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
+    {:else if store.bottomView === 'surface'}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
   </Pane>
 {/snippet}
 
@@ -681,7 +681,7 @@
   /* Reuse the laid-out editor subtree on quick switches. The hidden,
      inert root has no footprint, hit targets or paintable descendants. */
   @supports (content-visibility: hidden) {
-    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]) {
+    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]), .mid :global(.rollhost[hidden]) {
       display: flex; position: absolute; inset: 0; width: 0; height: 0;
       contain: strict; content-visibility: hidden; overflow: clip;
       visibility: hidden; pointer-events: none;
