@@ -62,6 +62,14 @@ export function hostSpan(value: unknown, bytes: number): Span | undefined {
   if (samples(value)) return stereoSpan(value, bytes);
 }
 
+// Binary signals may borrow a subrange of their decoded record.
+export function signalBytes(value: Uint8Array): DataView {
+  requireAudio(ArrayBuffer.isView(value) && kind.call(value) === 'Uint8Array', 'signal bytes');
+  const buffer = backing.call(value);
+  requireAudio(fixed(buffer), 'signal storage');
+  return new DataView(buffer, offset.call(value), length.call(value));
+}
+
 export function hasBytes(value: Uint8Array): boolean {
   return length.call(value) > 0;
 }

@@ -2,7 +2,7 @@
 import { connect } from '@sandwichfarm/flow/session';
 import type { Description, FlowSession, Ready, Result, Work } from '@sandwichfarm/flow/types';
 import {
-  AUDIO_PROFILE, decodeAudioReport, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellSignal,
+  AUDIO_PROFILE, decodeAudioReport, decodeAudioResult, decodeDeviceSignal, encodeAudioWork, encodeShellControl, SurfaceStateReceiver,
   decodeNativeAudioResult, encodeNativeAudioWork, WUBL_FLOW, type Hello, type ParamSpec,
 } from '@wubl/protocol';
 import { record } from './device-payload.ts';
@@ -39,6 +39,8 @@ const MAX_CHUNK = 4 * 1024 * 1024;
 export class FlowProcessor {
   private readonly session: FlowSession;
   private readonly queue = new ProcessorQueue();
+  private readonly saves = new SurfaceStateReceiver();
+  private saveTimer?: ReturnType<typeof setTimeout>;
   private active = 0;
   private disposed = false;
   private sampleTicket?: number;
@@ -68,6 +70,8 @@ export class FlowProcessor {
         this.disposed = true;
         this.sampleTicket = undefined;
         this.queue.clear();
+        this.saves.clear();
+        clearTimeout(this.saveTimer);
         listener.closed(reason);
       },
     });
@@ -90,10 +94,28 @@ export class FlowProcessor {
     this.listener.upload({ ticket: this.sampleTicket, ack: meta });
   }
 
+  private readSignal(meta: unknown, data?: Uint8Array) {
+    const header = record(meta);
+    if (this.hello && header?.type === 'state.begin') {
+      const ack = this.saves.begin(header, data);
+      if (!this.session.signal(ack)) throw new Error('surface receipt refused');
+      this.saveTimer = setTimeout(() => this.session.close('surface save timed out'), 1500);
+      return;
+    }
+    if (header?.type === 'state.end') {
+      clearTimeout(this.saveTimer);
+      return this.saves.finish(header, data);
+    }
+    if (this.saves.pending && header?.type === 'state' && header.id === 'surface')
+      throw new Error('overlapping surface save');
+    return decodeDeviceSignal(meta, data);
+  }
+
   private receive(meta: unknown, data?: Uint8Array) {
     try {
       if (record(meta)?.type === 'sample.ack') return this.acknowledge(meta, data);
-      const value = decodeDeviceSignal(meta, data);
+      const value = this.readSignal(meta, data);
+      if (!value) return;
       if (value.type === 'hello') {
         if (this.hello || value.name !== this.identity?.name || value.role !== this.identity.role)
           throw new Error('inconsistent processor introduction');
@@ -162,7 +184,7 @@ export class FlowProcessor {
     } catch (error) { this.session.close(message(error)); }
   }
 
-  private control = (value: unknown) => {
+  private control = (value: unknown, data?: Uint8Array) => {
     const control = record(value);
     if (control?.type === 'sample.load') {
       if (typeof control.ticket !== 'number') throw new Error('invalid sample ticket');
@@ -170,7 +192,7 @@ export class FlowProcessor {
       this.listener.upload({ ticket: control.ticket, maxBytes: this.maxBytes });
       return;
     }
-    if (!this.session.signal(value)) throw new Error('device signal refused');
+    if (!this.session.signal(value, data)) throw new Error('device signal refused');
     if (record(value)?.type === 'configure') this.configuring++;
   };
 
@@ -178,12 +200,13 @@ export class FlowProcessor {
     const sample = record(value)?.type === 'sample.load';
     try {
       if (sample && !this.hello?.samples) throw new Error('sample transfer refused');
-      const signal = sample ? value : encodeShellSignal(value);
+      const { meta: signal, data } = sample ? { meta: value, data: undefined } : encodeShellControl(value);
       const control = record(signal);
       if (control?.type === 'configure' && control.sampleRate !== this.binding.rate) throw new Error('device sample rate mismatch');
       beforeConfigure?.();
-      if (this.blocked()) this.queue.add(signal);
-      else this.control(signal);
+      if (this.blocked()) this.queue.add(signal, undefined, data);
+      else this.control(signal, data);
+      if (control?.type === 'configure' || control?.type === 'state.set') this.saves.supersede();
       return true;
     } catch (error) {
       if (sample) this.session.close(message(error));
@@ -236,7 +259,7 @@ export class FlowProcessor {
 
   /** A failed sink may be replaced while this authenticated processor stays alive. */
   resume(): Hello {
-    if (!this.hello || this.blocked() || this.configuring) throw new Error('processor cannot resume');
+    if (!this.hello || this.blocked() || this.configuring || this.saves.pending) throw new Error('processor cannot resume');
     return structuredClone(this.hello);
   }
 

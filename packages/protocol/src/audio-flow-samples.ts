@@ -70,8 +70,8 @@ export class ShellSignalReceiver {
 
   receive(meta: unknown, data?: Uint8Array): SampleLoad | ReturnType<typeof shellControl> | undefined {
     if (record(meta) && meta.type === 'sample.chunk') return this.chunk(meta, data);
-    requireAudio(!this.active && !data?.byteLength, 'interleaved signal or extra bytes');
-    const control = shellControl(meta);
+    requireAudio(!this.active, 'interleaved signal');
+    const control = shellControl(meta, data);
     if (control.type === 'sample.drop') {
       this.frames -= this.sizes.get(control.id) ?? 0;
       this.sizes.delete(control.id);

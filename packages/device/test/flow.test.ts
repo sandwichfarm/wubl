@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Callbacks, FlowAPI, Offer } from '@sandwichfarm/flow/types';
-import { AUDIO_PROFILE, encodeAudioWork, PROTOCOL_VERSION, SampleSender } from '@wubl/protocol';
+import { AUDIO_PROFILE, encodeAudioWork, PROTOCOL_VERSION, SampleSender, encodeShellControl, SurfaceStateReceiver } from '@wubl/protocol';
 import type { DeviceDefinition } from '../src/core.ts';
 import { runDevice, runProcessor, type RunOptions, type SurfaceApi } from '../src/flow.ts';
 
@@ -450,4 +450,29 @@ it('accepts only declared parameter names in both scheduled changes and state re
   expect(signal).toHaveBeenLastCalledWith({
     type: 'state', id: 'snapshot', state: { params: { toString: 0.75 }, device: null },
   }, undefined);
+});
+
+it('saves and restores all UTF-16 units through the device surface binding', () => {
+  const setState = vi.fn();
+  const { callbacks, api, signal } = fixture({}, { create: () => ({ setState, render: vi.fn() }) });
+  const text = '音'.repeat(131_072);
+  api.saveState(text);
+  expect(signal).not.toHaveBeenCalled();
+  callbacks.open!({ ...offer, maxBytes: 4 * 1024 * 1024 });
+  callbacks.signal!(configure);
+  signal.mockClear();
+  api.saveState(text);
+  expect(signal).toHaveBeenCalledOnce();
+  const receiver = new SurfaceStateReceiver();
+  const [begin, prefix] = signal.mock.calls[0]!;
+  callbacks.signal!(receiver.begin(begin as Record<string, unknown>, prefix));
+  const [end, tail] = signal.mock.calls[1]!;
+  expect(receiver.finish(end as Record<string, unknown>, tail)?.state).toBe(text);
+  const restore = encodeShellControl({ type: 'state.set', state: { device: text, params: { level: 0.25 } } });
+  callbacks.signal!(restore.meta, restore.data);
+  expect(setState).toHaveBeenCalledExactlyOnceWith(text);
+  expect(api.view().params.level).toBe(0.25);
+  callbacks.close!();
+  api.saveState(text);
+  expect(signal).toHaveBeenCalledTimes(2);
 });

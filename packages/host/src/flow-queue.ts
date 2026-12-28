@@ -16,7 +16,7 @@ export abstract class RenderSlot {
   abstract release(): void;
 }
 
-type Command = { charge: number; meta: Uint8Array | number; request?: { slot: RenderSlot; work: Work } };
+type Command = { charge: number; data?: Uint8Array; meta: Uint8Array | number; request?: { slot: RenderSlot; work: Work } };
 const QUEUE_LIMIT = 16 * 1024 * 1024;
 const SCALAR_BYTES = 9;
 
@@ -46,20 +46,21 @@ export class ProcessorQueue {
 
   get first() { return this.commands[0]; }
 
-  add(meta: unknown, request?: Command['request']) {
+  add(meta: unknown, request?: Command['request'], data?: Uint8Array) {
     if (this.commands.length >= WUBL_FLOW.capacity) throw new Error('device queue full');
     // Tempo is already an immutable scalar. Charge the native scalar allowance.
     const encoded = typeof meta === 'number' ? meta : encodeValue(meta);
     const work = request?.work;
     const charge = 128 + (typeof encoded === 'number' ? SCALAR_BYTES : encoded.byteLength) + (work?.input?.byteLength ?? 0)
       + (work?.auxiliary?.byteLength ?? 0) + (work?.outputBytes ?? 0)
-      + (work?.carrier ? work.retainedBytes ?? 0 : 0);
+      + (work?.carrier ? work.retainedBytes ?? 0 : 0) + (data?.byteLength ?? 0);
     if (this.used + charge > QUEUE_LIMIT) throw new Error('device queue full');
     if (work) {
       snapshot(work);
       work.meta = undefined;
     }
-    this.commands.push({ charge, meta: encoded, request });
+    // A binary patch already owns the exact span encoded by the binding.
+    this.commands.push({ charge, meta: encoded, request, data });
     this.used += charge;
   }
 
@@ -71,7 +72,7 @@ export class ProcessorQueue {
     }
   }
 
-  flush(ready: () => boolean, control: (value: unknown) => void, submit: (slot: RenderSlot, work: Work) => boolean) {
+  flush(ready: () => boolean, control: (value: unknown, data?: Uint8Array) => void, submit: (slot: RenderSlot, work: Work) => boolean) {
     while (this.first && ready()) {
       const current = this.first;
       const meta = typeof current.meta === 'number' ? current.meta : decodeValue(current.meta);
@@ -79,7 +80,8 @@ export class ProcessorQueue {
         const { slot, work } = current.request;
         work.meta = meta;
         if (!submit(slot, work)) { work.meta = undefined; return; }
-      } else control(meta);
+      } else if (current.data) control(meta, current.data);
+      else control(meta);
       if (this.first !== current) return;
       this.used -= current.charge;
       this.commands.shift();

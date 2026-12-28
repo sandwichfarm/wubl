@@ -48,7 +48,8 @@ export { AUDIO_PROFILE, encodeAudioWork, decodeAudioWork, writeAudioResult, deco
 export { exclusiveRenderInput, ownedPcm } from './audio-flow-spans.ts';
 export { encodeNativeAudioWork, decodeNativeAudioWork, decodeNativeAudioResult } from './audio-flow-native.ts';
 export { decodeAudioReport } from './audio-flow-reports.ts';
-export { encodeShellSignal, decodeDeviceSignal, encodeDeviceSignal, isFlowParamBatch } from './audio-flow-signals.ts';
+export { SurfaceStateSender, SurfaceStateReceiver } from './audio-flow-state.ts';
+export { encodeShellControl, encodeShellSignal, decodeDeviceSignal, encodeDeviceSignal, isFlowParamBatch } from './audio-flow-signals.ts';
 export type { FlowFullscreenInput, FlowFullscreenRequest, FlowParamBatch } from './audio-flow-signals.ts';
 export { SampleSender, ShellSignalReceiver } from './audio-flow-samples.ts';
 export {

@@ -152,12 +152,12 @@ A processor declaring `offlineSpans: true` can receive two through eight consecu
 
 ## Control signals and state
 
-Control messages travel in Signal metadata. The deterministic CBOR subset allows finite numbers, safe integers, strings, booleans, null, arrays, plain maps with string keys and small byte strings. Omit absent fields. Metadata has a 64 KiB limit including the envelope, a depth limit of 24 and a budget of 16,384 items. Use raw data for sample bytes.
+Control messages travel in Signal metadata. The deterministic CBOR subset allows finite numbers, safe integers, strings, booleans, null, arrays, plain maps with string keys and small byte strings. Omit absent fields. Metadata has a 64 KiB limit including the envelope, a depth limit of 24 and a budget of 16,384 items. Use raw data for sample bytes and the binary state and report encodings below.
 
 | Direction | Signals |
 | --- | --- |
-| Shell to device | `configure`, `state.get`, `state.set`, `capture`, `sample.chunk`, `sample.drop`, `surface`, `motion`, `fullscreen` |
-| Device to shell | `hello`, `ready`, `param`, `param.batch`, `state`, `report`, `fault`, `sample.ack`, `surface`, `motion`, `fullscreen` |
+| Shell to device | `configure`, `state.get`, `state.set`, `state.ack`, `capture`, `sample.chunk`, `sample.drop`, `surface`, `motion`, `fullscreen` |
+| Device to shell | `hello`, `ready`, `param`, `param.batch`, `state`, `state.begin`, `state.end`, `report`, `fault`, `sample.ack`, `surface`, `motion`, `fullscreen` |
 
 Send a single control change with `{ type: 'param', id, value }`. A preset MAY send one `{ type: 'param.batch', changes: [{ id, value }, …] }` after `ready`. Each batch MUST contain 1–256 changes in application order, with distinct declared IDs and finite values within the declared ranges. Omit unchanged values and send no signal for an empty edit. A batch MUST have no data bytes. The host MUST validate the entire batch before applying any entry. An invalid batch terminates the binding without applying a partial preset. Studio saves the edit as one undo step and schedules the changes in the supplied order. This signal consumes one ordinary signal credit and observes the same metadata limits. Canvas gesture proposals in `surface` keep their separate four-control bound.
 
@@ -166,6 +166,20 @@ Reply to `state.get` with `{ type: 'state', id, state: { params, device } }` usi
 A device declaring `reports: true` may emit a bounded performance report during processing. A report never completes a render. On the native carrier, only reports for this exact interval can accompany the result. `decodeAudioReport` in `audio-flow-reports.ts` validates each one. The host MUST validate the entire batch and PCM before publishing the reports in order, then the audio. Suppress both on cancellation, rejection or teardown. A strict document's changes to its display during processing wait for a positive receipt. Ordinary work without display changes requires no receipt.
 
 A fatal device error uses `{ type: 'fault', message }`. On an invalid result, transport failure or timeout, retire pending work and stop the affected path. Keep other tracks scheduled. Fail an affected export visibly.
+
+### Surface saves and restores
+
+A bundled surface can save up to **131,072 UTF-16 code units**. A supplementary character such as 😀 uses two units. Use `SurfaceApi.saveState(text)` in a bundled HTML device. The guest SDK and host reassemble the same string, including a leading byte order mark, zero units and unpaired surrogates. Other documents gain no new authority to write project state.
+
+Small edits use the original `{ type: 'state', id: 'surface', state: text }` map. The shell keeps `{ type: 'state.set', state: { params, device: text } }` inline whenever the complete map fits FLOW metadata. For a binary save, send `{ type: 'state', id: 'surface', units, format }` with the exact data span. For a binary restore, send `{ type: 'state.set', state: { params }, units, format }` with the other patch fields preserved and `device` omitted. Format `latin1/1` uses one byte per unit through 255. Format `utf16le/1` uses two little-endian bytes per unit. Neither has a terminator. Restore parameters and text together in one ordered command, including behind a pending sample upload. Negotiate at least 262,144 data bytes for full-size restores.
+
+A 256 KiB guest callback budget includes framing. The direct UTF-16 save fits 131,028 units. For 131,029 through 131,072 units requiring UTF-16, use a single outstanding continuation on the same private session.
+
+1. The guest sends `{ type: 'state.begin', units, serial }` with the first 128 UTF-16 units in 256 little-endian bytes. Start the serial at 1 per session and increment it for each new continuation.
+2. The shell validates the prefix and returns `{ type: 'state.ack', serial }` without data. This receipt is independent of sample upload credit.
+3. In the matching receipt callback, send only `{ type: 'state.end', serial }` with exactly `2 × (units − 128)` further bytes. A surrogate pair can span the boundary.
+
+Reject extra fields, incorrect byte counts, overlapping surface saves, repeated or mismatched serials and lengths over the limit. The shell closes a stalled continuation after 1,500 ms. A newer configuration or restore supersedes an unfinished save. Publish the entire patch only after validation. The SDK bindings are `SurfaceStateSender`, `SurfaceStateReceiver`, `encodeShellControl` and `ShellSignalReceiver` in `@wubl/protocol`.
 
 ### Performance report encoding
 

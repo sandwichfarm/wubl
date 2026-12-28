@@ -1,6 +1,6 @@
 import type { FlowAPI } from '@sandwichfarm/flow/types';
 import {
-  AUDIO_PROFILE, decodeAudioWork, decodeNativeAudioWork, encodeDeviceSignal, ShellSignalReceiver, writeAudioResult,
+  AUDIO_PROFILE, decodeAudioWork, decodeNativeAudioWork, encodeDeviceSignal, ShellSignalReceiver, SurfaceStateSender, writeAudioResult,
   type Block, type DeviceToShell, type FlowParamBatch, type FlowMotionInput, type FlowMotionRequest, type FlowFullscreenInput, type FlowFullscreenRequest,
 } from '@wubl/protocol';
 import { createDeviceCore, type DeviceDefinition } from './core.ts';
@@ -41,6 +41,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
   let carrier: 'native' | undefined;
   let result: Block | undefined;
   const incoming = new ShellSignalReceiver((meta, data) => flow.signal(meta, data));
+  const saves = new SurfaceStateSender((meta, data) => flow.signal(meta, data));
   const prepared = opts.prepare?.then(() => true, () => false);
 
   function send(message: DeviceToShell | FlowParamBatch | FlowMotionRequest | FlowFullscreenRequest) {
@@ -75,6 +76,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
     },
     signal(meta, data) {
       if (!active) throw new Error('Device has not started');
+      if (saves.accept(meta, data)) return;
       const message = incoming.receive(meta, data);
       if (!message) return;
       if (message.type === 'configure' && message.sampleRate !== rate) throw new Error('Device sample rate mismatch');
@@ -95,6 +97,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
     close() {
       active = false;
       closed = true;
+      saves.clear();
       core.dispose();
     },
   });
@@ -103,7 +106,7 @@ function deviceSession(flow: FlowAPI, def: DeviceDefinition, opts: RunOptions): 
     setParam: core.setParam,
     setParams: (changes) => send({ type: 'param.batch', changes }),
     gesture: (value) => state('gesture', value),
-    saveState: (value) => state('surface', value),
+    saveState(value) { if (active) saves.save(value); },
     motion: (enabled) => send({ type: 'motion', enabled }),
     fullscreen: (enabled) => send({ type: 'fullscreen', enabled }),
   };

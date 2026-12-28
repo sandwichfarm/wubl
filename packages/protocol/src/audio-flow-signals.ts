@@ -1,6 +1,7 @@
 import { checkHello, major, PROTOCOL_VERSION } from './index.ts';
 import type { Block, Configure, DeviceToShell, Hello, Render, SampleLoad, ShellToDevice } from './index.ts';
 import { flowPayload } from './flow.ts';
+import { checkStateLength, restoreSignal, stateText, surfaceSignal, type Signal } from './audio-flow-state.ts';
 import { AUDIO_PROFILE } from './audio-flow.ts';
 import { identifier, integer, parameter, parameterChanges, record, requireAudio } from './audio-flow-fields.ts';
 import { MAX_RENDER_FRAMES } from './audio-flow-pcm.ts';
@@ -27,8 +28,13 @@ function configuration(m: Record<string, unknown>): Configure {
   return { type: 'configure', protocol, sampleRate, blockFrames, channels: 2, encoding: 'f32' };
 }
 
-export function shellControl(message: unknown): Control {
+export function shellControl(message: unknown, data?: Uint8Array): Control {
   requireAudio(record(message), 'shell signal');
+  if (message.type === 'state.set' && message.format !== undefined) {
+    requireAudio(record(message.state) && !Object.hasOwn(message.state, 'device'), 'state patch');
+    return { type: 'state.set', state: { ...message.state, device: stateText(message, data) } };
+  }
+  requireAudio(!data?.byteLength, 'extra bytes');
   switch (message.type) {
     case 'configure': return configuration(message);
     case 'capture':
@@ -37,7 +43,8 @@ export function shellControl(message: unknown): Control {
       requireAudio(identifier(message.id), 'control id');
       return { type: message.type, id: message.id };
     case 'state.set':
-      requireAudio(message.state !== undefined, 'state');
+      requireAudio(message.state !== undefined && message.units === undefined, 'state');
+      if (record(message.state)) checkStateLength(message.state.device);
       return { type: 'state.set', state: message.state };
     case 'surface':
       requireAudio(isSurfaceEvent(message.event), 'surface event');
@@ -52,6 +59,11 @@ export function shellControl(message: unknown): Control {
 
 export function encodeShellSignal(message: unknown): unknown {
   return flowPayload(shellControl(message));
+}
+
+export function encodeShellControl(message: unknown): Signal {
+  const control = shellControl(message);
+  return control.type === 'state.set' ? restoreSignal(control) : { meta: flowPayload(control) };
 }
 
 function introduction(message: Record<string, unknown>): Hello {
@@ -72,6 +84,10 @@ function introduction(message: Record<string, unknown>): Hello {
 export function decodeDeviceSignal(meta: unknown, data?: Uint8Array): DeviceSignal {
   requireAudio(record(meta), 'device signal');
   if (meta.type === 'report') return deviceReport(meta, data);
+  if (meta.type === 'state' && meta.format !== undefined) {
+    requireAudio(meta.id === 'surface' && !Object.hasOwn(meta, 'state'), 'surface state');
+    return { type: 'state', id: 'surface', state: stateText(meta, data) };
+  }
   requireAudio(!data?.byteLength, 'device signal');
   switch (meta.type) {
     case 'hello': return introduction(meta);
@@ -83,7 +99,8 @@ export function decodeDeviceSignal(meta: unknown, data?: Uint8Array): DeviceSign
       requireAudio(isFlowParamBatch(meta), 'parameter batch');
       return { type: 'param.batch', changes: meta.changes.map(({ id, value }) => ({ id, value })) };
     case 'state':
-      requireAudio(identifier(meta.id) && meta.state !== undefined, 'state');
+      requireAudio(identifier(meta.id) && meta.state !== undefined && meta.units === undefined, 'state');
+      if (meta.id === 'surface') checkStateLength(meta.state);
       return { type: 'state', id: meta.id, state: meta.state };
     case 'fault':
       requireAudio(typeof meta.message === 'string' && meta.message.length > 0, 'fault');
@@ -101,7 +118,8 @@ export function decodeDeviceSignal(meta: unknown, data?: Uint8Array): DeviceSign
   }
 }
 
-export function encodeDeviceSignal(message: DeviceSignal): { meta: unknown; data?: Uint8Array } {
+export function encodeDeviceSignal(message: DeviceSignal): Signal {
   const signal = decodeDeviceSignal(message);
+  if (signal.type === 'state' && signal.id === 'surface' && typeof signal.state === 'string') return surfaceSignal(signal.state);
   return signal.type === 'report' ? reportSignal(signal) : { meta: flowPayload(signal) };
 }
