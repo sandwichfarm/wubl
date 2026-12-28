@@ -147,6 +147,26 @@ class Journal(unittest.TestCase):
         self.assertEqual(self.tree.enroll(11,105,0),2)
         self.assertEqual(self.rows()[-1],['i',2,1,5,0,False])
 
+    def test_fork_rescan_precedes_a_simultaneous_boundary(self):
+        # A real child can exit between a poll timeout and wait4. Exercise a
+        # delivered event batch independently of that timing window.
+        self.tree.scan(11)
+        start = len(self.rows())
+        self.kernel.children.side_effect = lambda pid: [22] if pid == 11 else []
+        stream = Mock()
+        stream.recv.return_value = b'{"mark":"edge"}\n'
+        observer = launch['Observer'](self.tree,11,stream,False)
+        read = SimpleNamespace(filter=select.KQ_FILTER_READ)
+        fork = SimpleNamespace(filter=select.KQ_FILTER_PROC,fflags=select.KQ_NOTE_FORK,udata=1,flags=0)
+        self.tree.queue.control.return_value = [read,fork]
+        observer.poll(0)
+        batch = self.rows()[start:]
+        self.assertEqual([row[0] for row in batch[:4]], ['e','i','s','s'])
+        self.assertEqual(batch[0][2:], [1,True,False,False])
+        self.assertEqual(batch[1][4], 1)
+        self.assertEqual([row[3] for row in batch[2:4]], ['', 'edge/check'])
+        self.assertEqual(json.loads(stream.sendall.call_args.args[0]), {'mark':'edge','ids':[[11,1],[22,2]]})
+
     def test_frame_fragment_and_disconnect(self):
         stream = Mock()
         stream.recv.side_effect = [b'{"mark":"ed', b'ge"}\n', b'']
