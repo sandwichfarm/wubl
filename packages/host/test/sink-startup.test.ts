@@ -138,13 +138,22 @@ it('cancels the old control generation before replacement and ignores its stale 
   const next = channel<WorkerHostMessage>();
   attach('wubl-sink-control', next.worker);
   await until(() => expect(peer.messages.at(-1)).toMatchObject({ op: Op.Cancel, id: peer.work[0]!.id }));
+  expect(chain.worker.onmessage).toBeNull();
+  chain.worker.dispatchEvent(new MessageEvent('message', { data: { t: 'ping', id: 11 } }));
+  next.host.postMessage({ t: 'ping', id: 8 });
   next.host.postMessage({ ...job, id: 2 });
   await peer.expectWork(2);
   peer.reply(0, 1);
   peer.reply(1, 0.25);
   await until(() => expect(next.seen).toEqual([
+    { t: 'pong', id: 8 },
     { t: 'done', id: 2, ms: [0.1], pcm: new Float32Array(4).fill(0.25) },
   ]));
+  const last = channel<WorkerHostMessage>();
+  attach('wubl-sink-control', last.worker);
+  expect(next.worker.onmessage).toBeNull();
+  last.host.postMessage({ t: 'ping', id: 9 });
+  await until(() => expect(last.seen).toEqual([{ t: 'pong', id: 9 }]));
   expect(chain.seen).toEqual([{ t: 'pong', id: 7 }]);
 });
 
