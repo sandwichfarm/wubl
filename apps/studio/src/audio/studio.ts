@@ -25,7 +25,7 @@ import { openDeviceAudition } from '@wubl/host/audition';
 import { ChannelResume } from '@wubl/host/recovery';
 import { EffectPlacement, wantedProcessors } from './effect-placement.ts';
 import type { DevicePin } from '@wubl/engine';
-import { matchesSession, sessionCost, timingKey, verifiedBuiltin } from './sessions.ts';
+import { acceptsTorusControls, matchesSession, sessionCost, timingKey } from './sessions.ts';
 import { refusedCopy, sameSource } from '../module-kind.ts';
 import { FlowMotion } from './flow-motion.ts';
 import { FlowFullscreen } from './flow-fullscreen.ts';
@@ -1385,7 +1385,7 @@ export class Studio extends ModuleRouter {
   }
 
   private activeTorus(s: Session): boolean {
-    return s.ready && s.info.status === 'streaming' && s.info.kind === 'torus' && verifiedBuiltin(s);
+    return s.ready && s.info.status === 'streaming' && acceptsTorusControls(s);
   }
 
   private deviceReady(s: Session, ref: DeviceRef) {

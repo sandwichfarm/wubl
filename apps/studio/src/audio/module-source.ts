@@ -1,6 +1,6 @@
 import { findModule, type DevicePin, type DeviceRef, type Project } from '@wubl/engine';
 import { isNappletAddress, workerEligible as reviewedWorker, type DeviceHost, type DeviceMountOptions } from '@wubl/host';
-import { archivePermit, bindArchive, readArchivedBuiltin } from '@wubl/host/archive';
+import { archiveFrameOptions, archivePermit, bindArchive, readArchivedBuiltin } from '@wubl/host/archive';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { BUNDLED_WASM } from '../generated/wasm-devices.ts';
 import { builtinPin } from '../builtin-projection.ts';
@@ -97,23 +97,34 @@ function currentGrant(src: ModuleSource) {
 }
 
 type Admission = Pick<DeviceMountOptions, 'timeoutMs' | 'signal' | 'placement'>;
+type MountSource = ModuleSource & { legacyProof?: object };
+
+function mountIdentity(src: MountSource, archived: ReturnType<typeof archivePermit>,
+  callerTimed: boolean, legacyInteractivePin?: string) {
+  if (archived?.projection === 'iframe') return archiveFrameOptions(src, callerTimed);
+  const grant = archived ?? currentGrant(src);
+  if (src.protocol === 'flow') return { applicationPin: grant?.hash, interactive: grant?.interactive };
+  return {
+    legacyInteractivePin,
+    interactive: !!legacyInteractivePin,
+    ...(src.eventId && { eventId: src.eventId, legacyProof: publications.get(src) ?? src.legacyProof }),
+  };
+}
 
 /** Quarantine and playback admit the same source through the same independent built-in pin. */
-export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSource & { legacyProof?: object }, rate: number, admission: Admission) {
+export async function mountProcessor(host: DeviceHost, id: string, src: MountSource, rate: number, admission: Admission) {
   const { address, protocol = 'napplet', projection, hash, title, dTag } = src;
   const { signal, timeoutMs, placement } = admission;
   const archived = archivePermit(src);
-  const grant = archived ?? currentGrant(src);
   if (placement === 'worker' && (archived || !workerEligible({ kind: address, pin: pinOf(src) })))
     throw new Error('ineligible processor placement');
-  // Only the original Torus on a live track predates Studio-mediated motion requests.
+  // Only the exact bundled Napplet Torus can receive legacy interaction on a live track.
   const legacy = address === 'torus' && src.protocol === 'napplet' && timeoutMs === undefined
     ? await historicalDevice(address) : undefined;
   const legacyInteractivePin = legacy?.interactive && legacy.hash === hash && legacy.html === src.html ? legacy.hash : undefined;
   const options: DeviceMountOptions = {
-    title, hash, dTag, protocol, rate, signal, applicationPin: grant?.hash, legacyInteractivePin,
-    ...(protocol === 'napplet' && src.eventId && { eventId: src.eventId, legacyProof: publications.get(src) ?? src.legacyProof }),
-    interactive: protocol === 'flow' ? grant?.interactive : !!legacyInteractivePin,
+    title, hash, dTag, protocol, rate, signal,
+    ...mountIdentity(src, archived, timeoutMs !== undefined, legacyInteractivePin),
     placement: projection === 'wasm' ? undefined : placement,
     ...(timeoutMs === undefined ? {} : { timeoutMs, callerTimed: true }),
   };

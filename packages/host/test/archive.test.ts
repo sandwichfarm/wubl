@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { afterEach, expect, it, vi } from 'vitest';
-import { archivePermit, bindArchive, readArchivedBuiltin } from '../src/archive.ts';
+import { archiveFrameOptions, archivePermit, bindArchive, readArchivedBuiltin } from '../src/archive.ts';
 import type { DeviceHandle } from '../src/device-handle.ts';
+import { assertBinding } from '../src/device-registration.ts';
 import { compiledTempo, framePolicy, workerEligible } from '../src/flow-placement.ts';
 import { releases } from '../src/history-releases.ts';
 
@@ -33,12 +34,13 @@ it('coalesces simultaneous opens of the same immutable HTML and releases the pen
 });
 
 it('matches the independent pin inventories, presentation grants and measured uncompressed lengths', () => {
-  expect(releases).toHaveLength(205);
-  expect(new Set(releases.map(build => build.hash)).size).toBe(205);
-  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(31543595);
+  expect(releases).toHaveLength(255);
+  expect(new Set(releases.map(build => build.hash)).size).toBe(255);
+  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(39427366);
   const approvals = releases.map(r => [r.address, r.title, r.projection, r.hash, r.bytes, r.interactive, r.inventories]);
   expect(digest(JSON.stringify(approvals.slice(0, 155)))).toBe('c22ca2119e0cc9e4d576c9b22ff0839b47233270215a43aa6295f3fd2d539c94');
-  expect(digest(JSON.stringify(approvals.slice(155)))).toBe('acca3607d24b9de604295f17e5b0e4889642ffcb6bea87851036910c66f65d85');
+  expect(digest(JSON.stringify(approvals.slice(155, 205)))).toBe('acca3607d24b9de604295f17e5b0e4889642ffcb6bea87851036910c66f65d85');
+  expect(digest(JSON.stringify(approvals.slice(205)))).toBe('00cae99879033a5d903ffad6f2afca545e85add9a6962c166d740591e271e570');
   for (const [head, expected] of Object.entries(inventories)) {
     const records = releases.filter(r => r.inventories.includes(head));
     const pins = (projection: string) => Object.fromEntries(records.filter(r => r.projection === projection)
@@ -59,7 +61,48 @@ it('matches the 74a7b53c HTML registry without granting worker or Wasm privilege
   expect(digest(JSON.stringify(pins))).toBe('c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a');
 });
 
-it('keeps every historical pin outside the generated current dispatch, worker and scalar tempo policies', () => {
+const native = { ...acid, hash: '49db30dbf54f7095e58275ff0123f0dd93cb29f3e911075be0b3558b78ed3d67' };
+
+it('matches the 284ed64b native-only catalog sealed before the application trial', () => {
+  const prior = releases.filter(r => r.inventories.includes('284ed64b'));
+  expect(prior).toHaveLength(50);
+  expect(prior.every(r => r.projection === 'iframe' && r.native && !r.mediatedControls)).toBe(true);
+  expect(prior.filter(r => r.interactive).map(r => r.address)).toEqual(['torus']);
+  const entries = prior.map(r => [r.address, r.hash]).sort();
+  expect(digest(JSON.stringify(entries))).toBe('972693b0a8c3f6c6d36d2dfd8adad56dad8206433dbc84c6648ef5fe3baacfcb');
+});
+
+it('binds native playback only to the exact historical source and original privileges', async () => {
+  const source = await readArchivedBuiltin('acid', native);
+  const old = await readArchivedBuiltin('acid', acid);
+  const handleWithPermit = handle({ hash: native.hash });
+  bindArchive(source, handleWithPermit);
+  const options = { ...native, title: 'acid', applicationPin: native.hash, interactive: false, archiveSource: source };
+  expect(framePolicy(native.hash, options)).toEqual({ dispatch: 'guarded', native: true });
+  for (const change of [
+    { archiveSource: old }, { archiveSource: { ...source } }, { archiveSource: handleWithPermit },
+    { applicationPin: undefined }, { applicationPin: acid.hash }, { interactive: true }, { title: 'torus' },
+    { hash: acid.hash }, { dTag: 'signed' }, { eventId: '4'.repeat(64) }, { legacyProof: {} },
+    { legacyInteractivePin: native.hash }, { protocol: 'napplet' },
+  ] as const) {
+    expect(() => framePolicy(native.hash, { ...options, ...change })).toThrow(/archive/);
+  }
+  expect(() => framePolicy(acid.hash, options)).toThrow(/archive/);
+  expect(() => framePolicy(native.hash, { ...options, placement: 'worker' })).toThrow(/ineligible/);
+  expect(() => assertBinding(new Uint8Array(), options)).toThrow(/archive/);
+});
+
+it('confines the original native Torus interaction to live tracks', async () => {
+  const pin = { ...native, hash: '0f1868e12fa0e8798d10032a534bcc19d4b0ce794c6719771b61b2b9fa37a334' };
+  const torus = await readArchivedBuiltin('torus', pin);
+  const audition = { ...pin, title: 'torus', ...archiveFrameOptions(torus, true), callerTimed: true };
+  expect(audition.interactive).toBe(false);
+  expect(framePolicy(pin.hash, audition)).toEqual({ dispatch: 'guarded', native: true });
+  expect(() => framePolicy(pin.hash, { ...audition, interactive: true })).toThrow(/archive/);
+  expect(archiveFrameOptions(torus, false).interactive).toBe(true);
+});
+
+it('keeps bare historical pins outside the current dispatch, worker and compiled tempo registries', () => {
   for (const { hash, projection, title, interactive } of releases) {
     expect(workerEligible(hash)).toBe(false);
     if (projection === 'wasm') {
@@ -75,14 +118,22 @@ it('keeps every historical pin outside the generated current dispatch, worker an
 it('restores every exact archived HTML and Wasm artifact without a network fetch', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
-  for (const { address, projection, hash, bytes, interactive, title } of releases) {
+  for (const { address, projection, hash, bytes, interactive, title, inventories } of releases) {
     const pin = { protocol: 'flow', projection, hash } as const;
     const source = await readArchivedBuiltin(address, pin);
     const blob = source.projection === 'iframe' ? new TextEncoder().encode(source.html) : source.wasm;
     expect(blob.byteLength).toBe(bytes);
     expect(digest(blob)).toBe(hash);
     expect(source).toMatchObject({ address, title, ...pin });
-    expect(archivePermit(source)).toMatchObject({ address, projection, hash, interactive });
+    const permit = archivePermit(source)!;
+    expect(permit).toMatchObject({ address, projection, hash, interactive });
+    if (source.projection === 'iframe') {
+      const expected = inventories.includes('284ed64b');
+      const options = { ...pin, title, interactive, applicationPin: hash, archiveSource: source };
+      expect(framePolicy(hash, options)).toEqual({ dispatch: expected ? 'guarded' : undefined, native: expected });
+      expect(() => framePolicy(hash, { ...options, placement: 'worker' })).toThrow(/ineligible/);
+      expect(permit.mediatedControls).toBe(interactive && !expected);
+    }
     expect(archivePermit({ ...source })).toBeUndefined();
     expect(Object.isFrozen(source)).toBe(true);
     expect(Object.isFrozen(archivePermit(source))).toBe(true);

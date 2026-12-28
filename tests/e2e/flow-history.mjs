@@ -41,12 +41,20 @@ const effectWasm = [
   'ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9',
   'f1771111c3ca29e1bd1b9c4d542723b5aeee2cbd884488b20b674589647c5e1e',
 ].map(compiled);
-// The previous draft's actual File > Export > Song file output. Keep its three saved pins intact.
-const draft = readFileSync(new URL('./fixtures/draft-74a7b53c.wubl.json', import.meta.url));
-assert.equal(createHash('sha256').update(draft).digest('hex'), '3b9838b019e1915e62e5ee34998b88809ff7a740206cfedf79db13c5c83b444f');
-const saved = JSON.parse(draft);
-const savedPins = slots(saved).map(d => d.pin);
-const historical = [...brass, ...acid, ...effect, ...vocoder, ...acidWasm, ...effectWasm, ...savedPins];
+// Actual File > Export > Song file output. Keep the two sets of saved pins intact.
+const savedRacks = [
+  savedRack('draft-74a7b53c', '3b9838b019e1915e62e5ee34998b88809ff7a740206cfedf79db13c5c83b444f'),
+  savedRack('native-284ed64b', '40075878e1c0be76c3ad3f1c4043903f165b3aa36b39629df4349273726ff85d'),
+];
+const historical = [...brass, ...acid, ...effect, ...vocoder, ...acidWasm, ...effectWasm, ...savedRacks.flatMap(r => r.snapshot.pins)];
+
+function savedRack(file, expected) {
+  const buffer = readFileSync(new URL(`./fixtures/${file}.wubl.json`, import.meta.url));
+  assert.equal(createHash('sha256').update(buffer).digest('hex'), expected);
+  const song = JSON.parse(buffer);
+  const rack = slots(song);
+  return { buffer, snapshot: { ids: rack.map(d => d.id), pins: rack.map(d => d.pin), name: song.name } };
+}
 
 function slots(song) {
   const [a, b] = song.tracks;
@@ -150,9 +158,11 @@ export async function exerciseHistory(page) {
     [acid[0], compiledInsert, vocoder[1]],
     [acidWasm[0], effect[1], vocoder[2]],
   ];
-  await importSong(page, draft, saved.name);
-  const draftRack = { ids: slots(saved).map(d => d.id), pins: savedPins, name: saved.name };
-  const reports = [{ snapshot: draftRack, audio: await verifyHistory(page, draftRack) }];
+  const reports = [];
+  for (const { buffer, snapshot } of savedRacks) {
+    await importSong(page, buffer, snapshot.name);
+    reports.push({ snapshot, audio: await verifyHistory(page, snapshot) });
+  }
   for (const [index, pins] of routes.entries()) {
     const name = 'Archived rack ' + (index + 1);
     await open(page, song, name, pins);

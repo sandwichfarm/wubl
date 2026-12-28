@@ -9,7 +9,7 @@ import * as modules from '../src/modules.ts';
 import { packSong, unpackSong } from '../src/song-file.ts';
 import { SAMPLE_RATE } from '../src/audio/backend.ts';
 import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, workerEligible } from '../src/audio/module-source.ts';
-import { verifiedBuiltin } from '../src/audio/sessions.ts';
+import { acceptsTorusControls, verifiedBuiltin } from '../src/audio/sessions.ts';
 import { channel, instrument, playable, rig } from './simulated-studio.ts';
 
 const brass = [
@@ -18,6 +18,7 @@ const brass = [
   'f6f25ad6c048b430e5adc72e599b6a540e487311cff72775772feaaf29f85844',
   'e651792075277eac1aec7aca13f1b2a4a3d9546a93f23c408da6d48daa5f4219',
   '5d41a2484d97d188e510ba8ed1f7fd104d4687e91290bd5f57d33946d03633cd',
+  '4c61f06cf826b10ed1792e1326c1eb7ea076c0b4ad95cd3b7ebdf6ccf2e31364',
 ];
 const pin = (hash: string, projection: DevicePin['projection'] = 'iframe'): DevicePin => ({ protocol: 'flow', projection, hash });
 const ref = (kind: string, pin?: DevicePin): DeviceRef => ({ kind, pin, params: {}, id: 'song-' + kind });
@@ -131,7 +132,11 @@ it('requires an exact built-in identity with no implicit repair or relay fallbac
   expect(resolve).not.toHaveBeenCalled();
 });
 
-it('uses the same exact historical trust for quarantine and playback, bound to the returned handle', async () => {
+it.each([
+  { version: '7287ff31', torus, mediated: true },
+  { version: '74a7b53c', torus: pin('c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974'), mediated: true },
+  { version: '284ed64b', torus: pin('0f1868e12fa0e8798d10032a534bcc19d4b0ce794c6719771b61b2b9fa37a334'), mediated: false },
+])('restores the original Torus presentation and control support for $version', async ({ torus, mediated }) => {
   const device = ref('torus', torus);
   const { studio } = rig(playable(device));
   const actual = channel(device.id, torus.hash);
@@ -145,11 +150,14 @@ it('uses the same exact historical trust for quarantine and playback, bound to t
   actual.reply({ type: 'ready' });
   const session = studio.devices.get(device.id)!;
   expect(verifiedBuiltin(session)).toBe(true);
-  expect(attach).toHaveBeenCalledExactlyOnceWith(actual.handle);
+  expect(acceptsTorusControls(session)).toBe(mediated);
+  if (mediated) expect(attach).toHaveBeenCalledExactlyOnceWith(actual.handle);
+  else expect(attach).not.toHaveBeenCalled();
   expect(mounted).toHaveBeenCalledTimes(2);
   for (const [, bytes, options] of mounted.mock.calls) {
     expect(bytes).toBe(source.html);
-    expect(options).toMatchObject({ applicationPin: torus.hash, interactive: true, hash: torus.hash });
+    expect(options).toMatchObject({ applicationPin: torus.hash, interactive: mediated || !options.callerTimed, hash: torus.hash });
+    expect(archivePermit(options.archiveSource!)).toMatchObject({ hash: torus.hash, interactive: true });
     expect(options.legacyInteractivePin).toBeUndefined();
   }
   expect(verifiedBuiltin({ ...session, handle: { ...actual.handle } })).toBe(false);

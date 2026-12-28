@@ -214,6 +214,67 @@ const approved: readonly Release[] = [
   ['torus', 'torus', 'iframe', 'c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974', 5619095, true, ['74a7b53c'], ['8809172138f26f1061b804dff1fdefed1e67ce2934598a62188d4b3a20b143df', '570383d63de7a10a3da62dc40d53a74ae97a150efe360979f871b8bec93529f5', '3093fcb6f39296d9f010ab3db3c08f40bbdd8cb0ec906c7ce4ad5a2df9cce67c']],
 ];
 
-export const releases = Object.freeze(approved.map(([address, title, projection, hash, bytes, interactive, inventories, pieces]) =>
-  Object.freeze({ address, title, projection, hash, bytes, interactive,
-    inventories: Object.freeze(inventories), pieces: Object.freeze(pieces ?? [hash]) })));
+// This inventory requires the original native carrier and predates delegated motion and fullscreen.
+const nativeFrames: readonly Release[] = [
+  ['acid', 'acid', 'iframe', '49db30dbf54f7095e58275ff0123f0dd93cb29f3e911075be0b3558b78ed3d67', 35613, false, ['284ed64b']],
+  ['bow', 'bow', 'iframe', '13aa76a91051b590f1b3116e82fced007ab4929cf7d124075a699c1ff055c444', 100050, false, ['284ed64b']],
+  ['brass', 'brass', 'iframe', '4c61f06cf826b10ed1792e1326c1eb7ea076c0b4ad95cd3b7ebdf6ccf2e31364', 92528, false, ['284ed64b']],
+  ['breath', 'breath', 'iframe', 'af1d70dc4149860e89a8e10876afa0851b29152e95ca838cd99110c36d89fc44', 82382, false, ['284ed64b']],
+  ['drums', 'drums', 'iframe', '61757526edb2ded05830eec6cf7f3557a3d175771107236366fa0ab583e789df', 38964, false, ['284ed64b']],
+  ['dust', 'dust', 'iframe', 'a3e0fc713bce5ec0494805adff950e223af1194e9e831667f98e7fbcc27cd405', 32389, false, ['284ed64b']],
+  ['fx-comp', 'fx-comp', 'iframe', '113ec602936f16cb31605417798a56cedffc57f788b76f8d4f86becb18c26213', 35656, false, ['284ed64b']],
+  ['fx-convolve', 'fx-convolve', 'iframe', 'f36b65f7afd75469917de26d3d81d10bec969ddb9b2e6537f84c20ecfbe73419', 36547, false, ['284ed64b']],
+  ['fx-delay', 'fx-delay', 'iframe', 'f062ee52afb500022737e6a37da51eab6f8ece4d52dc4817b2c22f472c9ec426', 31166, false, ['284ed64b']],
+  ['fx-eq', 'fx-eq', 'iframe', 'cdafd8ec054eba4b7f27101e01b3ca0dfd1091f82afe4ead90670fa5eec3880a', 41843, false, ['284ed64b']],
+  ['fx-filter', 'fx-filter', 'iframe', 'e4762836521e9a08a178f84ed0dc6d8296bbe54b018aff4e7f3d5922bef93371', 31334, false, ['284ed64b']],
+  ['fx-imager', 'fx-imager', 'iframe', 'fd97a6b46a5fc85538dbec8de42844fb3748e9ecc02c534c4aac87a081430133', 32714, false, ['284ed64b']],
+  ['fx-limit', 'fx-limit', 'iframe', '74bf3795ee226ef81c69d1c1031d03f023219022f6f814dc588bf98c2254e279', 41082, false, ['284ed64b']],
+  ['fx-reverb', 'fx-reverb', 'iframe', '127b616cc2ba0a84a5d4c7287e477f7f93bcd42effd3690ded8a92cf211ca8b8', 31506, false, ['284ed64b']],
+  ['fx-saturate', 'fx-saturate', 'iframe', '111838c404316f48ba0bb0aceeffdd0a10f74d5413e9db0383e0ce99cf2d13f4', 35143, false, ['284ed64b']],
+  ['fx-squash', 'fx-squash', 'iframe', '3be9ad1e9a0f91c5fdb56b31402baa135c2e51d2d898f001adbe4e3f30bc3d49', 41111, false, ['284ed64b']],
+  ['fx-tape', 'fx-tape', 'iframe', '6a51c1b6651ef387ee9fb9fbaf1631ccba4c7fedfb6248800f8ce17db3a80143', 32027, false, ['284ed64b']],
+  ['fx-transient', 'fx-transient', 'iframe', 'd439bdabe4470fa75057015399386e6d3c4aaf96da3736dc77bf51a8b076d47b', 30654, false, ['284ed64b']],
+  ['gut', 'gut', 'iframe', 'c0c0036ccd322c398108234c337bce3d4900d63c3fd74ad49890ee6f1bee28bf', 94045, false, ['284ed64b']],
+  ['keys', 'keys', 'iframe', 'fed95f0109e8c658a60363c86c24fc0af56c9106576843a5fe2d86361a22d5c3', 33763, false, ['284ed64b']],
+  ['op1-amp', 'amp', 'iframe', '729b2e63b69bb0d1db4fd2360cb10e796ee3ae384d73fb208194279d1b3931fc', 37899, false, ['284ed64b']],
+  ['op1-cluster', 'cluster', 'iframe', '3c5f3ed9cf1b5df3a694f880be841186064bcf448b2bae9da7a5b39618371061', 38786, false, ['284ed64b']],
+  ['op1-cwo', 'cwo', 'iframe', 'fe39eb1e8aca701c2d601f773cc8ccaa05f2d5919b829c03186ba533cd2ff40f', 40333, false, ['284ed64b']],
+  ['op1-dbox', 'dbox', 'iframe', 'f40df69aac93ae4e1b2744f797f09309427257567fab3d1c39a70cd986d0f4bf', 41380, false, ['284ed64b']],
+  ['op1-delay', 'op-1 delay', 'iframe', '3c86be9bd9ec5427e1edbf67d5cbd9fa90fff90cdaefcca1b21a7fee79906de5', 35897, false, ['284ed64b']],
+  ['op1-digital', 'digital', 'iframe', '3a1807140d91bf41399f6af083f523dc7f4de226a48fe12dd7b2da9aaeda2f15', 39684, false, ['284ed64b']],
+  ['op1-dimension', 'dimension', 'iframe', '608c3b1b5b2fa09bb923287413efc1122f15db795e8340837e214537207def28', 41721, false, ['284ed64b']],
+  ['op1-dna', 'dna', 'iframe', '8eff690e6904ded01a67aa646297d5145a339be9c6c66fb4a501c069eae3cdd9', 40231, false, ['284ed64b']],
+  ['op1-drwave', 'dr wave', 'iframe', 'b770c9440a2bafd4b07db8ca4141174f2a6ad1a7d7d42d61735e075b8f2cdcc5', 40738, false, ['284ed64b']],
+  ['op1-dsynth', 'dsynth', 'iframe', '63657e185d63cdedd46eaa6da7b4cdfbbe6e05887310bc481f2616f7284679d6', 45803, false, ['284ed64b']],
+  ['op1-fazer', 'fazer', 'iframe', '57339f04b0413b038a26d4561845059c1b4686c29f77a768107e84b8b5f19a4d', 34794, false, ['284ed64b']],
+  ['op1-fm', 'fm', 'iframe', '96b4b7d10e9a3f7f182b7b00dc9b4cb5c356472d4ff085d7f5792f8edc825aee', 41095, false, ['284ed64b']],
+  ['op1-grid', 'grid', 'iframe', '57c04950b0253956cf1eeb302ebee600653966310e79404a48aa96dfb54567fb', 37597, false, ['284ed64b']],
+  ['op1-mother', 'mother', 'iframe', 'ffc5d22e264ea6275b6211a8b5ceed7d8e924b729c70ca8f38b1cb80364c7982', 39042, false, ['284ed64b']],
+  ['op1-nitro', 'nitro', 'iframe', 'c11ccf6ee74d9d07afeaff6165cde418795682fcf7521e1d7d38ec436de68d56', 40512, false, ['284ed64b']],
+  ['op1-phase', 'phase', 'iframe', 'ea74a066fa29c82141fe34214c50eab2130f925b7b40464a200f0fc1fe1ad552', 39111, false, ['284ed64b']],
+  ['op1-phone', 'phone', 'iframe', 'bb36449051fe52218078be29543330e454ebdf4bec36644ff910ff8893381258', 41312, false, ['284ed64b']],
+  ['op1-pulse', 'pulse', 'iframe', '0262a5a87747911feffa34c28269b6fa5b577086856c0ece70b0575d4cc87b1c', 40853, false, ['284ed64b']],
+  ['op1-punch', 'punch', 'iframe', '883bb42e40d0931e40cef63c0caa8bc20ef8458973483e8b4b4828beb0ca9c09', 38878, false, ['284ed64b']],
+  ['op1-spring', 'spring', 'iframe', 'f970c00f9ac03be6172f33a23153ef9532aca9fdac1cb1f65e5d4e51cd9a3e81', 36801, false, ['284ed64b']],
+  ['op1-string', 'string', 'iframe', '74fe1cce8fdc01b439d75dce4a6c74c3c4bebf5eb96cd9af438d41405b366388', 41074, false, ['284ed64b']],
+  ['op1-terminal', 'terminal', 'iframe', '874793c489a5444aabd4993c7a4ad6f7df2ffedbd741b55e464b84527e8b00ca', 37997, false, ['284ed64b']],
+  ['op1-vocoder', 'vocoder', 'iframe', '1ae60f633c751813067675b4dd69b1fc0916b52d1f9e6b31554a4b9ac3533801', 41824, false, ['284ed64b']],
+  ['op1-voltage', 'voltage', 'iframe', '1800f6e7d7afbd115a4841fd60bde417d3fa8a8cc8ee46cbdd881d003d7960c8', 40981, false, ['284ed64b']],
+  ['piano', 'piano', 'iframe', 'cf2281bdcf9027650bbb3da56557c54a295922b28b6e321d1f1844d4603bbd9a', 70861, false, ['284ed64b']],
+  ['poly', 'poly', 'iframe', '6634c32008232e5b9791b221c8e270c91f5a174fec031cd2cba524bcf50b662b', 41275, false, ['284ed64b']],
+  ['prism', 'prism', 'iframe', 'cbef18d393c085f6dbb6a8480741bc48b28213cb8f8687411d52b24d5c293eea', 118794, false, ['284ed64b']],
+  ['sampler', 'sampler', 'iframe', '7dbf4ca4d0a1a0e51823b5224d6bad2695eade83650c92dba010100996aec52c', 35490, false, ['284ed64b']],
+  ['skin', 'skin', 'iframe', '43497f0a0d956583dc8e9ba79f1089b95579b8d40e53b102f5b2d49c96312a34', 111028, false, ['284ed64b']],
+  ['torus', 'torus', 'iframe', '0f1868e12fa0e8798d10032a534bcc19d4b0ce794c6719771b61b2b9fa37a334', 5621463, true, ['284ed64b'], ['7b846278cd24ed55ca027a407346a3378505248c324a0dc19614c88238adc886', '570383d63de7a10a3da62dc40d53a74ae97a150efe360979f871b8bec93529f5', '90216a0afbc93a9043b00bd9851ba1ec20b123fadfcdbc67f851220c99f90029']],
+];
+
+function release([address, title, projection, hash, bytes, interactive, inventories, pieces]: Release, native: boolean) {
+  return Object.freeze({ address, title, projection, hash, bytes, interactive, native,
+    mediatedControls: interactive && !native,
+    inventories: Object.freeze(inventories), pieces: Object.freeze(pieces ?? [hash]) });
+}
+
+export const releases = Object.freeze([
+  ...approved.map(row => release(row, false)),
+  ...nativeFrames.map(row => release(row, true)),
+]);

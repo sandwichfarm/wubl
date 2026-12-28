@@ -120,6 +120,12 @@ export function verifiedBuiltin(s: Session): boolean {
     && (kind !== 'torus' || permit.interactive);
 }
 
+// Interactive presentation predates Studio-mediated motion and fullscreen.
+// Earlier documents cannot receive those controls, even after a valid mount.
+export function acceptsTorusControls(s: Session): boolean {
+  return s.info.kind === 'torus' && verifiedBuiltin(s) && archivePermit(s.handle)?.mediatedControls !== false;
+}
+
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
 export interface ChainJob {
   /** Mixer ring and graph coordinates at dispatch. */

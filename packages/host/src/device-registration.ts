@@ -13,6 +13,8 @@ export interface DeviceMountOptions extends LegacyIdentity {
   hash?: string;
   /** Independent, application-owned build pin. Never copy a manifest field here. */
   applicationPin?: string;
+  /** Original source with a host-issued permit. A digest alone cannot select an archive profile. */
+  archiveSource?: object;
   /** Chosen by the scheduler before launch, independently checked against the build registry. */
   placement?: 'frame' | 'worker';
   /** Historical bundled Torus used browser permissions directly. Playback only. */
@@ -95,6 +97,7 @@ export function message(error: unknown): string {
 export function assertBinding(source: string | Uint8Array, options: DeviceMountOptions) {
   const { protocol = 'napplet', hash, applicationPin, placement } = options;
   if (protocol !== 'napplet' && protocol !== 'flow') throw new Error('unsupported device protocol');
+  if (options.archiveSource !== undefined && typeof source !== 'string') throw new Error('archive frame required');
   if (protocol === 'flow' && !hash) throw new Error('FLOW requires a pinned device digest');
   if (protocol === 'napplet' && (typeof source !== 'string' || applicationPin !== undefined))
     throw new Error('invalid historical device binding');

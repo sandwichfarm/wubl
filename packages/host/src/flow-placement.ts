@@ -1,6 +1,7 @@
 import { REVIEWED_DISPATCH, REVIEWED_EFFECT } from './generated/device-policies.ts';
 import { REVIEWED_COMPILED } from './generated/compiled-policies.ts';
 import type { DeviceMountOptions } from './device-registration.ts';
+import { nativeArchiveFrame } from './archive.ts';
 
 export function compiledTempo(hash: string, applicationPin?: string): boolean {
   return applicationPin === hash && Object.values(REVIEWED_COMPILED).includes(hash);
@@ -13,9 +14,13 @@ export function workerEligible(hash: string): boolean {
     && applicationPin === digest && /^[a-f0-9]{64}$/.test(digest);
 }
 
-/** A restricted document gets the current host-owned interpreter. A reviewed
- * older document keeps its original packed profile and deferred dispatch. */
+/** A verified archive source keeps its own profile. All other frame policy
+ * comes from this build's dispatch registry or the restricted interpreter. */
 export function framePolicy(hash: string, options: DeviceMountOptions) {
+  if (options.archiveSource !== undefined) {
+    const native = nativeArchiveFrame(hash, options);
+    return { dispatch: native ? 'guarded' as const : undefined, native };
+  }
   const { applicationPin, placement } = options;
   const dispatch = applicationPin === hash && Object.hasOwn(REVIEWED_DISPATCH, hash)
     ? REVIEWED_DISPATCH[hash] : undefined;
