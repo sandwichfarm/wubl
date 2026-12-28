@@ -14,7 +14,7 @@ export async function wake(page) {
 }
 
 /** Separate profile, origin and static file allowlist for every browser and base path. */
-export async function visitStudio(browser, base, test, { cache = false } = {}) {
+export async function visitStudio(browser, base, test, { cache = false, initScript } = {}) {
   const host = await distribution(dist, base);
   const errors = [];
   try {
@@ -24,6 +24,7 @@ export async function visitStudio(browser, base, test, { cache = false } = {}) {
     try {
       await host.fence(context);
       await context.addInitScript(observeStudio, []);
+      if (initScript) await context.addInitScript(initScript);
       const page = await context.newPage();
       page.on('pageerror', e => errors.push(e.message));
       await page.goto(host.url);
