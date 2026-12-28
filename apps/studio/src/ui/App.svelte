@@ -89,6 +89,15 @@
 
   const L = $derived(store.layout);
   const centreActive = $derived(!(L.bottom.open && L.bottom.max));
+  const retainedView = $derived(store.playing && centreActive ? L.centre.view : null);
+  let mixer = $state.raw<ReturnType<typeof Mix>>();
+  let timeline = $state.raw<ReturnType<typeof Timeline>>();
+  // Capture pending scroll before the sidebar changes width. A child pre-effect
+  // runs after that change and forces layout of the outgoing editor.
+  $effect.pre(() => {
+    if (retainedView === 'mix') return () => mixer?.saveScroll();
+    if (retainedView === 'timeline') return () => timeline?.saveScroll();
+  });
   let visitedMix = $state(false), visitedTimeline = $state(false);
   $effect(() => {
     // Keep visited editors only during transport. Drop hidden DOM on stop.
@@ -503,10 +512,10 @@
   <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={centreSub}
     views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
     {#if visitedTimeline || (centreActive && L.centre.view === 'timeline')}
-      <Timeline {store} active={centreActive && L.centre.view === 'timeline'} />
+      <Timeline bind:this={timeline} {store} active={centreActive && L.centre.view === 'timeline'} />
     {/if}
     {#if visitedMix || (centreActive && L.centre.view === 'mix')}
-      <Mix {store} active={centreActive && L.centre.view === 'mix'} />
+      <Mix bind:this={mixer} {store} active={centreActive && L.centre.view === 'mix'} />
     {/if}
     {#if centreActive && L.centre.view === 'groove'}<Groove {store} />
     {:else if centreActive && L.centre.view === 'record'}<Record {store} />

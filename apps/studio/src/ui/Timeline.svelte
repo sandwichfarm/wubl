@@ -134,10 +134,9 @@
     sx = tl.scrollLeft;
     sy = tl.scrollTop;
   }
-  // Capture before the hidden attribute removes layout, even if a scroll frame is pending.
-  $effect.pre(() => {
-    if (!active && tl) source.timelineScroll = { left: tl.scrollLeft, top: tl.scrollTop };
-  });
+  export function saveScroll() {
+    if (tl) source.timelineScroll = { left: tl.scrollLeft, top: tl.scrollTop };
+  }
   $effect(() => {
     if (!active || !tl) return;
     const ro = new ResizeObserver(measure);

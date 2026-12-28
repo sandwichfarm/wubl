@@ -13,9 +13,9 @@
   const pointer = retainedPointer();
   let mix: HTMLDivElement | undefined = $state();
   let scrollLeft = 0, scrollTop = 0;
-  $effect.pre(() => {
-    if (!active && mix) { scrollLeft = mix.scrollLeft; scrollTop = mix.scrollTop; }
-  });
+  export function saveScroll() {
+    if (mix) { scrollLeft = mix.scrollLeft; scrollTop = mix.scrollTop; }
+  }
   $effect(() => {
     if (active && mix) { mix.scrollLeft = scrollLeft; mix.scrollTop = scrollTop; }
   });
