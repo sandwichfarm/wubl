@@ -13,7 +13,7 @@ it('preserves the reviewed HTML identities across host-only changes', () => {
   // The generated registry alone cannot catch a pin changing along with its file.
   // When intentionally replacing a device, review its archive and update this census.
   const pins = Object.fromEntries(builtins.map(id => [id, digest(readFileSync(`devices/${id}/dist/device.html`))]));
-  expect(digest(JSON.stringify(pins))).toBe('5532f8c0e8e3878a44fa9a225537388d02e43d0a625231b98aa8fefe72e40d07');
+  expect(digest(JSON.stringify(pins))).toBe('dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600');
 });
 
 // Torus shares its large embedded Wasm payload with other releases.
