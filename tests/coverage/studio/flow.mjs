@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { observeFlow, verifyGuest } from '../../e2e/fixtures/flow.mjs';
+import { installHostObserver, observeFlow, verifyGuest, verifyHostGuest } from '../../e2e/fixtures/flow.mjs';
 import { swap16 } from '../../e2e/fixtures/legacy-module.mjs';
 import { configure as tools, registration, run } from './monitor-bench.mjs';
 
@@ -46,6 +46,8 @@ async function checkPcm(page, source) {
     const instance = await page.locator('iframe[title="SWAP16 bench"]').getAttribute('data-instance');
     const counters = await verifyGuest(page, instance, 'legacy', driver);
     assert.deepEqual([counters.pulls, counters.results], [2, 2]);
+    const received = await verifyHostGuest(page, instance, 'legacy', driver);
+    assert.deepEqual(counters, { ...received, transfers: 2, detached: 2 });
   } finally {
     await driver.evaluate(effect => effect.close());
     await driver.dispose();
@@ -53,6 +55,7 @@ async function checkPcm(page, source) {
 }
 
 async function checkReplies(page) {
+  await installHostObserver(page);
   // Keep the original artifact, then exercise a guest that checks for INC before subscribing.
   await checkPcm(page, fixture(swap16));
   const guarded = swap16.replace('<script>', "<script>if ('inc' in window.napplet && Object.prototype.hasOwnProperty.call(window.napplet, 'inc'))");

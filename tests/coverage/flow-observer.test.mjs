@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { observeFlow, prepareReplyHold } from '../e2e/fixtures/flow.mjs';
+import { installHostObserver, observeFlow, prepareReplyHold, verifyGuest, verifyHostGuest } from '../e2e/fixtures/flow.mjs';
 
 function frame(script) {
   const sent = [];
@@ -157,4 +157,33 @@ test('neither historical wire can stand in for a standalone session', () => {
   assert.equal(counts.pulls, 0);
   assert.equal(counts.transfers, 0);
   assert.deepEqual([...counts.other], ['flow.opened', 'flow.signal', 'flow.pull', 'flow.pull.result', 'inc.opened', 'inc.emit']);
+});
+
+test('the host observer leaves a real channel untouched on a scripted handoff', async t => {
+  const { port1, port2 } = new MessageChannel();
+  t.after(() => { port1.close(); port2.close(); });
+  const window = new EventTarget();
+  const element = { contentWindow: port2 };
+  const document = { querySelectorAll: () => [element] };
+  await installHostObserver({ evaluate: script => runInNewContext(script, { window, document, MessagePort }) });
+  const message = new MessageEvent('message', {
+    data: { type: 'napplet.hello' }, origin: 'null', source: port2, ports: [port1],
+  });
+  assert.equal(message.isTrusted, false);
+  window.dispatchEvent(message);
+  assert.equal(window.__hostFlowCounts(element), undefined);
+  assert.equal(port1.postMessage, MessagePort.prototype.postMessage);
+  const delivery = once(port2, 'message');
+  port1.postMessage('still open');
+  assert.deepEqual(await delivery, ['still open']);
+});
+
+test('both witnesses refuse a same-origin grant before inspecting the guest', async () => {
+  const sandbox = 'allow-scripts allow-same-origin';
+  const page = { locator: () => ({ getAttribute: name => name === 'sandbox' ? sandbox : null }) };
+  for (const verify of [verifyHostGuest, verifyGuest]) {
+    await assert.rejects(verify(page, 'untrusted', 'legacy'), {
+      code: 'ERR_ASSERTION', actual: sandbox, expected: 'allow-scripts',
+    });
+  }
 });
