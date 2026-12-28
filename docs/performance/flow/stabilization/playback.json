@@ -1,0 +1,49 @@
+{
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "freeze": "2026-12-28T22:44:28Z",
+  "started": "2026-12-28T22:44:28Z",
+  "ended": "2026-12-28T22:44:42Z",
+  "command": "WUBL_ENGINES=chromium,firefox,webkit node tests/e2e/flow-processor-playback.mjs",
+  "exit": 1,
+  "logSha256": "664fb8db5ea8e9a390cdee0b3983e7b6d9ad421dd175f467cf120abb8643434a",
+  "attemptsPerEngine": 1,
+  "complete": "Count of unmasked intervals with all 64 processors accepted, all 32 tracks posted by the interval start and a nonzero master sample.",
+  "engines": [
+    {
+      "engine": "chromium",
+      "version": "159.0.8154.6",
+      "result": "passed",
+      "capture": {
+        "complete": 94,
+        "intact": true,
+        "frames": 96000,
+        "finite": true,
+        "missingFrames": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    },
+    {
+      "engine": "firefox",
+      "result": "failed",
+      "capture": null,
+      "reason": "The audio stream was interrupted by a missing block."
+    },
+    {
+      "engine": "webkit",
+      "version": "27.2",
+      "result": "passed",
+      "capture": {
+        "complete": 96,
+        "intact": true,
+        "frames": 96000,
+        "finite": true,
+        "missingFrames": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    }
+  ]
+}

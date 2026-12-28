@@ -1,0 +1,26 @@
+{
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "command": "node apps/desktop/archive.mjs --manifest --unpacked",
+  "exit": 0,
+  "wrapper": "Missing fresh manifest.json",
+  "rawStart": "2026-12-28T22:50:36.009+00:00",
+  "rawEnd": "2026-12-28T22:50:36.183+00:00",
+  "filesystem": "HFS+",
+  "creationAndModificationUTC": "2026-12-28T22:50:36.000Z",
+  "recordedBeforeCommandMs": 9,
+  "manifestSha256": "08eaba1f475b485851ce9e3b4dab306f2b2540669944acda6692bb0d025de3b9",
+  "archiveSha256": "16ff779f0119c3c94d6dad07d9c809d80482a2d2ed4e78870afea3ef5769d305",
+  "archiveBytes": 143189819,
+  "studio": "2505dbe3a2625a14b8e3d80d0b88a8f76f42aee4f99a5133cbb7b5d07fc326a5",
+  "helpers": {
+    "helper": "6b272d72fbf19b9b6c868a71364fe5aa01c889a6fde90aa5c362da35c04a879c",
+    "relay": "108a8d3d26f7ce202559d08635ea4022bacf4f5176432071d3cdc6d58fcd1e42",
+    "verifier": "c1971146526fe4a3320788dfbbf5e16d491073feaf797499cf27c0750cfbb666"
+  },
+  "smokeSha256": "e90535f603ee3a03c4d86a6da18443b13fbf0d8af371d307b5555744bc802418",
+  "webSmokeSha256": "e2ea5532817f308cd7128ef2dc67b240014d8f077a0ce9318d810e2aedfece33",
+  "wavSha256": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+  "wavBytes": 6329848,
+  "exactReconstruction": true,
+  "verification": "Read-only byte comparison. The strict timestamp observation remains failed."
+}

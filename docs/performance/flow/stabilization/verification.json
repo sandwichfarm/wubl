@@ -1,0 +1,1634 @@
+{
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "parent": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "draftStart": "f272cd52a5ecdd3dbab35a4b447241e315fdf693",
+  "flowPin": "09d139f5f88992b489c5cd81d57917817d850266",
+  "standaloneDraft": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+  "nativeBuild": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+  "llvm": {
+    "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+    "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+    "rust": {
+      "inventoryFiles": 129,
+      "native": [
+        9659,
+        9659
+      ],
+      "wasm": [
+        8197,
+        8234
+      ],
+      "distinct": [
+        10438,
+        10438
+      ],
+      "added": [
+        785,
+        785
+      ],
+      "archiveSha256": "27e222d696d84f9dc8bcb52fc1057ae1ca15bc580d7bc62a4147bc162815d665",
+      "wasmCombined": [
+        8234,
+        8234
+      ],
+      "addedWasm": [
+        764,
+        764
+      ],
+      "hits": {
+        "66:13": 1,
+        "138:9": 1
+      },
+      "fifo": [
+        138,
+        138
+      ]
+    },
+    "flowGuests": {
+      "inventoryFiles": 11,
+      "native": [
+        1064,
+        1064
+      ],
+      "wasm": [
+        1064,
+        1064
+      ],
+      "distinct": [
+        1064,
+        1064
+      ],
+      "added": [
+        1064,
+        1064
+      ],
+      "archiveSha256": "dc2237691b57b910faf3a7fd6be8f7e7cb840fa320fb7496ad546166d58b9431"
+    }
+  },
+  "flowCoverage": {
+    "lines": 4455,
+    "covered": 4455,
+    "missed": 0,
+    "unmapped": 0
+  },
+  "checks": [
+    {
+      "name": "56573596-build-native",
+      "start": "2026-12-28T21:15:02Z",
+      "end": "2026-12-28T21:17:50Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "5cad547574c2faa4a50115a4ab857061d90f59b2df388eda25f340fd0147feb8"
+    },
+    {
+      "name": "56573596-mixer-check",
+      "start": "2026-12-28T21:17:50Z",
+      "end": "2026-12-28T21:17:57Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "aaf8fa790e90766053b48e4a91d81d64fb757d67f16aba04755ae9f3126c25fc"
+    },
+    {
+      "name": "56573596-audio-clippy",
+      "start": "2026-12-28T21:17:58Z",
+      "end": "2026-12-28T21:18:03Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "f881fecfe43f67a629513d5f30a930137569954d285840647fef8c223a107975"
+    },
+    {
+      "name": "56573596-audio-fmt",
+      "start": "2026-12-28T21:17:58Z",
+      "end": "2026-12-28T21:17:58Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "56573596-audio-test",
+      "start": "2026-12-28T21:18:03Z",
+      "end": "2026-12-28T21:18:10Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "0ef35dd2b0ab8d49be885be50278e5e22da8de3b44eb370d56d4915ef44749f1"
+    },
+    {
+      "name": "56573596-social-clippy",
+      "start": "2026-12-28T21:18:11Z",
+      "end": "2026-12-28T21:18:52Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "beb71227e029662eead19777cc56df1c261a34f0111ba125a538bcf485532c20"
+    },
+    {
+      "name": "56573596-social-fmt",
+      "start": "2026-12-28T21:18:11Z",
+      "end": "2026-12-28T21:18:11Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "56573596-social-test",
+      "start": "2026-12-28T21:18:52Z",
+      "end": "2026-12-28T21:19:48Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "a93572a04f5c741ff4dda3251d29d55299d30c396b029d2ee49bbad2f6721774"
+    },
+    {
+      "name": "56573596-desktop-ipc",
+      "start": "2026-12-28T21:19:48Z",
+      "end": "2026-12-28T21:20:00Z",
+      "head": "565735967dc71b4293bc5fdffcf093ba3363e9c8",
+      "exit": 0,
+      "sha256": "5530f556546fa62e1771898607b6784d0c1333378cbee26fcd3dbc8b3738b93b"
+    },
+    {
+      "name": "flow-63d4701f-clippy",
+      "start": "2026-12-28T21:19:16Z",
+      "end": "2026-12-28T21:19:21Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "dafb5bbcd81fde834e0a3e97d330168b8c0e5bf601d5a170ce7037e2aad68779"
+    },
+    {
+      "name": "flow-63d4701f-fmt",
+      "start": "2026-12-28T21:19:16Z",
+      "end": "2026-12-28T21:19:16Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "flow-63d4701f-rust",
+      "start": "2026-12-28T21:19:21Z",
+      "end": "2026-12-28T21:19:30Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "d3668d71827b102c88a128c1f3c9ec929250be4be48175ef76e5a04ce0a9551c"
+    },
+    {
+      "name": "flow-63d4701f-rust-doc",
+      "start": "2026-12-28T21:19:30Z",
+      "end": "2026-12-28T21:19:31Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "187d5f22ab249d9d2ab96f85950a0db4541ddd993217257b661018b987719eea"
+    },
+    {
+      "name": "flow-63d4701f-build",
+      "start": "2026-12-28T21:19:31Z",
+      "end": "2026-12-28T21:19:46Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "28ad5460628c45d802a57ed004af586907c2183572aa1d5b7bd6003cc2e593c1"
+    },
+    {
+      "name": "flow-63d4701f-validate",
+      "start": "2026-12-28T21:19:46Z",
+      "end": "2026-12-28T21:19:48Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "94cff5370dfde57f2a1c9773e2da66bc626fe66b2fa8b8eeb5f097bd7660621b"
+    },
+    {
+      "name": "flow-63d4701f-pack",
+      "start": "2026-12-28T21:19:48Z",
+      "end": "2026-12-28T21:19:50Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "d4d16476c0cba750340551e2186f67bb85228f8e28c56686200a711a04e28153"
+    },
+    {
+      "name": "flow-63d4701f-test",
+      "start": "2026-12-28T21:19:50Z",
+      "end": "2026-12-28T21:19:51Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "ef2171f93a935164f11323e096b199ced1cd554ed37032b0e58a5f140ca43689"
+    },
+    {
+      "name": "flow-63d4701f-browser",
+      "start": "2026-12-28T21:25:14Z",
+      "end": "2026-12-28T21:26:16Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "0181e4a5feecd7ae63bd0d7c1cf97be6b16a3138f174f17aad54d82ef1bcd84f"
+    },
+    {
+      "name": "flow-63d4701f-webkit",
+      "start": "2026-12-28T21:26:16Z",
+      "end": "2026-12-28T21:26:17Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "848541baeab1e5595398011ed985c8c446e04698534a40afff25be743fce1c1c"
+    },
+    {
+      "name": "flow-63d4701f-docs-build",
+      "start": "2026-12-28T21:26:17Z",
+      "end": "2026-12-28T21:26:25Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "45662aa5a2203da2eea1093430d37de517daaff3cd3abc05d2c9dd4a20642cf2"
+    },
+    {
+      "name": "flow-63d4701f-webkit-native",
+      "start": "2026-12-28T21:26:17Z",
+      "end": "2026-12-28T21:26:17Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 1,
+      "sha256": "e8825e3dfb18365ebcf2c00a84da443862db1ce3c31cb47398e11a725da32b6c"
+    },
+    {
+      "name": "flow-63d4701f-docs-test",
+      "start": "2026-12-28T21:26:25Z",
+      "end": "2026-12-28T21:26:52Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "97a05f651260269912f66ca76197b36dae68e729ebe0915e14ef9c88cfaff5e9"
+    },
+    {
+      "name": "flow-63d4701f-coverage",
+      "start": "2026-12-28T21:26:52Z",
+      "end": "2026-12-28T21:28:37Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "ea36ff2d3b224d79bc58534b8842412e6d76450bfe7dc65ac03c6fecac633ddf"
+    },
+    {
+      "name": "flow-63d4701f-diff",
+      "start": "2026-12-28T21:28:37Z",
+      "end": "2026-12-28T21:28:37Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "flow-63d4701f-linux-native",
+      "start": "2026-12-28T21:43:25Z",
+      "end": "2026-12-28T21:44:10Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 1,
+      "sha256": "16e7893c9c920dbb11040e8336eb286c30e0fd3b6259bbf630b3603caadff1de"
+    },
+    {
+      "name": "flow-63d4701f-linux-mesa",
+      "start": "2026-12-28T21:45:15Z",
+      "end": "2026-12-28T21:45:16Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "4dfefdb0d0f6704154698bb2c35a75b105e7e749324b1e1e680b69e62430a7f5"
+    },
+    {
+      "name": "6d30474b-slop",
+      "start": "2026-12-28T22:01:20Z",
+      "end": "2026-12-28T22:01:41Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "39ff12176f01202669520a5894d688b16be9b8977fcf6870aea4b86a30806a85"
+    },
+    {
+      "name": "6d30474b-slop-tests",
+      "start": "2026-12-28T22:01:41Z",
+      "end": "2026-12-28T22:01:42Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "96b5aca41f9d4d9ead6d303255af17e5d157e260eeaf9ef2352c2ffd7feb38a3"
+    },
+    {
+      "name": "6d30474b-coverage-tests",
+      "start": "2026-12-28T22:01:42Z",
+      "end": "2026-12-28T22:01:43Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "af23dd2d803988acd306567e4b598e4d51d7b78f02ff9bd5b63e94756b29ba44"
+    },
+    {
+      "name": "6d30474b-sweep-tests",
+      "start": "2026-12-28T22:01:43Z",
+      "end": "2026-12-28T22:01:43Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "bccf3009b495eb95a5643a99ced34a27adb367a6b5df77a21fe9bd5a7b6e860c"
+    },
+    {
+      "name": "6d30474b-rust",
+      "start": "2026-12-28T22:01:44Z",
+      "end": "2026-12-28T22:01:46Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "a2a5e629e1bb154c3c3814c113cc9d230a36a4c967265212d4f9eacaa285eeb1"
+    },
+    {
+      "name": "6d30474b-check",
+      "start": "2026-12-28T22:01:46Z",
+      "end": "2026-12-28T22:03:19Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "a999beca42cb6e44be9bcd1ef23a0167928df17285c90441e26e37a62fe7640a"
+    },
+    {
+      "name": "6d30474b-tooling",
+      "start": "2026-12-28T22:03:19Z",
+      "end": "2026-12-28T22:03:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "576ca669eb2a8f70fd141c87134b77fe21b5d1a9f7709158498ecd634cfddb2b"
+    },
+    {
+      "name": "6d30474b-flow",
+      "start": "2026-12-28T22:03:52Z",
+      "end": "2026-12-28T22:04:09Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "ab63e24fb47a32eb3a37cbc4c29a423458b8b7c57cc39ee73bdabb15d5ac6e87"
+    },
+    {
+      "name": "6d30474b-nostr",
+      "start": "2026-12-28T22:04:09Z",
+      "end": "2026-12-28T22:04:15Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "fabe94e65ade2225e52e00b9e323bfc9166077757119326d4ebb3b50ec6c7b98"
+    },
+    {
+      "name": "6d30474b-ledger",
+      "start": "2026-12-28T22:04:15Z",
+      "end": "2026-12-28T22:04:16Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "427afbc627a62adbe8176a070a2bff5c867c8b3d22007483a9ab17fc4c369215"
+    },
+    {
+      "name": "6d30474b-ledger-replay",
+      "start": "2026-12-28T22:04:16Z",
+      "end": "2026-12-28T22:04:16Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "66a8841aec2988922d453b18ce7bb9b17e85216ac62d47a23e48cb2063b2abc3"
+    },
+    {
+      "name": "6d30474b-build-site",
+      "start": "2026-12-28T22:04:17Z",
+      "end": "2026-12-28T22:04:25Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e51a7c43109b4feccd061873be6ab72289ecd5839e64db67748306368d65e4aa"
+    },
+    {
+      "name": "6d30474b-diff-check",
+      "start": "2026-12-28T22:04:17Z",
+      "end": "2026-12-28T22:04:17Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "6d30474b-inventory-pcm",
+      "start": "2026-12-28T22:04:17Z",
+      "end": "2026-12-28T22:04:17Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "a5e9e519696a3fedab9c9de541b0f39bc5fb06d87ae4fda97bac3846408b0766"
+    },
+    {
+      "name": "6d30474b-site",
+      "start": "2026-12-28T22:04:25Z",
+      "end": "2026-12-28T22:04:43Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "185833cbfca1b0b0d48d5ab69d3b9a85ff90ac1b8a8355c3c9ce8564fabe7f86"
+    },
+    {
+      "name": "6d30474b-package",
+      "start": "2026-12-28T22:04:43Z",
+      "end": "2026-12-28T22:04:45Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "3efe869cf1881695f90f714ce346bf889fb4162fbc7ab72691c08f8b5a0b67c3"
+    },
+    {
+      "name": "6d30474b-archive",
+      "start": "2026-12-28T22:04:45Z",
+      "end": "2026-12-28T22:04:55Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "60cb1e69e5cb2a1cf9bc65c1fbd3a1b1c9193d30e989dfbcd59a00c3fda926d7"
+    },
+    {
+      "name": "6d30474b-identity-original",
+      "start": "2026-12-28T22:04:55Z",
+      "end": "2026-12-28T22:04:55Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "b7bec9428f27b32bcca2a3716e37663ccb50e785e8c1aec1746cca34212f207f"
+    },
+    {
+      "name": "6d30474b-identity",
+      "start": "2026-12-28T22:04:55Z",
+      "end": "2026-12-28T22:04:55Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "1dcc28d71368d4cfc6dce2ad0aa0e72be4af23a43f9e20fa1d3558939c156d6b"
+    },
+    {
+      "name": "6d30474b-integrated-full",
+      "start": "2026-12-28T22:04:56Z",
+      "end": "2026-12-28T22:08:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "1b9de1341f94589f09c1942eea836f0725504db37aff49c115631d9d95bd6846"
+    },
+    {
+      "name": "6d30474b-integrated-scopes",
+      "start": "2026-12-28T22:04:56Z",
+      "end": "2026-12-28T22:04:56Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "c43c8f340e829cfea8c874d8c53106fc2c29eae89e96f28d4665feb496e7f879"
+    },
+    {
+      "name": "6d30474b-integrated-guests",
+      "start": "2026-12-28T22:08:52Z",
+      "end": "2026-12-28T22:09:04Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "6b55320b009d2b01d3d04b1977decec74d3f4de2f2040b85dfd6aae37e98de25"
+    },
+    {
+      "name": "6d30474b-integrated-standalone-files",
+      "start": "2026-12-28T22:09:04Z",
+      "end": "2026-12-28T22:09:04Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "6d30474b-identity-pre-coverage-original",
+      "start": "2026-12-28T22:09:10Z",
+      "end": "2026-12-28T22:09:10Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "b7bec9428f27b32bcca2a3716e37663ccb50e785e8c1aec1746cca34212f207f"
+    },
+    {
+      "name": "6d30474b-identity-pre-coverage",
+      "start": "2026-12-28T22:09:10Z",
+      "end": "2026-12-28T22:09:10Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "1dcc28d71368d4cfc6dce2ad0aa0e72be4af23a43f9e20fa1d3558939c156d6b"
+    },
+    {
+      "name": "6d30474b-identity-post-coverage-original",
+      "start": "2026-12-28T22:43:52Z",
+      "end": "2026-12-28T22:43:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "b7bec9428f27b32bcca2a3716e37663ccb50e785e8c1aec1746cca34212f207f"
+    },
+    {
+      "name": "6d30474b-identity-post-coverage",
+      "start": "2026-12-28T22:43:52Z",
+      "end": "2026-12-28T22:43:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "1dcc28d71368d4cfc6dce2ad0aa0e72be4af23a43f9e20fa1d3558939c156d6b"
+    },
+    {
+      "name": "6d30474b-release-playback",
+      "start": "2026-12-28T22:44:28Z",
+      "end": "2026-12-28T22:44:42Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 1,
+      "sha256": "664fb8db5ea8e9a390cdee0b3983e7b6d9ad421dd175f467cf120abb8643434a"
+    },
+    {
+      "name": "6d30474b-platform-run",
+      "start": "2026-12-28T22:44:42Z",
+      "end": "2026-12-28T22:53:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 1,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "6d30474b-platform-report",
+      "start": "2026-12-28T22:53:52Z",
+      "end": "2026-12-28T22:53:52Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "6d30474b-torus",
+      "start": "2026-12-28T22:53:52Z",
+      "end": "2026-12-28T22:54:12Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "918b02a6b8783fcc99918239a44eb65764fa7aaea03fa2da16a07e2fbafb1bc6"
+    },
+    {
+      "name": "6d30474b-interactions",
+      "start": "2026-12-28T22:54:12Z",
+      "end": "2026-12-28T22:54:30Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e977ca3c15d99213697aaa76735e647fa5512d93d692a765e2b6f46b0a4295a8"
+    },
+    {
+      "name": "6d30474b-performance",
+      "start": "2026-12-28T22:54:30Z",
+      "end": "2026-12-28T22:54:33Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "b1334a98668457c271bd16030def5cff1a20a4afc8acad1ee928d6979a103086"
+    },
+    {
+      "name": "6d30474b-nostr-browser",
+      "start": "2026-12-28T22:54:33Z",
+      "end": "2026-12-28T22:54:34Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "6f8bf0193aa8260e999f1fea9ba6238ca040e07a0457b22a0f9e7c241e1be57a"
+    },
+    {
+      "name": "6d30474b-archive-inventory",
+      "start": "2026-12-28T22:54:34Z",
+      "end": "2026-12-28T22:54:34Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "7e6e31780d589de15d499089196773d7364a3570228ec9f816b209f8c94e9cb5"
+    },
+    {
+      "name": "6d30474b-probes-candidate",
+      "start": "2026-12-28T22:54:34Z",
+      "end": "2026-12-28T22:54:51Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "e42e53f46ff69f64a4b6b7ff75659b469ed39f2e42930eecf42c33bd1e77d1e3"
+    },
+    {
+      "name": "6d30474b-probes",
+      "start": "2026-12-28T22:54:51Z",
+      "end": "2026-12-28T22:55:08Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "6a91061a248144b7b054831d3ca4f1addde6f62699d043fb4191e27fe6861e0f"
+    },
+    {
+      "name": "6d30474b-torus-authority",
+      "start": "2026-12-28T22:55:08Z",
+      "end": "2026-12-28T22:55:15Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "8c2f62d4b201704e31701024009aa9600b05aa8192faa9782cfd9a52f09d1bb6"
+    },
+    {
+      "name": "6d30474b-identity-post-functional",
+      "start": "2026-12-28T22:55:15Z",
+      "end": "2026-12-28T22:55:16Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "1dcc28d71368d4cfc6dce2ad0aa0e72be4af23a43f9e20fa1d3558939c156d6b"
+    },
+    {
+      "name": "6d30474b-identity-post-functional-original",
+      "start": "2026-12-28T22:55:16Z",
+      "end": "2026-12-28T22:55:16Z",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "exit": 0,
+      "sha256": "b7bec9428f27b32bcca2a3716e37663ccb50e785e8c1aec1746cca34212f207f"
+    },
+    {
+      "name": "8aaf1b2d-dsp",
+      "start": "2026-12-28T21:44:24Z",
+      "end": "2026-12-28T21:44:24Z",
+      "head": "8aaf1b2dd15dd02de7dbfe7fa8738aebc5fdf5cf",
+      "exit": 1,
+      "sha256": "6b319e75e9c15f6c44388711301c46338b120c28c8aadf9cfcca061feac1210d"
+    },
+    {
+      "name": "8aaf1b2d-inventory-pcm",
+      "start": "2026-12-28T21:45:31Z",
+      "end": "2026-12-28T21:45:31Z",
+      "head": "8aaf1b2dd15dd02de7dbfe7fa8738aebc5fdf5cf",
+      "exit": 0,
+      "sha256": "8b8231255594d3983138dde56ff72e8888a1b01be7ee886c74df99ba618c655a"
+    },
+    {
+      "name": "processor-guard-cleanup-tests",
+      "start": "2026-12-28T21:35:51Z",
+      "end": "2026-12-28T21:35:51Z",
+      "head": "37bf5331b2be4d3d2eb0be5b7edc807f10667e10",
+      "exit": 0,
+      "sha256": "b7f1379ae9e0816a1cfd14484336e0d47420efa1d1448d87ddb0263faf1ee308"
+    },
+    {
+      "name": "processor-verified-branch",
+      "start": "2026-12-28T21:35:51Z",
+      "end": "2026-12-28T21:36:02Z",
+      "head": "37bf5331b2be4d3d2eb0be5b7edc807f10667e10",
+      "exit": 0,
+      "sha256": "6155029114f12ff4f085969d2c632959cb3389bbfa09ac71a2ff6b37937a96a5"
+    },
+    {
+      "name": "processor-merged-live-all",
+      "start": "2026-12-28T21:38:59Z",
+      "end": "2026-12-28T21:39:12Z",
+      "head": "37bf5331b2be4d3d2eb0be5b7edc807f10667e10",
+      "exit": 1,
+      "sha256": "7b48d373670f6f275622484480ae1b317c7cf9c2f152f8812cd7b0ad1557d76f"
+    },
+    {
+      "name": "ff-bare-control",
+      "start": "2026-12-28T21:34:13Z",
+      "end": "2026-12-28T21:34:19Z",
+      "head": "37bf5331b2be4d3d2eb0be5b7edc807f10667e10",
+      "exit": 1,
+      "sha256": "f82109844bc57076af5b4af35d66a0d6dac18f171af121331563bd84bea70ce7"
+    },
+    {
+      "name": "linux-flow-blank-probe",
+      "start": "2026-12-28T21:44:23Z",
+      "end": "2026-12-28T21:44:25Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 1,
+      "sha256": "656aef7697d327f5e993f45eaabface527d1ca9937248817a2cdccd7a7279b61"
+    },
+    {
+      "name": "linux-flow-blank-os",
+      "start": "2026-12-28T21:45:13Z",
+      "end": "2026-12-28T21:45:15Z",
+      "head": "63d4701f0d08a2c117fcbe3367020edff6300a9f",
+      "exit": 0,
+      "sha256": "b7cdf366f056ce677262a97d7d8447cba7e78c2ba9695f9db499b99757f9217b"
+    }
+  ],
+  "nonzero": [
+    "flow-63d4701f-webkit-native",
+    "flow-63d4701f-linux-native",
+    "6d30474b-release-playback",
+    "6d30474b-platform-run",
+    "8aaf1b2d-dsp",
+    "processor-merged-live-all",
+    "ff-bare-control",
+    "linux-flow-blank-probe"
+  ],
+  "packagedMac": {
+    "web": "2505dbe3a2625a14b8e3d80d0b88a8f76f42aee4f99a5133cbb7b5d07fc326a5",
+    "node": "v26.14.0",
+    "arch": "arm64",
+    "platform": "darwin",
+    "mac": {
+      "digest": "2505dbe3a2625a14b8e3d80d0b88a8f76f42aee4f99a5133cbb7b5d07fc326a5",
+      "executable": "6b958422b3719f0c8410dd940a921e82305fca5c0c3f753b98e321c5e66692fb",
+      "binaries": {
+        "helper": "6b272d72fbf19b9b6c868a71364fe5aa01c889a6fde90aa5c362da35c04a879c",
+        "relay": "108a8d3d26f7ce202559d08635ea4022bacf4f5176432071d3cdc6d58fcd1e42",
+        "verifier": "c1971146526fe4a3320788dfbbf5e16d491073feaf797499cf27c0750cfbb666"
+      },
+      "archive": "16ff779f0119c3c94d6dad07d9c809d80482a2d2ed4e78870afea3ef5769d305"
+    }
+  },
+  "nativeSha256": {
+    "wubl-audio": "6b272d72fbf19b9b6c868a71364fe5aa01c889a6fde90aa5c362da35c04a879c",
+    "wubl-relay": "108a8d3d26f7ce202559d08635ea4022bacf4f5176432071d3cdc6d58fcd1e42",
+    "wubl-verify": "c1971146526fe4a3320788dfbbf5e16d491073feaf797499cf27c0750cfbb666"
+  },
+  "parity": {
+    "verdict": "PASS",
+    "purpose": "per-stage PCM parity only",
+    "node": "v26.14.0",
+    "reference": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+    "integrated": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+    "FLOW": "09d139f5f88992b489c5cd81d57917817d850266",
+    "referenceBundle": "a69fa433b986461187f2391c46d6da407734ad0800490b6bd678f7fbaef8a1c2",
+    "candidateBundle": "f2082c726ccb2b3cb3381ecf02b6b883ba65db72732dd3b5d4660728e50b3757",
+    "control": "fcd98741c5df84f87b2d731f6ce1e75e40e7a782",
+    "reviewed": "745ddfb12439c62931dbca5a68c392c8df88687e",
+    "inputs": [
+      [
+        "devices/fx-comp/src/device.ts",
+        "a6090c2b939551986769ba221dc2e8a1316b08954cd71b3af2df175688142dca"
+      ],
+      [
+        "devices/fx-delay/src/device.ts",
+        "aa10f90fad78fcb1b2405368538bc23036a314937fdde5826510090bff630cb2"
+      ],
+      [
+        "devices/fx-reverb/src/device.ts",
+        "70303024a90ff977545c02a3680426714edef3626158d441cf967cc9d85f8279"
+      ],
+      [
+        "devices/fx-tape/src/device.ts",
+        "4c87b37776fd2909ed2eb7358630deffc8e0037bf4a1a0fec6fb954f6b687cf3"
+      ],
+      [
+        "devices/keys/src/device.ts",
+        "85d4c48b504f336620e9cd94aa9be4f4b87734e3fc2026922e49c1aca16a97b1"
+      ],
+      [
+        "devices/op1-vocoder/src/device.ts",
+        "f8e31ee4731028fb911041e77424aa59971d81f999d15cee45e20c57ff094ab4"
+      ]
+    ],
+    "rate": 48000,
+    "frames": 512,
+    "blocks": 64,
+    "spec": [
+      {
+        "id": "keys",
+        "note": 60
+      },
+      {
+        "id": "op1-vocoder",
+        "note": 53,
+        "side": "keys",
+        "param": [
+          "mix",
+          99
+        ]
+      },
+      {
+        "id": "fx-reverb",
+        "main": "keys",
+        "param": [
+          "mix",
+          48
+        ]
+      },
+      {
+        "id": "fx-comp",
+        "main": "keys",
+        "last": true,
+        "param": [
+          "thresh",
+          -27
+        ]
+      },
+      {
+        "id": "fx-delay",
+        "main": "fx-comp",
+        "last": true,
+        "param": [
+          "time",
+          1
+        ]
+      },
+      {
+        "id": "fx-tape",
+        "main": "op1-vocoder",
+        "last": true
+      }
+    ],
+    "devices": [
+      {
+        "path": "devices/keys/src/device.ts",
+        "sha256": "85d4c48b504f336620e9cd94aa9be4f4b87734e3fc2026922e49c1aca16a97b1"
+      },
+      {
+        "path": "devices/op1-vocoder/src/device.ts",
+        "sha256": "f8e31ee4731028fb911041e77424aa59971d81f999d15cee45e20c57ff094ab4"
+      },
+      {
+        "path": "devices/fx-reverb/src/device.ts",
+        "sha256": "70303024a90ff977545c02a3680426714edef3626158d441cf967cc9d85f8279"
+      },
+      {
+        "path": "devices/fx-comp/src/device.ts",
+        "sha256": "a6090c2b939551986769ba221dc2e8a1316b08954cd71b3af2df175688142dca"
+      },
+      {
+        "path": "devices/fx-delay/src/device.ts",
+        "sha256": "aa10f90fad78fcb1b2405368538bc23036a314937fdde5826510090bff630cb2"
+      },
+      {
+        "path": "devices/fx-tape/src/device.ts",
+        "sha256": "4c87b37776fd2909ed2eb7358630deffc8e0037bf4a1a0fec6fb954f6b687cf3"
+      }
+    ],
+    "runs": [
+      {
+        "offline": false,
+        "comparedBlocks": 384,
+        "scalar": 315,
+        "detached": 192,
+        "retained": 64,
+        "sidechain": 64,
+        "stages": [
+          {
+            "id": "keys",
+            "nonzeroBlocks": 64,
+            "b": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958",
+            "k": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958"
+          },
+          {
+            "id": "op1-vocoder",
+            "nonzeroBlocks": 49,
+            "b": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b",
+            "k": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b"
+          },
+          {
+            "id": "fx-reverb",
+            "nonzeroBlocks": 64,
+            "b": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de",
+            "k": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de"
+          },
+          {
+            "id": "fx-comp",
+            "nonzeroBlocks": 64,
+            "b": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199",
+            "k": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199"
+          },
+          {
+            "id": "fx-delay",
+            "nonzeroBlocks": 64,
+            "b": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb",
+            "k": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb"
+          },
+          {
+            "id": "fx-tape",
+            "nonzeroBlocks": 64,
+            "b": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de",
+            "k": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de"
+          }
+        ]
+      },
+      {
+        "offline": true,
+        "comparedBlocks": 384,
+        "scalar": 0,
+        "detached": 192,
+        "retained": 64,
+        "sidechain": 64,
+        "stages": [
+          {
+            "id": "keys",
+            "nonzeroBlocks": 64,
+            "b": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958",
+            "k": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958"
+          },
+          {
+            "id": "op1-vocoder",
+            "nonzeroBlocks": 49,
+            "b": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b",
+            "k": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b"
+          },
+          {
+            "id": "fx-reverb",
+            "nonzeroBlocks": 64,
+            "b": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de",
+            "k": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de"
+          },
+          {
+            "id": "fx-comp",
+            "nonzeroBlocks": 64,
+            "b": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199",
+            "k": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199"
+          },
+          {
+            "id": "fx-delay",
+            "nonzeroBlocks": 64,
+            "b": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb",
+            "k": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb"
+          },
+          {
+            "id": "fx-tape",
+            "nonzeroBlocks": 64,
+            "b": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de",
+            "k": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de"
+          }
+        ]
+      }
+    ]
+  },
+  "functional": {
+    "failures": [
+      "macos-manifest"
+    ],
+    "reference": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+    "engines": "chromium,firefox,webkit",
+    "checks": [
+      {
+        "name": "build",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.669+00:00",
+        "end": "2026-12-28T22:44:42.674+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "make-iso",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.674+00:00",
+        "end": "2026-12-28T22:44:42.679+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "persistence",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.679+00:00",
+        "end": "2026-12-28T22:44:42.684+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "flow-live",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.684+00:00",
+        "end": "2026-12-28T22:44:42.690+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "wubl-flash",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.690+00:00",
+        "end": "2026-12-28T22:44:42.695+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "session",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.695+00:00",
+        "end": "2026-12-28T22:44:42.700+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "test-report",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.701+00:00",
+        "end": "2026-12-28T22:44:42.706+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "screen",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.707+00:00",
+        "end": "2026-12-28T22:44:42.713+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "9995-wubl",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.713+00:00",
+        "end": "2026-12-28T22:44:42.719+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "wubl",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.719+00:00",
+        "end": "2026-12-28T22:44:42.725+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "automount",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.725+00:00",
+        "end": "2026-12-28T22:44:42.731+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "live-coverage",
+        "group": "live",
+        "start": "2026-12-28T22:44:42.731+00:00",
+        "end": "2026-12-28T22:44:48.841+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "892e15dbdabc340eee2d9e91ebbd967087bafefa4ca9c974aa86db34ca36f752"
+      },
+      {
+        "name": "wire-unit",
+        "group": "observer",
+        "start": "2026-12-28T22:44:48.842+00:00",
+        "end": "2026-12-28T22:44:48.933+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "1f98799cf4b961d4c7187b54ab41b19d9c503bde3e811bce6d4958a309b9e76f"
+      },
+      {
+        "name": "workbench-inc",
+        "group": "observer",
+        "start": "2026-12-28T22:44:48.933+00:00",
+        "end": "2026-12-28T22:45:02.323+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "starter-chromium",
+        "group": "starter",
+        "start": "2026-12-28T22:45:02.324+00:00",
+        "end": "2026-12-28T22:45:09.232+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "687a6aac53b0aa9bbf8aebe562a6628d307f331dea52fb7760605662b1b93ec5"
+      },
+      {
+        "name": "starter-firefox",
+        "group": "starter",
+        "start": "2026-12-28T22:45:09.232+00:00",
+        "end": "2026-12-28T22:45:18.165+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "79b14d3676447e88a74f54571fa68965d42ffdc8cd82d22dca4e5a583b11421c"
+      },
+      {
+        "name": "starter-webkit",
+        "group": "starter",
+        "start": "2026-12-28T22:45:18.165+00:00",
+        "end": "2026-12-28T22:45:24.943+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "c11c16238f7f3d33bd124014a72b5ce276e74374567bf8719f34a1d499623e06"
+      },
+      {
+        "name": "flow-host",
+        "group": "core",
+        "start": "2026-12-28T22:45:24.944+00:00",
+        "end": "2026-12-28T22:45:39.111+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "d7550043cef1a23a582ba2806d1a789056baacf87890b3c362f2d5b03083d152"
+      },
+      {
+        "name": "flow-history",
+        "group": "core",
+        "start": "2026-12-28T22:45:39.111+00:00",
+        "end": "2026-12-28T22:46:06.175+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "d604d21f07bbb24a608f2fcfeef0f526309192099fa749822545de7499d543d5"
+      },
+      {
+        "name": "flow-legacy-signed",
+        "group": "core",
+        "start": "2026-12-28T22:46:06.175+00:00",
+        "end": "2026-12-28T22:46:33.668+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "5401ea4a05e64742cfd742d31ce3165247f128fcc7fc2649df0b002136ed5086"
+      },
+      {
+        "name": "flow-studio",
+        "group": "core",
+        "start": "2026-12-28T22:46:33.669+00:00",
+        "end": "2026-12-28T22:47:13.067+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "b5a2be28e269b2d06b429f4d05c05e50fa75dad97d68b4f5609384b434cba8f5"
+      },
+      {
+        "name": "flow-authoring",
+        "group": "core",
+        "start": "2026-12-28T22:47:13.067+00:00",
+        "end": "2026-12-28T22:47:33.810+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "9e1a138e8c5c69714eb09b79305ef40a86c7b4360646df41647e89dcc6c5c2cf"
+      },
+      {
+        "name": "song-file-address",
+        "group": "core",
+        "start": "2026-12-28T22:47:33.810+00:00",
+        "end": "2026-12-28T22:48:21.100+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "514b90665e817d72c52251268e51e65d32b1a879d52cc24902d2e34c11393470"
+      },
+      {
+        "name": "client",
+        "group": "web",
+        "start": "2026-12-28T22:48:21.100+00:00",
+        "end": "2026-12-28T22:48:58.170+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "991027a4b8d38c4bfaa6f721bcb1e5e9f026fd465ecb3377688535c31a014482"
+      },
+      {
+        "name": "journey-unit",
+        "group": "web",
+        "start": "2026-12-28T22:48:58.171+00:00",
+        "end": "2026-12-28T22:48:58.269+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "57acf710867c7ae84ac239ea868b7623f555dd7d81acb3f7426d790b5be26fe6"
+      },
+      {
+        "name": "worker-start",
+        "group": "web",
+        "start": "2026-12-28T22:48:58.270+00:00",
+        "end": "2026-12-28T22:49:12.121+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "a0162906c396d86d1dba427d501e14655e72292b8015988fd540a0351ab00182"
+      },
+      {
+        "name": "flow-processor",
+        "group": "web",
+        "start": "2026-12-28T22:49:12.121+00:00",
+        "end": "2026-12-28T22:49:22.848+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "6155029114f12ff4f085969d2c632959cb3389bbfa09ac71a2ff6b37937a96a5"
+      },
+      {
+        "name": "flow-studio-freeze-sender",
+        "group": "web",
+        "start": "2026-12-28T22:49:22.848+00:00",
+        "end": "2026-12-28T22:49:24.329+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "5f6c944fddbec6bf1c0a3f0f98e4fef3f42c68107c92b7a3f3c4658db93b8ade"
+      },
+      {
+        "name": "flow-acid",
+        "group": "web",
+        "start": "2026-12-28T22:49:24.329+00:00",
+        "end": "2026-12-28T22:49:29.492+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "31daec2e93a031faaf8898ea060c6fbc44cad17c13294c2088dd18f936911f51"
+      },
+      {
+        "name": "flow-studio-samples",
+        "group": "web",
+        "start": "2026-12-28T22:49:29.493+00:00",
+        "end": "2026-12-28T22:49:40.542+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "4c192ac5f1840351a30021c790c9c0c4dc7672f2283dc859f1f94149f5976d70"
+      },
+      {
+        "name": "headroom",
+        "group": "web",
+        "start": "2026-12-28T22:49:40.543+00:00",
+        "end": "2026-12-28T22:49:49.320+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "starter-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:49:49.320+00:00",
+        "end": "2026-12-28T22:49:59.942+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "5f09049ae146c20857d6dff24bb42185e8d1855f21e974116c5c502919d77d21"
+      },
+      {
+        "name": "legacy-signed-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:49:59.943+00:00",
+        "end": "2026-12-28T22:50:01.547+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "45d202d98a3b809117085303c89291217609ecc1ff0654cd2025cec45e92a55e"
+      },
+      {
+        "name": "audio-web",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:01.547+00:00",
+        "end": "2026-12-28T22:50:06.950+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "132f10906f4ab3960c2e09619c826579cf9185ca2dce88678853a65a58d3ab19",
+        "receiptSha256": "e2ea5532817f308cd7128ef2dc67b240014d8f077a0ce9318d810e2aedfece33"
+      },
+      {
+        "name": "audio-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:06.950+00:00",
+        "end": "2026-12-28T22:50:17.515+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "39907c2b41bbcbd4023131cfd0f2b3101d72f57ec5bc7a29f0f5b0ced3ac2c3a",
+        "receiptSha256": "e90535f603ee3a03c4d86a6da18443b13fbf0d8af371d307b5555744bc802418"
+      },
+      {
+        "name": "same-wav",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:17.515+00:00",
+        "end": "2026-12-28T22:50:17.556+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "5ab0dcda46f0552fc55fafb62e443fc63116d3b2a36771fa6900c8bf204747b6"
+      },
+      {
+        "name": "devices-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:17.556+00:00",
+        "end": "2026-12-28T22:50:21.756+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "27ad54895bb13648952d2dab1afbc0f6741b48d4466ad33fa792c46087addb0c"
+      },
+      {
+        "name": "flow-smoke-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:21.756+00:00",
+        "end": "2026-12-28T22:50:28.384+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "c7a249346a493a76b559be4b203950d8eba6e1c6e79ceea7563ae600fb9d82ab"
+      },
+      {
+        "name": "flow-history-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:28.384+00:00",
+        "end": "2026-12-28T22:50:33.015+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "receiptSha256": "2f54957d9395aaf175dcad82a10b575e01e3eeb1b880376195b2509291123160"
+      },
+      {
+        "name": "verification-smoke-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:33.016+00:00",
+        "end": "2026-12-28T22:50:33.945+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "relay-smoke-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:33.946+00:00",
+        "end": "2026-12-28T22:50:36.009+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "af6acda572a2c7c904a4378da89115acbd5f9cab2f843b8ea974e6a287d2d838"
+      },
+      {
+        "name": "macos-manifest",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:36.009+00:00",
+        "end": "2026-12-28T22:50:36.183+00:00",
+        "exit": 0,
+        "passed": false,
+        "sha256": "74dcf87fa297c7e7f27d42f69ebf7f7cebd392cded4e3ab08b3b3b0e88a20f19",
+        "receiptFailure": "Missing fresh manifest.json"
+      },
+      {
+        "name": "headroom-macos",
+        "group": "desktop",
+        "start": "2026-12-28T22:50:36.183+00:00",
+        "end": "2026-12-28T22:50:45.429+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "web-modules",
+        "group": "extended",
+        "start": "2026-12-28T22:50:45.429+00:00",
+        "end": "2026-12-28T22:51:20.152+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "63d12afd5f151f00ee5eb7117346943ed60c633d8a2cc70164c69290f93949f0"
+      },
+      {
+        "name": "web-flow-clis",
+        "group": "extended",
+        "start": "2026-12-28T22:51:20.152+00:00",
+        "end": "2026-12-28T22:51:25.133+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "golden",
+        "group": "parity",
+        "start": "2026-12-28T22:51:25.133+00:00",
+        "end": "2026-12-28T22:51:25.516+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "97fbba3a4ce75dc4113eda306a147f6fbca90eb9d2419fda0084f1fb73b28d10"
+      },
+      {
+        "name": "seeded",
+        "group": "parity",
+        "start": "2026-12-28T22:51:25.516+00:00",
+        "end": "2026-12-28T22:51:26.365+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "33e793ec8ec306152e0d6ec6f7641b09022e46c78a9ac767d7e8ef48aa346960"
+      },
+      {
+        "name": "device-rows",
+        "group": "parity",
+        "start": "2026-12-28T22:51:26.365+00:00",
+        "end": "2026-12-28T22:51:32.094+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "5a61933f4e7eb85be1dcb6b889f940e2a8f1102789249560a9f0adbbcf1251f3"
+      },
+      {
+        "name": "bindings",
+        "group": "parity",
+        "start": "2026-12-28T22:51:32.094+00:00",
+        "end": "2026-12-28T22:51:32.203+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "9e103ec5bc88284270b8827fec5509878a7dd4cc110efcbb0b2b67af15b46aff"
+      },
+      {
+        "name": "editor-actions",
+        "group": "parity",
+        "start": "2026-12-28T22:51:32.203+00:00",
+        "end": "2026-12-28T22:52:58.576+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "90489c0697766d399256ed3c2092d7e801179f12d297e6e98aed51c5f86fda36"
+      },
+      {
+        "name": "upgrade-chromium",
+        "group": "parity",
+        "start": "2026-12-28T22:52:58.576+00:00",
+        "end": "2026-12-28T22:53:32.863+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "d31610dbf72df81307f8d887412c32af60877d27afcddf064ae089eb2d252647"
+      },
+      {
+        "name": "upgrade-firefox",
+        "group": "parity",
+        "start": "2026-12-28T22:53:32.863+00:00",
+        "end": "2026-12-28T22:53:52.221+00:00",
+        "exit": 0,
+        "passed": true,
+        "sha256": "654012a91beae3b875aa53e65689e903a20f9c11ab0150189ddea55ac69b5954"
+      }
+    ]
+  },
+  "corroboration": {
+    "archive": {
+      "before": "f272cd52a5ecdd3dbab35a4b447241e315fdf693",
+      "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+      "prior": 255,
+      "history": 256,
+      "parts": 263,
+      "bytes": 45049774,
+      "physical": 11665221,
+      "unchanged": 49,
+      "changed": [
+        "torus"
+      ],
+      "confirmedPriorTorus": "eeb0a111ae49f8f29b7a7d3f111d0abae00f91879540fe5b2362e234092f01a1",
+      "torus": "9d1c1af7fccdfe18e5341089431ed6fe4c07b73cd935425b38d4ab37de3b4605",
+      "inventory": "c35dd6fe8da97f6a5d35717ff3a7309deb07e2f6a9d03567be717a52be4232ce",
+      "interactive": 6,
+      "mediated": 5
+    },
+    "liveScriptTests": {
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "browserHistory": [
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "base": "/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "base": "/app/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "base": "/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "base": "/app/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "base": "/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "base": "/app/",
+        "trials": 6,
+        "projects": 9,
+        "offlineRequests": 0
+      }
+    ],
+    "signedDocuments": {
+      "sessions": 16,
+      "archives": 4
+    },
+    "browserRoutes": [
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "base": "/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "base": "/app/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "base": "/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "base": "/app/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "base": "/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "base": "/app/",
+        "verified": [
+          "iframe → iframe",
+          "iframe → wasm",
+          "wasm → wasm",
+          "wasm → iframe"
+        ],
+        "recordedFrames": 12000,
+        "offlineRequests": 0
+      }
+    ],
+    "desktopRoutes": [
+      {
+        "route": [
+          "iframe",
+          "iframe"
+        ],
+        "callbacks": 40,
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        }
+      },
+      {
+        "route": [
+          "iframe",
+          "wasm"
+        ],
+        "callbacks": 40,
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        }
+      },
+      {
+        "route": [
+          "wasm",
+          "wasm"
+        ],
+        "callbacks": 40,
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        }
+      },
+      {
+        "route": [
+          "wasm",
+          "iframe"
+        ],
+        "callbacks": 40,
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        }
+      }
+    ],
+    "deviceParity": {
+      "devices": 50,
+      "cases": 150,
+      "framesPerTransport": 1286400,
+      "pullsPerTransport": 2400,
+      "packetsPerTransport": 2883,
+      "reportsPerTransport": 33,
+      "transfers": {
+        "legacy": 0,
+        "flow": 1600
+      },
+      "pcmDigest": "0a84eb30e7045ce3e6f7b24e4ed0ff47feb336105d48572f59b60c2b64dfcd2b",
+      "controlDigest": "5f6fd744efb316e75047cf80274aff5f1480e381b51d77972617bd612d4b408e"
+    },
+    "editorParity": [
+      {
+        "label": "web",
+        "checkpoints": 540,
+        "exercised": 306
+      },
+      {
+        "label": "desktop",
+        "checkpoints": 539,
+        "exercised": 300
+      }
+    ]
+  }
+}

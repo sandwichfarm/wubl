@@ -1,0 +1,1030 @@
+{
+  "auditSha256": "70a2704af7f844e1c0f334269faf6c766cd4fe1c015ee42d45e54dac1eea3b45",
+  "registered": "2026-12-28T21:57:40.589Z",
+  "verified": "2026-12-28T22:01:14.960Z",
+  "base": "f272cd52a5ecdd3dbab35a4b447241e315fdf693",
+  "parent": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "tree": "32e9a4f433b3bc9534aa7d80875e1a36b09b21b1",
+  "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+  "toolchain": {
+    "node": "v26.14.0",
+    "v8": "14.6.202.34-node.58"
+  },
+  "jobs": {
+    "prepare": {
+      "status": 0,
+      "log": "c7283a28dae7d1f1be5b1e90d5edc41dc536f42f98c7e5037711b400ccb806d1",
+      "start": "2026-12-28T21:57:39Z",
+      "end": "2026-12-28T21:57:40Z"
+    },
+    "browser": {
+      "status": 0,
+      "log": "bbea186d4757de3567197b463f151637406a044032ab80abcfda29c3d975e7d8",
+      "start": "2026-12-28T21:57:41Z",
+      "end": "2026-12-28T21:58:47Z"
+    },
+    "guest": {
+      "status": 0,
+      "log": "46203384f56f44b5143926ae0377e6a5c61bfc3b86fae7c3ca61aed3f702c8c7",
+      "start": "2026-12-28T21:58:53Z",
+      "end": "2026-12-28T22:00:38Z"
+    },
+    "units": {
+      "status": 0,
+      "log": "b9bbcb94970c9918625742615df3ffaa8f04ef679ea2d9910360ba79add75946",
+      "start": "2026-12-28T22:00:42Z",
+      "end": "2026-12-28T22:01:02Z"
+    }
+  },
+  "lines": {
+    "covered": 160,
+    "total": 160
+  },
+  "unmapped": [],
+  "failures": [],
+  "files": {
+    "apps/studio/src/audio/studio.ts": {
+      "sha256": "e47035bd01644748051488493b30536cb024b0188a968e5188fb6bdfde7dcf58",
+      "covered": 9,
+      "total": 9,
+      "executable": [
+        694,
+        695,
+        696,
+        703,
+        704,
+        710,
+        1432,
+        1433,
+        1575
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        31,
+        691,
+        692,
+        693,
+        697,
+        698,
+        1574
+      ],
+      "expressions": [],
+      "counters": {
+        "694": {
+          "unit": 279
+        },
+        "695": {
+          "unit": 237
+        },
+        "696": {
+          "unit": 237
+        },
+        "703": {
+          "unit": 279
+        },
+        "704": {
+          "unit": 279
+        },
+        "710": {
+          "unit": 28
+        },
+        "1432": {
+          "unit": 1300
+        },
+        "1433": {
+          "unit": 26
+        },
+        "1575": {
+          "unit": 206
+        }
+      },
+      "runners": [
+        "unit"
+      ]
+    },
+    "apps/studio/src/audio/surface-edits.ts": {
+      "sha256": "945905cc4f3ce4cae801e0909c2cbbe6a9428f38541774666e8fb641d9d4dcda",
+      "covered": 21,
+      "total": 21,
+      "executable": [
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        30,
+        31,
+        32,
+        33,
+        35,
+        36,
+        37,
+        38,
+        39,
+        63,
+        66
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        2,
+        3,
+        4,
+        5,
+        7,
+        11,
+        12,
+        13,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        34,
+        40,
+        41,
+        42
+      ],
+      "expressions": [],
+      "counters": {
+        "14": {
+          "unit": 12
+        },
+        "15": {
+          "unit": 12
+        },
+        "16": {
+          "unit": 12
+        },
+        "17": {
+          "unit": 12
+        },
+        "18": {
+          "unit": 1
+        },
+        "19": {
+          "unit": 10
+        },
+        "20": {
+          "unit": 6
+        },
+        "21": {
+          "unit": 6
+        },
+        "22": {
+          "unit": 5
+        },
+        "23": {
+          "unit": 2
+        },
+        "30": {
+          "unit": 26
+        },
+        "31": {
+          "unit": 26
+        },
+        "32": {
+          "unit": 6
+        },
+        "33": {
+          "unit": 6
+        },
+        "35": {
+          "unit": 20
+        },
+        "36": {
+          "unit": 8
+        },
+        "37": {
+          "unit": 12
+        },
+        "38": {
+          "unit": 12
+        },
+        "39": {
+          "unit": 4
+        },
+        "63": {
+          "unit": 23
+        },
+        "66": {
+          "unit": 5
+        }
+      },
+      "runners": [
+        "unit"
+      ]
+    },
+    "apps/studio/src/audio/torus-controls.ts": {
+      "sha256": "bb62de58a95af1f2f48b618613d45a1c37034be14f0a95f95dabe86f99ca7f54",
+      "covered": 2,
+      "total": 2,
+      "executable": [
+        23,
+        27
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        21,
+        22,
+        24,
+        25
+      ],
+      "expressions": [],
+      "counters": {
+        "23": {
+          "unit": 483
+        },
+        "27": {
+          "unit": 466
+        }
+      },
+      "runners": [
+        "unit"
+      ]
+    },
+    "apps/studio/src/ui/App.svelte": {
+      "sha256": "a416e08a0805aca06ec4696736d2938434618178e305ad420beaa3bab19cbd34",
+      "covered": 4,
+      "total": 4,
+      "executable": [
+        93,
+        535,
+        536,
+        543
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        20,
+        686
+      ],
+      "expressions": [],
+      "counters": {
+        "93": {
+          "browser": 69
+        },
+        "535": {
+          "browser": 17
+        },
+        "536": {
+          "browser": 39
+        },
+        "543": {
+          "browser": 1
+        }
+      },
+      "runners": [
+        "browser"
+      ]
+    },
+    "apps/studio/src/ui/Mix.svelte": {
+      "sha256": "a1c64f52af82478189358cce2ce8931e7e37e283be616d0e3fa9f99290dda8af",
+      "covered": 60,
+      "total": 60,
+      "executable": [
+        61,
+        87,
+        88,
+        89,
+        91,
+        92,
+        93,
+        176,
+        177,
+        178,
+        179,
+        182,
+        183,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        247,
+        248,
+        251,
+        252,
+        253,
+        254,
+        255,
+        256,
+        258,
+        259,
+        261,
+        263,
+        264,
+        266,
+        268,
+        269,
+        274,
+        278,
+        281,
+        285,
+        286,
+        287,
+        288,
+        289,
+        290,
+        291,
+        292,
+        306,
+        307,
+        309,
+        310,
+        314,
+        317,
+        345,
+        346,
+        361,
+        365,
+        368,
+        394
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        7,
+        85,
+        86,
+        90,
+        94,
+        95,
+        173,
+        174,
+        175,
+        180,
+        181,
+        245,
+        246,
+        249,
+        250,
+        257,
+        260,
+        262,
+        265,
+        267,
+        270,
+        271,
+        272,
+        273,
+        275,
+        293
+      ],
+      "expressions": [
+        {
+          "line": 91,
+          "runner": "browser",
+          "id": "40",
+          "index": 1,
+          "count": 20
+        },
+        {
+          "line": 92,
+          "runner": "browser",
+          "id": "42",
+          "index": 1,
+          "count": 20
+        },
+        {
+          "line": 93,
+          "runner": "browser",
+          "id": "43",
+          "index": 1,
+          "count": 20
+        }
+      ],
+      "counters": {
+        "61": {
+          "browser": 24
+        },
+        "87": {
+          "browser": 12
+        },
+        "88": {
+          "browser": 20
+        },
+        "89": {
+          "browser": 20
+        },
+        "91": {
+          "browser": 20
+        },
+        "92": {
+          "browser": 20
+        },
+        "93": {
+          "browser": 20
+        },
+        "176": {
+          "browser": 5
+        },
+        "177": {
+          "browser": 5
+        },
+        "178": {
+          "browser": 5
+        },
+        "179": {
+          "browser": 5
+        },
+        "182": {
+          "browser": 11
+        },
+        "183": {
+          "browser": 11
+        },
+        "184": {
+          "browser": 3
+        },
+        "185": {
+          "browser": 3
+        },
+        "186": {
+          "browser": 3
+        },
+        "187": {
+          "browser": 3
+        },
+        "188": {
+          "browser": 3
+        },
+        "189": {
+          "browser": 1
+        },
+        "190": {
+          "browser": 1
+        },
+        "191": {
+          "browser": 1
+        },
+        "247": {
+          "browser": 9
+        },
+        "248": {
+          "browser": 15
+        },
+        "251": {
+          "browser": 5
+        },
+        "252": {
+          "browser": 14
+        },
+        "253": {
+          "browser": 14
+        },
+        "254": {
+          "browser": 14
+        },
+        "255": {
+          "browser": 14
+        },
+        "256": {
+          "browser": 14
+        },
+        "258": {
+          "browser": 2
+        },
+        "259": {
+          "browser": 14
+        },
+        "261": {
+          "browser": 14
+        },
+        "263": {
+          "browser": 2
+        },
+        "264": {
+          "browser": 14
+        },
+        "266": {
+          "browser": 14
+        },
+        "268": {
+          "browser": 2
+        },
+        "269": {
+          "browser": 14
+        },
+        "274": {
+          "browser": 18
+        },
+        "278": {
+          "browser": 12
+        },
+        "281": {
+          "browser": 67
+        },
+        "285": {
+          "browser": 12
+        },
+        "286": {
+          "browser": 11
+        },
+        "287": {
+          "browser": 11
+        },
+        "288": {
+          "browser": 11
+        },
+        "289": {
+          "browser": 11
+        },
+        "290": {
+          "browser": 2
+        },
+        "291": {
+          "browser": 2
+        },
+        "292": {
+          "browser": 11
+        },
+        "306": {
+          "browser": 20
+        },
+        "307": {
+          "browser": 20
+        },
+        "309": {
+          "browser": 20
+        },
+        "310": {
+          "browser": 20
+        },
+        "314": {
+          "browser": 52
+        },
+        "317": {
+          "browser": 12
+        },
+        "345": {
+          "browser": 2
+        },
+        "346": {
+          "browser": 2
+        },
+        "361": {
+          "browser": 14
+        },
+        "365": {
+          "browser": 16
+        },
+        "368": {
+          "browser": 6
+        },
+        "394": {
+          "browser": 5
+        }
+      },
+      "runners": [
+        "browser"
+      ]
+    },
+    "apps/studio/src/ui/Roll.svelte": {
+      "sha256": "a239907f82925d21acb13775fa2a5837893de4b28d6221c9945057571cac5727",
+      "covered": 37,
+      "total": 37,
+      "executable": [
+        12,
+        14,
+        15,
+        16,
+        17,
+        51,
+        52,
+        73,
+        96,
+        194,
+        195,
+        202,
+        203,
+        210,
+        259,
+        260,
+        261,
+        266,
+        267,
+        268,
+        278,
+        279,
+        285,
+        286,
+        317,
+        318,
+        319,
+        320,
+        321,
+        322,
+        327,
+        328,
+        330,
+        344,
+        353,
+        355,
+        360
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        8,
+        9,
+        13,
+        138,
+        201,
+        258,
+        262,
+        323,
+        385,
+        386
+      ],
+      "expressions": [],
+      "counters": {
+        "12": {
+          "browser": 22
+        },
+        "14": {
+          "browser": 47
+        },
+        "15": {
+          "browser": 4
+        },
+        "16": {
+          "browser": 11
+        },
+        "17": {
+          "browser": 11
+        },
+        "51": {
+          "browser": 8
+        },
+        "52": {
+          "browser": 18
+        },
+        "73": {
+          "browser": 8
+        },
+        "96": {
+          "browser": 16
+        },
+        "194": {
+          "browser": 2
+        },
+        "195": {
+          "browser": 2
+        },
+        "202": {
+          "browser": 2
+        },
+        "203": {
+          "browser": 2
+        },
+        "210": {
+          "browser": 2
+        },
+        "259": {
+          "browser": 9
+        },
+        "260": {
+          "browser": 9
+        },
+        "261": {
+          "browser": 9
+        },
+        "266": {
+          "browser": 2
+        },
+        "267": {
+          "browser": 2
+        },
+        "268": {
+          "browser": 2
+        },
+        "278": {
+          "browser": 2
+        },
+        "279": {
+          "browser": 2
+        },
+        "285": {
+          "browser": 14
+        },
+        "286": {
+          "browser": 9
+        },
+        "317": {
+          "browser": 9
+        },
+        "318": {
+          "browser": 9
+        },
+        "319": {
+          "browser": 8
+        },
+        "320": {
+          "browser": 8
+        },
+        "321": {
+          "browser": 8
+        },
+        "322": {
+          "browser": 8
+        },
+        "327": {
+          "browser": 14
+        },
+        "328": {
+          "browser": 54
+        },
+        "330": {
+          "browser": 5
+        },
+        "344": {
+          "browser": 7
+        },
+        "353": {
+          "browser": 72
+        },
+        "355": {
+          "browser": 134
+        },
+        "360": {
+          "browser": 3622
+        }
+      },
+      "runners": [
+        "browser"
+      ]
+    },
+    "devices/torus/src/instrument/app.tsx": {
+      "sha256": "a0169f621bc53e77ea13ca1cddab98183f54056ac4ccae14985685d80a9c2cec",
+      "covered": 2,
+      "total": 2,
+      "executable": [
+        1110,
+        1128
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        7,
+        1114
+      ],
+      "expressions": [],
+      "counters": {
+        "1110": {
+          "unit": 0,
+          "guest": 10,
+          "unminifiedGuest": 10
+        },
+        "1128": {
+          "unit": 0,
+          "unminifiedGuest": 4
+        }
+      },
+      "runners": [
+        "guest",
+        "unit",
+        "unminifiedGuest"
+      ]
+    },
+    "devices/torus/src/session.ts": {
+      "sha256": "032e2bf5682ea4ad752b4b1b1c4ceb10b40bee3b7798a8afaadbe4428ab44952",
+      "covered": 9,
+      "total": 9,
+      "executable": [
+        13,
+        56,
+        57,
+        60,
+        62,
+        76,
+        77,
+        78,
+        90
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        4,
+        5,
+        11,
+        12,
+        14,
+        15,
+        51,
+        74,
+        75,
+        79
+      ],
+      "expressions": [
+        {
+          "line": 60,
+          "runner": "unit",
+          "id": "12",
+          "index": 0,
+          "count": 345
+        }
+      ],
+      "counters": {
+        "13": {
+          "unit": 3,
+          "guest": 4,
+          "unminifiedGuest": 4
+        },
+        "56": {
+          "unit": 291,
+          "unminifiedGuest": 5
+        },
+        "57": {
+          "unit": 284,
+          "unminifiedGuest": 5
+        },
+        "60": {
+          "unit": 345
+        },
+        "62": {
+          "unit": 345,
+          "guest": 10,
+          "unminifiedGuest": 10
+        },
+        "76": {
+          "unit": 397,
+          "guest": 10,
+          "unminifiedGuest": 10
+        },
+        "77": {
+          "unit": 15,
+          "unminifiedGuest": 3
+        },
+        "78": {
+          "unit": 15,
+          "guest": 3,
+          "unminifiedGuest": 3
+        },
+        "90": {
+          "unit": 345,
+          "guest": 10,
+          "unminifiedGuest": 10
+        }
+      },
+      "runners": [
+        "guest",
+        "unit",
+        "unminifiedGuest"
+      ]
+    },
+    "packages/host/src/archive.ts": {
+      "sha256": "4ed3390fe07e71fc83a1180682b5ad943bdd78711faf323343c439b9a58ce4c1",
+      "covered": 1,
+      "total": 1,
+      "executable": [
+        37
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        36
+      ],
+      "expressions": [],
+      "counters": {
+        "37": {
+          "unit": 529
+        }
+      },
+      "runners": [
+        "unit"
+      ]
+    },
+    "packages/host/src/history-releases.ts": {
+      "sha256": "a27f6313717f91aceaf2234b86976c26eeb3357427bb6bfaedbc3b87846a364d",
+      "covered": 5,
+      "total": 5,
+      "executable": [
+        271,
+        280,
+        281,
+        286,
+        287
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        272,
+        273,
+        274,
+        275,
+        276,
+        277,
+        278,
+        279,
+        288
+      ],
+      "expressions": [
+        {
+          "line": 281,
+          "runner": "unit",
+          "id": "0",
+          "index": 0,
+          "count": 1536
+        }
+      ],
+      "counters": {
+        "271": {
+          "unit": 6
+        },
+        "280": {
+          "unit": 1536
+        },
+        "281": {
+          "unit": 1536
+        },
+        "286": {
+          "unit": 1230
+        },
+        "287": {
+          "unit": 300
+        }
+      },
+      "runners": [
+        "unit"
+      ]
+    },
+    "apps/studio/src/ui/roll-retention.svelte.ts": {
+      "sha256": "9a61072fc62a0a96749ec3378f663b877d5340a3ea587df39c01cc5486914138",
+      "covered": 10,
+      "total": 10,
+      "executable": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        12,
+        13,
+        14,
+        15,
+        17
+      ],
+      "missed": [],
+      "physicalWithoutCounters": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        11,
+        16,
+        18
+      ],
+      "expressions": [],
+      "counters": {
+        "6": {
+          "unit": 0,
+          "browser": 39
+        },
+        "7": {
+          "unit": 0,
+          "browser": 6
+        },
+        "8": {
+          "unit": 0,
+          "browser": 20
+        },
+        "9": {
+          "unit": 0,
+          "browser": 20
+        },
+        "10": {
+          "unit": 0,
+          "browser": 14
+        },
+        "12": {
+          "unit": 0,
+          "browser": 6
+        },
+        "13": {
+          "unit": 0,
+          "browser": 6
+        },
+        "14": {
+          "unit": 0,
+          "browser": 19
+        },
+        "15": {
+          "unit": 0,
+          "browser": 11
+        },
+        "17": {
+          "unit": 0,
+          "browser": 17
+        }
+      },
+      "runners": [
+        "browser",
+        "unit"
+      ]
+    }
+  }
+}

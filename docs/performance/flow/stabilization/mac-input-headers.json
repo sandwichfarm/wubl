@@ -1,0 +1,114 @@
+{
+  "revision": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "job": "desktop-input-candidate-1",
+  "status": "invalid",
+  "playbackVerified": false,
+  "basis": "Sealed failed graph and surviving header, admission and control fields only. No replacement for the failed original observer.",
+  "sha256": {
+    "attempt": "203e8372cab3b8a83858f870caf621ad6a3408d483ec0799bbc588882975dac5",
+    "seal": "da0613be5e77b0978bf48fa2d73a209930837dab8b0057fd44ccc3b2afd40535",
+    "graphFailed": "50eda7ea65575788b696895a480efdac4d7dcb355250d2e40fc53a0551095105",
+    "raw": "882c5116e589884d63508a2a50de2babe417a26e93d3e7ad5c854c075fa9177d",
+    "journal": "f45b93cc64f8402355bf5e825b36b05be62938cd175bafd3d6e16925ddfa3a84"
+  },
+  "graph": {
+    "before": {
+      "slot": 793,
+      "frame": 501760,
+      "planned": 1,
+      "dispatch": 10573.300000011921,
+      "commit": 10575.0,
+      "submit": 10575.100000023842,
+      "notified": 499712.0,
+      "cursor": -1.0
+    },
+    "after": {
+      "slot": 827,
+      "frame": 519168,
+      "planned": 1,
+      "dispatch": 10949.600000023842,
+      "commit": 10951.0,
+      "submit": 10951.100000023842,
+      "notified": 517632.0,
+      "cursor": -1.0
+    },
+    "gapMs": 376.30000001192093,
+    "unplannedSlots": [
+      794,
+      795,
+      796,
+      797,
+      798,
+      799,
+      800,
+      801,
+      802,
+      803,
+      804,
+      805,
+      806,
+      807,
+      808,
+      809,
+      810,
+      811,
+      812,
+      813,
+      814,
+      815,
+      816,
+      817,
+      818,
+      819,
+      820,
+      821,
+      822,
+      823,
+      824,
+      825,
+      826
+    ],
+    "interval": [
+      502272,
+      519168
+    ]
+  },
+  "journal": {
+    "packets": 7716,
+    "quantumFrames": 128,
+    "expectedInInterval": 132,
+    "missingRecordStarts": [
+      516352,
+      516480,
+      516608,
+      516736,
+      516864,
+      516992,
+      517120,
+      517248
+    ],
+    "observedInInterval": 124,
+    "observedExpectedLane0WithoutContribution": 124,
+    "outsideQuiet": 113,
+    "insideQuiet": 11,
+    "recordedAdmissionsForInterval": 0,
+    "adjacentLane0Present": [
+      true,
+      true
+    ],
+    "observerLossChanges": [
+      [
+        517376,
+        8
+      ]
+    ]
+  },
+  "startup": {
+    "xruns": 121,
+    "lost": 0,
+    "skipped": 33
+  },
+  "missingStartupFrames": null,
+  "qualifiedRate": null,
+  "interpretation": "Absent lane contributions are distinct from silent PCM. Omitted metadata prevents exact delivery certification. No acoustic inference."
+}

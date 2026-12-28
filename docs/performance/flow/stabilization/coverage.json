@@ -1,0 +1,318 @@
+{
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "stabilizationBase": "f272cd52a5ecdd3dbab35a4b447241e315fdf693",
+  "receipts": {
+    "build": {
+      "sha256": "0e115cd655288b944c48a3748e278eca6750ddd3d3c132f2effbb20526d2e929",
+      "sourceFiles": 8,
+      "failures": 0,
+      "unmapped": 0
+    },
+    "rust": {
+      "sha256": "199a082c59486d0c4b04442fe3ff797a47318f17814fdcbb45e30501235a5aa3",
+      "sourceFiles": 129,
+      "failures": 0,
+      "unmapped": 0
+    },
+    "guests": {
+      "sha256": "93bb76666607ea51b5df553c90c3b0044df871252b709ff0f38de69bd396731f",
+      "sourceFiles": 11,
+      "failures": 0,
+      "unmapped": 0
+    },
+    "extended": {
+      "sha256": "b52cd8d81b27558093df814b6678591e1c0cbe3e87ce5e073ff7b371045de6e5",
+      "sourceFiles": 795,
+      "failures": 0,
+      "unmapped": 0
+    }
+  },
+  "stacked": {
+    "web": {
+      "covered": 62123,
+      "total": 62123,
+      "addedCovered": 5142,
+      "addedTotal": 5142
+    },
+    "desktop": {
+      "covered": 1034,
+      "total": 1034,
+      "addedCovered": 33,
+      "addedTotal": 33
+    },
+    "applicationGenerators": {
+      "covered": 153,
+      "total": 153,
+      "addedCovered": 103,
+      "addedTotal": 103
+    },
+    "rust": {
+      "covered": 10438,
+      "total": 10438,
+      "addedCovered": 785,
+      "addedTotal": 785
+    },
+    "nativeRust": {
+      "covered": 9659,
+      "total": 9659,
+      "addedCovered": 647,
+      "addedTotal": 647
+    },
+    "combinedWasm": {
+      "covered": 8234,
+      "total": 8234,
+      "addedCovered": 764,
+      "addedTotal": 764
+    },
+    "flowProcessors": {
+      "covered": 1064,
+      "total": 1064,
+      "addedCovered": 1064,
+      "addedTotal": 1064
+    },
+    "nativeFlowProcessors": {
+      "covered": 1064,
+      "total": 1064,
+      "addedCovered": 1064,
+      "addedTotal": 1064
+    },
+    "wasmFlowProcessors": {
+      "covered": 1064,
+      "total": 1064,
+      "addedCovered": 1064,
+      "addedTotal": 1064
+    }
+  },
+  "application": {
+    "apps/studio/src/audio/studio.ts": {
+      "covered": 1185,
+      "total": 1185,
+      "addedCovered": 175,
+      "addedTotal": 175,
+      "stabilizationLines": 9,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/audio/surface-edits.ts": {
+      "covered": 37,
+      "total": 37,
+      "addedCovered": 37,
+      "addedTotal": 37,
+      "stabilizationLines": 21,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/audio/torus-controls.ts": {
+      "covered": 13,
+      "total": 13,
+      "addedCovered": 13,
+      "addedTotal": 13,
+      "stabilizationLines": 2,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/ui/App.svelte": {
+      "covered": 400,
+      "total": 400,
+      "addedCovered": 12,
+      "addedTotal": 12,
+      "stabilizationLines": 4,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/ui/Mix.svelte": {
+      "covered": 265,
+      "total": 265,
+      "addedCovered": 61,
+      "addedTotal": 61,
+      "stabilizationLines": 60,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/ui/Roll.svelte": {
+      "covered": 273,
+      "total": 273,
+      "addedCovered": 37,
+      "addedTotal": 37,
+      "stabilizationLines": 37,
+      "uncoveredCurrent": []
+    },
+    "devices/torus/src/instrument/app.tsx": {
+      "covered": 1614,
+      "total": 1614,
+      "addedCovered": 45,
+      "addedTotal": 45,
+      "stabilizationLines": 2,
+      "uncoveredCurrent": []
+    },
+    "devices/torus/src/session.ts": {
+      "covered": 48,
+      "total": 48,
+      "addedCovered": 9,
+      "addedTotal": 9,
+      "stabilizationLines": 9,
+      "uncoveredCurrent": []
+    },
+    "packages/host/src/archive.ts": {
+      "covered": 27,
+      "total": 27,
+      "addedCovered": 27,
+      "addedTotal": 27,
+      "stabilizationLines": 1,
+      "uncoveredCurrent": []
+    },
+    "packages/host/src/history-releases.ts": {
+      "covered": 9,
+      "total": 9,
+      "addedCovered": 9,
+      "addedTotal": 9,
+      "stabilizationLines": 5,
+      "uncoveredCurrent": []
+    },
+    "apps/studio/src/ui/roll-retention.svelte.ts": {
+      "covered": 10,
+      "total": 10,
+      "addedCovered": 10,
+      "addedTotal": 10,
+      "stabilizationLines": 10,
+      "uncoveredCurrent": []
+    }
+  },
+  "journeys": {
+    "settings": 0,
+    "agent-chat": 0,
+    "agent-delegation": 0,
+    "agent-proposals": 0,
+    "chat-actions": 0,
+    "interactions": 0,
+    "arrange": 0,
+    "library": 0,
+    "samples": 0,
+    "mix-tools": 0,
+    "agent": 0,
+    "audio": 0,
+    "sound": 0,
+    "push": 0,
+    "torus": 0,
+    "web-modules": 0,
+    "site": 0,
+    "keystore": 0,
+    "agent-passkey": 0,
+    "chatgpt-plan": 0,
+    "levels": 0,
+    "timeline-zoom": 0,
+    "chat-ux": 0,
+    "composition-memory": 0,
+    "live-listening": 0,
+    "conversations-file": 0,
+    "song-file": 0,
+    "mixer": 0,
+    "routing": 0,
+    "export-dialog": 0,
+    "export-failure": 0,
+    "op1": 0,
+    "prism": 0,
+    "web-actions": 0,
+    "controls-timeline": 0,
+    "controls-notes": 0,
+    "controls-mixer": 0,
+    "controls-outputs": 0,
+    "controls-sampling": 0,
+    "controls-monitor": 0,
+    "controls-workspace": 0,
+    "controls-assistants": 0,
+    "controls-signin": 0,
+    "controls-discover": 0,
+    "controls-torus": 0,
+    "controls-flow": 0,
+    "profile": 0,
+    "feed": 0,
+    "licensing": 0,
+    "publish-audio": 0,
+    "discovery-world": 0,
+    "discover-previews": 0,
+    "viewport": 0,
+    "hashtree": 0,
+    "flow-studio": 0,
+    "flow-acid": 0,
+    "flow-authoring": 0,
+    "flow-history": 0,
+    "unminified web-modules": 0,
+    "unminified torus": 0,
+    "unminified controls-torus": 0
+  },
+  "webRunners": {
+    "flowConformance": {
+      "covered": 694,
+      "total": 933
+    },
+    "node": {
+      "covered": 1745,
+      "total": 2040
+    },
+    "unit": {
+      "covered": 46718,
+      "total": 52560
+    },
+    "browser": {
+      "covered": 32677,
+      "total": 40344
+    },
+    "page": {
+      "covered": 32160,
+      "total": 39601
+    },
+    "worker": {
+      "covered": 1031,
+      "total": 2612
+    },
+    "worklet": {
+      "covered": 121,
+      "total": 145
+    },
+    "guest": {
+      "covered": 12494,
+      "total": 14020
+    },
+    "homepage": {
+      "covered": 401,
+      "total": 422
+    },
+    "fixtures": {
+      "covered": 11912,
+      "total": 40373
+    },
+    "views": {
+      "covered": 1084,
+      "total": 11035
+    },
+    "quickjs": {
+      "covered": 29,
+      "total": 29
+    },
+    "torusLifecycle": {
+      "covered": 2841,
+      "total": 4573
+    },
+    "flowHost": {
+      "covered": 1796,
+      "total": 2234
+    },
+    "flowWorker": {
+      "covered": 804,
+      "total": 1296
+    },
+    "legacyGuest": {
+      "covered": 288,
+      "total": 691
+    },
+    "processorWorker": {
+      "covered": 389,
+      "total": 770
+    },
+    "unminifiedGuest": {
+      "covered": 16395,
+      "total": 18835
+    }
+  },
+  "generatedDocumentCount": 50,
+  "unminifiedDocumentCount": 50,
+  "missingDocuments": 0,
+  "generatorAuditSha256": "2dfde16bd638698a53b4d553af9c61437f45c748de9772f00b0f31013c29eb61"
+}

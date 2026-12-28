@@ -1,0 +1,373 @@
+{
+  "receipt": {
+    "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+    "base": "f272cd52a5ecdd3dbab35a4b447241e315fdf693",
+    "stackedBase": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+    "jobs": {
+      "browser-guard": {
+        "status": 0,
+        "start": "2026-12-28T21:57:40Z",
+        "end": "2026-12-28T21:57:41Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "browser": {
+        "status": 0,
+        "start": "2026-12-28T21:57:41Z",
+        "end": "2026-12-28T21:58:47Z",
+        "sha256": "bbea186d4757de3567197b463f151637406a044032ab80abcfda29c3d975e7d8"
+      },
+      "build-audit-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:09:33Z",
+        "end": "2026-12-28T22:09:34Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "build-audit": {
+        "status": 0,
+        "start": "2026-12-28T22:09:34Z",
+        "end": "2026-12-28T22:09:36Z",
+        "sha256": "8bce0f50c53944e9f4b3a15e3fa92a3fc2da8fed23b5d924d3a2d7d5142ec976"
+      },
+      "build-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:09:26Z",
+        "end": "2026-12-28T22:09:28Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "build": {
+        "status": 0,
+        "start": "2026-12-28T22:09:28Z",
+        "end": "2026-12-28T22:09:33Z",
+        "sha256": "5287a1d70ba32b16e5f7722bf8a079b5468da8c86d010757131eab02554df6fa"
+      },
+      "compare-inputs": {
+        "status": 0,
+        "start": "2026-12-28T22:43:37Z",
+        "end": "2026-12-28T22:43:44Z",
+        "sha256": "3895dbb8f211bb617264862bbab476a1fb5d252cf077a8d81fc9ef14d3a7ec9f"
+      },
+      "evidence-clean": {
+        "status": 0,
+        "start": "2026-12-28T22:43:34Z",
+        "end": "2026-12-28T22:43:35Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "evidence-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:43:26Z",
+        "end": "2026-12-28T22:43:27Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "evidence": {
+        "status": 0,
+        "start": "2026-12-28T22:43:27Z",
+        "end": "2026-12-28T22:43:34Z",
+        "sha256": "8f272c63464ec34fca55b5b1fdffbc2fa42c226cdd36e5e28a671cba6fe14229"
+      },
+      "extended-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:09:40Z",
+        "end": "2026-12-28T22:09:41Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "extended": {
+        "status": 0,
+        "start": "2026-12-28T22:09:41Z",
+        "end": "2026-12-28T22:43:12Z",
+        "sha256": "8a9ab63ce9b5c26a6f724e1f7b5efe7a2c78b2b7c1bfea3034f18483b4bf2783"
+      },
+      "full-audit-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:43:15Z",
+        "end": "2026-12-28T22:43:17Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "full-audit": {
+        "status": 1,
+        "start": "2026-12-28T22:43:17Z",
+        "end": "2026-12-28T22:43:24Z",
+        "sha256": "725fc8c017ab1210a07079a4c83c6ddc52c9ac9748d4a5952f048b8e321768e0"
+      },
+      "guest-guard": {
+        "status": 0,
+        "start": "2026-12-28T21:58:52Z",
+        "end": "2026-12-28T21:58:53Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "guest": {
+        "status": 0,
+        "start": "2026-12-28T21:58:53Z",
+        "end": "2026-12-28T22:00:38Z",
+        "sha256": "46203384f56f44b5143926ae0377e6a5c61bfc3b86fae7c3ca61aed3f702c8c7"
+      },
+      "native-receipt-verification": {
+        "status": 0,
+        "start": "2026-12-28T22:43:27Z",
+        "end": "2026-12-28T22:43:27Z",
+        "sha256": "2e68642a2fbefdd601041330dd66de80a7b7135e77ed1e807da8b450a3981507"
+      },
+      "prepare": {
+        "status": 0,
+        "start": "2026-12-28T21:57:39Z",
+        "end": "2026-12-28T21:57:40Z",
+        "sha256": "c7283a28dae7d1f1be5b1e90d5edc41dc536f42f98c7e5037711b400ccb806d1"
+      },
+      "scoped-audit-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:01:07Z",
+        "end": "2026-12-28T22:01:08Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "scoped-audit": {
+        "status": 0,
+        "start": "2026-12-28T22:01:08Z",
+        "end": "2026-12-28T22:01:14Z",
+        "sha256": "26642a91786438b5a1ce76b19644a8447eb7b0a71924d82795c446b87d57b75c"
+      },
+      "units-guard": {
+        "status": 0,
+        "start": "2026-12-28T22:00:41Z",
+        "end": "2026-12-28T22:00:42Z",
+        "sha256": "03ad38f1887de3b9c483b1817a1feb30b758041be69bd800ca9457bd1fc9d3f7"
+      },
+      "units": {
+        "status": 0,
+        "start": "2026-12-28T22:00:42Z",
+        "end": "2026-12-28T22:01:02Z",
+        "sha256": "b9bbcb94970c9918625742615df3ffaa8f04ef679ea2d9910360ba79add75946"
+      }
+    },
+    "summaries": {
+      "rust": "199a082c59486d0c4b04442fe3ff797a47318f17814fdcbb45e30501235a5aa3",
+      "guests": "93bb76666607ea51b5df553c90c3b0044df871252b709ff0f38de69bd396731f",
+      "build": "0e115cd655288b944c48a3748e278eca6750ddd3d3c132f2effbb20526d2e929",
+      "extended": "b52cd8d81b27558093df814b6678591e1c0cbe3e87ce5e073ff7b371045de6e5"
+    },
+    "official": {
+      "sourceFiles": 795,
+      "total": {
+        "covered": 63157,
+        "total": 63157
+      },
+      "stackedAdded": {
+        "covered": 5175,
+        "total": 5175
+      },
+      "stabilizationAdded": {
+        "covered": 160,
+        "total": 160
+      },
+      "chromium": "159.0.8154.6",
+      "journeys": 61,
+      "unmapped": [],
+      "failures": []
+    },
+    "privateAudit": {
+      "status": 1,
+      "reason": "The frozen supplemental observer required a v3 source map for a Vite text export imported by agent-presets.test.ts. Its raw module has no mappings or map version.",
+      "separateObservation": "All nine provider inputs, including the text export, reproduced the official Vitest records. The text export was exactly the source as a string and generated zero counters. The executable session.ts transform had a separate complete v3 map."
+    }
+  },
+  "separateComparisonSha256": "3895dbb8f211bb617264862bbab476a1fb5d252cf077a8d81fc9ef14d3a7ec9f",
+  "observations": {
+    "role": "independent read-only comparison with original outputs",
+    "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+    "observerStatus": 1,
+    "provider": "bdaf7cc92794b1babc6ab939f1ea86a7c2d4e1d33a4fd545892887d2edad6e3e",
+    "consumer": "apps/studio/test/agent-presets.test.ts",
+    "importLine": 27,
+    "consumerHash": "5cf5ba01b4bb46639031f44c1cee0177b0ec5efbb29f52ea8ce8bef036bbd7c1",
+    "records": [
+      {
+        "name": "000001.json.gz",
+        "file": "packages/host/src/archive.ts",
+        "query": "",
+        "compressed": "17cd3959004cbf65b87a2547eb625ca216093551360911cc43da21195bf8c8bd",
+        "transform": "9d3a24621675b35ec58017e673169b8132b16198c5389546f74c301496f5b108",
+        "source": "4ed3390fe07e71fc83a1180682b5ad943bdd78711faf323343c439b9a58ce4c1",
+        "code": "3ad8334de02b6e9fb9583a13b25db639ac5b4eea43c7b0290fc8769c01d8d9b9",
+        "map": "f2c10048ff8797eabe58b1eac72df8930dad620ced8a4a8e17b06ec216f17415",
+        "functions": 14,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 24,
+          "fnMap": 7,
+          "branchMap": 10,
+          "s": 24,
+          "f": 7,
+          "b": 10
+        }
+      },
+      {
+        "name": "000002.json.gz",
+        "file": "packages/host/src/history-releases.ts",
+        "query": "",
+        "compressed": "6662e7eb5c7eb940a3d56a583186403c6e87cf75018e59c62e858b376cdad68b",
+        "transform": "f15143ea3b3672fcb8e4f6bf3862cff1f1bdaacaff4ad5898de93dd72a09f209",
+        "source": "a27f6313717f91aceaf2234b86976c26eeb3357427bb6bfaedbc3b87846a364d",
+        "code": "63aefed0bf66022aa34a85e9b1386b15835045674858fa1be615ab5672b54090",
+        "map": "edc43179f033ec10069c82cc08b1ec458e46fae4cd46c1294d8d37874c81fc92",
+        "functions": 6,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 7,
+          "fnMap": 3,
+          "branchMap": 2,
+          "s": 7,
+          "f": 3,
+          "b": 2
+        }
+      },
+      {
+        "name": "000003.json.gz",
+        "file": "apps/studio/src/audio/studio.ts",
+        "query": "",
+        "compressed": "b01baa4cf52e3a393ee59930e4e9c69ba4207c86e524d3db5da04ca88cbca38a",
+        "transform": "656ff273413ea046afe488795a43c65150ee521463dcb0a7cb1cadc1a34c30b3",
+        "source": "e47035bd01644748051488493b30536cb024b0188a968e5188fb6bdfde7dcf58",
+        "code": "821f27224c38d88e3500402309c281cd7a7740f5fd62c9a72e47368c4e022a7d",
+        "map": "3274751ff54a2906066af6eef64817a8f806665661d8a63d81fbde4c0ead762a",
+        "functions": 231,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 1537,
+          "fnMap": 223,
+          "branchMap": 547,
+          "s": 1537,
+          "f": 223,
+          "b": 547
+        }
+      },
+      {
+        "name": "000004.json.gz",
+        "file": "apps/studio/src/audio/torus-controls.ts",
+        "query": "",
+        "compressed": "d77cdb79e02057970cf52737a63584f08bfb327d9def2d48980c85d93b0cd7e0",
+        "transform": "c3b8ec78d50e938a47305a5c730d36988f8c7c620ae7afecf811410694ee30dd",
+        "source": "bb62de58a95af1f2f48b618613d45a1c37034be14f0a95f95dabe86f99ca7f54",
+        "code": "81533ca3cc28463524c6f5da908d2363c564e9c4098938e56075e5e544a491ea",
+        "map": "44c23caac6ed82151f9fad353605635cf3e82da045b3afd46a078f75617614b0",
+        "functions": 11,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 16,
+          "fnMap": 7,
+          "branchMap": 7,
+          "s": 16,
+          "f": 7,
+          "b": 7
+        }
+      },
+      {
+        "name": "000005.json.gz",
+        "file": "apps/studio/src/audio/surface-edits.ts",
+        "query": "",
+        "compressed": "5fd8001ff6ffe0a6be0d689ddeb9654f747ceb8ba7014030517b80402bec1dd0",
+        "transform": "52f95d80c8e32fcee050ac3c0daf7c93670ebf95d823c23f41c2069dac0259da",
+        "source": "945905cc4f3ce4cae801e0909c2cbbe6a9428f38541774666e8fb641d9d4dcda",
+        "code": "c412f1a2b4fa4de13b92a941a33e590f57c84d1404187429500af7d5db4e8ac0",
+        "map": "c939e2d2e8c2e4f5edd40a2752099149cb2a65baae8fe7531c8ea8b81ae11d5b",
+        "functions": 18,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 50,
+          "fnMap": 14,
+          "branchMap": 20,
+          "s": 50,
+          "f": 14,
+          "b": 20
+        }
+      },
+      {
+        "name": "000006.json.gz",
+        "file": "devices/torus/src/session.ts",
+        "query": "",
+        "compressed": "09b224448e832149a0e94d8552f35f83302819cbf40981cb527bb65d545af25f",
+        "transform": "2d4037122903f9d8dee1cdd7a52e2746f5c9c5722bb7f6effbee08485ad1e1f6",
+        "source": "032e2bf5682ea4ad752b4b1b1c4ceb10b40bee3b7798a8afaadbe4428ab44952",
+        "code": "7322cdaca07db0304ce2d2b9724e4c6a644803ad84501cbc8e6bdbb4e972ec68",
+        "map": "61f3ce59a1b34cd97c042d1fc016fdfe88d6f5df58c397c14706f3fa409ae3af",
+        "functions": 14,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 57,
+          "fnMap": 8,
+          "branchMap": 29,
+          "s": 57,
+          "f": 8,
+          "b": 29
+        }
+      },
+      {
+        "name": "000007.json.gz",
+        "file": "devices/torus/src/session.ts",
+        "query": "?raw",
+        "compressed": "327399179dbcd3e04b75945df51a85c18708185af5e5bed1322a797c5a3cc9bc",
+        "transform": "41a556453fd6aa748f0e5b22c9d48b9cf1a797ad2a90f12f842f9dcfa3c4d3d3",
+        "source": "032e2bf5682ea4ad752b4b1b1c4ceb10b40bee3b7798a8afaadbe4428ab44952",
+        "code": "06270339a2a2cdacab55c1b8225882c291279291f79cc3b29026f42eee3a6160",
+        "map": "61ab452a525917fdd64c7af2850034f55ffccf2ddea99d865fbb40404ce15e81",
+        "functions": 3,
+        "wrapperLength": 209,
+        "returned": {
+          "statementMap": 0,
+          "fnMap": 0,
+          "branchMap": 0,
+          "s": 0,
+          "f": 0,
+          "b": 0
+        }
+      },
+      {
+        "name": "000008.json.gz",
+        "file": "apps/studio/src/ui/roll-retention.svelte.ts",
+        "query": "",
+        "compressed": "7a2b5fdfff4bf1ecd390daa116db50218769ff39217669974f24a3a5185d2d22",
+        "transform": "884e96221d08042bea9c77fe6764bf354069027eec1e711e345a39a56f0bd3c6",
+        "source": "9a61072fc62a0a96749ec3378f663b877d5340a3ea587df39c01cc5486914138",
+        "code": "0c6014c0b3e690a3d5327aa7ff52e9311d3f48240ffbd30e5a06d63a4778a58a",
+        "map": "1ebadcaf022e91ba733e20f1f4290ca5c4e4a047055add1f62dccfad7f0fafa7",
+        "functions": 0,
+        "wrapperLength": 0,
+        "returned": {
+          "statementMap": 14,
+          "fnMap": 4,
+          "branchMap": 6,
+          "s": 14,
+          "f": 4,
+          "b": 6
+        }
+      },
+      {
+        "name": "000009.json.gz",
+        "file": "devices/torus/src/instrument/app.tsx",
+        "query": "",
+        "compressed": "0b82334f520cf8828b180301aa3c8524d8df67fa45bd434c35f73cf5fc33294a",
+        "transform": "c7cfe06c6e1e08d4f6a85631bf2a0b28ee89aeb098dfd4a7a9cc463d2ebdb42b",
+        "source": "a0169f621bc53e77ea13ca1cddab98183f54056ac4ccae14985685d80a9c2cec",
+        "code": "fcd2c7fa1a61523e2d9f47dc0d9644bd40469bba6857dbe304d803035b2d2af2",
+        "map": "7676e5981787d2c2592353a4c43a36d27ec9f1661e78c4f3387e8a41604836e1",
+        "functions": 0,
+        "wrapperLength": 0,
+        "returned": {
+          "statementMap": 1766,
+          "fnMap": 293,
+          "branchMap": 590,
+          "s": 1766,
+          "f": 293,
+          "b": 590
+        }
+      }
+    ],
+    "allRecordsIncluded": true,
+    "identicalOfficialVitestCounters": true,
+    "added": {
+      "covered": 160,
+      "total": 160
+    },
+    "missed": [],
+    "unmapped": [],
+    "failures": []
+  },
+  "verifiedChromiumSnapshots": 8
+}
