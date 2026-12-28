@@ -432,7 +432,7 @@ export class Studio extends ModuleRouter {
       for (const fx of c.effects) {
         if (fx.bypass || !was.has(fx.id)) continue;
         const s = this.devices.get(fx.id);
-        if (s?.ready) {
+        if (s?.ready && s.info.status !== 'stopped') {
           if (fx.params.quality !== undefined) s.quality?.reset(fx.params.quality);
           s.handle.send({ type: 'state.set', state: { params: fx.params, device: null } });
           s.missedParams = undefined;
@@ -1462,6 +1462,9 @@ export class Studio extends ModuleRouter {
 
   /** Keep a module's report: placed in the song (bar and beat) by the scheduler that planned the block. */
   private onReport(s: Session, r: ReportMessage): void {
+    // Older packed documents send reports before their block. An edit or
+    // cancelled export may have retired the request in the meantime.
+    if (!this.ownsReply(s, this.jobs.get(r.t0 * RINGS + s.info.track), r.t0, r.frames)) return;
     const sched = this.renderScheduler ?? this.scheduler;
     const placed: KeptEntry[] = r.entries.map((e) => {
       if (e.bar !== undefined) return e;
@@ -1548,12 +1551,12 @@ export class Studio extends ModuleRouter {
 
   restoreState(ref: DeviceRef): void {
     // An undo during a render waits for its end; a module the render itself just configured does not.
-    if (this.held && this.devices.get(ref.id)?.ready) { this.held.states.set(ref.id, ref); return; }
     const s = this.devices.get(ref.id);
-    if (!s) return;
+    if (!s?.info.hello || s.info.status === 'stopped') return;
+    if (this.held && s.ready) { this.held.states.set(ref.id, ref); return; }
     // Restore params and the patch together, including defaults for removed
     // values. A render's configure does not replace pending live edits.
-    const params = { ...Object.fromEntries((s.info.hello?.params ?? []).map((p) => [p.id, p.default])), ...ref.params };
+    const params = { ...Object.fromEntries(s.info.hello.params.map((p) => [p.id, p.default])), ...ref.params };
     if (!this.held) this.scheduler.discardParams(ref.id);
     s.quality?.reset(params.quality ?? 1);
     s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
