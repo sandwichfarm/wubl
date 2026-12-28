@@ -231,7 +231,7 @@ async function controls(page, id) {
 
 async function fork(page, template) {
   const old = await run(page, 'create_module', { name: 'OLD', code: historical, track: 7 });
-  assert.match(old.module, /^sha256:/);
+  assert.match(old.module, /^sha256:/, JSON.stringify(old));
   await mounted(page, old.module, 7);
   const target = { track: 7, chain: 0 };
   await run(page, 'set_param', { ...target, param: 'level', value: 0.64 });
