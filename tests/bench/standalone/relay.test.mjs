@@ -99,13 +99,14 @@ async function stagedMount(t, context, { frame, relay, remote }) {
   context.__flowTrial = { relay };
   const prepared = await context.host.prepareFlow({
     generation: 4, source: frame ? '<html>' : new Uint8Array(), events: { revoked: assert.fail },
-    options: {}, transport: { remote, bindFlow: value => { bound = value; } },
+    options: { protocol: 'flow' }, transport: { remote, bindFlow: value => { bound = value; } },
   });
   t.after(() => { prepared.dispose(); guest.close(); });
   prepared.start();
   assert.equal(forwarded, remote);
   assert.equal(bound.generation, 4);
   assert.equal(bound.native, true);
+  assert.equal(bound.legacy, false);
   assert.equal(bound.port === port, !frame || !relay);
   assert.equal((await through(bound.port, guest, { id: 8 })).id, 8);
   assert.equal((await through(guest, bound.port, { id: 8 })).id, 8);
