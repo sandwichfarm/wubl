@@ -82,7 +82,9 @@ The `capture` message (`{ type: 'capture', id }`, shell → device) asks a devic
 
 ## Fault
 
-A device sends the [`fault`](/reference/messages#fault) message when it cannot go on. The SDK sends one when a handler throws (`createDeviceCore.handle`) or when `RunOptions.prepare` rejects. On a fault the shell marks the device **stopped** with the message as its reason and stops rendering it: an instrument's track goes silent, and an effect stage is skipped.
+A device sends the [`fault`](/reference/messages#fault) message when it cannot go on. The SDK sends one when a handler throws (`createDeviceCore.handle`) or when `RunOptions.prepare` rejects. Studio marks the device **stopped** and records the reason. During playback a stopped instrument falls silent and the shell skips a stopped effect.
+
+Studio clears readiness and the record of samples sent to this instance, cancels recovery, revokes [Torus surface access](/protocol/standalone#compiled-surfaces-and-motion) and releases the route. It closes the guest handle if the channel is still open. Late replies cannot reactivate it. A retry mounts a fresh instance.
 
 ## What the shell does with bad input
 

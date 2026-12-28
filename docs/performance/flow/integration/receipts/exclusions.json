@@ -1,0 +1,131 @@
+{
+  "reportSha256": "0620e936c3dd69a225106f49625945f3121a41b61a8f80d68b6b0947acf8d135",
+  "scope": "Excluded positions. These diagnostics add no cost rates and do not change the sealed scores. Missing values are unknown.",
+  "records": [
+    {
+      "id": "browser-input-A-1",
+      "rawSha256": "96b46e3c71f4b16ade555518618ba565aba6e513522d5c8f774d42a60237cff5",
+      "status": "invalid",
+      "symptom": "Incomplete listening window. The failure graph exists, the required success graph does not.",
+      "recordedCounters": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "id": "desktop-input-candidate-1",
+      "rawSha256": "93815b352350afea7d84afdddac22178819a124514142f4b0e7299f5c5928dd0",
+      "status": "application-failure",
+      "symptom": "The mixer quiet interval overlapped playback. The startup lane was incomplete.",
+      "recordedCounters": {
+        "xruns": 15,
+        "lost": 0,
+        "skipped": 6
+      },
+      "startup": {
+        "frames": 666880,
+        "scheduled": 669952,
+        "quiet": 13,
+        "failures": {
+          "rejected": 0,
+          "silent": 0,
+          "skipped": 6,
+          "timeout": 0,
+          "cancelled": 0,
+          "stale": 0,
+          "late": 0,
+          "degraded": 0,
+          "missing": 30,
+          "duplicate": 0
+        }
+      },
+      "steady": {
+        "frames": 209664,
+        "scheduled": 209664,
+        "quiet": 0,
+        "failures": {
+          "rejected": 0,
+          "silent": 0,
+          "skipped": 0,
+          "timeout": 0,
+          "cancelled": 0,
+          "stale": 0,
+          "late": 0,
+          "degraded": 0,
+          "missing": 0,
+          "duplicate": 0
+        }
+      },
+      "expectedMissingQuanta": 24
+    },
+    {
+      "id": "desktop-studio-B-2",
+      "rawSha256": "6090159f7ee56c41e69c24e2f3e93ed4116df3c81dfd8c780fa0b1c6e6ec673e",
+      "status": "application-failure",
+      "symptom": "The first MIX observation fell 128 frames before the delivered interval.",
+      "recordedCounters": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 688,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      }
+    },
+    {
+      "id": "desktop-holdout-A-1",
+      "rawSha256": "deda3695aaae848b1db82543328b1c57ea69f23019c736f4f98bb18ed1ee7a12",
+      "status": "application-failure",
+      "symptom": "Eight of 480 device status samples indicated starvation.",
+      "recordedCounters": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 688,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      }
+    },
+    {
+      "id": "desktop-holdout-A-2",
+      "rawSha256": "9ce7123e312eb0b4c9db5c7816ec67fb787ca4212c843f568bde0a1b2724c664",
+      "status": "invalid",
+      "symptom": "The 48.392036 ms clock skew bound exceeded the 512 frame block at 48 kHz.",
+      "recordedCounters": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 680,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      }
+    },
+    {
+      "id": "desktop-holdout-A-4",
+      "rawSha256": "f595496f3f6e0cfc2c5827d6bdb8c92a6a579445688978449104c3d5d551903e",
+      "status": "invalid",
+      "symptom": "Incomplete process sample and tree counter regression.",
+      "recordedCounters": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 688,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      }
+    }
+  ]
+}

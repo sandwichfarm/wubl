@@ -1,5 +1,7 @@
 # Saved projects, module identity and isolation
 
+> The [December 28 verification](integration/verification.md#compatibility-and-isolation) covers the integrated signed project loader, preserved guest bytes, archived racks, mixed graphs and the current Unicode state boundary. The earlier W8 measurements follow.
+
 **All 49 saved-rack renders matched the original PCM and WAV fingerprints** across six browser configurations and a packaged macOS build. Each browser configuration also passed all four current iframe and Wasm source-to-effect combinations. The [two example projects](./interop.md) have separate evidence.
 
 Wubl `47a0d07a` [pins FLOW `f40b3873`][pin]. The 09:12 UTC development build and current-projection replay on 26 December 2026 preceded the `5e2fccfd` source checkpoint. The saved-rack checks used that build at 09:25 UTC. The [changes through `47a0d07a`](https://github.com/sandwichfarm/wubl/compare/5e2fccfdd47f5a983bd1fbe247515cad820805f7...47a0d07af09be4a8eae13d9b162fd82712f02100) affect benchmark and coverage tooling only. The [replacement build](./registration/requalification.json) kept all 50 current document digests and both compiled pins. The [manifest](./compatibility.json) records the original artifacts, rack pins, environments and hashes. These functional checks exclude physical audio I/O, sustained playback, performance and deployment.

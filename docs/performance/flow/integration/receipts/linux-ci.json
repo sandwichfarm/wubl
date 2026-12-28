@@ -1,0 +1,427 @@
+{
+  "utc": "2026-12-28T16:50:33.244291+00:00",
+  "run": {
+    "base": [
+      {
+        "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+        "number": 208
+      }
+    ],
+    "conclusion": null,
+    "created_at": "2026-12-28T16:01:52Z",
+    "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+    "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604",
+    "id": 52332120604,
+    "path": ".github/workflows/ci.yml",
+    "run_attempt": 1,
+    "status": "in_progress",
+    "updated_at": "2026-12-28T16:11:36Z"
+  },
+  "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "tree": "e58266c28875deec7e3dc4409515a57d37c650b2",
+  "merge": "e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+  "jobs": [
+    {
+      "name": "site",
+      "id": 161859604120,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604120",
+      "logSha256": "1d2f4391aa57743d2cd3c1f51f7f685acb31da29b9ac7259ba14cd8ffa62e293",
+      "step": [
+        "Validate FLOW admission, mixed graphs, sidechains and authoring"
+      ],
+      "checkout": true,
+      "post_failure": {
+        "clock": {
+          "audible": 242176,
+          "frontier": 248320,
+          "horizonMs": 110,
+          "running": true,
+          "playing": false
+        },
+        "engine": {
+          "total": 64,
+          "sampled": 64,
+          "starved": 57,
+          "streaming": 6,
+          "stopped": 1
+        },
+        "published": {
+          "total": 64,
+          "sampled": 64,
+          "starved": 57,
+          "streaming": 6,
+          "stopped": 1
+        },
+        "mounting": 0,
+        "pending": 0,
+        "placement": {
+          "held": 4,
+          "selected": 0
+        },
+        "xruns": 2376,
+        "skipped": 0,
+        "lost": 0,
+        "cancelled": 51
+      }
+    },
+    {
+      "name": "coverage (rust)",
+      "id": 161859604204,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604204",
+      "logSha256": "4bf09ac0e5c9980bb653e56fbc686920e1bcd8fffa4d8b03d46a3ecba02570a4",
+      "step": [
+        "Check production scope and require full native and Wasm line coverage"
+      ],
+      "checkout": true,
+      "artifact": "source-coverage-rust.zip",
+      "verifiedSha256": "08fcab59ed053e6198c0072df2123529bd623e54573a2bb25358610579e0604a",
+      "path": "rust/summary.json",
+      "entrySha256": "b2e1e8651a2e206e8e943bdb74e9dc82fa5b1084195cacba064f41d60b787c1b"
+    },
+    {
+      "name": "journeys (1)",
+      "id": 161859604288,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604288",
+      "logSha256": "380f12c64030e98bd4b0653301735e41a830cc623e4b29fec40f5e4ac5f6486a",
+      "step": [
+        "Browser journeys with local fixtures"
+      ],
+      "checkout": true,
+      "artifact": "journeys-1.zip",
+      "verifiedSha256": "9a8c5cb1adeb4b28fb9088bedb28970e61c7f667a91d6d4cbd201ed1ec9fc4e6",
+      "path": "e2e/journeys.log",
+      "entrySha256": "e7ab9233528ec91d3d15bab10d434d370aea5c57b663ee9bda7e90d41960bd4b"
+    },
+    {
+      "name": "journeys (3)",
+      "id": 161859604541,
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604541",
+      "logSha256": "593f618ed55bebc53a1dbc193c44ec51bcef2d6991554974a3bd1ea22c6b17e5",
+      "step": [
+        "Browser journeys with local fixtures"
+      ],
+      "checkout": true,
+      "artifact": "journeys-3.zip",
+      "verifiedSha256": "90a64816b2f6c0fa0c20673993927368f6e39cd984b82872554a679c44f57aed",
+      "path": "e2e/journeys.log",
+      "entrySha256": "29b3ac3f3c87cd6a2f2d6d02b9239b7cc8a2adcc333c476cc6ccca07a24bcdc9"
+    }
+  ],
+  "rust": {
+    "selection": {
+      "full": true,
+      "target": "both",
+      "crates": null,
+      "testFilters": []
+    },
+    "file": "rust/routing/src/fifo.rs",
+    "verifiedSha256": "0560fe4f0507de0a7eb556c49a4087df3873fcd7c4d5ec144bc38238017f1859",
+    "union": {
+      "count": 10304,
+      "covered": 10304,
+      "fifo": {
+        "file": "rust/routing/src/fifo.rs",
+        "crate": "wubl-routing",
+        "count": 156,
+        "covered": 156,
+        "missing": [],
+        "change": "modified",
+        "added": {
+          "count": 57,
+          "covered": 57,
+          "missing": []
+        }
+      }
+    },
+    "native": {
+      "count": 9525,
+      "covered": 9525,
+      "fifo": {
+        "file": "rust/routing/src/fifo.rs",
+        "crate": "wubl-routing",
+        "count": 126,
+        "covered": 126,
+        "missing": [],
+        "change": "modified",
+        "added": {
+          "count": 57,
+          "covered": 57,
+          "missing": []
+        }
+      }
+    },
+    "wasm": {
+      "count": 8234,
+      "covered": 8195,
+      "fifo": {
+        "file": "rust/routing/src/fifo.rs",
+        "crate": "wubl-routing",
+        "count": 138,
+        "covered": 136,
+        "missing": [
+          [
+            66,
+            66
+          ],
+          [
+            138,
+            138
+          ]
+        ],
+        "change": "modified",
+        "added": {
+          "count": 57,
+          "covered": 55,
+          "missing": [
+            [
+              66,
+              66
+            ],
+            [
+              138,
+              138
+            ]
+          ]
+        }
+      }
+    },
+    "combinedWasm": {
+      "count": 8234,
+      "covered": 8232,
+      "fifo": {
+        "file": "rust/routing/src/fifo.rs",
+        "crate": "wubl-routing",
+        "count": 138,
+        "covered": 136,
+        "missing": [
+          [
+            66,
+            66
+          ],
+          [
+            138,
+            138
+          ]
+        ],
+        "change": "modified",
+        "added": {
+          "count": 57,
+          "covered": 55,
+          "missing": [
+            [
+              66,
+              66
+            ],
+            [
+              138,
+              138
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "unchangedSince": {
+    "74a7b53caf2c19308d2ecaa205c1284daad195d3": [
+      "rust",
+      "scripts/coverage/rust-gate.mjs",
+      "tests/e2e/acceptance.mjs",
+      "tests/e2e/flow-processor.mjs",
+      "tests/e2e/fixtures/processor-readiness.mjs",
+      "tests/e2e/torus.mjs",
+      "tests/e2e/workbench.mjs"
+    ]
+  },
+  "xrunObservations": [
+    {
+      "ms": 2477,
+      "view": "mix",
+      "xruns": 88
+    },
+    {
+      "ms": 3587,
+      "view": "tracker",
+      "xruns": 136
+    },
+    {
+      "ms": 21433,
+      "view": "tracker",
+      "xruns": 232
+    }
+  ],
+  "observedAt": "2026-12-28T16:51:55Z",
+  "observedJobs": [
+    {
+      "completed_at": "2026-12-28T16:11:29Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161853607061",
+      "id": 161853607061,
+      "name": "test",
+      "started_at": "2026-12-28T16:01:55Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:02:51Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161853607526",
+      "id": 161853607526,
+      "name": "slop",
+      "started_at": "2026-12-28T16:01:58Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:05:20Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161853607752",
+      "id": 161853607752,
+      "name": "tooling",
+      "started_at": "2026-12-28T16:01:59Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:04:22Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161853607839",
+      "id": 161853607839,
+      "name": "packages",
+      "started_at": "2026-12-28T16:02:00Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:18:04Z",
+      "conclusion": "failure",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604120",
+      "id": 161859604120,
+      "name": "site",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": [
+        "Validate FLOW admission, mixed graphs, sidechains and authoring"
+      ]
+    },
+    {
+      "completed_at": null,
+      "conclusion": null,
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604155",
+      "id": 161859604155,
+      "name": "coverage (application)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "in_progress",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:21:14Z",
+      "conclusion": "failure",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604204",
+      "id": 161859604204,
+      "name": "coverage (rust)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": [
+        "Check production scope and require full native and Wasm line coverage"
+      ]
+    },
+    {
+      "completed_at": "2026-12-28T16:21:53Z",
+      "conclusion": "failure",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604288",
+      "id": 161859604288,
+      "name": "journeys (1)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": [
+        "Browser journeys with local fixtures"
+      ]
+    },
+    {
+      "completed_at": "2026-12-28T16:12:16Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604392",
+      "id": 161859604392,
+      "name": "docs",
+      "started_at": "2026-12-28T16:11:36Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:20:47Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604405",
+      "id": 161859604405,
+      "name": "journeys (4)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:20:47Z",
+      "conclusion": "success",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604414",
+      "id": 161859604414,
+      "name": "journeys (2)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-28T16:26:25Z",
+      "conclusion": "failure",
+      "head_sha": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "html_url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/job/161859604541",
+      "id": 161859604541,
+      "name": "journeys (3)",
+      "started_at": "2026-12-28T16:11:31Z",
+      "status": "completed",
+      "steps": [
+        "Browser journeys with local fixtures"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "journeys-3",
+      "size_in_bytes": 17629,
+      "digest": "sha256:90a64816b2f6c0fa0c20673993927368f6e39cd984b82872554a679c44f57aed",
+      "id": 18066592905,
+      "expires_at": "2027-01-11T16:26:22Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/artifacts/18066592905"
+    },
+    {
+      "name": "journeys-1",
+      "size_in_bytes": 3075330,
+      "digest": "sha256:9a8c5cb1adeb4b28fb9088bedb28970e61c7f667a91d6d4cbd201ed1ec9fc4e6",
+      "id": 18066183504,
+      "expires_at": "2027-01-11T16:21:48Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/artifacts/18066183504"
+    },
+    {
+      "name": "source-coverage-rust",
+      "size_in_bytes": 982712,
+      "digest": "sha256:08fcab59ed053e6198c0072df2123529bd623e54573a2bb25358610579e0604a",
+      "id": 18064644817,
+      "expires_at": "2027-01-11T16:21:11Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120604/artifacts/18064644817"
+    }
+  ],
+  "verifiedMembers": {
+    "journeys-1.log": "e7ab9233528ec91d3d15bab10d434d370aea5c57b663ee9bda7e90d41960bd4b",
+    "journeys-3.log": "29b3ac3f3c87cd6a2f2d6d02b9239b7cc8a2adcc333c476cc6ccca07a24bcdc9",
+    "source-coverage-rust.zip": "08fcab59ed053e6198c0072df2123529bd623e54573a2bb25358610579e0604a"
+  },
+  "scope": "Linux ci.yml on the approved product and its base. The last active job had no verdict at this snapshot. See the run and draft for later changes."
+}

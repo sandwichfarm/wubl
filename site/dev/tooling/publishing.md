@@ -74,4 +74,18 @@ Use the upstream Napplet signer and pass its deploy options after `--`. Keep sec
 
 Use a named Web address (`naddr1…`) or an exact event reference (`nevent1…`). Wasm uses an exact event. Paste it into **LOAD** in Studio. The [resolver](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/packages/host/src/resolve.ts) verifies the signed identity, selector and original artifact digest. Studio checks the role and processor behavior in [quarantine](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside) before placement.
 
-A saved project records the selected projection, protocol and byte pin. If the original is unavailable, restore a verified copy or deliberately switch a compatible slot. A newer publication at the same address cannot silently replace a saved module.
+## Reopen a signed module
+
+A signed module pin contains `eventId`, `hash`, `protocol` and `projection`. A saved pin selects exactly that version. A fresh publication at the same address cannot replace it. To change versions, load an explicit replacement.
+
+When you import a `.wubl.zip`, Studio checks `addresses.json` and the referenced files under `blobs/`. It verifies the signed event, address, original bytes and any existing pin before using the copy. A valid attachment takes precedence over a mutable address lookup or an earlier cached version. The **COPY** indicator means the module plays the copy saved with the song. It can appear while the host is online.
+
+| Project reference | Resolution |
+|---|---|
+| Explicit pin | Recheck the exact local event and files when available. Otherwise request that version. An attachment must match the pin. |
+| Historical Web address with a verified attachment and no pin | Record the verified pin on the imported project and its saved variants before mounting. Keep explicit choices and existing refusals intact. |
+| Address alone, with no attachment or pin | Resolve the address normally. If it is unavailable, the host may verify a locally kept historical copy. |
+
+An unreadable inventory, a referenced entry missing its files, a hash mismatch or an invalid pinned copy fails import. Signed standalone FLOW attachments require a pin. For an unpinned historical Web attachment, a confirmed verification failure leaves the affected module stopped. Studio preserves the refusal across saves and skips discovery for that reference. Reopen a corrected archive or choose an explicit replacement.
+
+On re-export, Studio stores each signed copy under `address#eventId` in `addresses.json`. This keeps two versions at the same address distinct. The original signed event and blobs remain unchanged. See `apps/studio/src/song-file.ts` and `apps/studio/src/audio/signed-devices.ts`.

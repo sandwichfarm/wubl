@@ -81,7 +81,7 @@ The dot on each module shows its health:
 - **Blue:** loading.
 - **Pink:** stopped.
 
-A module that crashes or goes silent is marked **Stopped**, and its track is muted. The rest of the song keeps playing. Click **RELOAD** on the module to start it again.
+The studio closes a module that crashes or stops answering. A stopped instrument falls silent. A stopped effect lets the sound through. Click **RELOAD** to try again. If a saved copy was refused, [open an intact song file or choose a replacement](/guides/save-and-open#which-module-version-plays).
 
 ## A module's own interface
 
@@ -94,6 +94,8 @@ Some modules draw their own screen. For these:
 - **⧉** on a CHAIN card opens the interface in its own window.
 
 The encoder keys still turn the module's parameters while its interface shows.
+
+If the studio asks **Share tilt with Torus?**, choose **Allow tilt** to use your device's movement while the controls are visible. If the module stops or reconnects, tilt sharing ends. To resume, choose **Allow tilt** again. To return to fullscreen, use the fullscreen control on the visible Torus screen.
 
 ## Feed one track into another
 

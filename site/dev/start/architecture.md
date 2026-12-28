@@ -98,6 +98,8 @@ The bounded worker trial covers one separately authorized pair of a reviewed Sat
 
 Studio owns sensor consent and fullscreen for current builds. Among Napplet documents, only the exact original pre-FLOW Torus retains its in-frame consent UI on a live track. The visible stage of the current Torus can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
 
+[Surface access](/protocol/standalone#compiled-surfaces-and-motion) belongs to the verified handle. Studio revokes access when recovery starts, when the device stops or when it leaves the graph. The temporary recovery queue cannot prompt the user. A matching streaming session can regain fullscreen status updates. Tilt needs new consent.
+
 An archived standalone Torus keeps its own controls. The packed builds support host mediation. The native archive predates that support and gets no direct sensor or fullscreen access.
 
 ## The host package
@@ -113,6 +115,8 @@ Studio accesses authoring checks through `@wubl/host/authoring`, historical buil
 | `isNappletAddress`, `DEFAULT_RELAYS` | Address test and relays queried by default |
 
 `Studio` (`apps/studio/src/audio/studio.ts`) owns quarantine and the watchdog. A chain worker can advance compatible stages and forward blocks directly to the mixer. For signed historical HTML, the host checks the document against its verified publication before installing the [guest adapter](/protocol/versioning#identifying-the-binding). The original signed event and blobs stay intact. Edits create a separate source that has to pass admission again.
+
+On [song import](/tooling/publishing#reopen-a-signed-module), Studio gives a verified historical attachment an exact pin before address lookup. The pin identifies the event, digest, protocol and projection. An address-only reference without a pin or attachment still uses discovery.
 
 ## Packages
 

@@ -1,0 +1,879 @@
+{
+  "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "jobs": {
+    "bios": {
+      "artifact": {
+        "bytes": 8317113,
+        "created": "2026-12-28T16:38:02Z",
+        "expires": "2027-01-11T16:38:00Z",
+        "id": 18066109323,
+        "name": "iso-boot-bios-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+        "sha256": "baabab99e4eb03dfc2719816ae3a55bcd541e97a1804b0b7693d29686ec0da79",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18066109323"
+      },
+      "completed": "2026-12-28T16:38:03Z",
+      "conclusion": "success",
+      "id": 161871671588,
+      "log": {
+        "bytes": 70094,
+        "sha256": "b48140f26b29fe747bc214f0593afb5278f992e7e2f8fb031844ee57d09092ec"
+      },
+      "name": "live / boot (bios)",
+      "started": "2026-12-28T16:30:53Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/job/161871671588"
+    },
+    "image": {
+      "artifact": {
+        "bytes": 621000037,
+        "created": "2026-12-28T16:30:49Z",
+        "expires": "2027-01-04T16:30:44Z",
+        "id": 18066697863,
+        "name": "live-image-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+        "sha256": "7689c033c8567211c31a0f449b043ac1bc4acfa89dafc734ff9c5c3d270cc53e",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18066697863"
+      },
+      "completed": "2026-12-28T16:30:51Z",
+      "conclusion": "success",
+      "id": 161868753538,
+      "log": {
+        "bytes": 265807,
+        "sha256": "69cd9251ca787663b66adc1d9e5dc9c8e6f20d1a7aeac52656670e8ede199050"
+      },
+      "name": "live / image",
+      "started": "2026-12-28T16:26:11Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/job/161868753538"
+    },
+    "linux": {
+      "artifact": {
+        "bytes": 148902719,
+        "created": "2026-12-28T16:26:05Z",
+        "expires": "2027-01-11T16:26:03Z",
+        "id": 18067945934,
+        "name": "wubl-linux-x64-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+        "sha256": "0cf8c412657ff43dd739b1be030ff65af831c037a28e8ea63fbf4ffca8b712f8",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18067945934"
+      },
+      "completed": "2026-12-28T16:26:09Z",
+      "conclusion": "failure",
+      "id": 161858306612,
+      "log": {
+        "bytes": 285967,
+        "sha256": "3ff5d1fb868693564cf12fdffdf08ad60331685df03d548fca2b92cc0a88b0c5"
+      },
+      "name": "package (linux-x64)",
+      "started": "2026-12-28T16:09:27Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/job/161858306612"
+    },
+    "uefi": {
+      "artifact": {
+        "bytes": 3902882,
+        "created": "2026-12-28T16:35:21Z",
+        "expires": "2027-01-11T16:35:19Z",
+        "id": 18068181455,
+        "name": "iso-boot-uefi-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+        "sha256": "021a06872f0aba0e9e55a24ae01b70ede29c5082f518496fd35a09263e2de1fe",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18068181455"
+      },
+      "completed": "2026-12-28T16:35:23Z",
+      "conclusion": "success",
+      "id": 161871671378,
+      "log": {
+        "bytes": 59785,
+        "sha256": "5cc17758c2047bfc82598f169eb6ae48b224b8561b006252bd246c62dbd37c71"
+      },
+      "name": "live / boot (uefi)",
+      "started": "2026-12-28T16:30:53Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/job/161871671378"
+    },
+    "windows": {
+      "artifact": {
+        "bytes": 182849662,
+        "created": "2026-12-28T16:33:16Z",
+        "expires": "2027-01-11T16:33:14Z",
+        "id": 18067567288,
+        "name": "wubl-windows-x64-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+        "sha256": "9a18efa3ac5dba8ea95698a08ed905bba0bec8954bbc1422958edd8f021ed4c8",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18067567288"
+      },
+      "completed": "2026-12-28T16:33:21Z",
+      "conclusion": "success",
+      "id": 161858307083,
+      "log": {
+        "bytes": 235804,
+        "sha256": "c2c4935f3e04e6b74ad637e6d63bc165ab6db875effe57bdc03e19c83ea427b9"
+      },
+      "name": "package (windows-x64)",
+      "started": "2026-12-28T16:09:27Z",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/job/161858307083"
+    }
+  },
+  "linuxIncident": {
+    "artifact": {
+      "bytes": 589171,
+      "created": "2026-12-28T16:26:06Z",
+      "expires": "2027-01-04T16:26:06Z",
+      "id": 18068160628,
+      "name": "failed-linux-x64-e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+      "sha256": "50eb7e43f8e27d8e90a337a22f683208521b5f29f82be076aa6673a0c102d801",
+      "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18068160628"
+    },
+    "exitCode": 1,
+    "fixtureModules": 64,
+    "health": {
+      "cancelled": 12,
+      "complete": false,
+      "displayed": 7,
+      "horizonMs": 150,
+      "jobs": 3754,
+      "lost": 0,
+      "mounting": 1,
+      "skipped": 0,
+      "streaming": 8,
+      "total": 63,
+      "unique": 63,
+      "visible": 63,
+      "xrunsDelta": 19378
+    },
+    "job": 161858306612,
+    "phase": "awaitPlayback",
+    "prior": {
+      "historicalReopen": {
+        "blocks": [
+          52,
+          52,
+          52
+        ],
+        "callbacks": 216,
+        "error": "",
+        "frames": 27136,
+        "master": 0.610704779624939,
+        "playing": true,
+        "xruns": 0
+      },
+      "mixedSignal": {
+        "left_drop_db": 18,
+        "rate": 48000,
+        "right_rise_db": 18,
+        "starts_ms": [
+          50,
+          525,
+          1025,
+          1525
+        ]
+      },
+      "pcm": {
+        "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+        "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+        "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+        "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+      },
+      "reports": {
+        "desktop/flow-history.json": {
+          "bytes": 13338,
+          "sha256": "d8b3ce67651285526fc43f40431cb844203e235f38b66f59f1ecfa0e736c78d5"
+        },
+        "desktop/flow-live.json": {
+          "bytes": 6242,
+          "sha256": "099a481f8fe6b866b9fbab795970b7c20b098ef94cfef795ef3a6403059861c1"
+        },
+        "desktop/flow.json": {
+          "bytes": 5571,
+          "sha256": "b73a45c1543f2c1c160e4f8d0f25b95cbdce3aaac7cbb89619a00732a057eb02"
+        },
+        "desktop/smoke.json": {
+          "bytes": 1025,
+          "sha256": "70ea5a5835f92faae4a106a8096352f04feed2df10f0578c0f443296540765ef"
+        }
+      },
+      "restoredPins": [
+        {
+          "hash": "b87c10ec4c927ea140633410289bda86b37993c2fe83ef469c2152cbbf0b7749",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "ace314db0bf3998c21942a5c074528ffa3996b5919dbfac72d587ee37e59c1fb",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "9519edb9928ece4ef6c60c8203609bae0c63085924a21f350788b6a55603da3e",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359",
+          "projection": "wasm",
+          "protocol": "flow"
+        }
+      ],
+      "routeSnapshots": [
+        {
+          "observed": {
+            "blocks": [
+              104,
+              104,
+              104
+            ],
+            "callbacks": 424,
+            "error": "",
+            "frames": 53760,
+            "master": 0.7663087844848633,
+            "playing": true,
+            "xruns": 21
+          },
+          "route": [
+            "iframe",
+            "iframe"
+          ]
+        },
+        {
+          "observed": {
+            "blocks": [
+              102,
+              103,
+              103
+            ],
+            "callbacks": 416,
+            "error": "",
+            "frames": 52736,
+            "master": 0.23006802797317505,
+            "playing": true,
+            "xruns": 21
+          },
+          "route": [
+            "iframe",
+            "wasm"
+          ]
+        },
+        {
+          "observed": {
+            "blocks": [
+              102,
+              102,
+              102
+            ],
+            "callbacks": 416,
+            "error": "",
+            "frames": 53248,
+            "master": 0.7253947854042053,
+            "playing": true,
+            "xruns": 21
+          },
+          "route": [
+            "wasm",
+            "wasm"
+          ]
+        },
+        {
+          "observed": {
+            "blocks": [
+              99,
+              99,
+              99
+            ],
+            "callbacks": 408,
+            "error": "",
+            "frames": 51712,
+            "master": 0.23006802797317505,
+            "playing": true,
+            "xruns": 21
+          },
+          "route": [
+            "wasm",
+            "iframe"
+          ]
+        }
+      ],
+      "sameSeedOriginBothFirmware": true
+    },
+    "signal": {
+      "complete": false,
+      "live": "on",
+      "liveFrames": 512,
+      "liveInput": true,
+      "playing": true,
+      "trackInput": false
+    },
+    "snapshot": {
+      "bytes": 12025,
+      "sha256": "66fcb408fc6048867a39083195547eabc679d5ae3d8e45e8d140d2729d9cdb4d"
+    },
+    "source": "https://github.com/sandwichfarm/wubl/blob/5c79ae02247a9dfc27625b35f79a3ab7547bf27c/tests/e2e/fixtures/headroom.mjs#L121-L137",
+    "step": {
+      "completed_at": "2026-12-28T16:26:02Z",
+      "conclusion": "failure",
+      "name": "Boot the extracted app and compare the exported scene",
+      "number": 17,
+      "started_at": "2026-12-28T16:22:14Z",
+      "status": "completed"
+    },
+    "stepSource": {
+      "bytes": 6249,
+      "sha256": "c300333397539f3db2e74539c30b942a417178101b18ec167f6830cd81c23ecf"
+    },
+    "stop": {
+      "kind": "fx-filter",
+      "reason": "no audio for 1515 ms",
+      "slot": 1,
+      "track": 1
+    }
+  },
+  "live": {
+    "bios": {
+      "boots": {
+        "flow/first": {
+          "recording": {
+            "bytes": 9548440,
+            "rate": 44100,
+            "sha256": "225ba0fa365f2033061c19a8e55a35255ab570ea59718fc4c2158c59fcfdb4f7",
+            "wholeFileEvents": {
+              "left_drop_db": 18.0,
+              "rate": 44100,
+              "right_rise_db": 18.1,
+              "starts_ms": [
+                24436,
+                24961,
+                25462,
+                25937
+              ]
+            },
+            "wholeFilePeakDbfs": -15.7
+          },
+          "reportSource": {
+            "bytes": 4817,
+            "sha256": "51f786788464657f1febab847f3f9f00285419334e8528a40ad9016b2c1cfba3"
+          },
+          "resultSource": {
+            "bytes": 3124,
+            "sha256": "056c5e2066c6c0cce31a1661a31ca11bf98e11007f98fac0b7d626d4ae4e83b2"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "mixed": {
+              "left_drop_db": 18.2,
+              "rate": 44100,
+              "right_rise_db": 17.8,
+              "starts_ms": [
+                175,
+                675,
+                1176,
+                1676
+              ]
+            },
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 19,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -15.7
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        },
+        "flow/second": {
+          "recording": {
+            "bytes": 9574292,
+            "rate": 44100,
+            "sha256": "7ecb70a3c1a07287c9dfe376073b7319642baac23b3c00d5caeff7dcd5db9193",
+            "wholeFileEvents": {
+              "left_drop_db": 18.0,
+              "rate": 44100,
+              "right_rise_db": 18.0,
+              "starts_ms": [
+                24611,
+                25136,
+                25637,
+                26112
+              ]
+            },
+            "wholeFilePeakDbfs": -15.7
+          },
+          "reportSource": {
+            "bytes": 4817,
+            "sha256": "9ea14ad38a980ec398e3ade674301f08a06f7181d8431ffba175bb8bcc70ce92"
+          },
+          "resultSource": {
+            "bytes": 3134,
+            "sha256": "416c014e55739b4e3dbaf7541ff4410f9d51d5947746d3f7946e5c6e2e67f4f0"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "mixed": {
+              "left_drop_db": 18.1,
+              "rate": 44100,
+              "right_rise_db": 18.1,
+              "starts_ms": [
+                200,
+                700,
+                1201,
+                1701
+              ]
+            },
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 19,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -15.7
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        },
+        "ordinary": {
+          "recording": {
+            "bytes": 9718592,
+            "rate": 44100,
+            "sha256": "877d73d10250c93993027aaff45264c24febd63371120c460d00268b48752bfb",
+            "wholeFilePeakDbfs": -12.9
+          },
+          "reportSource": {
+            "bytes": 5459,
+            "sha256": "35ef34db3ac00cba86e7dfdfff8883d4562ce2efa516857fde6d6f743a045add"
+          },
+          "resultSource": {
+            "bytes": 2880,
+            "sha256": "36280fceaff0e3beeba01662b5115360a7da8d64f5c867c35d8e0bd220649bdc"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 20,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -12.9
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        },
+        "persistence/first": {
+          "recording": {
+            "bytes": 9010704,
+            "rate": 44100,
+            "sha256": "796ed15a184c95a5f9eec438c230b18ef171b8e3adc8d7d7e4eec62894461c2c",
+            "wholeFilePeakDbfs": -12.9
+          },
+          "reportSource": {
+            "bytes": 4604,
+            "sha256": "7a58306d4b418dbc8887ef873567a02d3e32042c188a307fe80d9553a80c214d"
+          },
+          "resultSource": {
+            "bytes": 2200,
+            "sha256": "cc7b25f49843f70eed701dca1e6fd5406be38f9f279ce04ac5269b02b60ddd45"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": true,
+            "guestAudioStack": true,
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 18,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -12.9
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": null
+          }
+        },
+        "persistence/second": {
+          "recording": {
+            "bytes": 8983008,
+            "rate": 44100,
+            "sha256": "3ca1ae4e789ec571c51fc6406e071af227f0550a0f197879af1484de0f2a636e",
+            "wholeFilePeakDbfs": -12.9
+          },
+          "reportSource": {
+            "bytes": 4604,
+            "sha256": "6442c940890a035970237072367bc6650c3dcdb03d2466d4280fc085f2cbde71"
+          },
+          "resultSource": {
+            "bytes": 2205,
+            "sha256": "69dd27794ab58371cf94d34ccd7395a9e09b8dcc789928df9bc56b1c587ee11d"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": true,
+            "guestAudioStack": true,
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 18,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -12.9
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": null
+          }
+        }
+      },
+      "matchedZipMembers": 156,
+      "reopen": {
+        "flow": {
+          "first": {
+            "bytes": 309,
+            "sha256": "0edf5818fd79a17ff9b459ec4b789978bdcb4f31285d658858efa6050129f896"
+          },
+          "portSource": {
+            "bytes": 6,
+            "sha256": "d42023b5106a288d6ede717e3a65b296c1d9fefa26b39afce89fb31faf1c48e1"
+          },
+          "previous": {
+            "bytes": 309,
+            "sha256": "0edf5818fd79a17ff9b459ec4b789978bdcb4f31285d658858efa6050129f896"
+          },
+          "rotatedLogMatches": true,
+          "second": {
+            "bytes": 309,
+            "sha256": "eb49760b8f4bc4aab0dc678eeb4358fc63304d2925f84e8cfb6d9cf2864c69e4"
+          },
+          "stableOrigin": true
+        },
+        "persistence": {
+          "first": {
+            "bytes": 269,
+            "sha256": "202deefc1b673d64c45b4e0a7d5c7923f374c7b2060de876b449009175b6575b"
+          },
+          "portSource": {
+            "bytes": 6,
+            "sha256": "f8fb3b05fc4ce389f37366a170804cabbf9cadfc5e9cb2f4e3a5c10d5d944dc8"
+          },
+          "previous": {
+            "bytes": 269,
+            "sha256": "202deefc1b673d64c45b4e0a7d5c7923f374c7b2060de876b449009175b6575b"
+          },
+          "rotatedLogMatches": true,
+          "second": {
+            "bytes": 309,
+            "sha256": "5f56e7fed411f4142dc68e241c90784b713c5e33e3b27a0f4eea2c082ed5f546"
+          },
+          "stableOrigin": true
+        }
+      }
+    },
+    "uefi": {
+      "boots": {
+        "flow/first": {
+          "recording": {
+            "bytes": 9023968,
+            "rate": 44100,
+            "sha256": "3810615aa04455e3dca76c3970af2ee97c0fd016af165fc81f3cc7ae13dc277b",
+            "wholeFileEvents": {
+              "left_drop_db": 18.0,
+              "rate": 44100,
+              "right_rise_db": 18.0,
+              "starts_ms": [
+                22510,
+                23010,
+                23511,
+                24011
+              ]
+            },
+            "wholeFilePeakDbfs": -15.7
+          },
+          "reportSource": {
+            "bytes": 4924,
+            "sha256": "83953eeb10fb69266a15c3b9e3668530bfbe2ef5a4953d7fe369eda880137770"
+          },
+          "resultSource": {
+            "bytes": 3125,
+            "sha256": "64a9c88fc99b0e1ade1f9ad13f9f3672d314f8130ea148800fbfd506efbd7a35"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "mixed": {
+              "left_drop_db": 18,
+              "rate": 44100,
+              "right_rise_db": 17.9,
+              "starts_ms": [
+                175,
+                700,
+                1201,
+                1676
+              ]
+            },
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 18,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -15.7
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        },
+        "flow/second": {
+          "recording": {
+            "bytes": 8995424,
+            "rate": 44100,
+            "sha256": "3ce2ee203afa504e184555d43727a10fb211d9812d9a6cd163003dae4a14bc5a",
+            "wholeFileEvents": {
+              "left_drop_db": 17.9,
+              "rate": 44100,
+              "right_rise_db": 18.0,
+              "starts_ms": [
+                22335,
+                22835,
+                23336,
+                23836
+              ]
+            },
+            "wholeFilePeakDbfs": -15.7
+          },
+          "reportSource": {
+            "bytes": 4924,
+            "sha256": "284e37927e099e05d76e92af5cf7085cbf095d8ed8310785de4f508efbeb88ce"
+          },
+          "resultSource": {
+            "bytes": 3132,
+            "sha256": "ef811ffab9d607160c949ae33cc63dc3ed0a3d90213cb135be681ed1699b16b2"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "mixed": {
+              "left_drop_db": 18.1,
+              "rate": 44100,
+              "right_rise_db": 18,
+              "starts_ms": [
+                200,
+                700,
+                1201,
+                1701
+              ]
+            },
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 18,
+            "sound": {
+              "bytes": 1437696,
+              "peak_dbfs": -15.7
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        },
+        "ordinary": {
+          "recording": {
+            "bytes": 9641332,
+            "rate": 44100,
+            "sha256": "41314c9c0708a7965c8db95075b2c2aaf02f441d010ce356b07bef0a02713bc1",
+            "wholeFilePeakDbfs": -12.9
+          },
+          "reportSource": {
+            "bytes": 5782,
+            "sha256": "2ee51acc1100ff6e071d51260516f940b6b1159dbaf7ffec81a9cb01e1b7a77a"
+          },
+          "resultSource": {
+            "bytes": 2880,
+            "sha256": "0d7c38aa8d5a4f78e2b41dea4a83612fc7f0b1567c96f3d8e94e11f06fce8089"
+          },
+          "session": {
+            "acceleration": "kvm",
+            "drive": false,
+            "guestAudioStack": true,
+            "offline": true,
+            "qemuExitCode": 0,
+            "reports": 20,
+            "sound": {
+              "bytes": 1441792,
+              "peak_dbfs": -12.9
+            },
+            "studioExited": true,
+            "usbRemovalConfirmed": true
+          }
+        }
+      },
+      "matchedZipMembers": 88,
+      "reopen": {
+        "flow": {
+          "first": {
+            "bytes": 309,
+            "sha256": "09d12de75a940bec897a2abeaa038bdd01902672f8ed1026b8e73463d162e70f"
+          },
+          "portSource": {
+            "bytes": 6,
+            "sha256": "d42023b5106a288d6ede717e3a65b296c1d9fefa26b39afce89fb31faf1c48e1"
+          },
+          "previous": {
+            "bytes": 309,
+            "sha256": "09d12de75a940bec897a2abeaa038bdd01902672f8ed1026b8e73463d162e70f"
+          },
+          "rotatedLogMatches": true,
+          "second": {
+            "bytes": 309,
+            "sha256": "299cb97e8dff3041702ea24c4ac82fcc88ffa59af3204552029ff1b4a7925e2c"
+          },
+          "stableOrigin": true
+        }
+      }
+    }
+  },
+  "packages": {
+    "linux": {
+      "archive": "wubl-linux-x64.tar.gz",
+      "deniedAndReloaded": true,
+      "devices": "passed",
+      "driver": "simulated",
+      "installs": 2,
+      "native": true,
+      "profileChecks": 2,
+      "reopened": true,
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "sha256": "4acc70928eeb43e0286a87112650cf28948e8e34b9c85299c363389a8c642949",
+      "smokeWavSha256": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "studio": "b451a6aa232b3bbd52ffae732ec9cf3cb6b6d58b86a850df00946993dcd6342e",
+      "studioArtifact": {
+        "bytes": 17084546,
+        "id": 18066495757,
+        "sha256": "32a37d5fefe758d74c88b29dfffcc95e1b51e5eea0beb6a8878db004d622be59",
+        "tarSha256": "9f75cb9a6f36ed27f91dffd4114cd4f69edc7c609685017051c5c4a9e6dc5a79",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18066495757"
+      },
+      "webMixer": false
+    },
+    "windows": {
+      "archive": "wubl-windows-x64.zip",
+      "deniedAndReloaded": true,
+      "devices": "passed",
+      "driver": "simulated",
+      "installs": 2,
+      "native": true,
+      "profileChecks": 2,
+      "reopened": true,
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "sha256": "389ef6e34fe1cf59ff4710b1065f8db188ed1c518570b7840a3a7af76592ec03",
+      "smokeWavSha256": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "studio": "b451a6aa232b3bbd52ffae732ec9cf3cb6b6d58b86a850df00946993dcd6342e",
+      "studioArtifact": {
+        "bytes": 17084546,
+        "id": 18066495757,
+        "sha256": "32a37d5fefe758d74c88b29dfffcc95e1b51e5eea0beb6a8878db004d622be59",
+        "tarSha256": "9f75cb9a6f36ed27f91dffd4114cd4f69edc7c609685017051c5c4a9e6dc5a79",
+        "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637/artifacts/18066495757"
+      },
+      "webMixer": false
+    }
+  },
+  "provenance": {
+    "bytes": 620990464,
+    "image": "wubl-live-0.31.0-amd64.iso",
+    "linux": {
+      "archive": "wubl-linux-x64.tar.gz",
+      "bytes": 147207689,
+      "helper": "9c77c28f8f9bdadf3f2cd4eac5566196fa50e7da32c87fe78f5f03227d902446",
+      "modules": [
+        {
+          "path": "assets/community_bg-BI0Id14C.wasm",
+          "sha256": "92b6bddd35585e7af17841826b4fac06833f9dcd9f5d874c703516193e798d84"
+        },
+        {
+          "path": "assets/engine_bg-Cxswtgie.wasm",
+          "sha256": "ec9886b726630cd9255edc64224cfd8055830865f4543068688880a386d9a494"
+        },
+        {
+          "path": "assets/mixer-9jsxDKOf.wasm",
+          "sha256": "fba25272603312c2a6c553a3c04f36c8402bb1fe1fa0f5426be84857a7b414f8"
+        },
+        {
+          "path": "assets/verification_bg-f0ICozvt.wasm",
+          "sha256": "834354657651204a00c3423d7ecd703b7ffe7bf9f3659a56baede5a7fe1f9e20"
+        }
+      ],
+      "relay": "9a3d1b6187e14222a589506fd843bca576ac57c9d2d800e69bb21b26913705dc",
+      "revision": "e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+      "sha256": "4acc70928eeb43e0286a87112650cf28948e8e34b9c85299c363389a8c642949",
+      "studio": "b451a6aa232b3bbd52ffae732ec9cf3cb6b6d58b86a850df00946993dcd6342e",
+      "verifier": "9b18c005af2d2b673e1c473ea55acffa057ccd4051bfab99eff4366baefb9dba",
+      "version": "0.31.0"
+    },
+    "recipe": "e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+    "sha256": "ca4498f28f709a0ce0264cfc7f3d9615538dfbb6ea143f76bcb4fa51124d5192"
+  },
+  "recipe": "e3c839b8954445e24cdcba8377d26a3a727ab3f5",
+  "run": 52332120637,
+  "sources": {
+    "artifacts": {
+      "bytes": 2705,
+      "sha256": "f0025c383a6dc9f1652a3cbea7ea41f7e1485c758cb28d53c9e7c8f17380f8f4"
+    },
+    "platform": {
+      "bytes": 1831,
+      "sha256": "f71e7dce0f0dc8955dd8b14706ce4d3266f1149c17ac6df0768148b39a1fe4a8"
+    },
+    "provenance": {
+      "bytes": 1415,
+      "sha256": "0201784803a3d4e29b4edabc7e46f1f9de8e65075df726b6a69becb5fa1143a4"
+    }
+  },
+  "summary": {
+    "bios": 5,
+    "failure": "fx-filter on track 1 slot 1 stopped after 1515 ms without audio. One module was mounting. The track input check had not completed.",
+    "limitations": [
+      "CI ran a synthetic merge with a different Studio digest from the local build.",
+      "Two boot ZIPs and the Linux failure ZIP were read and hashed. The main package and ISO files were not re-downloaded. Their hashes come from the matched job logs and provenance.",
+      "The two native package checks used simulated devices. Live captured emulated audio in offline KVM guests. Physical hardware and latency were not tested.",
+      "Coverage is limited to the five named jobs. No conclusion on other workflows."
+    ],
+    "linuxPackageGate": "failed",
+    "liveImage": "passed",
+    "local": {
+      "differentFromCIStudio": true,
+      "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+      "headroomPackagedMac": "passed",
+      "headroomWeb": "passed",
+      "matchingMixedWav": true,
+      "matchingSmokeWav": true,
+      "report": {
+        "bytes": 117276,
+        "sha256": "1e11886611564b3a9cb528efe5d5995c8660d4755def369063a491dd90d0474d"
+      },
+      "studio": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+      "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c"
+    },
+    "mixedProjectBoots": 4,
+    "offlineKvmBoots": 8,
+    "ramBootsWithUSBRemoved": 6,
+    "scope": "Observed failure on the CI build. No root cause or hardware performance conclusion.",
+    "selectedJobs": "Four passed. Linux packaging failed during 64-module playback. The desktop gate remains failed.",
+    "uefi": 3,
+    "verification": "The standard all-success check rejected the Linux job. A separate replay required that exact failure, job, step, exit 1 and snapshot. Original package, recording, boot, provenance and profile validators then checked the available evidence. The failed job remains a failure.",
+    "verifiedProfileReopens": 3,
+    "windowsPackageGate": "passed"
+  },
+  "url": "https://github.com/sandwichfarm/wubl/actions/runs/52332120637",
+  "verifier": {
+    "rawJobLogHashesBeforeAnsiRemoval": true,
+    "replaySource": {
+      "bytes": 8930,
+      "sha256": "4e5350dabc41fd61e42a778c13dd92a9c94cc42f088088f0631d32622cb90232"
+    },
+    "rules": {
+      "actions.py": "566373a5677c1bdb1c8219b27547e1e9b1e4e20c98c4d887a841196fe58145e6",
+      "checks.py": "8ab17afe5dcf1d20eed6528299b836b912c5cb280141d3c147f7e5223cc3d984",
+      "incident.py": "a0b0910cbe4f00c798902069b62bae49ad19dd768852e48a819d4563d29630cf",
+      "live.py": "33c7f1aaa3666b3896f6b71ce4f8a3cf4f41a5de1bdceaf609ad005b307c7850",
+      "recording.py": "65bc463dd137e0a22a6d295a4fe954d7667af8f18fcf840792ec8939d7abb916"
+    },
+    "selectedDownloads": [
+      "bios",
+      "uefi",
+      "linuxFailure"
+    ]
+  }
+}

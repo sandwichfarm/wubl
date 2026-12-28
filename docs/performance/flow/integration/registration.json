@@ -1,0 +1,831 @@
+{
+  "registeredAt": "2026-12-28T15:24:35.343Z",
+  "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "wublTree": "e58266c28875deec7e3dc4409515a57d37c650b2",
+  "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+  "operator": {
+    "commit": "b77dae8a1fa111a5cab4be27c96337991637faf3",
+    "harness": "7b169634ac582d78994d644737b777711568933d42cbae14c04f97e04b76090d",
+    "engine": "c0273cbbccf703d78c2e8f8420fbceee9b29288a774e2e5841acf90011f6d7db",
+    "scene": "c2e9edc8e321eb8f0632134a01068e39f1c46ab3b69bb3f5e1cf39c46f7fa8de",
+    "settings": {
+      "sampleRate": 48000,
+      "channels": 2,
+      "format": "Float32",
+      "frames": 512,
+      "throttle": 1,
+      "mixerFrames": 128,
+      "lockMs": 40
+    },
+    "policy": {
+      "workers": false,
+      "pins": [],
+      "reason": "Application controls run on frame main"
+    }
+  },
+  "registrationHash": "b044dac22186e2a9677a758d78ea33d24b9b22009729f913bc790f4d76aa96d2",
+  "configSha256": "fba4cd388b14a4bc892240a9e29a3525113536278985ccfcb574d1f915204224",
+  "preflight": "6e3f3a7602d69094cb04d5c318b491835811e102585eeae07590ae046e1d1a0a",
+  "catalog": "7dd53d5eba43d6fae1f72b5a77c5fcac45b1e7b41ae014c4ab2b7bafdc5c0782",
+  "stage": "b04f55fd7bda6abb8aab4d68ff2ff9e5574403c6c6e9df46736267a30d243f8e",
+  "applications": {
+    "A": {
+      "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "8949f37671dd95b5c02c214e899a09218af7f9471448f61fc64e6e9c99c3c254",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "nativeBuildHash": "a0aa74c3b6be85265086b91cef8802743f042db8464c0d076440abe3642e0e1e",
+        "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+        "helperHash": "21ed7392a3dd5b526b3313800b7e55aea556541399e618cb5cbeae90a1f1dd3c"
+      }
+    },
+    "B": {
+      "revision": "a156c42bf0063e6f0444003263940ca2ffe05460",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "11dfd3a642a2b9c4cbae26e4e90ae797f373bc6ce72f429a6c04ceb1f20a99e4",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "nativeBuildHash": "aedf8977a56681ace94ccb339cd4001ad55feed24e65512fb02c455b7b98bd0d",
+        "desktopHostHash": "fc480e907305ca6243da2c92634bb330374279793e65c67a903f22c363876da1",
+        "helperHash": "deb6c8f176114bbfc0c85b0245a199c267143254994e84190331e71c0568aadc"
+      }
+    },
+    "candidate": {
+      "revision": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "browser": {
+        "hashFormat": "tree-v1",
+        "executableHash": null,
+        "runtimeSampleHash": null,
+        "runtimeSampleFormat": null,
+        "buildHash": "57bc5e799c0d5bd9ab7617255f393fa7fcb1bd81d8ada4789d03783367e1fe32",
+        "nativeBuildHash": null,
+        "desktopHostHash": null,
+        "helperHash": null
+      },
+      "desktop": {
+        "hashFormat": "tree-v1",
+        "executableHash": "8a8d4364a35d81b386b4c21955e6f71838c2ee9d37a561518060988b42b6987d",
+        "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+        "runtimeSampleFormat": "sample-v1",
+        "buildHash": "57bc5e799c0d5bd9ab7617255f393fa7fcb1bd81d8ada4789d03783367e1fe32",
+        "nativeBuildHash": "57bc5e799c0d5bd9ab7617255f393fa7fcb1bd81d8ada4789d03783367e1fe32",
+        "desktopHostHash": "f5f5ab17d9032fd7a4175f72edb78cdf427ac0fc20f5571626bf221f9ba1b0e4",
+        "helperHash": "4f543fefed60f513c8aaef871ce21633531577a4a074f8f6a9413b49b2d7bfc8"
+      }
+    }
+  },
+  "original": {
+    "hashFormat": "tree-v1",
+    "executableHash": "b9fa94fd7e5948f36fe9887b0dfa6d16fe6216c685a0bd07589dcf0f265853fd",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "09b006db5b0cd80f646d379da520e102f2365d97db7620cd5dfb6f7eb2793d83",
+    "nativeBuildHash": "09b006db5b0cd80f646d379da520e102f2365d97db7620cd5dfb6f7eb2793d83",
+    "desktopHostHash": "f5f5ab17d9032fd7a4175f72edb78cdf427ac0fc20f5571626bf221f9ba1b0e4",
+    "helperHash": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67"
+  },
+  "river": {
+    "sha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73",
+    "score": {
+      "sha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73",
+      "scoreHash": "dd9a09947c2c287a2fe542ce6359bad8cadb2c12ada1ba0ca2594db0e8b531a0",
+      "count": 8,
+      "kinds": [
+        "piano",
+        "gut",
+        "skin",
+        "bow",
+        "breath",
+        "brass"
+      ],
+      "bindings": [
+        {
+          "id": "dev-piano",
+          "kind": "piano",
+          "track": 0,
+          "slot": 0
+        },
+        {
+          "id": "dev-bass",
+          "kind": "gut",
+          "track": 1,
+          "slot": 0
+        },
+        {
+          "id": "dev-drums",
+          "kind": "skin",
+          "track": 2,
+          "slot": 0
+        },
+        {
+          "id": "dev-cello",
+          "kind": "bow",
+          "track": 3,
+          "slot": 0
+        },
+        {
+          "id": "dev-strings",
+          "kind": "bow",
+          "track": 4,
+          "slot": 0
+        },
+        {
+          "id": "dev-clarinet",
+          "kind": "breath",
+          "track": 5,
+          "slot": 0
+        },
+        {
+          "id": "dev-horns",
+          "kind": "brass",
+          "track": 6,
+          "slot": 0
+        },
+        {
+          "id": "dev-horn",
+          "kind": "brass",
+          "track": 7,
+          "slot": 0
+        }
+      ],
+      "trackCount": 8,
+      "lanes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "direct": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "buses": [],
+      "connections": [],
+      "live": false,
+      "masterDb": 0,
+      "masterGain": 1,
+      "playback": {
+        "mode": "timeline",
+        "scene": null,
+        "ticks": 253440,
+        "frames": 10656000,
+        "loopSeconds": null
+      }
+    }
+  },
+  "jobs": [
+    {
+      "id": "browser-input-A-1",
+      "arm": "A",
+      "target": "browser",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "browser-input-candidate-1",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "browser-input-B-1",
+      "arm": "B",
+      "target": "browser",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "desktop-input-B-1",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "desktop-input-candidate-1",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "desktop-input-A-1",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "input",
+      "trial": 1,
+      "count": 2,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "input"
+    },
+    {
+      "id": "desktop-studio-candidate-1",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-B-1",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-A-1",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-A-1",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-B-1",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-candidate-1",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-B-2",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-candidate-2",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-A-2",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-A-2",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-candidate-2",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-B-2",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-B-3",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-A-3",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-candidate-3",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-candidate-3",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-A-3",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-B-3",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-A-4",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-B-4",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-studio-candidate-4",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-candidate-4",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-B-4",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "desktop-studio-A-4",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 64,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "studio"
+    },
+    {
+      "id": "browser-holdout-candidate-1",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-B-1",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-A-1",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-A-1",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-B-1",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-candidate-1",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 1,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-B-2",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-candidate-2",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-A-2",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-A-2",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-candidate-2",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-B-2",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 2,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-B-3",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-A-3",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-candidate-3",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-candidate-3",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-A-3",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-B-3",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 3,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-B-4",
+      "arm": "B",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-A-4",
+      "arm": "A",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "desktop-holdout-candidate-4",
+      "arm": "candidate",
+      "target": "desktop",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-candidate-4",
+      "arm": "candidate",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-A-4",
+      "arm": "A",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    },
+    {
+      "id": "browser-holdout-B-4",
+      "arm": "B",
+      "target": "browser",
+      "kind": "workload",
+      "trial": 4,
+      "count": 8,
+      "horizon": "lock",
+      "profile": "application",
+      "project": "holdout",
+      "projectSha256": "00382c28c29a91c2f080ea4dae835ea0d77628fd063b32e231e4496fade9ce73"
+    }
+  ]
+}

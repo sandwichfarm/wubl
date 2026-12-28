@@ -1,0 +1,26 @@
+{
+  "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "tree": "e58266c28875deec7e3dc4409515a57d37c650b2",
+  "time": "2026-12-28T15:09:37.656241+00:00",
+  "originalLogSha256": "2f2d09bb9098eea355cd7b2776528d93b499f76315467d18080f7e17440c01c4",
+  "ledgerSha256": "ee3fd0bbc4a94eb4efa474a072f8850d2f41ac6cbd55d00455a5abbdaed28ab0",
+  "focusedSha256": "24913494819e92ecdf1487f6a10e28443606776b61e9708d738c81b9abed8251",
+  "mapSha256": "8803420461450fd567cb52ab259788c89d9e913cfe7a1f5188a37e4560a3fa95",
+  "rawFailures": 44,
+  "duplicateTeardownLabels": 20,
+  "unhandledRejections": 3,
+  "originalRowsMatched": 47,
+  "replacementTitlesMatched": 53,
+  "testFiles": {
+    "apps/studio/test/module-lifecycle.test.ts": 16,
+    "packages/host/test/channels.test.ts": 23,
+    "packages/host/test/host-admission.test.ts": 14,
+    "packages/host/test/host-recovery.test.ts": 25
+  },
+  "testsPassed": 78,
+  "testFailures": 0,
+  "skips": 0,
+  "todo": 0,
+  "unhandledWarningsFound": false,
+  "sameCasesAsParent": true
+}

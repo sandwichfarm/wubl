@@ -1,0 +1,512 @@
+{
+  "scope": "Development layout diagnostic, no timing claim. Chromium. Original source, scroll-order change, and regression test on the reviewed application. Seven order checks and two offset checks per engine.",
+  "before": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+  "after": "690a2758560d052e94ecd13f4a20b1ea3814318d",
+  "integrated": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "sourceSha256": {
+    "74a7b53caf2c19308d2ecaa205c1284daad195d3": {
+      "apps/studio/src/ui/App.svelte": "c03020501d835ea0cb0a88b1ad946301bde6b0f5149cb00ec5cf64a8c5a859b7",
+      "apps/studio/src/ui/Mix.svelte": "2d723cbbe77d3d4440ecfeab92574183ac4255222147ae825e89ff00ccdafb9c",
+      "apps/studio/src/ui/Timeline.svelte": "952a1a4f57694a6096c91dcfee0511cb536c4746a0ac43f6484f949ebcdd2b17",
+      "tests/e2e/performance.mjs": "1f537ca8b53ac3721c47df82cc6df33d291e69e90d8f7c1211ffc9cb9c10eb03"
+    },
+    "690a2758560d052e94ecd13f4a20b1ea3814318d": {
+      "apps/studio/src/ui/App.svelte": "4f918060c81408481df7dd780a0396f105e1459a0cba0ab69fded759a549f8a4",
+      "apps/studio/src/ui/Mix.svelte": "0bc1aeaa3a730940d6ed5b267eea6a4a34d8b70751cea946bb93504944254cfe",
+      "apps/studio/src/ui/Timeline.svelte": "32f45f7552a731d24bc4512100191520438a39853eade316827787901bfa03d0",
+      "tests/e2e/performance.mjs": "f9d0d2cdbfee9ecfd86984934bfaf78e6501550f88539b0de564b7538f3661a7"
+    }
+  },
+  "diagnostics": {
+    "first": {
+      "comparable": true,
+      "before": {
+        "view": "mix",
+        "visible": true,
+        "rollCells": 0,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "mix",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "mix",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "get",
+              "scrollLeft",
+              "tl"
+            ]
+          },
+          {
+            "inSwitch": true,
+            "op": [
+              "set",
+              "scrollLeft",
+              "mix",
+              0
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      },
+      "after": {
+        "view": "mix",
+        "visible": true,
+        "rollCells": 0,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "mix",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "mix",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "set",
+              "scrollLeft",
+              "mix",
+              0
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      }
+    },
+    "denseOpen": {
+      "comparable": true,
+      "before": {
+        "view": "timeline",
+        "visible": true,
+        "rollCells": 0,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "mix"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "mix"
+          ],
+          [
+            "get",
+            "clientWidth",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "tl",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "tl",
+            0
+          ],
+          [
+            "get",
+            "clientWidth",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "roll"
+          ],
+          [
+            "set",
+            "scrollTop",
+            "roll",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "get",
+              "scrollLeft",
+              "mix"
+            ]
+          },
+          {
+            "inSwitch": true,
+            "op": [
+              "get",
+              "clientWidth",
+              "tl"
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      },
+      "after": {
+        "view": "timeline",
+        "visible": true,
+        "rollCells": 0,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "mix"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "mix"
+          ],
+          [
+            "get",
+            "clientWidth",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "tl",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "tl",
+            0
+          ],
+          [
+            "get",
+            "clientWidth",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "get",
+            "clientHeight",
+            "roll"
+          ],
+          [
+            "set",
+            "scrollTop",
+            "roll",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "get",
+              "clientWidth",
+              "tl"
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      }
+    },
+    "denseClose": {
+      "comparable": false,
+      "before": {
+        "view": "mix",
+        "visible": true,
+        "rollCells": 3072,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "mix",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "mix",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "get",
+              "scrollLeft",
+              "tl"
+            ]
+          },
+          {
+            "inSwitch": true,
+            "op": [
+              "set",
+              "scrollLeft",
+              "mix",
+              0
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      },
+      "after": {
+        "view": "mix",
+        "visible": true,
+        "rollCells": 2304,
+        "strips": 8,
+        "tracks": 8,
+        "reads": [
+          [
+            "get",
+            "scrollLeft",
+            "tl"
+          ],
+          [
+            "get",
+            "scrollTop",
+            "tl"
+          ],
+          [
+            "set",
+            "scrollLeft",
+            "mix",
+            0
+          ],
+          [
+            "set",
+            "scrollTop",
+            "mix",
+            0
+          ]
+        ],
+        "layouts": [
+          {
+            "inSwitch": true,
+            "op": [
+              "set",
+              "scrollLeft",
+              "mix",
+              0
+            ]
+          },
+          {
+            "inSwitch": false,
+            "op": null
+          }
+        ]
+      }
+    }
+  },
+  "regression": {
+    "viewport-base": {
+      "test": "bce8bbabcbb42287175d50364eaa3b219a035840d7d85027136bbc6c5174420e",
+      "cases": {
+        "chromium": {
+          "version": "159.0.8154.6",
+          "orderPassed": 0,
+          "offsetsPassed": 2
+        },
+        "firefox": {
+          "version": "159.0",
+          "orderPassed": 0,
+          "offsetsPassed": 2
+        },
+        "webkit": {
+          "version": "27.2",
+          "orderPassed": 0,
+          "offsetsPassed": 2
+        }
+      }
+    },
+    "viewport": {
+      "test": "bce8bbabcbb42287175d50364eaa3b219a035840d7d85027136bbc6c5174420e",
+      "cases": {
+        "chromium": {
+          "version": "159.0.8154.6",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        },
+        "firefox": {
+          "version": "159.0",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        },
+        "webkit": {
+          "version": "27.2",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        }
+      }
+    },
+    "5c79ae02": {
+      "test": "bce8bbabcbb42287175d50364eaa3b219a035840d7d85027136bbc6c5174420e",
+      "cases": {
+        "chromium": {
+          "version": "159.0.8154.6",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        },
+        "firefox": {
+          "version": "159.0",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        },
+        "webkit": {
+          "version": "27.2",
+          "orderPassed": 7,
+          "offsetsPassed": 2
+        }
+      }
+    }
+  },
+  "replayLogSha256": "9705801c323fe8e1fd4cd773e4852858554db7128d23f43fd8d37561d3007659"
+}

@@ -1,5 +1,7 @@
 # Who owns a FLOW audio block
 
+> The [integrated ownership checks](integration/verification.md#audio-and-ownership) cover the Rust draft, current and archived guests and their projection boundaries. The source counts below apply to W8.
+
 **A reviewed iframe insert can process a 512-frame block with zero explicit sample copies between host admission and checked completion.** The host reads 1,024 samples on the way in and 1,024 on the way out. The guest allocates one fresh 4,096-byte result and renders into it. This example assumes an exclusive last reader, an exact allocation and finite samples within ±4. Other readers, projections and mixers add the costs below.
 
 This source audit covers Wubl W8 [acd831bf](https://github.com/sandwichfarm/wubl/commit/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4) and its [pinned FLOW revision][pin] `f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e`. **No measured W8 application outcome is reported here.** Studio selects the graph and placement. [Wubl’s protocol package][native] owns audio semantics, [the host package][processor] owns sessions and [FLOW][envelope] transports independent spans. [Source tests][owner-boundary] and the [bundle gate][static-graph] enforce this [package boundary][bundle].

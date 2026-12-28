@@ -1,5 +1,7 @@
 # Standalone FLOW in Wubl
 
+> The [28 December integration](integration/README.md) carries the iframe changes into the Rust draft. See the [application comparison](integration/measured.md) for its own decision, exclusions and unresolved release gates. The studies below retain their original scope and verdicts.
+
 **The corrected iframe build passed more short 64-processor playback trials and used less CPU during the short editor workload. It missed the overall goal against original INC on both hosts.** Sustained desktop gaps, incomplete resource measurements and the missing same-placement route advantage prevent a release claim. See the [independent acceptance review](acceptance.md).
 
 **[The first follow-up fixed a separate export regression](round1/).** In four matched pairs on the same 64-device iframe project, the median warm export fell from 4.30 s to 2.75 s. All 16 WAV files matched. Application CPU time for the warm export fell 45.33% while peak physical memory rose 3.43%. This compares the same FLOW build before and after the planner fix. Original INC took 4.18–4.21 s in earlier runs of this scene.

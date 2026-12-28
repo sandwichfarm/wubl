@@ -42,11 +42,13 @@ Click **×** to close the box.
 
 A loaded module works like a bundled one. Its parameters show in PARAMS and CHAIN, the encoders turn them, and if it draws its own screen, SURFACE shows it. See [Shape the sound](/guides/shape-the-sound).
 
-If a loaded module crashes or goes silent while you play, it's marked **Stopped** and its track is muted, and the rest of the song keeps playing. Click **RELOAD** on it to try again.
+If a module crashes or stops answering, the studio marks it **Stopped**. A stopped instrument falls silent. A stopped effect lets the sound through. Click **RELOAD** to try again.
+
+When you [open a song file](/guides/save-and-open#which-module-version-plays), a **COPY** mark on a module means the studio is using the copy saved with the song. That version can differ from the one you get by loading the address today.
 
 ## Modules the agent writes
 
-Modules written by the [agent](/guides/work-with-the-agent) go through the same checks, and are also played once before they're placed. They show in the BROWSER with **✦**. Their code is kept in this browser only. A project that uses one plays on another machine only once the same module is there too. Until then it shows as stopped, with "module bytes are not on this machine".
+Modules written by the [agent](/guides/work-with-the-agent) go through the same checks, and are also played once before they're placed. They show in the BROWSER with **✦**. Their code stays in this browser and travels in the [song zip](/guides/save-and-open#save-a-file). If the module is missing on another machine, it shows as **Stopped** with "module bytes are not on this machine".
 
 ## Related
 

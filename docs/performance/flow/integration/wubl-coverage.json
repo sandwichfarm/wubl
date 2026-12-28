@@ -1,0 +1,4374 @@
+{
+  "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "base": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+  "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+  "preparedUTC": "2026-12-28T15:25:13.045Z",
+  "reportUTC": "2026-12-28T16:00:59.497Z",
+  "toolchain": {
+    "node": "v26.14.0",
+    "v8": "14.6.202.34-node.58",
+    "chromium": "159.0.8154.6"
+  },
+  "measuredSources": "0c91be16b9d6ad66f17f732559e82036eeee8f1a15cde4c6e40c3b5008c8e002",
+  "reviewedChanges": "99ae1fbe4f4cf0d3637ccb91f4f04a12d997fce41cefc5ba4533016dc4c54667",
+  "qaProvenance": "b474c498c12c1bede123d87847c0897eb6d6fcac68f1bfa54f17bc876fec3955",
+  "scopeCounts": {
+    "review artifact": 29,
+    "web": 48,
+    "tests": 67,
+    "evidence checksums": 1,
+    "historical data": 102,
+    "deleted": 2,
+    "build": 2,
+    "coverage tooling": 8
+  },
+  "changedRust": [],
+  "accepted": {
+    "build": true,
+    "scoped": true,
+    "extended": true
+  },
+  "statuses": {
+    "prepare": 0,
+    "build": 0,
+    "build-check": 0,
+    "browser": 0,
+    "guest": 0,
+    "units": 0,
+    "scope-check": 0,
+    "extended": 0,
+    "full-check": 0
+  },
+  "runs": [
+    {
+      "name": "settings",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "agent-chat",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "agent-delegation",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "agent-proposals",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "chat-actions",
+      "status": 0,
+      "scripts": 14
+    },
+    {
+      "name": "interactions",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "arrange",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "library",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "samples",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "mix-tools",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "agent",
+      "status": 0,
+      "scripts": 22
+    },
+    {
+      "name": "audio",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "sound",
+      "status": 0,
+      "scripts": 21
+    },
+    {
+      "name": "push",
+      "status": 0,
+      "scripts": 22
+    },
+    {
+      "name": "torus",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "web-modules",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "site",
+      "status": 0,
+      "scripts": 1
+    },
+    {
+      "name": "keystore",
+      "status": 0,
+      "scripts": 41
+    },
+    {
+      "name": "agent-passkey",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "chatgpt-plan",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "levels",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "timeline-zoom",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "chat-ux",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "composition-memory",
+      "status": 0,
+      "scripts": 14
+    },
+    {
+      "name": "live-listening",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "conversations-file",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "song-file",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "mixer",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "routing",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "export-dialog",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "export-failure",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "op1",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "prism",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "web-actions",
+      "status": 0,
+      "scripts": 23
+    },
+    {
+      "name": "controls-timeline",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "controls-notes",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "controls-mixer",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "controls-outputs",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "controls-sampling",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "controls-monitor",
+      "status": 0,
+      "scripts": 22
+    },
+    {
+      "name": "controls-workspace",
+      "status": 0,
+      "scripts": 24
+    },
+    {
+      "name": "controls-assistants",
+      "status": 0,
+      "scripts": 47
+    },
+    {
+      "name": "controls-signin",
+      "status": 0,
+      "scripts": 53
+    },
+    {
+      "name": "controls-discover",
+      "status": 0,
+      "scripts": 58
+    },
+    {
+      "name": "controls-torus",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "controls-flow",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "profile",
+      "status": 0,
+      "scripts": 48
+    },
+    {
+      "name": "feed",
+      "status": 0,
+      "scripts": 51
+    },
+    {
+      "name": "licensing",
+      "status": 0,
+      "scripts": 45
+    },
+    {
+      "name": "publish-audio",
+      "status": 0,
+      "scripts": 48
+    },
+    {
+      "name": "discovery-world",
+      "status": 0,
+      "scripts": 44
+    },
+    {
+      "name": "discover-previews",
+      "status": 0,
+      "scripts": 37
+    },
+    {
+      "name": "viewport",
+      "status": 0,
+      "scripts": 29
+    },
+    {
+      "name": "hashtree",
+      "status": 0,
+      "scripts": 52
+    },
+    {
+      "name": "flow-studio",
+      "status": 0,
+      "scripts": 16
+    },
+    {
+      "name": "flow-acid",
+      "status": 0,
+      "scripts": 14
+    },
+    {
+      "name": "flow-authoring",
+      "status": 0,
+      "scripts": 15
+    },
+    {
+      "name": "flow-history",
+      "status": 0,
+      "scripts": 41
+    },
+    {
+      "name": "unminified web-modules",
+      "status": 0,
+      "scripts": 20
+    },
+    {
+      "name": "unminified torus",
+      "status": 0,
+      "scripts": 13
+    },
+    {
+      "name": "unminified controls-torus",
+      "status": 0,
+      "scripts": 13
+    }
+  ],
+  "scoped": {
+    "reportSha256": "3146c0f873c77a7cfe26a6f869907e7a57238c584767b2c2dc6ac655c2b8e55b",
+    "sourceSha256": "30b5c3ad2ddbe98eb00c5352af3d37febedd74a41edc6472994afdbdab011247",
+    "lines": {
+      "covered": 793,
+      "total": 793
+    },
+    "allLines": {
+      "covered": 5215,
+      "total": 6828
+    },
+    "unmappedFiles": [],
+    "failed": []
+  },
+  "extended": {
+    "reportSha256": "44c14dd34c8869cab90c91f48da423b8abf037d95c245a46ca7f9e496ff6727b",
+    "sourceSha256": "0c91be16b9d6ad66f17f732559e82036eeee8f1a15cde4c6e40c3b5008c8e002",
+    "lines": {
+      "covered": 797,
+      "total": 797
+    },
+    "allLines": {
+      "covered": 62938,
+      "total": 62938
+    },
+    "unmappedFiles": [],
+    "failed": []
+  },
+  "generators": {
+    "reportSha256": "a933f32d82043e0fae6ff45a60336d0e2b3e5aa63c2790464c84aff32895daa5",
+    "sourceSha256": "8be4daa3dfc89e7461c6efd86a844a110276c43b1d3f6891eff5824ed6eb6c52",
+    "lines": {
+      "covered": 5,
+      "total": 5
+    },
+    "allLines": {
+      "covered": 153,
+      "total": 153
+    },
+    "unmappedFiles": [],
+    "failed": []
+  },
+  "extendedReplay": {
+    "checks": [
+      "maps",
+      "vitest",
+      "studio",
+      "journeys",
+      "generators",
+      "archive",
+      "acceptance"
+    ],
+    "errors": [],
+    "missedChanges": [],
+    "allWebGaps": [],
+    "journeyDetails": {
+      "runs": 61,
+      "legacyRecords": 16,
+      "workers": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "compiled": 2,
+      "iframe": 50
+    },
+    "unit": {
+      "files": 44,
+      "records": 45,
+      "fingerprint": "f02d8d8a16e06b9c7308d9d133aac32d4d132558a2ad2fdc4702fb5dadb85869"
+    },
+    "studio": {
+      "mapped": [
+        "apps/studio/src/ui/App.svelte",
+        "apps/studio/src/ui/Mix.svelte",
+        "apps/studio/src/ui/Timeline.svelte"
+      ],
+      "profiles": 8,
+      "assets": [
+        {
+          "name": "assets/index-Be4iAYTr.js",
+          "script": "488ff3104e926ffdce4446a1f782fda9ff45851192608ba9b56f398b5ef0a40d",
+          "sourceMap": "4ae179b55d8b8f6883cd65d9f18fc160188d56c4e348367ec4f633b313a1cf09",
+          "matches": [
+            "apps/studio/src/ui/Timeline.svelte",
+            "apps/studio/src/ui/Mix.svelte",
+            "apps/studio/src/ui/App.svelte"
+          ],
+          "precise": 7,
+          "aggregated": 1
+        }
+      ],
+      "sha256": "e6094bca35893f63c27f2b9463bcd0f9325c9dd6b28c8b7f0a393f72c576f8b6"
+    }
+  },
+  "scopedReplay": {
+    "vitest": 44,
+    "desktop": 1,
+    "studio": {
+      "assets": [
+        {
+          "asset": "assets/index-Be4iAYTr.js",
+          "sources": [
+            "apps/studio/src/ui/Timeline.svelte",
+            "apps/studio/src/ui/Mix.svelte",
+            "apps/studio/src/ui/App.svelte"
+          ],
+          "hash": "488ff3104e926ffdce4446a1f782fda9ff45851192608ba9b56f398b5ef0a40d",
+          "map": "22c9ed974cfebae4d7ba47f723c3df25fdabb392d7011c6d28aa80daaddb5ef4",
+          "profiles": 1
+        }
+      ],
+      "profiles": "8da7443b9c0cc3acf25f219d34f0f5e90ace952f80dd14e964f12579f8c7ed8b",
+      "map": "1ce8317800069252ff86d95dd833e17e146a5676c02807d3345365602b00e6bb",
+      "version": "159.0.8154.6"
+    },
+    "iframe": {
+      "source": "723947c1601dfb3932a4a4820ddeaaf017550c310a8a368433b5a02e9458b6cb",
+      "records": 16,
+      "trace": "c68a328988fff094d70e5fd6bbd7cf5c8a7b91358351b92c401abec1238b145d",
+      "entries": [
+        {
+          "hash": "66e81a93d50baa30fd696cc3754ec6a0a161b7f5fe392cc9ef065fed98db3f49",
+          "offset": 59,
+          "length": 56299,
+          "total": 77347,
+          "id": "acid",
+          "document": "2f3423a2cd098e2946717da5546950908b3e8aede22e69b5fe8003d7b20efe1c"
+        },
+        {
+          "hash": "23cd866ddca174dbfb0871eafd1f02d7c226156ca960e91fb6f6c2390c6302c8",
+          "offset": 59,
+          "length": 56299,
+          "total": 76840,
+          "id": "fx-saturate",
+          "document": "44290c268289fa2311da0e569a2b7447135ef43cfc5122c4473d2914dcc46c84"
+        },
+        {
+          "hash": "31a7d31c08ca5727f691c37ccc348d729dd1885da2baacd8669b7b6fe47d191e",
+          "offset": 59,
+          "length": 56299,
+          "total": 5699538,
+          "id": "torus",
+          "document": "00f9a8d22c074bae5cdecd5f4988458730a1c7eead9588c0b52a462ee9cdad16"
+        }
+      ],
+      "counters": "775f0b572b73e9ae9dfe7537145c2196fadc24ae7e09a944a224d22621efa950"
+    },
+    "directNodeScripts": [
+      {
+        "file": "apps/desktop/main.cjs",
+        "source": "3324c2909cc68a70cc966acd009cfa26dc6583dfe9c8df508d7cbc27220f7536",
+        "sha256": "0b494c61168ace9a3d74ee45402d740ef592ea5ca8aa2b8df515aa2505ee1513",
+        "utf16": 14488,
+        "executions": 18
+      }
+    ]
+  },
+  "guestAsset": "8178be7f79769d0a20357abe0245f9153ed9958c71fa8f69e91bb11085e19a75",
+  "generatedRegistry": "3951f2d3915843ff995463a3c919731841298d91d4b93db3a17e32f1ab37aa4f",
+  "archive": {
+    "candidate": "284ed64b20c0e767fedd0fd73c4c912b3eeb3094",
+    "base": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+    "archives": 255,
+    "uncompressedBytes": 39427366,
+    "compressedPieces": 261,
+    "changedPieces": 102,
+    "changedSha256": "50f31d828d32c9516a475c8ea2c38a36c8dcefbada12640fadff6bc12ddf8276",
+    "registries": {
+      "74a7b53c": {
+        "entries": 50,
+        "sha256": "c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a"
+      },
+      "284ed64b": {
+        "entries": 50,
+        "sha256": "08e841ba74f63c4856692171589de7bef594c85983c5e9b9fa77db3242cf82a3"
+      }
+    },
+    "unchangedDraftWasm": 2,
+    "wasmSha256": "2abdff9ff4da8f914fc2c8ff38e0b07bed845cd7fb52396b71c2f49fd17e2294"
+  },
+  "tests": {
+    "unit": [
+      "apps/studio/test/agent-project.test.ts",
+      "apps/studio/test/audio-backend.test.ts",
+      "apps/studio/test/export-render.test.ts",
+      "apps/studio/test/flow-addresses.test.ts",
+      "apps/studio/test/flow-admission.test.ts",
+      "apps/studio/test/flow-archives.test.ts",
+      "apps/studio/test/flow-fullscreen.test.ts",
+      "apps/studio/test/flow-history.test.ts",
+      "apps/studio/test/flow-motion.test.ts",
+      "apps/studio/test/flow-project.test.ts",
+      "apps/studio/test/flow-router.test.ts",
+      "apps/studio/test/flow-session.test.ts",
+      "apps/studio/test/live-render.test.ts",
+      "apps/studio/test/live-route-edit.test.ts",
+      "apps/studio/test/module-lifecycle.test.ts",
+      "apps/studio/test/offline-delivery.test.ts",
+      "apps/studio/test/offline-spans.test.ts",
+      "apps/studio/test/project-downloads.test.ts",
+      "apps/studio/test/song-file.test.ts",
+      "apps/studio/test/song-refusals.test.ts",
+      "apps/studio/test/store-recording.test.ts",
+      "apps/studio/test/studio-addresses.test.ts",
+      "apps/studio/test/studio-device-channel.test.ts",
+      "apps/studio/test/studio-engine-events.test.ts",
+      "apps/studio/test/timeline-preview.test.ts",
+      "apps/studio/test/timeline-rows.test.ts",
+      "apps/studio/test/torus-recovery.test.ts",
+      "packages/device/test/flow.test.ts",
+      "packages/device/test/legacy-binding.test.ts",
+      "packages/device/test/legacy-guest.test.ts",
+      "packages/device/test/legacy-supervision-guard.test.ts",
+      "packages/host/test",
+      "packages/protocol/test",
+      "packages/sdk/test/legacy.test.ts"
+    ],
+    "desktop": [
+      "apps/desktop/test/desktop-ipc.test.cjs"
+    ]
+  },
+  "files": {
+    "apps/desktop/main.cjs": {
+      "kind": "web",
+      "sha256": "3324c2909cc68a70cc966acd009cfa26dc6583dfe9c8df508d7cbc27220f7536",
+      "scoped": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          93,
+          97
+        ],
+        "expressions": [],
+        "runners": [
+          "node"
+        ]
+      },
+      "extended": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          93,
+          97
+        ],
+        "expressions": [],
+        "runners": [
+          "node"
+        ]
+      },
+      "extendedTransforms": []
+    },
+    "apps/studio/src/audio/backend.ts": {
+      "kind": "web",
+      "sha256": "7a5800fac6a77d844686d8e8c8e5f2d63cee53765f828bcec7b5c43e988c0d66",
+      "scoped": {
+        "covered": 22,
+        "total": 22,
+        "missed": [],
+        "withoutLineCounter": [
+          156,
+          160,
+          178,
+          181,
+          195,
+          256,
+          260,
+          262,
+          266
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 22,
+        "total": 22,
+        "missed": [],
+        "withoutLineCounter": [
+          156,
+          160,
+          178,
+          181,
+          195,
+          256,
+          260,
+          262,
+          266
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "05d432b57c8cc361caac1c645ce8a0cc424d2e32135af082908cfe1975a1bb6e",
+          "mapSha256": "655a0e557b6772af76ff864d7cf8a22404054177f64b9aedb2d276fcf759172c",
+          "profileSha256": "ff80f19e29acc8ba573efe06c97c95dbce460b5e1e796cb232f26ecd02d641f8"
+        }
+      ],
+      "transformSha256": "05d432b57c8cc361caac1c645ce8a0cc424d2e32135af082908cfe1975a1bb6e",
+      "mapSha256": "655a0e557b6772af76ff864d7cf8a22404054177f64b9aedb2d276fcf759172c",
+      "profileSha256": "adccf61b09b29ba7f93bd0684b4e0a48693321e12905c48b49b767e18ff55f04"
+    },
+    "apps/studio/src/audio/module-source.ts": {
+      "kind": "web",
+      "sha256": "cf410bbc9971de025a020c3f0513d09445fff0fd511d21aeda5da017141c6e85",
+      "scoped": {
+        "covered": 9,
+        "total": 9,
+        "missed": [],
+        "withoutLineCounter": [
+          3,
+          20,
+          21,
+          23,
+          100,
+          101,
+          102,
+          103,
+          108,
+          109,
+          111,
+          112,
+          115,
+          121,
+          126,
+          127
+        ],
+        "expressions": [
+          {
+            "line": 110,
+            "runner": "unit",
+            "id": "32",
+            "index": 0,
+            "count": 49
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 9,
+        "total": 9,
+        "missed": [],
+        "withoutLineCounter": [
+          3,
+          20,
+          21,
+          23,
+          100,
+          101,
+          102,
+          103,
+          108,
+          109,
+          111,
+          112,
+          115,
+          121,
+          126,
+          127
+        ],
+        "expressions": [
+          {
+            "line": 110,
+            "runner": "unit",
+            "id": "32",
+            "index": 0,
+            "count": 57
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "15999ef9841a58a720591f53b5bd99f415878ab89910b673ec4368a1c89bf9e0",
+          "mapSha256": "ab1b95316de6db3f2d8888506c43c66d99b6939c8243f492fcdbc7ce00de8fd4",
+          "profileSha256": "bc74424bcdd51025855a818acc4d17798830ace2c83f1524fd7025f31184b2ea"
+        }
+      ],
+      "transformSha256": "15999ef9841a58a720591f53b5bd99f415878ab89910b673ec4368a1c89bf9e0",
+      "mapSha256": "ab1b95316de6db3f2d8888506c43c66d99b6939c8243f492fcdbc7ce00de8fd4",
+      "profileSha256": "1b961787d3df3014aa078c5f657047c45ab26bc2494145c79630fe161094ce71"
+    },
+    "apps/studio/src/audio/sessions.ts": {
+      "kind": "web",
+      "sha256": "10c02f9dc4a5839c778b464385bcef38b58fa541ef2bb6d641683ad09d706eb3",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          59,
+          123,
+          124,
+          125,
+          127,
+          128
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          59,
+          123,
+          124,
+          125,
+          127,
+          128
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "05d9bd6b70613969eacd3ee07402f64adafc1e5930319326bef36ae8465ed950",
+          "mapSha256": "264ebdfeafb415722542de247fa71acc2edded14aa3e1ad6536dd310952b54b3",
+          "profileSha256": "b10a4fce2c6d000826322fba8b89b547f35d58badc85e22c0d1d08948bdbcf9a"
+        }
+      ],
+      "transformSha256": "05d9bd6b70613969eacd3ee07402f64adafc1e5930319326bef36ae8465ed950",
+      "mapSha256": "264ebdfeafb415722542de247fa71acc2edded14aa3e1ad6536dd310952b54b3",
+      "profileSha256": "9a53aa91a04f944a7f9d2c0ea4666ea573bfc6c28d3543452e1678e1317c535c"
+    },
+    "apps/studio/src/audio/signed-devices.ts": {
+      "kind": "web",
+      "sha256": "ec9d08f6f8df6063563f85c6c66b1a2543eb5c28b939c682236b9547cd30ca31",
+      "scoped": {
+        "covered": 12,
+        "total": 12,
+        "missed": [],
+        "withoutLineCounter": [
+          6,
+          22,
+          49,
+          50,
+          73
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 12,
+        "total": 12,
+        "missed": [],
+        "withoutLineCounter": [
+          6,
+          22,
+          49,
+          50,
+          73
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "f75a0c1259a4dfeddd1d2503a9aab3f1b5d8fab6d24960f74847d8cdc54a8b2f",
+          "mapSha256": "677722307bf01cf6f470765c5bf1fe20ecf4706c3662d7e8d3ec299a591ef03e",
+          "profileSha256": "33c982e736ace9d462c327b4df527abf1657c876c444c5811b6e12f8f68c1ea3"
+        }
+      ],
+      "transformSha256": "f75a0c1259a4dfeddd1d2503a9aab3f1b5d8fab6d24960f74847d8cdc54a8b2f",
+      "mapSha256": "677722307bf01cf6f470765c5bf1fe20ecf4706c3662d7e8d3ec299a591ef03e",
+      "profileSha256": "6f8e472e38e0d45fc4c5e6b9c7b671801d7432c9e43408e6dd07dec7320fa1f6"
+    },
+    "apps/studio/src/audio/studio.ts": {
+      "kind": "web",
+      "sha256": "ec412b9c9f482ea0bbdaa44e05e03f8b60c5028637fc272353f1e7ad18505d91",
+      "scoped": {
+        "covered": 28,
+        "total": 28,
+        "missed": [],
+        "withoutLineCounter": [
+          28,
+          30,
+          979,
+          985,
+          986,
+          1460,
+          1461
+        ],
+        "expressions": [
+          {
+            "line": 987,
+            "runner": "unit",
+            "id": "275",
+            "index": 0,
+            "count": 12
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 28,
+        "total": 28,
+        "missed": [],
+        "withoutLineCounter": [
+          28,
+          30,
+          979,
+          985,
+          986,
+          1460,
+          1461
+        ],
+        "expressions": [
+          {
+            "line": 987,
+            "runner": "unit",
+            "id": "275",
+            "index": 0,
+            "count": 22
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "093f3f736754899739fe9e7912023422bcb4f8f6dd1ae5d5860d101451d5bf0c",
+          "mapSha256": "82dd24e91323272287bdc88bee85a34e682a7e15fa65a4e3a1680c91c8cea28e",
+          "profileSha256": "087c61b1063b484829cac9c4d09bf7aa4a752ae1ba36593e65f4411ff86f1ec5"
+        }
+      ],
+      "transformSha256": "093f3f736754899739fe9e7912023422bcb4f8f6dd1ae5d5860d101451d5bf0c",
+      "mapSha256": "82dd24e91323272287bdc88bee85a34e682a7e15fa65a4e3a1680c91c8cea28e",
+      "profileSha256": "b91f88e4deb7d86b6b4c9bc240339482e834cfced89fb0c9c3041c88a1bb80a5"
+    },
+    "apps/studio/src/audio/torus-controls.ts": {
+      "kind": "web",
+      "sha256": "16e9090ee04b6ddfedfd853fba30b355eb3ba3e3fc29ce8f569ab8192b641b8a",
+      "scoped": {
+        "covered": 11,
+        "total": 11,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          10,
+          12,
+          13,
+          15,
+          16,
+          17,
+          19,
+          20,
+          21,
+          23,
+          24,
+          25,
+          27,
+          28,
+          29,
+          31,
+          32,
+          33,
+          38,
+          39
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 12,
+        "total": 12,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          10,
+          12,
+          13,
+          15,
+          16,
+          17,
+          19,
+          20,
+          21,
+          23,
+          24,
+          25,
+          27,
+          28,
+          29,
+          31,
+          32,
+          33,
+          38,
+          39
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "d4bea484aa5b3dc5f940d45821a2175c5ead58bcdfca0bf22cae6391424a7ad0",
+          "mapSha256": "bace2781e85e869a4eb7e9f19cdf24c1668886ab3fb8c9681d615732b7cae4b1",
+          "profileSha256": "8cdc266bc62ebdb92d5e60fda6426359a5c5892227c7ef4b0e265040ee524c6e"
+        }
+      ],
+      "transformSha256": "d4bea484aa5b3dc5f940d45821a2175c5ead58bcdfca0bf22cae6391424a7ad0",
+      "mapSha256": "bace2781e85e869a4eb7e9f19cdf24c1668886ab3fb8c9681d615732b7cae4b1",
+      "profileSha256": "9855a63b80b47848ba6b7858280f5709828531ad764408378d3ada56e0a0d8de"
+    },
+    "apps/studio/src/library.ts": {
+      "kind": "web",
+      "sha256": "1c608907b4f32b015d7f44d917dce44b24e7a4f7e6b21cd7da091eab1e21e051",
+      "scoped": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          10
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          10
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit",
+          "views"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "d25895a3d31b8c09f6c0dea256eeb9e5f089858d01ec5b7f545a15e700d348e3",
+          "mapSha256": "2b52486c0328c655d06d5e763455f107a707e7a9b2eb03dfd2c82f12eaa17aee",
+          "profileSha256": "5af3a990b7f5d9fdda52b96ec2dd55b4513abcd94b95be0b59ce858ce3099db1"
+        }
+      ],
+      "transformSha256": "d25895a3d31b8c09f6c0dea256eeb9e5f089858d01ec5b7f545a15e700d348e3",
+      "mapSha256": "2b52486c0328c655d06d5e763455f107a707e7a9b2eb03dfd2c82f12eaa17aee",
+      "profileSha256": "7e709b95158fcb5c6d3392482742349e7b520cc91b8a97d5884b42b482801529"
+    },
+    "apps/studio/src/modules.ts": {
+      "kind": "web",
+      "sha256": "bf474a03146abcbadd142987e58257c0c1fb13ed055b25f4afe1a58dfb5ce444",
+      "scoped": {
+        "covered": 19,
+        "total": 19,
+        "missed": [],
+        "withoutLineCounter": [
+          82,
+          83,
+          86,
+          87,
+          95,
+          97,
+          98,
+          99,
+          108,
+          122,
+          123
+        ],
+        "expressions": [
+          {
+            "line": 96,
+            "runner": "unit",
+            "id": "10",
+            "index": 0,
+            "count": 30
+          },
+          {
+            "line": 107,
+            "runner": "unit",
+            "id": "18",
+            "index": 0,
+            "count": 29
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 19,
+        "total": 19,
+        "missed": [],
+        "withoutLineCounter": [
+          82,
+          83,
+          86,
+          87,
+          95,
+          97,
+          98,
+          99,
+          108,
+          122,
+          123
+        ],
+        "expressions": [
+          {
+            "line": 96,
+            "runner": "unit",
+            "id": "10",
+            "index": 0,
+            "count": 30
+          },
+          {
+            "line": 107,
+            "runner": "unit",
+            "id": "18",
+            "index": 0,
+            "count": 29
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit",
+          "views"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "308b220337e085eb896542648c5d3df81216d2dba1143389977452d840e1c09d",
+          "mapSha256": "5dfadb24420b5b9f86334fd6d53227c1a2c19f022fcda2174e50e5d1636f9bf4",
+          "profileSha256": "842284509df569c877f17593e7f30b66687fcdfc9692d5fc160b291b74a4ef03"
+        }
+      ],
+      "transformSha256": "308b220337e085eb896542648c5d3df81216d2dba1143389977452d840e1c09d",
+      "mapSha256": "5dfadb24420b5b9f86334fd6d53227c1a2c19f022fcda2174e50e5d1636f9bf4",
+      "profileSha256": "db6fe08cfa7638f754773bda812019fe57cddcf031076280eaaaec1076a8d1fa"
+    },
+    "apps/studio/src/song-file.ts": {
+      "kind": "web",
+      "sha256": "abd918aa3651c2e3784c040403ae406d92e6427074aec94e3ae08bc0a17a0964",
+      "scoped": {
+        "covered": 34,
+        "total": 34,
+        "missed": [],
+        "withoutLineCounter": [
+          12,
+          96,
+          97,
+          98,
+          99,
+          100,
+          264,
+          271,
+          272,
+          289,
+          291,
+          292,
+          308
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 34,
+        "total": 34,
+        "missed": [],
+        "withoutLineCounter": [
+          12,
+          96,
+          97,
+          98,
+          99,
+          100,
+          264,
+          271,
+          272,
+          289,
+          291,
+          292,
+          308
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit",
+          "views"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "5ea19796e2482ecb38a9164f8f2af7e60d24871354ed2c9aa4e1ecaf3749f342",
+          "mapSha256": "d1f596ab87adc60bda67be7cfa8c5fb412ad06e86872abfb56041a3be655849f",
+          "profileSha256": "88fd7015821663a4079f0f1cdd3ca453dd9276cf6a55810676451b5876d41711"
+        },
+        {
+          "transformSha256": "606ff12a79baa46d2eb6b8a15f60b9c295edb018ef0688863670f70521ff073f",
+          "mapSha256": "6f8f6b1652f226abaab4a09daaecd65e4488f35f317b2ced0ce9e9ff15ffcef9",
+          "profileSha256": "158b48ad7486f5d6c03dd690190932d0a6753fef6a861558d465bf3ec101e841"
+        }
+      ],
+      "transformSha256": "606ff12a79baa46d2eb6b8a15f60b9c295edb018ef0688863670f70521ff073f",
+      "mapSha256": "6f8f6b1652f226abaab4a09daaecd65e4488f35f317b2ced0ce9e9ff15ffcef9",
+      "profileSha256": "1ca5bb56c4a25b9817530bacf05e7fb6727ddd2d014ad9ce5185462a8710276a"
+    },
+    "apps/studio/src/state.svelte.ts": {
+      "kind": "web",
+      "sha256": "8848b565772b2c5a90d44cd0e3f9491505a529bf20ee097ce1494932b6f1aa0a",
+      "scoped": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          20,
+          837
+        ],
+        "expressions": [
+          {
+            "line": 839,
+            "runner": "unit",
+            "id": "180",
+            "index": 0,
+            "count": 13
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          20,
+          837
+        ],
+        "expressions": [
+          {
+            "line": 839,
+            "runner": "unit",
+            "id": "180",
+            "index": 0,
+            "count": 13
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "9ff5d163c2945779dbaf6dcc562c3b310ef85561b1536002fc3a8daa10294a59",
+          "mapSha256": "2b8b719db5ba48017aea4c3912facb5e5c62de57f5d9855a6952068b478d2f03",
+          "profileSha256": "ce75395d2ecfb68e9a0f3c44b584165cdfd0b634cdb578831d562ad90f064d08"
+        }
+      ],
+      "transformSha256": "9ff5d163c2945779dbaf6dcc562c3b310ef85561b1536002fc3a8daa10294a59",
+      "mapSha256": "2b8b719db5ba48017aea4c3912facb5e5c62de57f5d9855a6952068b478d2f03",
+      "profileSha256": "c86e79d75c241f7df57c302e3b601e3e2c1cab907326c1263b74af4bf029f47e"
+    },
+    "apps/studio/src/ui/App.svelte": {
+      "kind": "web",
+      "sha256": "4f918060c81408481df7dd780a0396f105e1459a0cba0ab69fded759a549f8a4",
+      "scoped": {
+        "covered": 8,
+        "total": 8,
+        "missed": [],
+        "withoutLineCounter": [
+          95,
+          96,
+          100
+        ],
+        "expressions": [],
+        "runners": [
+          "browser"
+        ]
+      },
+      "extended": {
+        "covered": 8,
+        "total": 8,
+        "missed": [],
+        "withoutLineCounter": [
+          95,
+          96,
+          100
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page"
+        ]
+      },
+      "extendedTransforms": []
+    },
+    "apps/studio/src/ui/Mix.svelte": {
+      "kind": "web",
+      "sha256": "0bc1aeaa3a730940d6ed5b267eea6a4a34d8b70751cea946bb93504944254cfe",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          16,
+          18
+        ],
+        "expressions": [],
+        "runners": [
+          "browser"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          16,
+          18
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page"
+        ]
+      },
+      "extendedTransforms": []
+    },
+    "apps/studio/src/ui/Timeline.svelte": {
+      "kind": "web",
+      "sha256": "32f45f7552a731d24bc4512100191520438a39853eade316827787901bfa03d0",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          137,
+          139
+        ],
+        "expressions": [],
+        "runners": [
+          "browser"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          137,
+          139
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page"
+        ]
+      },
+      "extendedTransforms": []
+    },
+    "packages/device/src/flow.ts": {
+      "kind": "web",
+      "sha256": "154d00ed7b58d4acc8e12e401125f43cfd5be30476bf094a9999458ec1fbfe43",
+      "scoped": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          3
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          3
+        ],
+        "expressions": [],
+        "runners": [
+          "guest",
+          "processorWorker",
+          "unit",
+          "unminifiedGuest"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "8b686c1e437413b0e98f5e05052cd3779664d21acfe9f3a93a2ded4319d37dcd",
+          "mapSha256": "4f5e12c93c8f97ebc27577fd193aa25bf1b30b7f0234c81f5eec52332c3ef7d8",
+          "profileSha256": "06fa40f0cc02a59212b1520ccd93995855164e1473d71a53900af741bae6999c"
+        }
+      ],
+      "transformSha256": "8b686c1e437413b0e98f5e05052cd3779664d21acfe9f3a93a2ded4319d37dcd",
+      "mapSha256": "4f5e12c93c8f97ebc27577fd193aa25bf1b30b7f0234c81f5eec52332c3ef7d8",
+      "profileSha256": "394cb0605bee2cbf5c60ab210ccd6ea8bf81738ce967428054f85cb80c0e067b"
+    },
+    "packages/device/src/legacy-binding.ts": {
+      "kind": "web",
+      "sha256": "643c75e03b7224206019ce4fb979aaedd2d13e492200a79181132152fac76d8c",
+      "scoped": {
+        "covered": 95,
+        "total": 95,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12,
+          13,
+          16,
+          19,
+          21,
+          24,
+          25,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          34,
+          35,
+          36,
+          44,
+          46,
+          48,
+          49,
+          53,
+          54,
+          55,
+          60,
+          61,
+          62,
+          69,
+          71,
+          73,
+          74,
+          75,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          85,
+          86,
+          90,
+          92,
+          93,
+          94,
+          98,
+          106,
+          107,
+          108,
+          115,
+          118,
+          119,
+          127,
+          128,
+          129,
+          131,
+          132,
+          133,
+          139,
+          144,
+          145,
+          146,
+          147,
+          152,
+          153,
+          154,
+          159,
+          160,
+          161,
+          172,
+          173
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 95,
+        "total": 95,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12,
+          13,
+          16,
+          19,
+          21,
+          24,
+          25,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          34,
+          35,
+          36,
+          44,
+          46,
+          48,
+          49,
+          53,
+          54,
+          55,
+          60,
+          61,
+          62,
+          69,
+          71,
+          73,
+          74,
+          75,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          85,
+          86,
+          90,
+          92,
+          93,
+          94,
+          98,
+          106,
+          107,
+          108,
+          115,
+          118,
+          119,
+          127,
+          128,
+          129,
+          131,
+          132,
+          133,
+          139,
+          144,
+          145,
+          146,
+          147,
+          152,
+          153,
+          154,
+          159,
+          160,
+          161,
+          172,
+          173
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "b0b37727dbd6af71020b97a3ea68f80c25c6c1f250d83de9e1cdcc00a63ac22c",
+          "mapSha256": "136f162826ad218cdf6c2089b0b32086250d34843ba7a30b2361b33341fad490",
+          "profileSha256": "524c9afc74d18dcc36e5f7ba705406d1e180eefbce51e04eccfbe4c0df2f0002"
+        }
+      ],
+      "transformSha256": "b0b37727dbd6af71020b97a3ea68f80c25c6c1f250d83de9e1cdcc00a63ac22c",
+      "mapSha256": "136f162826ad218cdf6c2089b0b32086250d34843ba7a30b2361b33341fad490",
+      "profileSha256": "524c9afc74d18dcc36e5f7ba705406d1e180eefbce51e04eccfbe4c0df2f0002"
+    },
+    "packages/device/src/legacy-guest.ts": {
+      "kind": "web",
+      "sha256": "ab46e2b0ab662f0a0c68dcb45327158c5222d30884031ed72a80297ee1e7f901",
+      "scoped": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "b2470787eaac3dbb3de02cdb829adbc30183dfecbdca6dde2bda44a04f64af2d",
+          "mapSha256": "d0affddb5cd439c66138cd4b3884b550d2ef741fd40ded70688b1024ae703227",
+          "profileSha256": "33fb8441cd1c91efdc1ed831b3f86bb3eaf0b0d80b006a0ee619cb75ba3b9941"
+        }
+      ],
+      "transformSha256": "b2470787eaac3dbb3de02cdb829adbc30183dfecbdca6dde2bda44a04f64af2d",
+      "mapSha256": "d0affddb5cd439c66138cd4b3884b550d2ef741fd40ded70688b1024ae703227",
+      "profileSha256": "33fb8441cd1c91efdc1ed831b3f86bb3eaf0b0d80b006a0ee619cb75ba3b9941"
+    },
+    "packages/device/src/legacy-render.ts": {
+      "kind": "web",
+      "sha256": "27ffd447606cc324e30c0eb38cbb4260a9f2151ee0b5a4e360216febc04cd23e",
+      "scoped": {
+        "covered": 31,
+        "total": 31,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          10,
+          11,
+          12,
+          14,
+          15,
+          16,
+          17,
+          18,
+          22,
+          25,
+          29,
+          30,
+          32,
+          33,
+          38,
+          39,
+          40,
+          54,
+          55
+        ],
+        "expressions": [
+          {
+            "line": 23,
+            "runner": "legacyGuest",
+            "id": "0",
+            "index": 0,
+            "count": 15
+          },
+          {
+            "line": 24,
+            "runner": "legacyGuest",
+            "id": "1",
+            "index": 0,
+            "count": 15
+          }
+        ],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 31,
+        "total": 31,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          10,
+          11,
+          12,
+          14,
+          15,
+          16,
+          17,
+          18,
+          22,
+          25,
+          29,
+          30,
+          32,
+          33,
+          38,
+          39,
+          40,
+          54,
+          55
+        ],
+        "expressions": [
+          {
+            "line": 23,
+            "runner": "legacyGuest",
+            "id": "0",
+            "index": 0,
+            "count": 15
+          },
+          {
+            "line": 24,
+            "runner": "legacyGuest",
+            "id": "1",
+            "index": 0,
+            "count": 15
+          }
+        ],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "73fd65d05e019a744f6b4fbe247b821617288c7133ab280bae2fa3405faa387b",
+          "mapSha256": "db41d4b0dc470924b5eecb27014f6ffdfefacff3e36f39748c692c33e4ff3a96",
+          "profileSha256": "46930612c8fa95957d11418d66c462f212ffa5986f2595462db8b04aa17ae1a3"
+        }
+      ],
+      "transformSha256": "73fd65d05e019a744f6b4fbe247b821617288c7133ab280bae2fa3405faa387b",
+      "mapSha256": "db41d4b0dc470924b5eecb27014f6ffdfefacff3e36f39748c692c33e4ff3a96",
+      "profileSha256": "46930612c8fa95957d11418d66c462f212ffa5986f2595462db8b04aa17ae1a3"
+    },
+    "packages/device/src/legacy-supervision-guard.ts": {
+      "kind": "web",
+      "sha256": "73e7775f56e944cd1acdd5ea85f3713a890fca56053a8a8c46becc629b0eeb50",
+      "scoped": {
+        "covered": 39,
+        "total": 39,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          8,
+          9,
+          11,
+          12,
+          13,
+          15,
+          16,
+          17,
+          20,
+          21,
+          22,
+          25,
+          28,
+          29,
+          30,
+          31,
+          32,
+          36,
+          38,
+          39,
+          40,
+          41,
+          48,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          67,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          79
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 39,
+        "total": 39,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          8,
+          9,
+          11,
+          12,
+          13,
+          15,
+          16,
+          17,
+          20,
+          21,
+          22,
+          25,
+          28,
+          29,
+          30,
+          31,
+          32,
+          36,
+          38,
+          39,
+          40,
+          41,
+          48,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          67,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          79
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "02f6c25b7c3ad51b67c243d2aee40543f5b62d23f55b9b3c9b84e7d665bea85e",
+          "mapSha256": "8f1da68b52e3c1b4ac93ab3a53ead87fbff08d298a1738b68467c7b54b06dc75",
+          "profileSha256": "015e2859210813818e5761054f55578c82137a6e2f29fed76deefc2f97b7ac67"
+        }
+      ],
+      "transformSha256": "02f6c25b7c3ad51b67c243d2aee40543f5b62d23f55b9b3c9b84e7d665bea85e",
+      "mapSha256": "8f1da68b52e3c1b4ac93ab3a53ead87fbff08d298a1738b68467c7b54b06dc75",
+      "profileSha256": "015e2859210813818e5761054f55578c82137a6e2f29fed76deefc2f97b7ac67"
+    },
+    "packages/host/src/archive.ts": {
+      "kind": "web",
+      "sha256": "5e72818fae9ada1bd37e31d02cba9d051af82c36200675688403bd3eba7bfbfa",
+      "scoped": {
+        "covered": 18,
+        "total": 18,
+        "missed": [],
+        "withoutLineCounter": [
+          2,
+          7,
+          8,
+          25,
+          26,
+          27,
+          28,
+          29,
+          33,
+          34,
+          35,
+          36,
+          38,
+          39,
+          40,
+          43,
+          44,
+          45,
+          53
+        ],
+        "expressions": [
+          {
+            "line": 48,
+            "runner": "unit",
+            "id": "7",
+            "index": 3,
+            "count": 513
+          },
+          {
+            "line": 49,
+            "runner": "unit",
+            "id": "7",
+            "index": 5,
+            "count": 511
+          },
+          {
+            "line": 50,
+            "runner": "unit",
+            "id": "7",
+            "index": 6,
+            "count": 509
+          },
+          {
+            "line": 51,
+            "runner": "unit",
+            "id": "7",
+            "index": 8,
+            "count": 507
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 18,
+        "total": 18,
+        "missed": [],
+        "withoutLineCounter": [
+          2,
+          7,
+          8,
+          25,
+          26,
+          27,
+          28,
+          29,
+          33,
+          34,
+          35,
+          36,
+          38,
+          39,
+          40,
+          43,
+          44,
+          45,
+          53
+        ],
+        "expressions": [
+          {
+            "line": 48,
+            "runner": "unit",
+            "id": "7",
+            "index": 3,
+            "count": 513
+          },
+          {
+            "line": 49,
+            "runner": "unit",
+            "id": "7",
+            "index": 5,
+            "count": 511
+          },
+          {
+            "line": 50,
+            "runner": "unit",
+            "id": "7",
+            "index": 6,
+            "count": 509
+          },
+          {
+            "line": 51,
+            "runner": "unit",
+            "id": "7",
+            "index": 8,
+            "count": 507
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "34139c0c0afc6bc432a757517388678cb3ac92514d32bc494d7baae05d4e95d0",
+          "mapSha256": "97555f8a556868a1cac41550d1333fd3acc27239ce967da8ace4b1630fd32cc7",
+          "profileSha256": "b6068731b318bf23f57c9454fe7a22bfe52360057734e5933dbdcdb6a900c37c"
+        }
+      ],
+      "transformSha256": "34139c0c0afc6bc432a757517388678cb3ac92514d32bc494d7baae05d4e95d0",
+      "mapSha256": "97555f8a556868a1cac41550d1333fd3acc27239ce967da8ace4b1630fd32cc7",
+      "profileSha256": "c0a6847cedd93e02aa522c54592568835c7408973e12f9c5610b9a84c9e36783"
+    },
+    "packages/host/src/artifact-digest.ts": {
+      "kind": "web",
+      "sha256": "a307470289d4c238846e08f666e1df0cdbde3acf7de240704350b51348331022",
+      "scoped": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          4
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          4
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "0681b7215618724f65869be992f3e9d4237fca43ac061c2400b2478a24890b97",
+          "mapSha256": "66d4c47490ca4d5f8e4876a5ca28c9a0e36c2c37668ee2c7e9f1bd74c7f5ffe7",
+          "profileSha256": "76f1e1e5f5e58ada73e8484802c4e0289f32b5549fe75cc6a1eb61cc473a2cbd"
+        }
+      ],
+      "transformSha256": "0681b7215618724f65869be992f3e9d4237fca43ac061c2400b2478a24890b97",
+      "mapSha256": "66d4c47490ca4d5f8e4876a5ca28c9a0e36c2c37668ee2c7e9f1bd74c7f5ffe7",
+      "profileSha256": "4baf1cadc1e1a53885ae14f48d7ebd0a32c9fdd56241297a8413a0a3717fc1b6"
+    },
+    "packages/host/src/device-flow.ts": {
+      "kind": "web",
+      "sha256": "71795fff53ec733cc38b2a88cb84fc9c0167136ab0c074f8c293547db8569ec6",
+      "scoped": {
+        "covered": 26,
+        "total": 26,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          6,
+          7,
+          83,
+          230,
+          236,
+          240,
+          251,
+          272
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 26,
+        "total": 26,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          6,
+          7,
+          83,
+          230,
+          236,
+          240,
+          251,
+          272
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "79601b15ea04dffceea377da38f82dbc8cc9e1dc78fa0fdf6c2f5e654aebd236",
+          "mapSha256": "43236b053fcb373605817d5f6002e0540ffa12f4821381675cb24f570c9a7ccf",
+          "profileSha256": "705d2b9980e4e1e7cc39ee26a2a8058e0fcf0b6a29437cfa0021ab9bb028b6dc"
+        }
+      ],
+      "transformSha256": "79601b15ea04dffceea377da38f82dbc8cc9e1dc78fa0fdf6c2f5e654aebd236",
+      "mapSha256": "43236b053fcb373605817d5f6002e0540ffa12f4821381675cb24f570c9a7ccf",
+      "profileSha256": "c8d6a790d8456cd6c3fa009e6c13ca705ecc2da1dcd4f9a87aa76b3e5aeba74f"
+    },
+    "packages/host/src/device-handle.ts": {
+      "kind": "web",
+      "sha256": "eb3da5f53708d7b1ff185d076d3b756d695524018f2ec8658ae1309c1314d976",
+      "scoped": {
+        "covered": 16,
+        "total": 16,
+        "missed": [],
+        "withoutLineCounter": [
+          67,
+          68,
+          127,
+          141,
+          160
+        ],
+        "expressions": [
+          {
+            "line": 80,
+            "runner": "unit",
+            "id": "0",
+            "index": 3,
+            "count": 2427
+          },
+          {
+            "line": 81,
+            "runner": "unit",
+            "id": "0",
+            "index": 5,
+            "count": 1266
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 16,
+        "total": 16,
+        "missed": [],
+        "withoutLineCounter": [
+          67,
+          68,
+          127,
+          141,
+          160
+        ],
+        "expressions": [
+          {
+            "line": 80,
+            "runner": "browser",
+            "id": "0",
+            "index": 3,
+            "count": 69896
+          },
+          {
+            "line": 81,
+            "runner": "browser",
+            "id": "0",
+            "index": 5,
+            "count": 69524
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "51b260ae57cac1df5f7fbdbe3865b0ed77fc9f5a9c2a8eee4e682301a3988ed7",
+          "mapSha256": "5761404d8c2edfccb8799587a3d3bcc16d394f9dbcd06cf6e6a83eff18f48314",
+          "profileSha256": "5c9dad845897dc624ab04603ead43c47f5db4b100773ccffe7c70dd3b4c66b15"
+        }
+      ],
+      "transformSha256": "51b260ae57cac1df5f7fbdbe3865b0ed77fc9f5a9c2a8eee4e682301a3988ed7",
+      "mapSha256": "5761404d8c2edfccb8799587a3d3bcc16d394f9dbcd06cf6e6a83eff18f48314",
+      "profileSha256": "6f04d8632ddbd573a12eb227535852a860cf19bf4e69fd092770879f41cd9b2e"
+    },
+    "packages/host/src/device-payload.ts": {
+      "kind": "web",
+      "sha256": "05d762a38ce985a3f68045731cc2c385e997ffdc221519f6132415b83d5d4442",
+      "scoped": {
+        "covered": 5,
+        "total": 5,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          44
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 5,
+        "total": 5,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          44
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "1bc4225312aea01c0ba2a2a1acdd3c9ee8cf8d7b005f99561dc865e606f4a0e2",
+          "mapSha256": "1dede8348198e15c3ee033705e3168982d42560b2f5cfd460ad4e7fe71f63aec",
+          "profileSha256": "71ca9155e5651f2bbfa288b725ee5bd361edd6d4bfc17ee1b57b884734851c83"
+        }
+      ],
+      "transformSha256": "1bc4225312aea01c0ba2a2a1acdd3c9ee8cf8d7b005f99561dc865e606f4a0e2",
+      "mapSha256": "1dede8348198e15c3ee033705e3168982d42560b2f5cfd460ad4e7fe71f63aec",
+      "profileSha256": "b0dda7d93dd6efaaf1aa0ff6595ca14a4fa7a58929361622002209930eff6d31"
+    },
+    "packages/host/src/device-registration.ts": {
+      "kind": "web",
+      "sha256": "efaf14bb278a2952c441f208bf8aaa6c812a98797d499e025c3bade83da2db49",
+      "scoped": {
+        "covered": 6,
+        "total": 6,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          5,
+          7,
+          8,
+          9,
+          16,
+          17
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 6,
+        "total": 6,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          5,
+          7,
+          8,
+          9,
+          16,
+          17
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "8fcfa0f5a0e8f1a201831890282f5fe198dd7cf600fa4c228f819eacd75e1df0",
+          "mapSha256": "77011e428b4e987b680e95dd473c7e2fe2a594dce4ec2562d2936e3d5fdb87a4",
+          "profileSha256": "9eff644a11e02cd474f27f749e6361742712efa7cb02a67bd17cb43b2b410b70"
+        }
+      ],
+      "transformSha256": "8fcfa0f5a0e8f1a201831890282f5fe198dd7cf600fa4c228f819eacd75e1df0",
+      "mapSha256": "77011e428b4e987b680e95dd473c7e2fe2a594dce4ec2562d2936e3d5fdb87a4",
+      "profileSha256": "55dbadc6ad75eb1783e0dc650f483e3177bc867080ecc1dac0089e2b9a904935"
+    },
+    "packages/host/src/flow-mount.ts": {
+      "kind": "web",
+      "sha256": "20ebf6f5d56cd53a5faa42aac2f58a3331de55a1e6d8c24fb00d934b34cd342e",
+      "scoped": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          7,
+          60,
+          64
+        ],
+        "expressions": [
+          {
+            "line": 80,
+            "runner": "unit",
+            "id": "22",
+            "index": 1,
+            "count": 547
+          },
+          {
+            "line": 88,
+            "runner": "unit",
+            "id": "28",
+            "index": 0,
+            "count": 548
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          7,
+          60,
+          64
+        ],
+        "expressions": [
+          {
+            "line": 80,
+            "runner": "unit",
+            "id": "22",
+            "index": 1,
+            "count": 547
+          },
+          {
+            "line": 88,
+            "runner": "unit",
+            "id": "28",
+            "index": 0,
+            "count": 548
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "7134ca1f555375586ff8a34adc19ef800af777413adca5e2ab77fd7cb908999c",
+          "mapSha256": "faafbd9284ed7edfdfa5a3371edabc5b8f6e5e28729d5b666bce72ec4ba5fc63",
+          "profileSha256": "97ca52d3cba8ce0a9bd871ff68e2226171959a76c744f780b9f74d3a81f0a927"
+        }
+      ],
+      "transformSha256": "7134ca1f555375586ff8a34adc19ef800af777413adca5e2ab77fd7cb908999c",
+      "mapSha256": "faafbd9284ed7edfdfa5a3371edabc5b8f6e5e28729d5b666bce72ec4ba5fc63",
+      "profileSha256": "1a3f5851268623b919e41de8004411635dd480555ab21f8ef96aadc15b145d74"
+    },
+    "packages/host/src/flow-placement.ts": {
+      "kind": "web",
+      "sha256": "1b62d7877092cf894dabb800de1b9ce9331a1bac25c25167fe7097328eeb5b3c",
+      "scoped": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          17,
+          18,
+          23
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          17,
+          18,
+          23
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "5eaccf7804eda8a6bd563e457cee15a01aa838aaa808f726e1f72bf878c15e1e",
+          "mapSha256": "3044b5c74750ab02d018e372958f2752945d0f1e112582b72748640382331842",
+          "profileSha256": "17d3711b021e800ffd77302f619f8db9425c624ad7d089733b451c088c69931f"
+        }
+      ],
+      "transformSha256": "5eaccf7804eda8a6bd563e457cee15a01aa838aaa808f726e1f72bf878c15e1e",
+      "mapSha256": "3044b5c74750ab02d018e372958f2752945d0f1e112582b72748640382331842",
+      "profileSha256": "dc4daae72338f2f2c6cf20e4d2db1f3bff60dca1269193ecd5708660ff418277"
+    },
+    "packages/host/src/flow-processor.ts": {
+      "kind": "web",
+      "sha256": "2c413be507b67c3734ecdff4dd501e8ee7a27a539319d4d45c0e78d7fccbc16a",
+      "scoped": {
+        "covered": 55,
+        "total": 55,
+        "missed": [],
+        "withoutLineCounter": [
+          5,
+          23,
+          45,
+          59,
+          105,
+          113,
+          118,
+          122,
+          123,
+          124,
+          131,
+          132,
+          150,
+          151,
+          152,
+          157,
+          158,
+          222,
+          225,
+          226,
+          235,
+          236,
+          238,
+          256,
+          257
+        ],
+        "expressions": [
+          {
+            "line": 128,
+            "runner": "unit",
+            "id": "16",
+            "index": 1,
+            "count": 565
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 55,
+        "total": 55,
+        "missed": [],
+        "withoutLineCounter": [
+          5,
+          23,
+          45,
+          59,
+          105,
+          113,
+          118,
+          122,
+          123,
+          124,
+          131,
+          132,
+          150,
+          151,
+          152,
+          157,
+          158,
+          222,
+          225,
+          226,
+          235,
+          236,
+          238,
+          256,
+          257
+        ],
+        "expressions": [
+          {
+            "line": 128,
+            "runner": "unit",
+            "id": "16",
+            "index": 1,
+            "count": 565
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "85fbc95a647337795f0550db687fa3d7bf58beca0735e032cf41ecc6e32b0d47",
+          "mapSha256": "26309fd94de46c4416703e4374946e92a2df636bba5f677b7bc9f5e93a336ff9",
+          "profileSha256": "3fa6b768642b8456193fba77d1604c47472e35a42d2543be3b4dbe9c93d976f9"
+        }
+      ],
+      "transformSha256": "85fbc95a647337795f0550db687fa3d7bf58beca0735e032cf41ecc6e32b0d47",
+      "mapSha256": "26309fd94de46c4416703e4374946e92a2df636bba5f677b7bc9f5e93a336ff9",
+      "profileSha256": "5537c990074f722ae574cd26d9d0ba8558562b0fb6b0bb95f42e9ca27c2cf008"
+    },
+    "packages/host/src/flow-queue.ts": {
+      "kind": "web",
+      "sha256": "36baac18882f57eefb19ce42e28124a8b750861b0dbd6e6afd968a21dd9a66fa",
+      "scoped": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          19,
+          49,
+          62,
+          75
+        ],
+        "expressions": [
+          {
+            "line": 56,
+            "runner": "unit",
+            "id": "16",
+            "index": 0,
+            "count": 2474
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          19,
+          49,
+          62,
+          75
+        ],
+        "expressions": [
+          {
+            "line": 56,
+            "runner": "unit",
+            "id": "16",
+            "index": 0,
+            "count": 2474
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "0d789d98010cb5ede4c49f7dda8addd31951d30df8992b5021b42d3db610878f",
+          "mapSha256": "504263e2435bac48ccba6bde989e7023112359229e70b307ac57fb75c285f59a",
+          "profileSha256": "854a07343d1856dc76dc8344509d7e9cf66d3267664dfa8a02fc4251ae66df38"
+        }
+      ],
+      "transformSha256": "0d789d98010cb5ede4c49f7dda8addd31951d30df8992b5021b42d3db610878f",
+      "mapSha256": "504263e2435bac48ccba6bde989e7023112359229e70b307ac57fb75c285f59a",
+      "profileSha256": "39afcd04bd1c94e9bc1617ac888050607a6d9615799522a2dc2a953a9d358ead"
+    },
+    "packages/host/src/history-releases.ts": {
+      "kind": "web",
+      "sha256": "387555637920bada84a3fdd22156694af29389f680d94d23303b81a3212eb5ee",
+      "scoped": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          217,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248,
+          249,
+          250,
+          251,
+          252,
+          253,
+          254,
+          255,
+          256,
+          257,
+          258,
+          259,
+          260,
+          261,
+          262,
+          263,
+          264,
+          265,
+          266,
+          267,
+          268,
+          269,
+          270,
+          271,
+          275,
+          276,
+          280
+        ],
+        "expressions": [
+          {
+            "line": 273,
+            "runner": "unit",
+            "id": "0",
+            "index": 0,
+            "count": 1530
+          },
+          {
+            "line": 274,
+            "runner": "unit",
+            "id": "1",
+            "index": 0,
+            "count": 1530
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 7,
+        "total": 7,
+        "missed": [],
+        "withoutLineCounter": [
+          164,
+          165,
+          166,
+          167,
+          168,
+          169,
+          170,
+          171,
+          172,
+          173,
+          174,
+          175,
+          176,
+          177,
+          178,
+          179,
+          180,
+          181,
+          182,
+          183,
+          184,
+          185,
+          186,
+          187,
+          188,
+          189,
+          190,
+          191,
+          192,
+          193,
+          194,
+          195,
+          196,
+          197,
+          198,
+          199,
+          200,
+          201,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          217,
+          219,
+          220,
+          221,
+          222,
+          223,
+          224,
+          225,
+          226,
+          227,
+          228,
+          229,
+          230,
+          231,
+          232,
+          233,
+          234,
+          235,
+          236,
+          237,
+          238,
+          239,
+          240,
+          241,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248,
+          249,
+          250,
+          251,
+          252,
+          253,
+          254,
+          255,
+          256,
+          257,
+          258,
+          259,
+          260,
+          261,
+          262,
+          263,
+          264,
+          265,
+          266,
+          267,
+          268,
+          269,
+          270,
+          271,
+          275,
+          276,
+          280
+        ],
+        "expressions": [
+          {
+            "line": 273,
+            "runner": "unit",
+            "id": "0",
+            "index": 0,
+            "count": 1530
+          },
+          {
+            "line": 274,
+            "runner": "unit",
+            "id": "1",
+            "index": 0,
+            "count": 1530
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "be5951bb8dd224e49c649f7a081db2d590e329868d68dfd730863942011d411e",
+          "mapSha256": "a5a9f82c7a21e9ef0f1c9dde5e20cbf65ee7c314b08aca039df4908301a73ef7",
+          "profileSha256": "68c89e20a8213ffd1a3bbc5c71f6158ffd672cd156fa9afb5213f24657b7af9b"
+        }
+      ],
+      "transformSha256": "be5951bb8dd224e49c649f7a081db2d590e329868d68dfd730863942011d411e",
+      "mapSha256": "a5a9f82c7a21e9ef0f1c9dde5e20cbf65ee7c314b08aca039df4908301a73ef7",
+      "profileSha256": "68c89e20a8213ffd1a3bbc5c71f6158ffd672cd156fa9afb5213f24657b7af9b"
+    },
+    "packages/host/src/index.ts": {
+      "kind": "web",
+      "sha256": "ce70254e6daf0b226a288647d23463895c226e06738b004c47b81ba0ee7bed3d",
+      "scoped": {
+        "covered": 22,
+        "total": 22,
+        "missed": [],
+        "withoutLineCounter": [
+          307,
+          360,
+          364,
+          365,
+          366
+        ],
+        "expressions": [
+          {
+            "line": 135,
+            "runner": "unit",
+            "id": "15",
+            "index": 0,
+            "count": 564
+          },
+          {
+            "line": 136,
+            "runner": "unit",
+            "id": "14",
+            "index": 1,
+            "count": 533
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 22,
+        "total": 22,
+        "missed": [],
+        "withoutLineCounter": [
+          307,
+          360,
+          364,
+          365,
+          366
+        ],
+        "expressions": [
+          {
+            "line": 135,
+            "runner": "unit",
+            "id": "15",
+            "index": 0,
+            "count": 564
+          },
+          {
+            "line": 136,
+            "runner": "unit",
+            "id": "14",
+            "index": 1,
+            "count": 533
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "669da4938841e74cfe4a6babccf217e015cf354cdae2ce0e48c97c28354c5566",
+          "mapSha256": "d2706dde503a2bb4823f30becf3c22a6f361d43054e4aa8a8aa8ee926766e664",
+          "profileSha256": "570afec860b93a9208b51460b4ad3330c20a5bb8802b30854a5f677145913725"
+        }
+      ],
+      "transformSha256": "669da4938841e74cfe4a6babccf217e015cf354cdae2ce0e48c97c28354c5566",
+      "mapSha256": "d2706dde503a2bb4823f30becf3c22a6f361d43054e4aa8a8aa8ee926766e664",
+      "profileSha256": "15c19029ed26645bd9fdd67f7e848458081f9134c99b2b4b231e339cfa0e01d4"
+    },
+    "packages/host/src/legacy-mount.ts": {
+      "kind": "web",
+      "sha256": "bc8938fa08e412319172d16461e78c8253df11327fece1f93b12fd43942a808e",
+      "scoped": {
+        "covered": 5,
+        "total": 5,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          21,
+          22,
+          23,
+          24
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 5,
+        "total": 5,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          21,
+          22,
+          23,
+          24
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "74973cfe3230416a575c881bf301637eeda60d1c0a8c21df59b478b00d6207b3",
+          "mapSha256": "8a6860764109ecb017261cfd9910efda618b98b679043aa998536e6f435a9efb",
+          "profileSha256": "08de5cea9bcc0f3c036bbc2754fcaebc07f633dbd84e454c8809008289ed4d7c"
+        }
+      ],
+      "transformSha256": "74973cfe3230416a575c881bf301637eeda60d1c0a8c21df59b478b00d6207b3",
+      "mapSha256": "8a6860764109ecb017261cfd9910efda618b98b679043aa998536e6f435a9efb",
+      "profileSha256": "608e5455bebca6da70ba9ffa59626ef3fd532c93aaebf5a8be39ee5bb6c127e1"
+    },
+    "packages/host/src/legacy-publication.ts": {
+      "kind": "web",
+      "sha256": "dccc8d9f0d21690f78425533c6ba3d6a5011185887964df892406eb06aac6171",
+      "scoped": {
+        "covered": 18,
+        "total": 18,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          14,
+          15,
+          16,
+          17,
+          24,
+          25,
+          30,
+          31,
+          32,
+          33,
+          34,
+          41,
+          43
+        ],
+        "expressions": [
+          {
+            "line": 39,
+            "runner": "unit",
+            "id": "13",
+            "index": 3,
+            "count": 8
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 18,
+        "total": 18,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          14,
+          15,
+          16,
+          17,
+          24,
+          25,
+          30,
+          31,
+          32,
+          33,
+          34,
+          41,
+          43
+        ],
+        "expressions": [
+          {
+            "line": 39,
+            "runner": "unit",
+            "id": "13",
+            "index": 3,
+            "count": 8
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit",
+          "views"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "c9e6e088772b69c4e0041b5c29c4c474d4400d86ad78e42c37c2566ccd9f52b6",
+          "mapSha256": "345d2eade4f64351f01cd924a0205e0f0d6066f12da81579de17173a84d3e77a",
+          "profileSha256": "4493638f71a36dfca2d6e9a78b86d2b2d053dd2c4533c299d3938c0c4d6fb4f8"
+        }
+      ],
+      "transformSha256": "c9e6e088772b69c4e0041b5c29c4c474d4400d86ad78e42c37c2566ccd9f52b6",
+      "mapSha256": "345d2eade4f64351f01cd924a0205e0f0d6066f12da81579de17173a84d3e77a",
+      "profileSha256": "d66e6cfabd0c531a8d223e236e78b90630c86d0fec2a95cdc3bc1402e8085b3c"
+    },
+    "packages/host/src/legacy-supervision.ts": {
+      "kind": "web",
+      "sha256": "f393513d57bc521eb308abcb460765dc1d0d299a17cd2db9c9b76becb8313d64",
+      "scoped": {
+        "covered": 112,
+        "total": 112,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          23,
+          24,
+          27,
+          34,
+          35,
+          36,
+          39,
+          40,
+          41,
+          42,
+          43,
+          47,
+          54,
+          58,
+          59,
+          60,
+          66,
+          67,
+          68,
+          69,
+          70,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          82,
+          83,
+          87,
+          96,
+          97,
+          101,
+          102,
+          105,
+          106,
+          107,
+          118,
+          125,
+          126,
+          133,
+          135,
+          136,
+          143,
+          152,
+          154,
+          155,
+          156,
+          164,
+          168,
+          169,
+          170,
+          171,
+          172,
+          186,
+          187,
+          188,
+          189,
+          191
+        ],
+        "expressions": [
+          {
+            "line": 63,
+            "runner": "unit",
+            "id": "12",
+            "index": 3,
+            "count": 15
+          },
+          {
+            "line": 64,
+            "runner": "unit",
+            "id": "12",
+            "index": 6,
+            "count": 14
+          },
+          {
+            "line": 130,
+            "runner": "unit",
+            "id": "24",
+            "index": 3,
+            "count": 24
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 113,
+        "total": 113,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          23,
+          24,
+          27,
+          34,
+          35,
+          36,
+          39,
+          40,
+          41,
+          42,
+          43,
+          47,
+          54,
+          58,
+          59,
+          60,
+          66,
+          67,
+          68,
+          69,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          82,
+          83,
+          87,
+          96,
+          97,
+          101,
+          102,
+          105,
+          106,
+          107,
+          118,
+          125,
+          126,
+          133,
+          135,
+          136,
+          143,
+          152,
+          154,
+          155,
+          156,
+          164,
+          168,
+          169,
+          170,
+          171,
+          172,
+          186,
+          187,
+          188,
+          189,
+          191
+        ],
+        "expressions": [
+          {
+            "line": 63,
+            "runner": "browser",
+            "id": "12",
+            "index": 3,
+            "count": 20
+          },
+          {
+            "line": 64,
+            "runner": "browser",
+            "id": "12",
+            "index": 6,
+            "count": 20
+          },
+          {
+            "line": 130,
+            "runner": "browser",
+            "id": "24",
+            "index": 3,
+            "count": 26
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "04ca0283376059711f85c11975abdfd442e9e355d6d5c5b1db8e4bbc46e9d472",
+          "mapSha256": "82dc12341bb9f270124981999132858b4f7c295ddac3584679c3fa66630d2d59",
+          "profileSha256": "4d86f25ffae747af959eb16d5d0f51994765a5312153b7dac4db6ef79b0d6a37"
+        }
+      ],
+      "transformSha256": "04ca0283376059711f85c11975abdfd442e9e355d6d5c5b1db8e4bbc46e9d472",
+      "mapSha256": "82dc12341bb9f270124981999132858b4f7c295ddac3584679c3fa66630d2d59",
+      "profileSha256": "37c31174e87630fcaf704c5ec9fea983c402dbf41890197c16c0901ffcaf1c76"
+    },
+    "packages/host/src/napplet-adapter.ts": {
+      "kind": "web",
+      "sha256": "afcc7f5078331641b6120bf32a7a18b8d524580f4f6bc9e4b062850cb7ee3afe",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          19
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          19
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "cc396f1e625458356103edb3dac7078a9721597b2c0ae56b4c48978c2e7c2b06",
+          "mapSha256": "09a206994bb00d586549310905f0ea8ce70e351bdd9c3e086e444ed72f5e7e11",
+          "profileSha256": "73a3666ac3b2bfba43088c84dd169adf35f5853ed3dd84418b4c72f9ca990430"
+        }
+      ],
+      "transformSha256": "cc396f1e625458356103edb3dac7078a9721597b2c0ae56b4c48978c2e7c2b06",
+      "mapSha256": "09a206994bb00d586549310905f0ea8ce70e351bdd9c3e086e444ed72f5e7e11",
+      "profileSha256": "967f450d9b453288067ae813ca0b2fbf21a7e8570abf231fba15bebfce863975"
+    },
+    "packages/host/src/resolve.ts": {
+      "kind": "web",
+      "sha256": "5314b50b33e0fb1ebe84afc3c584a9ff978852b8aaaa4780ebe3c6cf155fc576",
+      "scoped": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          7,
+          18,
+          118
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          7,
+          18,
+          118
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "page",
+          "unit",
+          "views"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "039fa04c1741b485cf900e5c0816f8a2a7c8584e312a266e82201c709ffb8e22",
+          "mapSha256": "0673e3e23cc7cbff5f826ab1204c97af0f354127b8d8274970aec5dfff4b1fc5",
+          "profileSha256": "10eea3b2878e7e3e0a9c325a2889cdb3e5682ebc48feaf99ada1480e8c657634"
+        }
+      ],
+      "transformSha256": "039fa04c1741b485cf900e5c0816f8a2a7c8584e312a266e82201c709ffb8e22",
+      "mapSha256": "0673e3e23cc7cbff5f826ab1204c97af0f354127b8d8274970aec5dfff4b1fc5",
+      "profileSha256": "600491682593d15d932b4aeaf9f889ab5ee92aabd78607a50a8107fcb05c4e8a"
+    },
+    "packages/host/src/runtime-device-flows.ts": {
+      "kind": "web",
+      "sha256": "9922800770a1f7c8fc6c3502f237c04d38eddd726f10fa71e47a308753cb77e0",
+      "scoped": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "c2e4880c1f5e9801910622671835c3428e73f045eca9321f6ff32055a58e45e6",
+          "mapSha256": "01049f1c33cf0ed332875feedecb526f17d7ba4b37c1dc565fd8c5e16ef2391e",
+          "profileSha256": "c635b5b2543e5d5e6738711e9bc757f2d2a592633f427c56b7c68ce8e4d0fdcb"
+        }
+      ],
+      "transformSha256": "c2e4880c1f5e9801910622671835c3428e73f045eca9321f6ff32055a58e45e6",
+      "mapSha256": "01049f1c33cf0ed332875feedecb526f17d7ba4b37c1dc565fd8c5e16ef2391e",
+      "profileSha256": "ea4eedf81ad77729b880d6db35bdbe5656214c25cba517d38b4d3c49ff134edb"
+    },
+    "packages/host/src/runtime-sink-worker.ts": {
+      "kind": "web",
+      "sha256": "cf7978f694d63b64767a51417470451ab208d746bc8ae70735da369bfeb57ff4",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          1
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [
+          1
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowWorker",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "9ea93416a1cf138088fb4af92d8f183713c2edd4f0e4acfc15285ad8eebfdf5d",
+          "mapSha256": "87d1aae751b486a4312dde1c834a01b4da35cfda5c3134c8e31bc16397ce7cf4",
+          "profileSha256": "4f7bd600a595c8b56f7e35bd01bfef0fe8633d111ac97c609de3707a64105d0d"
+        }
+      ],
+      "transformSha256": "9ea93416a1cf138088fb4af92d8f183713c2edd4f0e4acfc15285ad8eebfdf5d",
+      "mapSha256": "87d1aae751b486a4312dde1c834a01b4da35cfda5c3134c8e31bc16397ce7cf4",
+      "profileSha256": "4f7bd600a595c8b56f7e35bd01bfef0fe8633d111ac97c609de3707a64105d0d"
+    },
+    "packages/host/src/sink-chain-request.ts": {
+      "kind": "web",
+      "sha256": "2102105b51f2441a9654e5be8bba0710a8966f4d506fb70a0c3cca6119704cda",
+      "scoped": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          48,
+          56
+        ],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          48,
+          56
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "flowWorker",
+          "page",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "1756495252dc873d42618bb826b6e5466a085ab6be034a836afd923ab3b5f78e",
+          "mapSha256": "170442801257a5dfb9b77338fdaf7ae1247e853e7a1df1d6edc36f5242b63d94",
+          "profileSha256": "0fccdca0d8d4700ac9cd21adc63832affe9cefeeeddb53da9beabff7b18e387e"
+        }
+      ],
+      "transformSha256": "1756495252dc873d42618bb826b6e5466a085ab6be034a836afd923ab3b5f78e",
+      "mapSha256": "170442801257a5dfb9b77338fdaf7ae1247e853e7a1df1d6edc36f5242b63d94",
+      "profileSha256": "40a5d639ccbb353ec1fa8390dba53779b6b6e349f8de60a80940600c8e2051d8"
+    },
+    "packages/host/src/sink-reconnect.ts": {
+      "kind": "web",
+      "sha256": "d6903489018f9bee8a49db01854ae112f011bcb8c1139da79d65af353ae5403e",
+      "scoped": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 1,
+        "total": 1,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "197894084ed4c38c22b63a670c7e0e292b42e931652e32744698accf1138f2a5",
+          "mapSha256": "f6e69f7e005a975f4ab1a0fb3e3f9b95a591f88fa7a31021d5b6e7b28f1f0378",
+          "profileSha256": "2269dca9aee4934c3f162496772bf9ef962a198e4cb0d87fcf192cdbec314b13"
+        }
+      ],
+      "transformSha256": "197894084ed4c38c22b63a670c7e0e292b42e931652e32744698accf1138f2a5",
+      "mapSha256": "f6e69f7e005a975f4ab1a0fb3e3f9b95a591f88fa7a31021d5b6e7b28f1f0378",
+      "profileSha256": "15c5a4604d204a2ee20849b5ac393f90237b5babdadf028bd6e51aacd8c8c4b5"
+    },
+    "packages/host/src/sink-worker-core.ts": {
+      "kind": "web",
+      "sha256": "ded5e81dbd46ceff8d0bec13005fb0f582dffa6ded76c52a3f7bced5d25eac59",
+      "scoped": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          20,
+          57,
+          58
+        ],
+        "expressions": [
+          {
+            "line": 180,
+            "runner": "unit",
+            "id": "55",
+            "index": 0,
+            "count": 328
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          20,
+          57,
+          58
+        ],
+        "expressions": [
+          {
+            "line": 180,
+            "runner": "unit",
+            "id": "55",
+            "index": 0,
+            "count": 328
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowWorker",
+          "unit",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "30c73a94d55491e7a1c9a3eec0f17eb4d94145bb5a73bc8d529a9a0277061512",
+          "mapSha256": "542ed7b9bfde6b03adef689ca60e6b16f53dcbbb76bfec9b75cce831ebf052d6",
+          "profileSha256": "b7a3acfcc6f98389047dd85f23a561d9f361198c5bddae61a225c8152f27e31d"
+        }
+      ],
+      "transformSha256": "30c73a94d55491e7a1c9a3eec0f17eb4d94145bb5a73bc8d529a9a0277061512",
+      "mapSha256": "542ed7b9bfde6b03adef689ca60e6b16f53dcbbb76bfec9b75cce831ebf052d6",
+      "profileSha256": "a34ec8957fa9b377934b89014973216e41e5d23c0816bf33f0f4dfdb44d30c5b"
+    },
+    "packages/protocol/src/audio-flow-host.ts": {
+      "kind": "web",
+      "sha256": "c380f2bf6d51f74d913bd9ba2cf2148590cc4f23192ff3086257ab959d060551",
+      "scoped": {
+        "covered": 27,
+        "total": 27,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          5,
+          6,
+          86,
+          87,
+          88,
+          98,
+          109,
+          111,
+          112,
+          113,
+          114,
+          115,
+          123,
+          124
+        ],
+        "expressions": [
+          {
+            "line": 89,
+            "runner": "unit",
+            "id": "25",
+            "index": 0,
+            "count": 62
+          }
+        ],
+        "runners": [
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 27,
+        "total": 27,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          5,
+          6,
+          86,
+          87,
+          88,
+          98,
+          109,
+          111,
+          112,
+          113,
+          114,
+          115,
+          123,
+          124
+        ],
+        "expressions": [
+          {
+            "line": 89,
+            "runner": "browser",
+            "id": "25",
+            "index": 0,
+            "count": 2640
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowHost",
+          "page",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "e95caa63c01eb01d6290e7ad5e3b9594735c23a95e23b9df17de236b9dc96ecd",
+          "mapSha256": "f4ce5f313be093349a608cbd9bdcfe0e1418ffe104355b344b757fce428d20dc",
+          "profileSha256": "ae933231f04dcc5a10fb2134d9c9a0487d84e690c86b5951d7f740b5d0ae7e56"
+        }
+      ],
+      "transformSha256": "e95caa63c01eb01d6290e7ad5e3b9594735c23a95e23b9df17de236b9dc96ecd",
+      "mapSha256": "f4ce5f313be093349a608cbd9bdcfe0e1418ffe104355b344b757fce428d20dc",
+      "profileSha256": "e4d35435ba80012714b020d784912ad2d7c96d74bc61738554148bae9e2bb6ab"
+    },
+    "packages/protocol/src/audio-flow-samples.ts": {
+      "kind": "web",
+      "sha256": "b18d54d6d460cdbed89dbc8c8173e1f0ca1bf36ef6008711d2092405e75ec268",
+      "scoped": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowConformance",
+          "flowHost",
+          "guest",
+          "legacyGuest",
+          "page",
+          "processorWorker",
+          "torusLifecycle",
+          "unit",
+          "unminifiedGuest"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "079a0add0c2d20b486506d6b9c39e8dbeb74f64d26cf9cb746b07909131a8293",
+          "mapSha256": "2d73e24cf40cedbe34f8bce8250cce8621827fa1f71fb14a91f7a28c834dad92",
+          "profileSha256": "7e03f6b2706a5396ed431e5918e4b6e630fa995e46a9b6313bdd0e94a4fd2ba2"
+        }
+      ],
+      "transformSha256": "079a0add0c2d20b486506d6b9c39e8dbeb74f64d26cf9cb746b07909131a8293",
+      "mapSha256": "2d73e24cf40cedbe34f8bce8250cce8621827fa1f71fb14a91f7a28c834dad92",
+      "profileSha256": "99ba526ff35450c640b732774b5aa20544f6038b91ae8729a8d3286ed34a34a6"
+    },
+    "packages/protocol/src/audio-flow-signals.ts": {
+      "kind": "web",
+      "sha256": "c9019b9d108a3b276afef8a8142bdd48c6cb86075c823adf753482b4c7d9a322",
+      "scoped": {
+        "covered": 13,
+        "total": 13,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          31,
+          36,
+          61,
+          64,
+          65,
+          87,
+          118
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 13,
+        "total": 13,
+        "missed": [],
+        "withoutLineCounter": [
+          4,
+          31,
+          36,
+          61,
+          64,
+          65,
+          87,
+          118
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowConformance",
+          "flowHost",
+          "flowWorker",
+          "guest",
+          "legacyGuest",
+          "page",
+          "processorWorker",
+          "unit",
+          "unminifiedGuest",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "9644fb4cb448d76ec874f5d2d04890cdc8b4e88d426b3034afb20ffed2a8689c",
+          "mapSha256": "7320ed2a7dbe913260e1621aa6d91de2484e1169751ae2111abc856a0aa7bc08",
+          "profileSha256": "59ea3425bf237f980a4541a189a5aabee3204fb58e210d045ee28164bed84c01"
+        }
+      ],
+      "transformSha256": "9644fb4cb448d76ec874f5d2d04890cdc8b4e88d426b3034afb20ffed2a8689c",
+      "mapSha256": "7320ed2a7dbe913260e1621aa6d91de2484e1169751ae2111abc856a0aa7bc08",
+      "profileSha256": "3da31275359f294f697f1799558c414842cf7a8b783e3a6f04245103de6509ba"
+    },
+    "packages/protocol/src/audio-flow-spans.ts": {
+      "kind": "web",
+      "sha256": "f5514e62017af15fe403022cfd7a9b2a78efd5ff860e89d3abd5e2ad06f928e8",
+      "scoped": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          65,
+          66,
+          71,
+          72
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 4,
+        "total": 4,
+        "missed": [],
+        "withoutLineCounter": [
+          65,
+          66,
+          71,
+          72
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowConformance",
+          "flowHost",
+          "flowWorker",
+          "guest",
+          "legacyGuest",
+          "page",
+          "processorWorker",
+          "torusLifecycle",
+          "unit",
+          "unminifiedGuest",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "b0a20bdd3074690d293d0f6e21897edaf9617f34cc4a00fbadfcb00bc4f37d3a",
+          "mapSha256": "57eb8a294c8cc5d237718f8a5b71b6e8cc7466cd56f54d9b98443a8903c6fdae",
+          "profileSha256": "e338e00484731967aae541da7d22b88116fdb05cf4d15f76b2f700a7f9e56b32"
+        }
+      ],
+      "transformSha256": "b0a20bdd3074690d293d0f6e21897edaf9617f34cc4a00fbadfcb00bc4f37d3a",
+      "mapSha256": "57eb8a294c8cc5d237718f8a5b71b6e8cc7466cd56f54d9b98443a8903c6fdae",
+      "profileSha256": "251889e78203a2ccfffd6085efe8c06da5af1dd7fe3373248322d9087ebb9f18"
+    },
+    "packages/protocol/src/audio-flow-state.ts": {
+      "kind": "web",
+      "sha256": "e3c93ca1f0aebe56620332b9819b41526e9139a0eed71d8529e0e0f925166029",
+      "scoped": {
+        "covered": 91,
+        "total": 91,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          11,
+          16,
+          17,
+          19,
+          20,
+          21,
+          22,
+          23,
+          33,
+          35,
+          36,
+          37,
+          44,
+          46,
+          47,
+          55,
+          56,
+          57,
+          61,
+          62,
+          63,
+          64,
+          65,
+          72,
+          73,
+          74,
+          75,
+          76,
+          81,
+          83,
+          85,
+          86,
+          87,
+          88,
+          94,
+          95,
+          96,
+          102,
+          103,
+          104,
+          105,
+          108,
+          109,
+          110,
+          112,
+          113,
+          120,
+          126,
+          127,
+          128,
+          135,
+          136,
+          138,
+          139,
+          140,
+          141,
+          142,
+          144,
+          145,
+          147,
+          148,
+          155,
+          156,
+          157,
+          163,
+          164,
+          167
+        ],
+        "expressions": [
+          {
+            "line": 28,
+            "runner": "unit",
+            "id": "2",
+            "index": 3,
+            "count": 135
+          },
+          {
+            "line": 48,
+            "runner": "unit",
+            "id": "8",
+            "index": 0,
+            "count": 146
+          },
+          {
+            "line": 60,
+            "runner": "unit",
+            "id": "11",
+            "index": 1,
+            "count": 83
+          }
+        ],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 93,
+        "total": 93,
+        "missed": [],
+        "withoutLineCounter": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          11,
+          16,
+          17,
+          19,
+          20,
+          21,
+          22,
+          23,
+          33,
+          35,
+          36,
+          37,
+          44,
+          46,
+          47,
+          55,
+          56,
+          57,
+          61,
+          62,
+          63,
+          64,
+          65,
+          72,
+          73,
+          74,
+          75,
+          76,
+          81,
+          83,
+          85,
+          86,
+          87,
+          88,
+          94,
+          95,
+          96,
+          102,
+          103,
+          104,
+          105,
+          108,
+          109,
+          110,
+          112,
+          113,
+          120,
+          126,
+          127,
+          128,
+          135,
+          136,
+          138,
+          139,
+          140,
+          141,
+          144,
+          145,
+          147,
+          148,
+          155,
+          156,
+          157,
+          163,
+          164,
+          167
+        ],
+        "expressions": [
+          {
+            "line": 28,
+            "runner": "guest",
+            "id": "3",
+            "index": 3,
+            "count": 1472
+          },
+          {
+            "line": 48,
+            "runner": "unit",
+            "id": "8",
+            "index": 0,
+            "count": 146
+          },
+          {
+            "line": 60,
+            "runner": "unit",
+            "id": "11",
+            "index": 1,
+            "count": 83
+          }
+        ],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowConformance",
+          "flowHost",
+          "flowWorker",
+          "guest",
+          "legacyGuest",
+          "page",
+          "processorWorker",
+          "torusLifecycle",
+          "unit",
+          "unminifiedGuest",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "f47c08ed668734b8e24026b94fa6e2adf08f44988cfaf8b9db3e4f69eadbbd4d",
+          "mapSha256": "03bc46b748bbbbb568ae9ff3767de60a2058e9aa0dad58fb02e49ee337a40864",
+          "profileSha256": "618ea7971e288e1d2ad3c725bccf6ad0a43c581db8d8189bcba8ae474b27b8c5"
+        }
+      ],
+      "transformSha256": "f47c08ed668734b8e24026b94fa6e2adf08f44988cfaf8b9db3e4f69eadbbd4d",
+      "mapSha256": "03bc46b748bbbbb568ae9ff3767de60a2058e9aa0dad58fb02e49ee337a40864",
+      "profileSha256": "c3438449ae6f00895e35604164eccaa918b252807e90a1c4a8dc0eefcc4d631a"
+    },
+    "packages/protocol/src/index.ts": {
+      "kind": "web",
+      "sha256": "809fd861ca5c44916857d8c4c85efcfe3b50173d1c197a61fc44ffd857cab166",
+      "scoped": {
+        "covered": 0,
+        "total": 0,
+        "missed": [],
+        "withoutLineCounter": [
+          48,
+          51,
+          52
+        ],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 0,
+        "total": 0,
+        "missed": [],
+        "withoutLineCounter": [
+          48,
+          51,
+          52
+        ],
+        "expressions": [],
+        "runners": [
+          "browser",
+          "fixtures",
+          "flowConformance",
+          "flowHost",
+          "flowWorker",
+          "guest",
+          "legacyGuest",
+          "page",
+          "processorWorker",
+          "torusLifecycle",
+          "unit",
+          "unminifiedGuest",
+          "views",
+          "worker"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "8eab6cd2aab01b36eb7d404ed67f837650ed720c7229eed9127970a5f95c8a29",
+          "mapSha256": "4f011929c6e3fd76b6966d0c29d2b3f38fc8a7d645fa0fddd9a509382518cfe6",
+          "profileSha256": "3bbb6aea46cfa5e27fdaf01a871aafa815d31601759a9c95e345106f9c75929b"
+        }
+      ],
+      "transformSha256": "8eab6cd2aab01b36eb7d404ed67f837650ed720c7229eed9127970a5f95c8a29",
+      "mapSha256": "4f011929c6e3fd76b6966d0c29d2b3f38fc8a7d645fa0fddd9a509382518cfe6",
+      "profileSha256": "d59855dc75f25152bdd9a4ffb6980cdab72a90ab39d17c0c6dc774102b3c1645"
+    },
+    "packages/sdk/src/legacy.ts": {
+      "kind": "web",
+      "sha256": "a8c21cecf7555dfc42a15e0cf2a1467668a2783e19aa2a258cdcd5f825fc601f",
+      "scoped": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "unit"
+        ]
+      },
+      "extended": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [],
+        "expressions": [],
+        "runners": [
+          "legacyGuest",
+          "node",
+          "unit"
+        ]
+      },
+      "extendedTransforms": [
+        {
+          "transformSha256": "3798688f3f654bdaba5814c129851c9377321cb0072789b6e0c12e49ca1b2f31",
+          "mapSha256": "e4ebf5ed4e57c42f922aa4857d4866eaad6b959894d558b8aecdb908f5cb0cd9",
+          "profileSha256": "6293f74f534d1e58d4b5cea969bbb81fd4579998d55d7296d37ed4045d54ea03"
+        }
+      ],
+      "transformSha256": "3798688f3f654bdaba5814c129851c9377321cb0072789b6e0c12e49ca1b2f31",
+      "mapSha256": "e4ebf5ed4e57c42f922aa4857d4866eaad6b959894d558b8aecdb908f5cb0cd9",
+      "profileSha256": "a8b847f8c93c5a56f1dfca62ae5af8b8fbf3bb7149346934bbea95a08e1e12c1"
+    },
+    "scripts/build-devices.mjs": {
+      "kind": "build",
+      "sha256": "e9b2aea27042178040a91a6358f31738dbd7ad7572965049eb5700b5f3e55f2a",
+      "build": {
+        "covered": 3,
+        "total": 3,
+        "missed": [],
+        "withoutLineCounter": [
+          11,
+          37,
+          38
+        ],
+        "expressions": [],
+        "runners": [
+          "node"
+        ]
+      }
+    },
+    "scripts/flow/legacy-guest.mjs": {
+      "kind": "build",
+      "sha256": "4783b5b0e617e63a820717bbd186a4bbc2485c8f0455dcdd22145f771ec49328",
+      "build": {
+        "covered": 2,
+        "total": 2,
+        "missed": [],
+        "withoutLineCounter": [
+          1,
+          2,
+          3,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "expressions": [
+          {
+            "line": 4,
+            "runner": "node",
+            "id": "0",
+            "index": 0,
+            "count": 1
+          }
+        ],
+        "runners": [
+          "node"
+        ]
+      }
+    }
+  }
+}

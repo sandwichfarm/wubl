@@ -83,11 +83,11 @@ Some of what a song uses lives only in this browser, so a plain file would open 
 
 - each module written in this studio (by the agent or in the BENCH),
 - each imported, recorded or generated sample the song plays, with its name, licence and where it came from,
-- a copy of each module loaded by address: the author's signed manifest and the module's files.
+- a copy of each available [module loaded by address](/guides/load-a-module), including the author's signed record and the module's files.
 
 **SHARE** downloads the zip too, because the clipboard can't carry modules or samples. Built-in modules don't go in the file: every studio has them. If something the song uses is missing from this browser, the save still goes ahead and the status bar says how many things stayed out.
 
-When the song opens, wubl still fetches a [module loaded by address](/guides/load-a-module) from its address first. If the address can't be reached (you're offline, or it's gone), wubl checks the copy instead: it must be the module that address names, signed by its author, with every byte unchanged. Only then does it play. The module shows a **COPY** mark on its card, and the inspector says it "plays the copy saved with the song". A copy that fails the check is refused, and the module stays stopped. Each time a module loads from its address, the studio keeps a copy in this browser, so the next save can include it.
+When you load a module by address, the studio keeps a copy in this browser for the next save. A song can use two versions of a module at the same address. The zip keeps each version separately.
 
 ## Open a file
 
@@ -103,11 +103,21 @@ What the zip carries is kept in this browser:
 
 - Modules written in a studio run, and they appear in the LOAD list.
 - Samples appear in SAMPLES and play in their clips.
-- Copies of modules loaded by address are kept for when the address can't be reached. Before such a copy runs, the studio checks the author's signature, the address and every file, as it does for a module it fetches.
+- The studio checks each signed module against its address, the author's signature and the contents of every file.
 
-Anything the song uses that isn't in the file stays as it was. A module written elsewhere shows as stopped, a clip whose sample isn't here plays silence, and a module loaded by address is fetched from its address. The status bar counts the modules and samples that are missing, for example "1 module or sample it uses is not on this machine". If this browser's sample storage is full, the samples that don't fit are left out and their clips stay silent.
+If a module written in another studio is missing here, it shows as **Stopped**. A clip with a missing sample plays silence. The status bar counts missing items, for example "1 module or sample it uses is not on this machine". If this browser's sample storage is full, the samples that don't fit are left out.
 
-If the file isn't a wubl project, the status bar says so and nothing changes. A zip whose modules or samples were changed after saving is refused.
+If the file isn't a wubl project, the status bar says so and nothing changes. The studio also refuses a zip if a module or sample no longer matches its saved contents.
+
+### Which module version plays
+
+When the zip includes a verified copy, the song uses that version even if the author has published a newer one. If an older song includes a copy without naming the version, wubl remembers the version it verified. Saving again keeps that choice.
+
+If you see **COPY** on the module card, the inspector says it “plays the copy saved with the song”. This can happen while you're online.
+
+If the song names a particular version without including its files, wubl looks for that exact version. If an older song has only the address, wubl looks up the module there. When that address is unavailable, the studio can verify and use a copy it kept earlier.
+
+A missing file listed in a signed copy can prevent the zip from opening. If the studio can't verify the signature on an older copy with no version selected, the song can open with that module **Stopped**. The studio won't silently substitute a different version. Open an intact copy of the song or [load a replacement](/guides/load-a-module) yourself.
 
 ## Undo and redo
 
@@ -116,8 +126,8 @@ If the file isn't a wubl project, the status bar says so and nothing changes. A 
 ## What a song file doesn't hold
 
 - **Layouts.** Layouts belong to you, not the song, and stay in this browser. **LAYOUT → Save layout as file** downloads the current layout as **wubl-layout.json**.
-- **Built-in modules.** Every studio has them, so the file only names them.
-- **Samples and modules, in a .wubl.json.** Only a .wubl.zip carries them. A song that uses any always saves as a zip.
+- **Built-in modules.** The song identifies which ones to use. The studio supplies their files.
+- **Samples and module files in a .wubl.json.** Only a .wubl.zip carries these files. A .wubl.json can still name a module by address.
 - **The agent's key.** It stays in this browser.
 - **Presets.** [Presets](/guides/presets) belong to the module and stay in this browser.
 

@@ -1,5 +1,7 @@
 # FLOW architecture and verification
 
+> For Wubl 5c79ae02 with FLOW 09d139f5, see the [new requirements table](integration/requirements.md). It maps these same 29 decisions to the integrated sources, checks and outcomes. The W8 ledger below is historical.
+
 **[W8 missed the application performance target](acceptance.md) on both hosts.** In [15-second runs at 64 processors](capacity/README.md#startup-and-sustained-delivery-at-64), the corrected iframe path delivered clean audio from Play in 8 of 8 trials, compared with 6 of 8 for original INC. The previous standalone iframe had no verified clean trial in eight attempts, including one observer failure. At 300 seconds the corrected path stayed clean in all four Web trials and one of four desktop trials. The study could not establish the required savings from removing the INC loopback.
 
 The tables track the [29 approved decisions](registration/ledger.txt) against [Wubl W8](https://github.com/sandwichfarm/wubl/commit/acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4) and [FLOW f40b3873](https://github.com/sandwichfarm/flow/tree/f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e). The [SDK pin](../../../vendor/flow.json) identifies the measured build. Later probes identify their own revisions. Independent reviews cover the [planner](verification/planner-review.md) and [isolation](verification/security-w8.md). The [ownership tables](ownership.md) distinguish source counts, fixture observations and unobservable browser work.
