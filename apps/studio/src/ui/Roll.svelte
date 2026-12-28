@@ -261,8 +261,9 @@
 
   function velDrag(n: Note, e: PointerEvent) {
     if (!primary(e)) return;
-    const el = (e.currentTarget as HTMLElement).parentElement!;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const bar = e.currentTarget as HTMLElement;
+    const el = bar.parentElement!;
+    bar.setPointerCapture(e.pointerId);
     let target = n;
     const set = (ev: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -272,7 +273,8 @@
       target = upd;
     };
     set(e);
-    (e.currentTarget as HTMLElement).onpointermove = (ev) => { if (ev.buttons) set(ev); };
+    bar.onpointermove = (ev) => { if (ev.buttons) set(ev); };
+    bar.onlostpointercapture = () => { bar.onpointermove = null; };
   }
 
   const targets = () => (selected.length ? selected : [noteAt(cur.row, cur.step)].filter((n): n is Note => !!n));

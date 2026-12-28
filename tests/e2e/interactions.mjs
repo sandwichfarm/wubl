@@ -64,9 +64,36 @@ async function retainedRoll(page) {
   });
   check('ARRANGE restores the live roll, scroll and selection without continuing the drag',
     Object.values(restored).every(Boolean), JSON.stringify(restored));
+  await releasedVelocity(page);
   await page.evaluate(() => { window.__wubl.usePreset('MIX'); window.__wubl.togglePlay(); });
   await page.waitForFunction(() => !window.__wubl.playing && !document.querySelector('.roll'));
   await old.dispose();
+}
+
+// A completed velocity drag must not resume when an unrelated pointer
+// crosses the same retained bar while pressed.
+async function releasedVelocity(page) {
+  const bar = page.locator('.rollhost .vb').first();
+  const start = await bar.boundingBox();
+  await page.mouse.move(start.x + 2, start.y + start.height - 4);
+  await page.mouse.down();
+  const pressed = await bar.getAttribute('aria-label');
+  await page.mouse.move(start.x + 2, start.y + start.height / 2);
+  await page.mouse.up();
+  const before = await bar.getAttribute('aria-label');
+  await page.evaluate(async () => {
+    window.__wubl.usePreset('MIX');
+    await Promise.resolve();
+    window.__wubl.usePreset('ARRANGE');
+  });
+  const box = await bar.boundingBox();
+  const bottom = box.y + box.height - 2;
+  await page.mouse.move(box.x + 40, bottom);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 2, bottom);
+  await page.mouse.up();
+  const after = await bar.getAttribute('aria-label');
+  check('a released velocity bar ignores unrelated drags after switching', before === after && before !== pressed, `${before} → ${after}`);
 }
 
 try {
