@@ -1,5 +1,5 @@
 import { exclusiveRenderInput as handOff } from '@wubl/protocol';
-import { isolateRenderForHost } from '@wubl/protocol/host';
+import { isolateRenderForHost, isolateStateForHost } from '@wubl/protocol/host';
 export { handOff };
 
 export const record = (value: unknown) =>
@@ -50,5 +50,6 @@ export function workerEnvelope(value: unknown, move: boolean, interval?: Interva
   }
   const type = commandType(value);
   if (typeof type !== 'string' || type === 'render') throw new Error('inconsistent device command');
+  if (type === 'state.set') return { payload: isolateStateForHost(value), transfer: [] };
   return { payload: { ...record(value), type }, transfer: [] };
 }

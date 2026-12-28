@@ -1,7 +1,7 @@
 import { checkHello, major, PROTOCOL_VERSION } from './index.ts';
 import type { Block, Configure, DeviceToShell, Hello, Render, SampleLoad, ShellToDevice } from './index.ts';
 import { flowPayload } from './flow.ts';
-import { checkStateLength, restoreSignal, stateText, surfaceSignal, type Signal } from './audio-flow-state.ts';
+import { checkStateLength, restoreSignal, statePatch, stateText, surfaceSignal, type Signal } from './audio-flow-state.ts';
 import { AUDIO_PROFILE } from './audio-flow.ts';
 import { identifier, integer, parameter, parameterChanges, record, requireAudio } from './audio-flow-fields.ts';
 import { MAX_RENDER_FRAMES } from './audio-flow-pcm.ts';
@@ -42,10 +42,7 @@ export function shellControl(message: unknown, data?: Uint8Array): Control {
     case 'sample.drop':
       requireAudio(identifier(message.id), 'control id');
       return { type: message.type, id: message.id };
-    case 'state.set':
-      requireAudio(message.state !== undefined && message.units === undefined, 'state');
-      if (record(message.state)) checkStateLength(message.state.device);
-      return { type: 'state.set', state: message.state };
+    case 'state.set': return statePatch(message);
     case 'surface':
       requireAudio(isSurfaceEvent(message.event), 'surface event');
       return { type: 'surface', event: message.event };

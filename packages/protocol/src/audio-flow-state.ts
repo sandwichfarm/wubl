@@ -18,6 +18,22 @@ export function checkStateLength(value: unknown): void {
   if (typeof value === 'string') requireAudio(value.length <= MAX_UNITS, 'state length');
 }
 
+/** Inspect the caller's patch before a private worker could clone its text.
+ * Keep the admitted state reference until the host takes its snapshot. */
+export function statePatch(message: unknown): StateSet {
+  requireAudio(record(message) && Object.getOwnPropertyDescriptor(message, 'type')?.value === 'state.set', 'state patch');
+  const field = Object.getOwnPropertyDescriptor(message, 'state');
+  const state: unknown = field?.value;
+  requireAudio(field?.enumerable && state !== undefined && !Object.hasOwn(message, 'units')
+    && !Object.hasOwn(message, 'format'), 'state patch');
+  if (record(state)) {
+    const device = Object.getOwnPropertyDescriptor(state, 'device');
+    requireAudio(!device || device.enumerable && Object.hasOwn(device, 'value'), 'state device');
+    checkStateLength(device?.value);
+  }
+  return { type: 'state.set', state };
+}
+
 function stateBytes(text: string, narrow: boolean): Uint8Array {
   requireAudio(typeof text === 'string' && text.length <= MAX_UNITS, 'state length');
   const data = new Uint8Array(text.length * (narrow ? 1 : 2));

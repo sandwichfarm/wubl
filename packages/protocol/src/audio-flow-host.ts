@@ -1,7 +1,9 @@
 import { decodeValue, encodeValue, MAX_METADATA_BYTES } from '@sandwichfarm/flow/cbor';
 import { record, requireAudio } from './audio-flow-fields.ts';
 import { interval, STEREO_BYTES } from './audio-flow-pcm.ts';
-import { exclusiveRenderInput, hostSpan, whole } from './audio-flow-spans.ts';
+import { exclusiveRenderInput, fixed, hostSpan, signalBytes, whole } from './audio-flow-spans.ts';
+import { restoreSignal, statePatch } from './audio-flow-state.ts';
+import { shellControl } from './audio-flow-signals.ts';
 import { EMPTY_EVENTS, liveMetadata } from './audio-flow-tempo.ts';
 import { metadata, renderFields, timing, type AudioRender, type Metadata } from './audio-flow.ts';
 
@@ -79,6 +81,45 @@ export function isolateRenderForHost(render: unknown, exclusive: boolean): Trans
   const side = hostSpan(sidechain, bytes);
   if (side) payload.sidechain = plane(side, transfer, false);
   return { payload, transfer };
+}
+
+// Structured clone can invoke a sibling accessor that replaces device text
+// after its length check. Walk data fields only. One byte per item and one
+// per text unit is a lower bound, leaving exact CBOR admission to the owner.
+function patchFields(value: unknown, budget: { left: number; slab: boolean }, depth = 1): void {
+  requireAudio(--budget.left >= 0 && depth <= 24, 'state shape');
+  if (typeof value === 'string') budget.left -= value.length;
+  if (!value || typeof value !== 'object') return;
+  if (ArrayBuffer.isView(value)) {
+    const view = signalBytes(value);
+    budget.slab ||= !fixed(view.buffer, view.byteLength);
+    budget.left -= view.byteLength;
+    return;
+  }
+  const list = Array.isArray(value);
+  requireAudio(list ? value.length <= budget.left : record(value), 'state object');
+  let index = 0;
+  for (const key in value) {
+    if (list) requireAudio(key === String(index++), 'state array');
+    const field = Object.getOwnPropertyDescriptor(value, key);
+    requireAudio(field && Object.hasOwn(field, 'value'), 'state field');
+    if (!list && depth === 1 && key === 'device' && typeof field.value === 'string') continue;
+    if (!list) budget.left -= key.length;
+    patchFields(field.value, budget, depth + 1);
+  }
+  requireAudio(!list || index === value.length, 'state array');
+}
+
+/** Borrow plain patches until postMessage. Only a binary subrange needs an
+ * early snapshot to keep unrelated backing bytes out of the private post. */
+export function isolateStateForHost(message: unknown) {
+  const patch = statePatch(message);
+  const budget = { left: MAX_METADATA_BYTES, slab: false };
+  patchFields(patch.state, budget);
+  requireAudio(budget.left >= 0, 'state metadata');
+  if (!budget.slab) return patch;
+  const { meta, data } = restoreSignal(patch);
+  return shellControl(decodeValue(encodeValue(meta)), data);
 }
 
 export { recoveryCommand, recoveryParameters, recoverySnapshot, recoveryTransitions } from './recovery-payload.ts';
