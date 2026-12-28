@@ -134,6 +134,21 @@ function studioFixture(sinkWorker = false) {
   return { studio, modules, send, tracks, job };
 }
 
+async function liveStudio() {
+  const { studio, modules, send } = studioFixture();
+  const recorded: Float32Array[] = [];
+  let capture!: (data: Float32Array, peak: number) => void;
+  vi.spyOn(studio['audio'], 'monitor').mockImplementation(() => {});
+  vi.spyOn(studio['audio'], 'arm').mockImplementation(async receive => { capture = receive; });
+  studio.liveTap = data => recorded.push(data);
+  expect(await studio.enableLive()).toBe(true);
+  for (const s of modules) {
+    s.info.hello = { ...hello, sidechain: true };
+    studio['inputs'][s.info.track] = { kind: 'live' };
+  }
+  return { studio, modules, send, capture, recorded };
+}
+
 describe('insert routing and export diagnostics', () => {
   it('ignores a bypassed insert but reports a missing insert when exporting the original chain', () => {
     const { studio, job } = studioFixture();
@@ -354,17 +369,7 @@ describe('worker fallback and sidechain delivery', () => {
   });
 
   it('advances live capture over a real scheduler jump and preserves both the recording and the miss', async () => {
-    const { studio, modules, send } = studioFixture();
-    const recorded: Float32Array[] = [];
-    let capture!: (data: Float32Array, peak: number) => void;
-    vi.spyOn(studio['audio'], 'monitor').mockImplementation(() => {});
-    vi.spyOn(studio['audio'], 'arm').mockImplementation(async receive => { capture = receive; });
-    studio.liveTap = data => recorded.push(data);
-    expect(await studio.enableLive()).toBe(true);
-    for (const s of modules) {
-      s.info.hello = { ...hello, sidechain: true };
-      studio['inputs'][s.info.track] = { kind: 'live' };
-    }
+    const { studio, modules, send, capture, recorded } = await liveStudio();
     const chunks = Array.from({ length: 9 }, (_, i) => new Float32Array(BLOCK * 2).fill(i / 10));
     for (const chunk of chunks) capture(chunk, 1);
     studio.scheduler.play(0);
@@ -381,6 +386,40 @@ describe('worker fallback and sidechain delivery', () => {
     });
     expect(recorded).toEqual(chunks);
     recorded.forEach((v, i) => expect(v).toBe(chunks[i]));
+  });
+
+  it('waits for delayed capture after a coalesced clock and resumes on the current interval', async () => {
+    const { studio, modules, send, capture, recorded } = await liveStudio();
+    const chunks = Array.from({ length: 13 }, (_, i) => new Float32Array(BLOCK * 2).fill((i + 1) / 16));
+    for (const chunk of chunks.slice(0, 4)) capture(chunk, 1);
+    // Eight native clock intervals elapse while five blocks are queued at a locked 40 ms lead.
+    const clock = (frame: number) => studio['onAudio']({
+      t: 'clock', frame, horizon: 40, target: frame + 5 * BLOCK, restart: frame + 3 * BLOCK,
+    });
+    studio.horizonLock = 40;
+    studio.scheduler.play(0);
+    studio.scheduler.frontier = 4 * BLOCK;
+    clock(0);
+    for (const s of modules) {
+      expect(vi.mocked(s.handle.send).mock.calls[0]?.[0]).toMatchObject({ t0: 4 * BLOCK, sidechain: chunks[0] });
+    }
+    clock(8 * BLOCK);
+    expect(studio.skippedBlocks).toBe(6);
+    expect(send).toHaveBeenCalledWith({ t: 'quiet', until: 12 * BLOCK });
+    for (const s of modules) {
+      const requests = vi.mocked(s.handle.send).mock.calls.map(([m]) => m);
+      expect(requests).toMatchObject([4, 11, 12].map(i => ({ type: 'render', t0: i * BLOCK })));
+      for (const request of requests.slice(1)) expect(request).not.toHaveProperty('sidechain');
+    }
+    for (const chunk of chunks.slice(4)) capture(chunk, 1);
+    clock(9 * BLOCK);
+    for (const s of modules) {
+      expect(vi.mocked(s.handle.send).mock.calls.at(-1)?.[0]).toMatchObject({ t0: 13 * BLOCK, sidechain: chunks[9] });
+    }
+    expect(studio.liveStats()).toEqual({
+      frames: 3 * BLOCK, underflows: 1, overflows: 0, resyncs: 1, discardedFrames: 8 * BLOCK,
+    });
+    expect(recorded).toEqual(chunks);
   });
 
   it('snapshots one live block per frame, shares it with both readers and leaves it out of export', () => {
