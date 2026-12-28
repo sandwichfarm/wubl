@@ -44,7 +44,7 @@ async function checkPcm(page, source) {
       assert.deepEqual(samples, Array.from(expected));
     }
     const instance = await page.locator('iframe[title="SWAP16 bench"]').getAttribute('data-instance');
-    const counters = await verifyGuest(page, instance, 'legacy');
+    const counters = await verifyGuest(page, instance, 'legacy', driver);
     assert.deepEqual([counters.pulls, counters.results], [2, 2]);
   } finally {
     await driver.evaluate(effect => effect.close());

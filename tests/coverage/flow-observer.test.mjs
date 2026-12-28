@@ -57,7 +57,7 @@ for (const encode of [native, packed]) {
     assert.equal(sent.length, 2);
     assert.deepEqual({ ...counts, other:[...counts.other] }, {
       opened:1, ready:1, pulls:1, results:1, native:Number(encode === native),
-      transfers:1, detached:1, other:[], marker:'',
+      transfers:1, detached:1, other:[],
     });
   });
 
@@ -143,15 +143,18 @@ test('wrong generation, interval, length, carrier, duplicate and missing work ar
   assert.ok(counts.other.includes('bad reservation'));
 });
 
-test('the legacy channel keeps its separate signal and reply rules', () => {
+test('neither historical wire can stand in for a standalone session', () => {
   const { receive, send, counts } = frame(observeFlow);
   receive({ type:'flow.opened' });
   send({ type:'flow.signal', payload:{ type:'hello', transport:'legacy' } });
   receive({ type:'flow.pull', start:0, length:4, payload:{ type:'render', t0:0, frames:4 } });
   send({ type:'flow.pull.result', payload:{ type:'block', pcm:new Float32Array(8) } });
-  assert.equal(counts.marker, 'legacy');
-  assert.equal(counts.results, 1);
-  assert.equal(counts.pulls, 1);
+  receive({ type:'inc.opened' });
+  send({ type:'inc.emit' });
+  assert.equal(counts.opened, 0);
+  assert.equal(counts.ready, 0);
+  assert.equal(counts.results, 0);
+  assert.equal(counts.pulls, 0);
   assert.equal(counts.transfers, 0);
-  assert.equal(counts.other.length, 0);
+  assert.deepEqual([...counts.other], ['flow.opened', 'flow.signal', 'flow.pull', 'flow.pull.result', 'inc.opened', 'inc.emit']);
 });

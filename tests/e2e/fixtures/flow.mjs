@@ -15,7 +15,7 @@ export function prepareReplyHold() {
     const header = message instanceof ArrayBuffer && message.byteLength >= 32 && new DataView(message);
     const native = message?.op === 4 && message.data instanceof ArrayBuffer;
     const block = header ? header.getUint8(0) === 1 && header.getUint8(1) === 4
-      : native || (message?.type === 'flow.pull.result' && message.payload?.type === 'block');
+      : native;
     if (!block) return send.call(this, message, ...options);
     first ??= performance.now();
     const transfer = options[0]?.transfer ?? options[0] ?? [];
@@ -64,7 +64,7 @@ function readPacket(message, errors) {
 
 function installObserver(packet) {
   if (self === top) return;
-  const counts = { opened: 0, ready: 0, pulls: 0, results: 0, native: 0, transfers: 0, detached: 0, marker: '', other: [] };
+  const counts = { opened: 0, ready: 0, pulls: 0, results: 0, native: 0, transfers: 0, detached: 0, other: [] };
   Object.defineProperty(window, '__flowCounts', { value: counts });
   const pending = new Map();
   let generation;
@@ -95,6 +95,12 @@ function installObserver(packet) {
     if (op === 4 && outgoing) return acceptResult(fields);
   }
 
+  // Legacy script calls are local to the sandbox. A string envelope in
+  // either direction cannot count as a standalone FLOW delivery.
+  function rejectLegacy(message) {
+    const type = message?.type;
+    if (typeof type === 'string' && /^(inc|flow)\./.test(type)) counts.other.push(type);
+  }
   const Channel = window.MessageChannel;
   const ports = new WeakSet();
   window.MessageChannel = class extends Channel {
@@ -102,35 +108,18 @@ function installObserver(packet) {
       super();
       ports.add(this.port1);
       this.port1.addEventListener('message', ({ data }) => {
+        rejectLegacy(data);
         const fields = packet(data, counts.other);
-        if (fields) return record(fields, false);
-        if (typeof data?.type !== 'string') return;
-        if (data.type.startsWith('inc.')) counts.other.push(data.type);
-        if (data.type === 'flow.opened') counts.opened++;
-        if (data.type === 'flow.pull') {
-          counts.pulls++;
-          if (data.payload.type !== 'render' || data.payload.t0 !== data.start || data.payload.frames !== data.length)
-            counts.other.push('unexpected interval');
-        }
+        if (fields) record(fields, false);
       });
     }
   };
-  function legacy(envelope) {
-    const { type, payload } = envelope ?? {};
-    if (type?.startsWith?.('inc.')) counts.other.push(type);
-    if (type === 'flow.signal') {
-      if (payload?.type === 'hello') counts.marker = payload.transport;
-      if (payload?.type === 'block') counts.other.push('uncorrelated block');
-    }
-    return type === 'flow.pull.result' && payload?.type === 'block';
-  }
   const send = MessagePort.prototype.postMessage;
   MessagePort.prototype.postMessage = function (envelope, ...options) {
+    rejectLegacy(envelope);
     const fields = ports.has(this) && packet(envelope, counts.other);
-    const result = fields ? record(fields, true) === true : legacy(envelope);
-    if (!result) return send.call(this, envelope, ...options);
-    const samples = envelope.payload?.pcm;
-    const buffer = fields ? (fields.native ? envelope.data : envelope) : samples instanceof Float32Array && samples.buffer;
+    if (!fields || !record(fields, true)) return send.call(this, envelope, ...options);
+    const buffer = fields.native ? envelope.data : envelope;
     const stores = options[0]?.transfer ?? options[0];
     const moved = buffer && buffer.byteLength && stores?.includes(buffer);
     send.call(this, envelope, ...options);
@@ -145,7 +134,10 @@ function installObserver(packet) {
 // Playwright runs the whole observer before the trusted prelude captures the port.
 export const observeFlow = { content: `(${installObserver})(${readPacket})` };
 
-export async function verifyGuest(page, instance, transport) {
+// Current FLOW, historical NAP-FLOW and INC expose different author APIs.
+// Only INC advertises the legacy marker in the module's hello.
+export async function verifyGuest(page, instance, api, driver) {
+  assert.ok(['flow', 'napplet', 'legacy'].includes(api));
   const iframe = page.locator('iframe[data-instance="' + instance + '"]');
   assert.equal(await iframe.getAttribute('sandbox'), 'allow-scripts');
   const frame = await frameAt(page, iframe);
@@ -154,29 +146,37 @@ export async function verifyGuest(page, instance, transport) {
   await frame.waitForFunction(() => window.__flowCounts?.results || window.__flowCounts?.other.length,
     undefined, { timeout: 10000, polling: 50 });
   const snapshot = await frame.evaluate(() => ({ ...window.__flowCounts }));
-  if (transport === 'flow') {
+  if (api === 'flow') {
     const facade = await frame.evaluate(() => ({
       names: Object.keys(window.flow).sort(), frozen: Object.isFrozen(window.flow), napplet: 'napplet' in window,
     }));
     assert.deepEqual(facade, { names: ['define', 'signal'], frozen: true, napplet: false });
-    assert.equal(snapshot.ready, 1);
-    assert.equal(snapshot.native, snapshot.results);
-    snapshot.marker = await page.evaluate(id => window.__wubl.devices.find(d => d.instanceId === id)?.hello.transport, instance);
   } else {
     const legacy = await frame.evaluate(() => ({
-      exposed: Object.keys(window.napplet),
+      exposed: Object.keys(window.napplet), privateFlow: !('flow' in window),
+      frozen: [window.napplet, window.napplet.flow, window.napplet.inc, window.napplet.inc.channel].every(Object.isFrozen),
+      flow: Object.getOwnPropertyNames(window.napplet.flow),
       legacy: 'inc' in window.napplet && Object.hasOwn(window.napplet, 'inc'),
       adapter: Object.getOwnPropertyNames(window.napplet.inc),
       channel: Object.getOwnPropertyNames(window.napplet.inc.channel),
     }));
-    assert.deepEqual(legacy, { exposed: ['flow'], legacy: true, adapter: ['channel'], channel: ['onOpened'] });
-    assert.equal(snapshot.ready, 0);
+    assert.deepEqual(legacy, {
+      exposed: ['flow'], privateFlow: true, frozen: true, flow: ['onOpened'],
+      legacy: true, adapter: ['channel'], channel: ['onOpened'],
+    });
   }
-  assert.equal(snapshot.marker, transport);
+  // Check the author's declaration at the host, including off-rack Workbench
+  // sessions. Every API must use the same private, native FLOW wire below.
+  const marker = driver
+    ? await driver.evaluate(effect => effect.hello.transport)
+    : await page.evaluate(id => window.__wubl.devices.find(d => d.instanceId === id)?.hello.transport, instance);
+  assert.equal(marker, api === 'napplet' ? 'flow' : api);
+  assert.equal(snapshot.ready, 1);
+  assert.equal(snapshot.native, snapshot.results);
   assert.equal(snapshot.opened, 1);
   assert.deepEqual(snapshot.other, []);
   assert.ok(snapshot.pulls >= snapshot.results && snapshot.results > 0);
-  assert.equal(snapshot.transfers, transport === 'flow' ? snapshot.results : 0);
+  assert.equal(snapshot.transfers, snapshot.results);
   assert.equal(snapshot.detached, snapshot.transfers);
   return snapshot;
 }
