@@ -221,6 +221,28 @@ describe('LiveFifo', () => {
 });
 
 describe('LiveFifo scheduled restarts', () => {
+  it('keeps pre-roll intact when the output clock skips before the first successful read', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(10, 2));
+    expect(f.take(0, 2)).toBeNull();
+    f.resume(2, 6);
+    f.push(chunk(12, 2));
+    expect(f.take(6, 2)).toEqual(chunk(10, 2));
+    expect(f.take(8, 2)).toEqual(chunk(12, 2));
+    expect([f.resyncs, f.discardedFrames, f.underflows, f.frames]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('drains contiguous audio below the target after cutting a skipped interval exactly once', () => {
+    const f = new LiveFifo(4, 16);
+    f.push(chunk(0, 10));
+    expect(f.take(0, 2)).toEqual(chunk(0, 2));
+    f.resume(2, 6);
+    expect(f.take(6, 2)).toEqual(chunk(6, 2));
+    expect(f.frames).toBe(2);
+    expect(f.take(8, 2)).toEqual(chunk(8, 2));
+    expect(f.health()).toEqual({ frames: 0, underflows: 0, overflows: 0, resyncs: 1, discardedFrames: 4 });
+  });
+
   it('resumes only a connected reader and shares the current post-gap block', () => {
     const f = new LiveFifo(4, 16);
     const scratch = new Float32Array(2);
