@@ -18,8 +18,13 @@ export class TorusControls {
     if (acceptsTorusControls(s)) this.owners.set(s, s.handle);
   }
 
+  /** A paused audio reply can starve a live surface without changing its owner. */
+  ownsSurface(s: Session) {
+    return this.owners.get(s) === s.handle && s.ready && acceptsTorusControls(s);
+  }
+
   private active(s: Session) {
-    return this.owners.get(s) === s.handle && s.ready && s.info.status === 'streaming' && acceptsTorusControls(s);
+    return s.info.status === 'streaming' && this.ownsSurface(s);
   }
 
   attach(s: Session) {

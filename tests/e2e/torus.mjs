@@ -141,6 +141,22 @@ try {
     await observed.dispose();
   }
   const beforePreset = await page.evaluate(() => window.__wubl.undoCount);
+  // Every scheduled control must see the final instrument. This catches a
+  // partial edit even when delivery is fast enough to merge undo entries.
+  const scheduled = await page.evaluateHandle(id => {
+    const s = window.__wubl;
+    const scheduler = s.studio.scheduler;
+    const param = scheduler.param;
+    const refs = [];
+    scheduler.param = function (inst, ...args) {
+      if (inst === id) refs.push(s.selectedTrack.instrument);
+      return param.call(this, inst, ...args);
+    };
+    return () => {
+      scheduler.param = param;
+      return refs.length > 0 && refs.every(ref => ref === s.selectedTrack.instrument);
+    };
+  }, id);
   await click('preset-aurora-vortex');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 7);
   const aurora = await snapshot();
@@ -152,6 +168,8 @@ try {
     return ref.params.voice === 13 && JSON.parse(ref.state ?? '{}').setup?.probes.length === 7;
   });
   assert.equal(await page.evaluate(() => window.__wubl.undoCount), beforePreset + 1, 'Aurora takes one undo step');
+  assert.ok(await scheduled.evaluate(check => check()), 'Aurora commits its scene and controls together');
+  await scheduled.dispose();
   const pendingVoice = await page.evaluate((id) => {
     const s = window.__wubl;
     // Simulate undo reaching the Studio before the next block sends the preset's voice echo.

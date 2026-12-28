@@ -136,6 +136,7 @@ it.each([
   { version: '7287ff31', torus, mediated: true },
   { version: '74a7b53c', torus: pin('c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974'), mediated: true },
   { version: '284ed64b', torus: pin('0f1868e12fa0e8798d10032a534bcc19d4b0ce794c6719771b61b2b9fa37a334'), mediated: false },
+  { version: '5c79ae02', torus: pin('eeb0a111ae49f8f29b7a7d3f111d0abae00f91879540fe5b2362e234092f01a1'), mediated: true },
 ])('restores the original Torus presentation and control support for $version', async ({ torus, mediated }) => {
   const device = ref('torus', torus);
   const { studio } = rig(playable(device));
@@ -151,6 +152,13 @@ it.each([
   const session = studio.devices.get(device.id)!;
   expect(verifiedBuiltin(session)).toBe(true);
   expect(acceptsTorusControls(session)).toBe(mediated);
+  const batch = studio.onParamBatch = vi.fn();
+  const ordinary = studio.onSurfaceState = vi.fn();
+  actual.reply({ type: 'state', id: 'surface', state: '{"recall":[],"setup":{"id":"custom-stage","probes":[{}]},"presets":[],"active":"test","slot":0}' });
+  expect(batch).not.toHaveBeenCalled();
+  expect(ordinary).not.toHaveBeenCalled();
+  actual.reply({ type: 'state', id: 'surface', state: 'original' });
+  expect(ordinary).toHaveBeenCalledExactlyOnceWith(device.id, 'original');
   if (mediated) expect(attach).toHaveBeenCalledExactlyOnceWith(actual.handle);
   else expect(attach).not.toHaveBeenCalled();
   expect(mounted).toHaveBeenCalledTimes(2);

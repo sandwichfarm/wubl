@@ -13,7 +13,15 @@ it('preserves the reviewed HTML identities across host-only changes', () => {
   // The generated registry alone cannot catch a pin changing along with its file.
   // When intentionally replacing a device, review its archive and update this census.
   const pins = Object.fromEntries(builtins.map(id => [id, digest(readFileSync(`devices/${id}/dist/device.html`))]));
-  expect(digest(JSON.stringify(pins))).toBe('dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600');
+  expect(digest(JSON.stringify(pins))).toBe('c35dd6fe8da97f6a5d35717ff3a7309deb07e2f6a9d03567be717a52be4232ce');
+  // The preset fix replaces only Torus. Reconstruct the prior release from
+  // its archived bytes and the other 49 current documents.
+  const torus = digest(Buffer.concat([
+    '1c6ce0da1eb29915b2930bc08be61202f31cd3888f03804aebccc6a8bfedfb8e',
+    '570383d63de7a10a3da62dc40d53a74ae97a150efe360979f871b8bec93529f5',
+    '92375d6c19a1f96e6e8669cda4037ce3c2faa8661eef0397e09bd17fe0fe9438',
+  ].map(archivedPiece)));
+  expect(digest(JSON.stringify({ ...pins, torus }))).toBe('dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600');
 });
 
 // Torus shares its large embedded Wasm payload with other releases.

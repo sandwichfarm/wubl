@@ -2,9 +2,9 @@ import { B, harness } from '@wubl/device/conformance';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { definition, session, stage } from '../src/device.ts';
 import { CavityWorld } from '../src/instrument/cavity.ts';
-import { buildCustomPreset, type LiveSetupSnapshot } from '../src/instrument/presets.ts';
+import { buildCustomPreset, MAX_CUSTOM_PRESETS, type LiveSetupSnapshot } from '../src/instrument/presets.ts';
 import { torusBody, torusScene, TORUS_LIMIT } from '../src/performance.ts';
-import { bindControls, readSetup, saveSetup } from '../src/session.ts';
+import { bindControls, presetEdit, readSetup, saveSetup } from '../src/session.ts';
 
 function controls(h: ReturnType<typeof harness>, apply: (id: string, value: number) => void) {
   const binding = bindControls({ ...h.core, saveState: vi.fn(), gesture: vi.fn() }, apply);
@@ -73,6 +73,72 @@ it('distinguishes a local drag from a late host echo followed immediately by und
   sync({ grid: 6 }, false);
   expect(applied.mock.calls).toEqual([['grid', 6], ['grid', 8]]);
   expect(h.out.filter(m => m.type === 'param')).toEqual([{ type: 'param', id: 'grid', value: 10 }]);
+});
+
+it('sends a preset and its controls in one save, even across a delayed voice echo', () => {
+  const h = harness(definition);
+  const apply = vi.fn();
+  const sync = controls(h, apply);
+  const bell = { voice: 3, grid: 6, chord: 1, lowGain: 0, midGain: 0, highGain: 0, space: 0 };
+  const aurora = { ...bell, voice: 13, grid: 26, chord: 2, lowGain: 4, midGain: -2, highGain: 4.5 };
+  h.render([{ kind: 'param', id: 'voice', value: 3, t: h.t }]);
+  sync(bell, true);
+  const recall = sync(aurora, false, true);
+  expect(recall).toEqual([
+    { id: 'voice', value: 13 }, { id: 'grid', value: 26 }, { id: 'chord', value: 2 },
+    { id: 'lowGain', value: 4 }, { id: 'midGain', value: -2 }, { id: 'highGain', value: 4.5 },
+  ]);
+  const snapshot: LiveSetupSnapshot = {
+    detail: 26, merge: 2, spinLocked: true, pattern: 'vortex', spatial: 'wide', zoomRatio: 1,
+    pose: { yaw: 0, pitch: 1, roll: 0, lift: 0, vy: 0.8, vp: 0.2 }, probes: [torusBody()],
+  };
+  const saved = saveSetup(snapshot, [], 'aurora-vortex');
+  const edit = presetEdit(saved, recall);
+  expect(JSON.parse(edit).recall).toEqual(recall);
+  expect(presetEdit(saved)).toBe(saved);
+  expect(readSetup(edit)).toEqual(readSetup(saved));
+  for (const { id, value } of recall!) {
+    h.render([{ kind: 'param', id, value, t: h.t }]);
+    sync(aurora, false);
+  }
+  expect(sync(aurora, false, true)).toEqual([]);
+  expect(h.out.filter(m => m.type === 'param')).toEqual([]);
+  expect(apply).not.toHaveBeenCalled();
+});
+
+it('keeps a full custom library with escaped names and all eight recall changes within the surface limit', () => {
+  const snapshot: LiveSetupSnapshot = {
+    detail: 36, merge: 3, spinLocked: true, gyro: true, pattern: 'pulse-spin', spatial: 'inside',
+    zoomRatio: Math.SQRT2, a4Hz: 439.9, eq: { midGain: -3.1, highGain: 4.5, lowGain: 1.5 },
+    pose: { yaw: -Math.PI, pitch: Math.E, roll: -Math.E, lift: Math.SQRT2, vy: -Math.SQRT1_2, vp: Math.SQRT1_2 },
+    probes: Array.from({ length: TORUS_LIMIT }, (_, i) => ({
+      ...torusBody(i, 'triangle'), instrument: 'kalimba', scale: Math.SQRT2, volume: Math.SQRT1_2, pinned: true,
+    })),
+  };
+  const presets = Array.from({ length: MAX_CUSTOM_PRESETS }, (_, i) => buildCustomPreset({
+    snapshot, id: 'custom-mzdg6940-' + String(i).padStart(4, '0'), createdAt: 1800000000000 + i,
+    name: '\u0000'.repeat(36), description: '\ud800'.repeat(120),
+  }));
+  const saved = saveSetup(snapshot, presets, presets[0]!.id, TORUS_LIMIT - 1);
+  const edit = presetEdit(saved, definition.params.map(p => ({ id: p.id, value: p.max })));
+  expect(edit.length).toBeLessThanOrEqual(131072);
+  expect(readSetup(edit)!.presets).toHaveLength(MAX_CUSTOM_PRESETS);
+  expect(readSetup(edit)!.setup!.probes).toHaveLength(TORUS_LIMIT);
+});
+
+it('returns to the host voice in the recall itself while an earlier voice is in flight', () => {
+  const h = harness(definition);
+  const apply = vi.fn();
+  const sync = controls(h, apply);
+  sync({ voice: 0 }, true);
+  sync({ voice: 3 }, false);
+  expect(sync({ voice: 0 }, false, true)).toEqual([{ id: 'voice', value: 0 }]);
+  for (const value of [3, 0]) {
+    h.render([{ kind: 'param', id: 'voice', value, t: h.t }]);
+    sync({ voice: 0 }, false);
+  }
+  expect(h.out.filter(m => m.type === 'param').map(m => m.value)).toEqual([3]);
+  expect(apply).not.toHaveBeenCalled();
 });
 
 it.each([

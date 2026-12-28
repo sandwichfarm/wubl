@@ -268,13 +268,22 @@ const nativeFrames: readonly Release[] = [
   ['torus', 'torus', 'iframe', '0f1868e12fa0e8798d10032a534bcc19d4b0ce794c6719771b61b2b9fa37a334', 5621463, true, ['284ed64b'], ['7b846278cd24ed55ca027a407346a3378505248c324a0dc19614c88238adc886', '570383d63de7a10a3da62dc40d53a74ae97a150efe360979f871b8bec93529f5', '90216a0afbc93a9043b00bd9851ba1ec20b123fadfcdbc67f851220c99f90029']],
 ];
 
-function release([address, title, projection, hash, bytes, interactive, inventories, pieces]: Release, native: boolean) {
-  return Object.freeze({ address, title, projection, hash, bytes, interactive, native,
-    mediatedControls: interactive && !native,
+const integratedTorus: Release = [
+  'torus', 'torus', 'iframe', 'eeb0a111ae49f8f29b7a7d3f111d0abae00f91879540fe5b2362e234092f01a1', 5622408, true, ['5c79ae02'], [
+    '1c6ce0da1eb29915b2930bc08be61202f31cd3888f03804aebccc6a8bfedfb8e',
+    '570383d63de7a10a3da62dc40d53a74ae97a150efe360979f871b8bec93529f5',
+    '92375d6c19a1f96e6e8669cda4037ce3c2faa8661eef0397e09bd17fe0fe9438',
+  ],
+];
+
+function release([address, title, projection, hash, bytes, interactive, inventories, pieces]: Release, profile: 'packed' | 'trial' | 'native') {
+  return Object.freeze({ address, title, projection, hash, bytes, interactive, native: profile !== 'packed',
+    mediatedControls: interactive && profile !== 'trial',
     inventories: Object.freeze(inventories), pieces: Object.freeze(pieces ?? [hash]) });
 }
 
 export const releases = Object.freeze([
-  ...approved.map(row => release(row, false)),
-  ...nativeFrames.map(row => release(row, true)),
+  ...approved.map(row => release(row, 'packed')),
+  ...nativeFrames.map(row => release(row, 'trial')),
+  release(integratedTorus, 'native'),
 ]);

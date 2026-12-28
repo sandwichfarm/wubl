@@ -28,6 +28,7 @@ import type { DevicePin } from '@wubl/engine';
 import { matchesSession, sessionCost, timingKey } from './sessions.ts';
 import { refusedCopy, sameSource } from '../module-kind.ts';
 import { TorusControls } from './torus-controls.ts';
+import { saveSurface } from './surface-edits.ts';
 import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type ModuleSource } from './module-source.ts';
 import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
 
@@ -1428,8 +1429,8 @@ export class Studio extends ModuleRouter {
         // Only bundled surfaces may write opaque project data. Keep it bounded,
         // JSON-safe, and separate from state.get replies.
         if (m.id === 'surface' && typeof m.state === 'string' && m.state.length <= 131072
-          && BUNDLED_DEVICES.some((d) => d.id === ref.kind) && this.currentRef(ref.id)?.state !== m.state) {
-          this.onSurfaceState?.(ref.id, m.state);
+          && BUNDLED_DEVICES.some((d) => d.id === ref.kind)) {
+          saveSurface(this, s, this.currentRef(ref.id), m.state, this.torus);
         }
         return;
       }
@@ -1570,8 +1571,8 @@ export class Studio extends ModuleRouter {
     }
   }
 
-  /** The FLOW host has validated every entry against the active parameter description. */
-  onParamBatch: ((instanceId: string, changes: FlowParamBatch['changes']) => void) | null = null;
+  /** One verified edit, optionally including the scene that set the controls. */
+  onParamBatch: ((instanceId: string, changes: FlowParamBatch['changes'], state?: string) => void) | null = null;
 
   /** The surface changed a single parameter. */
   onSurfaceParam: ((instanceId: string, id: string, value: number) => void) | null = null;

@@ -140,6 +140,40 @@ it('keeps Torus edits 300 ms apart together and starts a new undo step after 301
   expect(store.selectedTrack.instrument).toEqual(aurora);
 });
 
+it('commits the whole Torus scene before any scheduled echo, separately from adjacent edits', ({ onTestFinished }) => {
+  const store = song();
+  store.addDevice('torus');
+  const { id } = store.selectedTrack.instrument!;
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  onTestFinished(() => { now.mockRestore(); });
+  const param = vi.fn();
+  Object.assign(store.studio.scheduler, { param });
+  Object.assign(store.studio, { restoreState: vi.fn() });
+  store.studio.onSurfaceParam!(id, 'voice', 3);
+  store.studio.onSurfaceState!(id, 'bell');
+  const bell = store.selectedTrack.instrument!;
+  const steps = store.undoCount;
+  param.mockImplementation(() => {
+    expect(store.selectedTrack.instrument).toMatchObject({ params: { voice: 13, grid: 26 }, state: 'aurora' });
+    now.mockReturnValue(performance.now() + 900);
+  });
+  store.studio.onParamBatch!(id, [{ id: 'voice', value: 13 }, { id: 'grid', value: 26 }], 'aurora');
+  const aurora = store.selectedTrack.instrument!;
+  expect(param).toHaveBeenCalledTimes(3);
+  expect(store.undoCount).toBe(steps + 1);
+  store.studio.onParamBatch!(id, [], 'other scene');
+  store.studio.onSurfaceState!(id, 'drag');
+  expect(store.undoCount).toBe(steps + 3);
+  store.undo();
+  expect(store.selectedTrack.instrument!.state).toBe('other scene');
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(aurora);
+  store.undo();
+  expect(store.selectedTrack.instrument).toEqual(bell);
+  store.redo();
+  expect(store.selectedTrack.instrument).toEqual(aurora);
+});
+
 it('records a Torus tilt at the host frame for that sample even when the reply is delayed', () => {
   const store = song();
   store.addDevice('torus');

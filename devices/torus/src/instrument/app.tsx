@@ -4,7 +4,7 @@ import type { TorusPlayer } from "../player";
 import type { SurfaceApi } from "@wubl/device";
 import type { TorusScene, TorusSnapshot } from "../performance.ts";
 import { session, stage } from "../device";
-import { bindControls, readSetup, saveSetup } from "../session";
+import { bindControls, presetEdit, readSetup, saveSetup } from "../session";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -1107,11 +1107,11 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       const instrument = specsRef.current[slotRef.current]?.instrument ?? voicePickRef.current ?? "glass";
       const { lowGain, midGain, highGain } = eqRef.current;
-      if (!player) controls.sync({
+      const recall = player ? undefined : controls.sync({
         voice: INSTRUMENTS.indexOf(instrument), a4: a4HzRef.current,
         grid: detailRef.current, chord: mergeRef.current,
         space: SPATIAL_MODES.indexOf(spatialRef.current), lowGain, midGain, highGain,
-      }, restoring);
+      }, restoring, loaded);
       const sampling = (orbiting || (held !== null && dragLocal) || gyro.live || holdZoomDir !== 0) && now - lastMotion >= 80;
       if ((dirty || sampling) && !restoring && (session.recording || player)) {
         const before = lastTake ?? player?.snapshot();
@@ -1125,7 +1125,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       if (dirty && !player) {
         session.saved = saveSetup(snapshotSetup(), customPresetsRef.current, activePresetIdRef.current, slotRef.current);
-        api.saveState(session.saved);
+        api.saveState(presetEdit(session.saved, recall));
       }
       dirty = moved = loaded = false;
       if (player && held === null && !orbiting) follow(player);

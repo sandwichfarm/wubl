@@ -33,8 +33,8 @@ function framePermit(source?: object) {
 }
 
 function interactiveFrame(grant: Permit, callerTimed?: boolean) {
-  // Native Torus was interactive only on a live track, never in quarantine.
-  return grant.interactive && !(grant.native && callerTimed);
+  // The trial build predates mediated controls and was interactive only on a live track.
+  return grant.interactive && (!callerTimed || grant.mediatedControls);
 }
 
 export function archiveFrameOptions(source: object, callerTimed: boolean) {

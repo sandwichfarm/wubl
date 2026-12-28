@@ -34,13 +34,16 @@ it('coalesces simultaneous opens of the same immutable HTML and releases the pen
 });
 
 it('matches the independent pin inventories, presentation grants and measured uncompressed lengths', () => {
-  expect(releases).toHaveLength(255);
-  expect(new Set(releases.map(build => build.hash)).size).toBe(255);
-  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(39427366);
+  expect(releases).toHaveLength(256);
+  expect(new Set(releases.map(build => build.hash)).size).toBe(256);
+  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(45049774);
   const approvals = releases.map(r => [r.address, r.title, r.projection, r.hash, r.bytes, r.interactive, r.inventories]);
   expect(digest(JSON.stringify(approvals.slice(0, 155)))).toBe('c22ca2119e0cc9e4d576c9b22ff0839b47233270215a43aa6295f3fd2d539c94');
   expect(digest(JSON.stringify(approvals.slice(155, 205)))).toBe('acca3607d24b9de604295f17e5b0e4889642ffcb6bea87851036910c66f65d85');
-  expect(digest(JSON.stringify(approvals.slice(205)))).toBe('00cae99879033a5d903ffad6f2afca545e85add9a6962c166d740591e271e570');
+  expect(digest(JSON.stringify(approvals.slice(205, 255)))).toBe('00cae99879033a5d903ffad6f2afca545e85add9a6962c166d740591e271e570');
+  expect(approvals.slice(255)).toEqual([
+    ['torus', 'torus', 'iframe', 'eeb0a111ae49f8f29b7a7d3f111d0abae00f91879540fe5b2362e234092f01a1', 5622408, true, ['5c79ae02']],
+  ]);
   for (const [head, expected] of Object.entries(inventories)) {
     const records = releases.filter(r => r.inventories.includes(head));
     const pins = (projection: string) => Object.fromEntries(records.filter(r => r.projection === projection)
@@ -128,11 +131,13 @@ it('restores every exact archived HTML and Wasm artifact without a network fetch
     const permit = archivePermit(source)!;
     expect(permit).toMatchObject({ address, projection, hash, interactive });
     if (source.projection === 'iframe') {
-      const expected = inventories.includes('284ed64b');
+      const trial = inventories.includes('284ed64b');
+      const expected = trial || inventories.includes('5c79ae02');
       const options = { ...pin, title, interactive, applicationPin: hash, archiveSource: source };
       expect(framePolicy(hash, options)).toEqual({ dispatch: expected ? 'guarded' : undefined, native: expected });
       expect(() => framePolicy(hash, { ...options, placement: 'worker' })).toThrow(/ineligible/);
-      expect(permit.mediatedControls).toBe(interactive && !expected);
+      expect(permit.mediatedControls).toBe(interactive && !trial);
+      if (interactive) expect(archiveFrameOptions(source, true).interactive).toBe(!trial);
     }
     expect(archivePermit({ ...source })).toBeUndefined();
     expect(Object.isFrozen(source)).toBe(true);

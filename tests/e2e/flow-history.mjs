@@ -18,6 +18,7 @@ const brass = [
   'e651792075277eac1aec7aca13f1b2a4a3d9546a93f23c408da6d48daa5f4219',
 ].map(frame);
 const torus = frame('19be96dec75521d50aba0c179e5f4ad80763d2ace28d017ca5278ad02183f630');
+const integratedTorus = frame('eeb0a111ae49f8f29b7a7d3f111d0abae00f91879540fe5b2362e234092f01a1');
 const acid = [
   '5532740875f4ba3c9b694765f89410d5e38380d4bda02eeeae084fb14a555238',
   '118addba7cfe80d9860567b73652659cc24775cff1da99ca0722e14650af50be',
@@ -76,7 +77,7 @@ async function importSong(page, buffer, name) {
 }
 
 async function exerciseTrials(page) {
-  const cases = [...brass.map(pin => ['brass', pin]), ['torus', torus]];
+  const cases = [...brass.map(pin => ['brass', pin]), ['torus', torus], ['torus', integratedTorus]];
   const result = await page.evaluate(async checks => {
     const s = window.__wubl;
     const trials = [];
@@ -93,7 +94,7 @@ async function exerciseTrials(page) {
     const signed = await s.moduleBytes(kind, { ...pin, eventId: '4'.repeat(64) });
     return { trials, edited: edited.ok, signed: !!signed };
   }, cases);
-  assert.deepEqual(result, { trials: [...brass, torus], edited: false, signed: false });
+  assert.deepEqual(result, { trials: [...brass, torus, integratedTorus], edited: false, signed: false });
   return result.trials;
 }
 
@@ -183,8 +184,8 @@ async function disconnected(page, host) {
   const result = await exerciseHistory(page);
   const files = historicalFiles(host.served);
   for (const { hash } of historical) assert.ok(files.some(path => path.includes(hash)), 'Missing lazy archive ' + hash);
-  // A single registry and the three pieces of Torus are the only other historical loads.
-  assert.equal(files.length, historical.length + 4);
+  // One registry and two sets of Torus pieces sharing their middle payload.
+  assert.equal(files.length, historical.length + 6);
   const allowed = await disconnectedReload(page, host);
   const before = host.requests;
   const { snapshot, audio } = result.reports.at(-1);
