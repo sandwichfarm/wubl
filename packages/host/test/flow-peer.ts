@@ -5,7 +5,7 @@ import { decodeRecord, encodeRecord } from '@sandwichfarm/flow/wire';
 import { decodeNative, packNative } from '@sandwichfarm/flow/native';
 import { Op, type Description, type FlowRecord, type FrameBinding } from '@sandwichfarm/flow/types';
 import { AUDIO_PROFILE, PROTOCOL_VERSION } from '@wubl/protocol';
-import type { DeviceHost, DeviceMountOptions } from '../src/index.ts';
+import type { DeviceHandle, DeviceHost, DeviceMountOptions } from '../src/index.ts';
 
 // Substitute only the browser's two mounts. The private ports, wire and session are real.
 vi.mock('@sandwichfarm/flow/iframe', () => ({ mountIframe: vi.fn() }));
@@ -93,11 +93,32 @@ export class FlowPeer {
       { protocol: 'flow', title: 'Tone', hash: applicationPin ?? hash, applicationPin, ...fields });
   }
 
+  /** Drain the introduction and matching configuration before giving the test the handle. */
+  async mountReady(host: DeviceHost, fields: Partial<DeviceMountOptions> = {}, expectedHello: unknown = expect.objectContaining({ type: 'hello' })) {
+    const handle = await this.mount(host, fields);
+    const handshake = vi.fn();
+    handle.onMessage(handshake);
+    await this.configure(handle, fields.rate);
+    await until(() => expect(handshake.mock.calls).toEqual([
+      [expectedHello], [{ type: 'ready' }],
+    ]));
+    return handle;
+  }
+
   private post(fields: Omit<FlowRecord, 'generation'>) {
     const bytes = encodeRecord({ ...fields, generation: this.generation });
     this.pair.port2.postMessage(bytes, [bytes]);
   }
   signal(meta: unknown, data?: Uint8Array) { this.post({ op: Op.Signal, id: ++this.ordinal, meta, data }); }
+  close() { this.post({ op: Op.Close, id: 0 }); }
+
+  async configure(handle: DeviceHandle, sampleRate = configure.sampleRate) {
+    const index = this.controls.length;
+    const command = { ...configure, sampleRate };
+    handle.send(command);
+    await until(() => expect(this.controls[index]?.meta).toEqual(command));
+    this.signal({ type: 'ready' });
+  }
 
   stage(meta: unknown, data?: Uint8Array) {
     return encodeRecord({ op: Op.Signal, generation: this.generation, id: ++this.ordinal, meta, data });
