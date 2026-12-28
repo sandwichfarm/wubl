@@ -3,11 +3,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
 import * as host from '@wubl/host';
 import fixtures from '../../../rust/verification/tests/flow-publications.json';
-import { pinOf, processorSource } from '../src/audio/module-source.ts';
+import historical from '../../../rust/verification/tests/publications.json';
+import { mountProcessor, pinOf, processorSource } from '../src/audio/module-source.ts';
 import { eventPin, keepSignedCopies, SignedDevices } from '../src/audio/signed-devices.ts';
 import * as modules from '../src/modules.ts';
 import { MAX_MODULE_BYTES, packSong, unpackSong } from '../src/song-file.ts';
-import { attach, playable, rig } from './simulated-studio.ts';
+import { attach, channel, playable, rig } from './simulated-studio.ts';
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null });
@@ -108,4 +109,29 @@ it('saves only bounded, verified online copies and gives callers isolated offlin
   const large = new SignedDevices();
   await large.resolve(address);
   expect(await large.copy(address)).toBeNull();
+});
+
+it('keeps publication proof off the editor and restores it only for the exact verified object on playback', async () => {
+  const { event, files, expected } = historical.find(x => x.files.length > 1)!;
+  const address = nip19.neventEncode({ id: event.id });
+  const blobs = new Map(files.map(file => [file.sha256, new Uint8Array(file.bytes)]));
+  const publication = await host.verifyDevice(address, { event, blobs });
+  const pin = pinOf(publication);
+  const source = await processorSource(address, async () => publication, pin);
+  expect(source).toStrictEqual({ ...expected, address });
+  expect(source).not.toHaveProperty('legacyProof');
+  const { studio } = rig();
+  const mount = vi.spyOn(studio.host, 'mount').mockResolvedValue(channel('verified').handle);
+  for (const candidate of [source, publication, structuredClone(source)]) {
+    await mountProcessor(studio.host, 'verified', candidate, 48000, {});
+  }
+  const options = mount.mock.calls.map(([, , opt]) => opt!);
+  for (const option of options) {
+    expect(option).toMatchObject({ eventId: event.id, hash: pin.hash, protocol: 'napplet', dTag: expected.dTag });
+    expect(option.applicationPin).toBeUndefined();
+  }
+  expect(publication.legacyProof).toBeDefined();
+  expect(options[0]!.legacyProof).toBe(publication.legacyProof);
+  expect(options[1]!.legacyProof).toBe(publication.legacyProof);
+  expect(options[2]!.legacyProof).toBeUndefined();
 });

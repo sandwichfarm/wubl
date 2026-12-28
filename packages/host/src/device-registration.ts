@@ -1,8 +1,12 @@
 import type { DeviceHandle, DeviceRoute } from './device-handle.ts';
 import type { DeviceNotice, DeviceTransport } from './device-flow.ts';
 import { restoreRoute } from './sink-reconnect.ts';
+import { sha256Hex } from './artifact-digest.ts';
+import type { LegacyIdentity } from './legacy-publication.ts';
 
-export interface DeviceMountOptions {
+export { sha256Hex };
+
+export interface DeviceMountOptions extends LegacyIdentity {
   title: string;
   /** A verified selector, or the explicit binding chosen when authoring locally. */
   protocol?: 'napplet' | 'flow';
@@ -14,7 +18,6 @@ export interface DeviceMountOptions {
   /** Historical bundled Torus used browser permissions directly. Playback only. */
   legacyInteractivePin?: string;
   rate?: number;
-  dTag?: string;
   timeoutMs?: number;
   /** Cancels admission up to the processor introduction. Close the handle after that. */
   signal?: AbortSignal;
@@ -61,9 +64,10 @@ export function settleRegistration(notice: Introduction, options: {
     if (current && reports !== undefined) current.reports = reports;
     return;
   }
-  if (!previous) return pending.get(windowId)?.reject(new Error(notice.reason));
+  const reason = notice.reason || 'device flow unavailable';
+  if (!previous) return pending.get(windowId)?.reject(new Error(reason));
   const route = routes.get(previous);
-  if (route?.windowId === windowId) close(route, 'sink worker recovery failed: ' + notice.reason);
+  if (route?.windowId === windowId) close(route, 'sink worker recovery failed: ' + reason);
 }
 
 export interface PresentationEvents {
@@ -86,11 +90,6 @@ interface Registration {
 
 export function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-export async function sha256Hex(text: string | Uint8Array<ArrayBuffer>): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', typeof text === 'string' ? new TextEncoder().encode(text) : text);
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function assertBinding(source: string | Uint8Array, options: DeviceMountOptions) {
@@ -128,7 +127,8 @@ export function registerDevice(request: Registration): Promise<DeviceHandle> {
       finish();
       reject(error);
       controller.abort();
-      presentation?.dispose(true);
+      try { presentation?.dispose(true); }
+      catch (cleanup) { console.warn('Device cleanup failed after admission error', cleanup); }
     };
     const abort = () => fail(new DOMException('Device launch aborted', 'AbortError'));
     const expire = () => fail(new Error(options.title + ': device did not start'));

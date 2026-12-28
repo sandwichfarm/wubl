@@ -4,6 +4,7 @@ import { isHash, type Verified } from './artifact-verdict.ts';
 import { checkPin, checkVerdict, flowProjection, type ArtifactPin } from './protocol-selection.ts';
 export { DeviceUnavailableError, type ArtifactPin };
 import { verifyPublication } from './verification.ts';
+import { attestPublication } from './legacy-publication.ts';
 import { nip19, verifyEvent, type Event as NostrEvent, type Filter } from 'nostr-tools';
 
 export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.nostr.band'];
@@ -14,6 +15,7 @@ type Artifact = Extract<Verified, { projection: 'iframe' }>
 export type ResolvedDevice = Artifact & {
   readonly address: string;
   readonly event: NostrEvent;
+  readonly legacyProof?: object;
   /** Original verified files, including all files of a historical aggregate. */
   readonly blobs: ReadonlyMap<string, Uint8Array>;
 };
@@ -111,7 +113,9 @@ async function verified(address: string, event: NostrEvent, pin?: ArtifactPin, c
   }).catch(error => { throw unavailable ?? error; });
   checkVerdict(event, artifact);
   const source = { address: address.trim(), event, blobs };
-  if (artifact.protocol === 'napplet' && blobs.size) return { ...source, ...artifact };
+  if (artifact.protocol === 'napplet') {
+    return { ...source, ...artifact, legacyProof: attestPublication(artifact, event, blobs) };
+  }
   const bytes = blobs.get(artifact.hash);
   if (!bytes) throw new Error('verified module bytes missing');
   if (artifact.projection === 'wasm') return { ...source, ...artifact, wasm: bytes.slice() };

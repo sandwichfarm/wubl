@@ -17,6 +17,10 @@ export type ModuleSource = ModulePayload & {
   readonly fromCopy?: boolean;
 };
 
+// The editor may inspect or copy bytes. Only the exact source returned by
+// verification can be probed or played as the historical publication.
+const publications = new WeakMap<ModuleSource, object>();
+
 type Resolve = (address: string, pin?: DevicePin) => Promise<AddressDevice>;
 
 export function pinOf(src: ModuleSource): DevicePin {
@@ -53,9 +57,11 @@ async function externalSource(address: string, resolve: Resolve, pin?: DevicePin
     const { title, hash, dTag, eventId, fromCopy } = d;
     const base = { address, title, hash, dTag, eventId, ...(fromCopy ? { fromCopy } : {}) };
     // Signed resolution shares its cache with later users. Never give a caller that backing.
-    return d.projection === 'wasm'
+    const source: ModuleSource = d.projection === 'wasm'
       ? { ...base, wasm: d.wasm.slice(), protocol: 'flow', projection: 'wasm' }
       : { ...base, html: d.html, protocol: d.protocol, projection: 'iframe' };
+    if (d.legacyProof) publications.set(source, d.legacyProof);
+    return source;
   }
   const kind = parseLocalKind(address);
   if (!kind) throw new Error(`unknown device ${address}`);
@@ -93,7 +99,7 @@ function currentGrant(src: ModuleSource) {
 type Admission = Pick<DeviceMountOptions, 'timeoutMs' | 'signal' | 'placement'>;
 
 /** Quarantine and playback admit the same source through the same independent built-in pin. */
-export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSource, rate: number, admission: Admission) {
+export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSource & { legacyProof?: object }, rate: number, admission: Admission) {
   const { address, protocol = 'napplet', projection, hash, title, dTag } = src;
   const { signal, timeoutMs, placement } = admission;
   const archived = archivePermit(src);
@@ -106,6 +112,7 @@ export async function mountProcessor(host: DeviceHost, id: string, src: ModuleSo
   const legacyInteractivePin = legacy?.interactive && legacy.hash === hash && legacy.html === src.html ? legacy.hash : undefined;
   const options: DeviceMountOptions = {
     title, hash, dTag, protocol, rate, signal, applicationPin: grant?.hash, legacyInteractivePin,
+    ...(protocol === 'napplet' && src.eventId && { eventId: src.eventId, legacyProof: publications.get(src) ?? src.legacyProof }),
     interactive: protocol === 'flow' ? grant?.interactive : !!legacyInteractivePin,
     placement: projection === 'wasm' ? undefined : placement,
     ...(timeoutMs === undefined ? {} : { timeoutMs, callerTimed: true }),
