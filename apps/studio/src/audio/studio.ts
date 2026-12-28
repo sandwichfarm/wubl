@@ -1688,7 +1688,7 @@ export class Studio extends ModuleRouter {
   async setInputDevice(id: string | null): Promise<boolean> {
     if (id === this.inputDevice) return this.live === 'on';
     this.inputDevice = id;
-    if (this.live !== 'on') return false;
+    if (this.live !== 'on' && this.live !== 'pending') return false;
     this.disableLive();
     return this.enableLive();
   }
@@ -1706,8 +1706,9 @@ export class Studio extends ModuleRouter {
     this.live = 'pending';
     this.liveError = '';
     this.liveErrorName = '';
-    this.emit();
     const id = ++this.captureId;
+    this.emit();
+    if (id !== this.captureId) return false;
     try {
       const fifo = new LiveFifo(LIVE_TARGET, LIVE_MAX);
       this.audio.monitor(this.monitoring);
@@ -1720,7 +1721,7 @@ export class Studio extends ModuleRouter {
         // Peak meter with a fall-off (about 12 dB in 0.4 s at 512-frame chunks), so short sounds stay readable.
         this.liveLevel = Math.min(1, Math.max(peak, this.liveLevel * 0.97));
       }, this.inputDevice);
-      if (id !== this.captureId) { this.audio.disarm(); return false; }
+      if (id !== this.captureId) return false;
       this.liveFifo = fifo;
       this.live = 'on';
       this.emit();

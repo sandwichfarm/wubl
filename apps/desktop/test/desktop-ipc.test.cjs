@@ -369,3 +369,39 @@ test('streamed replies stop at the first terminal event, abort, invocation failu
   chat.streams.get(3)(chunk);
   assert.deepEqual(received, [[1, 'chunk'], [2, 'chunk'], [1, 'end']]);
 });
+
+test('disarm revokes an outstanding microphone approval even after a new input opens', async t => {
+  const { window, audio, dialog, systemPreferences } = await desktop(t);
+  const api = window.wublAudio;
+  await api.start(() => {});
+  const prompt = Promise.withResolvers();
+  systemPreferences.askForMediaAccess = t.mock.fn(async () => true);
+  dialog.showMessageBox = () => prompt.promise;
+  const old = api.input(true, 'input-1');
+  await api.input(false);
+  dialog.showMessageBox = async () => ({ response: 1 });
+  await api.input(true, 'input-2');
+  prompt.resolve({ response: 1 });
+  await assert.rejects(old, /superseded/);
+  assert.equal(count(systemPreferences.askForMediaAccess), 1);
+  assert.deepEqual(args(audio.input), [[false, null], [true, 'input-2']]);
+});
+
+test('disarm during system permission prevents a late native microphone open', async t => {
+  const { window, audio, dialog, systemPreferences } = await desktop(t);
+  const api = window.wublAudio;
+  await api.start(() => {});
+  const permission = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  dialog.showMessageBox = async () => ({ response: 1 });
+  systemPreferences.askForMediaAccess = () => {
+    started.resolve();
+    return permission.promise;
+  };
+  const old = api.input(true);
+  await started.promise;
+  await api.input(false);
+  permission.resolve(true);
+  await assert.rejects(old, /superseded/);
+  assert.deepEqual(args(audio.input), [[false, null]]);
+});

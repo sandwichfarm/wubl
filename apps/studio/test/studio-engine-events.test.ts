@@ -149,3 +149,38 @@ it('returns a removed automation lane to its fader while preserving the pan lane
   expect(automated.rings[1]).toBeLessThan(next.rings[1]!);
   expect(next.rings.slice(0, 2)).toEqual(staticPan.rings.slice(0, 2));
 });
+
+it('keeps the active live reader when the superseded input finishes opening last', async () => {
+  const { studio, bridge, event } = rig();
+  await studio.start();
+  const first = Promise.withResolvers<void>();
+  bridge.input.mockReturnValueOnce(first.promise);
+  const obsolete = studio.enableLive();
+  studio.disableLive();
+  expect(await studio.enableLive()).toBe(true);
+  first.resolve();
+  expect(await obsolete).toBe(false);
+  expect(bridge.input.mock.calls).toEqual([[true, null], [false], [true, null]]);
+  event({ t: 'live', data: Float32Array.of(0.25, 0.5), peak: 0.5 });
+  expect(studio.liveLevel).toBe(0.5);
+  expect(studio.liveStats()?.frames).toBe(1);
+});
+
+it('switches the selected device during a pending arm without opening the wrong input', async () => {
+  const { studio, bridge } = rig();
+  const first = Promise.withResolvers<void>();
+  bridge.input.mockReturnValueOnce(first.promise);
+  const pending = studio.enableLive();
+  expect(await studio.setInputDevice('new')).toBe(true);
+  first.resolve();
+  expect(await pending).toBe(false);
+  expect(bridge.input.mock.calls).toEqual([[true, null], [false], [true, 'new']]);
+});
+
+it('honours disarm from the pending notification before requesting microphone access', async () => {
+  const { studio, bridge } = rig();
+  studio.subscribe(() => { if (studio.live === 'pending') studio.disableLive(); });
+  expect(await studio.enableLive()).toBe(false);
+  expect(bridge.input.mock.calls).toEqual([[false]]);
+  expect(studio.live).toBe('off');
+});
