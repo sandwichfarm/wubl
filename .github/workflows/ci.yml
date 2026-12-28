@@ -147,6 +147,7 @@ jobs:
           node tests/e2e/flow-host.mjs
           node tests/e2e/flow-processor.mjs
           node tests/e2e/flow-history.mjs
+          node tests/e2e/flow-legacy-signed.mjs
           node tests/e2e/flow-studio.mjs
           node tests/e2e/flow-studio-samples.mjs
           node tests/e2e/flow-studio-freeze-sender.mjs
