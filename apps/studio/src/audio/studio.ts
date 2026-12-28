@@ -109,7 +109,7 @@ export interface ExportOpts extends Pick<RenderOpts, 'signal' | 'onWait' | 'allo
 }
 
 /** What a running module loaded from its copy says, on its card and in the status bar. */
-export const FROM_COPY_NOTE = 'plays the copy saved with the song: its address could not be reached';
+export const FROM_COPY_NOTE = 'plays the copy saved with the song';
 
 type Listener = () => void;
 

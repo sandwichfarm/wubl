@@ -56,7 +56,7 @@ export interface DeviceInfo {
   status: DeviceStatus;
   hello: Hello | null;
   error?: string;
-  /** Something to know about a running module: it plays the copy saved with the song (its address was unreachable). */
+  /** Something to know about a running module: it plays the copy saved with the song. */
   note?: string;
 }
 
