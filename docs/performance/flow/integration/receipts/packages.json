@@ -1,0 +1,82 @@
+{
+  "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "previous": "0b74df8ff5417f8e91790d21c47e634e24352940",
+  "previousDryRun": {
+    "exit": 1,
+    "logSha256": "bb001e6c0d266ca57213479736f854a93bd270cfe4266b9cbaba275560489552",
+    "receiptSha256": "22803b99362bfd19e042e554446a8c574ff4aa11849267517b42cffcdc4ca3ba",
+    "start": "2026-12-28T14:58:16Z",
+    "end": "2026-12-28T14:58:17Z"
+  },
+  "previousErrors": 4,
+  "changedDeclarations": [
+    "npm/protocol/dist/audio-flow-host.d.ts",
+    "npm/protocol/dist/audio-flow-state.d.ts"
+  ],
+  "emittedJavaScript": 165,
+  "binScripts": {
+    "npm/cli/bin/wubl.mjs": "06f27d434854387ad27881c6ce0116d53f854130facb13701069d41bf08b6257",
+    "npm/conformance/bin/wubl-conformance.mjs": "5c452d3c15dd43badd1e09e5daf6a4b1a92099fdb6702b13d5fd0c21c8ae1935"
+  },
+  "sameJavaScript": true,
+  "byPackage": {
+    "cli": 13,
+    "conformance": 44,
+    "cvm": 4,
+    "device": 49,
+    "protocol": 38,
+    "sdk": 8,
+    "shim": 9
+  },
+  "sortedJavaScriptMapSha256": "444d2b60a682c576c97eddd2129c91e9994e8087d267da8c28b68e17c58797cd",
+  "gateResults": {
+    "versions": {
+      "exit": 0,
+      "logSha256": "cac530872da6c5dca87732aeaa82c6c95790ecb0d508584deb772d582f6c4140",
+      "receiptSha256": "982091632061a10fd6d2ea9291d2c5bbeeef9e227851e9e137a1e91e9c2008bc",
+      "start": "2026-12-28T15:12:20Z",
+      "end": "2026-12-28T15:12:20Z"
+    },
+    "jsr": {
+      "exit": 0,
+      "logSha256": "d383fe39888e0aff62fb75e70b3cff178ef24121fbba50d2fbcfb75f942bd6d4",
+      "receiptSha256": "684a52c9e4f55b204d41dd1dcef903a23ad0160b9764136ac1a900bef514ead8",
+      "start": "2026-12-28T15:12:20Z",
+      "end": "2026-12-28T15:12:21Z"
+    },
+    "jsr-dry": {
+      "exit": 0,
+      "logSha256": "cd6280911e864ccf901a1766b96c7e053e561a7819b2b71a65c2bbd476ec1c1a",
+      "receiptSha256": "4101a131d8888fba76a87514ce36d51d9e610d7116af90c7a0c77034a7aa49f2",
+      "start": "2026-12-28T15:12:21Z",
+      "end": "2026-12-28T15:12:21Z"
+    },
+    "local": {
+      "exit": 0,
+      "logSha256": "580ae0a2e1ff545ad47b57506e9aa65155dd7d311eb09647d1c58116b27a6436",
+      "receiptSha256": "9e959d86150de5770958f012d8740d1452fb5c829580e528b34f8981cf52524b",
+      "start": "2026-12-28T15:12:21Z",
+      "end": "2026-12-28T15:12:27Z"
+    },
+    "smoke": {
+      "exit": 0,
+      "logSha256": "6597acee5e517654f0236f661ef99fa3004d578fe0e773d580abfc847d167f80",
+      "receiptSha256": "eeeb0f92a748986ea35b9827aa66d33db0502e0a573bb58c1caaa3cd82289546",
+      "start": "2026-12-28T15:12:27Z",
+      "end": "2026-12-28T15:12:36Z"
+    }
+  },
+  "tarballs": {
+    "wubl.one-cli-0.31.0.tgz": "a3c526a29476ac73cfabd1eefb0dbb196c5cd060ec80dc5ecb524e28eb79e854",
+    "wubl.one-conformance-0.31.0.tgz": "37f739e82e011edfd049ce001777d655273d133f27a088fdb6a4355e92c051d5",
+    "wubl.one-cvm-0.31.0.tgz": "b11296fb9fb63e082586e8d8d6f9bb019bf3e3dbe299b6682e8fe0f4c18076e8",
+    "wubl.one-device-0.31.0.tgz": "2f3a2c9f3e3b8aa7bd40553559c9f6f8d1cdbb034a8ca047fa3b165f1eba927f",
+    "wubl.one-protocol-0.31.0.tgz": "e5dde2693150aa155b3d8b40a4b55620bba8e71564d5d53818dfabbf868d6a1c",
+    "wubl.one-sdk-0.31.0.tgz": "b984eda68ec859d536e3db9fd87729cf0ef007f16f177391cee4e122ccc03693",
+    "wubl.one-shim-0.31.0.tgz": "3984cdec5b59711c00bbea17e13b2ba082ec2df76ce404c0c294b1e5abdbf0af"
+  },
+  "warnings": [
+    "Dynamic import in CLI build",
+    "Dynamic import in CVM connect"
+  ]
+}

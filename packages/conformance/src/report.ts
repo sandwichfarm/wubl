@@ -1,6 +1,8 @@
 import { bad, c, field, ok, section, skip, warn } from '@wubl/sdk/term';
 import type { ConformanceReport } from './run.ts';
 
+const bindings = { flow: 'standalone FLOW', napplet: 'over NAP-FLOW' };
+
 /** The conformance report as wubl-branded terminal text. */
 export function renderReport(r: ConformanceReport): string {
   const L: string[] = [];
@@ -15,7 +17,7 @@ export function renderReport(r: ConformanceReport): string {
   }
   L.push(field('artifact', `${c.text(r.artifact.path)} ${c.muted(`${(r.artifact.bytes / 1024).toFixed(1)} KiB · sha256 ${r.artifact.sha256.slice(0, 12)}…`)}`));
 
-  L.push(section('wubl protocol · over NAP-FLOW'));
+  L.push(section('wubl protocol · ' + bindings[r.protocol]));
   for (const k of r.wubl.checks) {
     const d = k.detail ? c.muted(` — ${k.detail}`) : '';
     L.push(k.ok ? ok(c.text(k.name)) : k.severity === 'warning' ? warn(c.text(k.name) + d) : bad(c.text(k.name) + d));

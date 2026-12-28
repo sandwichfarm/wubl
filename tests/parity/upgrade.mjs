@@ -39,13 +39,18 @@ async function fromFile(build, snapshot, version) {
     await openArchive(page, snapshot);
     const ordinary = await inspect(page, snapshot.fixture, version, true);
     await receiveConversations(page, snapshot, ordinary.members);
-    return { ...ordinary, guest: await legacyGuest(page, snapshot.fixture) };
+    return { ...ordinary, guest: await legacyGuest(page, snapshot.fixture, build.ported) };
   });
   assert.notEqual(reopened.profile.id, snapshot.profile.id);
   const repacked = { ...snapshot.members, 'modules.json': snapshot.imported };
   assert.deepEqual(reopened.members, repacked, 'Repacked archive differs on a clean profile');
   assert.deepEqual(reopened.stems, snapshot.stems, 'Imported song sounds different');
   return reopened.guest;
+}
+
+// Each receiver proves its own binding in legacyGuest. The device contract and audio must agree.
+function playback({ protocol, frames, sha256 }) {
+  return { protocol, frames, sha256 };
 }
 
 async function roundTrip(platform, scratch) {
@@ -93,7 +98,7 @@ async function roundTrip(platform, scratch) {
   for (const to of platforms) {
     guests[to] = await fromFile({ ...updated, platform: to, profile: join(scratch, 'import-old-' + to) }, first, 1);
     const old = await fromFile({ ...legacy, platform: to, profile: join(scratch, 'import-new-' + to) }, next, 2);
-    assert.deepEqual(guests[to], old, 'Protocol 0.1 playback changed on ' + to);
+    assert.deepEqual(playback(guests[to]), playback(old), 'Protocol 0.1 playback changed on ' + to);
   }
   return {
     revision, platform, control: !!values.control, wasm: next.wasm, versions: next.profile.versions.length, guests,

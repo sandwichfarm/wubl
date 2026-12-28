@@ -1,6 +1,7 @@
 // Drive the controls through the same iframe and host APIs used in the studio.
 // The original OP-1 and Prism journeys also check for audio underruns.
 import assert from 'node:assert/strict';
+import { frameAt } from '../e2e/fixtures/attached-frame.mjs';
 import { exerciseTorus } from './web-torus.mjs';
 import { exercisePrism } from './web-prism.mjs';
 
@@ -124,7 +125,7 @@ export async function exerciseControls(page, id, instance) {
   })));
   const iframe = page.locator('iframe[data-instance="' + instance + '"]');
   await iframe.waitFor({ state: 'visible' });
-  const frame = await (await iframe.elementHandle()).contentFrame();
+  const frame = await frameAt(page, iframe);
   await drive(page, frame);
   if (id === 'op1-drwave') await drWave(page, frame);
 }

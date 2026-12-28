@@ -1,0 +1,157 @@
+{
+  "scope": "Historical observations for the same eight job IDs. These data describe the starting point only. No ranking or current pass follows.",
+  "implementation": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "ledgerSha256": "ac86bebd332a16df9dd1596e35292c1e4464bb204cf83a57877ffc3cbadd7f26",
+  "observations": [
+    {
+      "id": "browser-input-candidate-1",
+      "rawSha256": "80fcd1003dd84796a64af2fa98a6ec731b668d4872eb2da9bd86b623d5cfc39e",
+      "status": "valid",
+      "playbackVerified": true,
+      "failures": [],
+      "measured": {
+        "dispatchP99Ms": 3.699999988079071,
+        "headroomP01Frames": 2048,
+        "headroomMinFrames": 2048,
+        "xruns": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "browser-input-B-1",
+      "rawSha256": "2fcbb56d053f75f4c15b96ebfc93ea0aae5b4c1508e2857e570b9041b02c89ff",
+      "status": "valid",
+      "playbackVerified": true,
+      "failures": [],
+      "measured": {
+        "dispatchP99Ms": 3.599999964237213,
+        "headroomP01Frames": 2304,
+        "headroomMinFrames": 2048,
+        "xruns": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "desktop-input-B-1",
+      "rawSha256": "7274918168a2b3557ae4972d2ef96b1c8a1c877725d3e58a3bc9fed2654e646f",
+      "status": "valid",
+      "playbackVerified": true,
+      "failures": [],
+      "measured": {
+        "dispatchP99Ms": 3,
+        "headroomP01Frames": 1792,
+        "headroomMinFrames": 1792,
+        "xruns": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "desktop-input-candidate-1",
+      "rawSha256": "93815b352350afea7d84afdddac22178819a124514142f4b0e7299f5c5928dd0",
+      "status": "application-failure",
+      "playbackVerified": false,
+      "failures": [
+        "incomplete lane",
+        "skippedBlocks",
+        "xruns",
+        "startup skipped plans"
+      ]
+    },
+    {
+      "id": "desktop-studio-candidate-1",
+      "rawSha256": "ecc0d9119d957faa5b14cefe1b996049619facb3017d05efdfaa822b66dea8c3",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "failures": [
+        "editor exceeded 8 ms"
+      ],
+      "firstMixMs": 9.699999988079071,
+      "n": 60,
+      "over": 1,
+      "otherMaxMs": 4.400000035762787,
+      "measured": {
+        "exportFirstMs": 2747.100000023842,
+        "exportSecondMs": 2658.199999988079,
+        "dispatchP99Ms": 9.699999988079071,
+        "headroomP01Frames": 1408,
+        "headroomMinFrames": 768,
+        "startupXruns": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "browser-studio-candidate-1",
+      "rawSha256": "a460eb746ddc14aa9a025b5849f86c909a6f20525f74ced37d5d13564000ff12",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "failures": [
+        "editor exceeded 8 ms"
+      ],
+      "firstMixMs": 9.199999988079071,
+      "n": 60,
+      "over": 1,
+      "otherMaxMs": 6.199999988079071,
+      "measured": {
+        "exportFirstMs": 2686.800000011921,
+        "exportSecondMs": 2656.699999988079,
+        "dispatchP99Ms": 10.600000023841858,
+        "headroomP01Frames": 1792,
+        "headroomMinFrames": 1024,
+        "startupXruns": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "browser-holdout-candidate-1",
+      "rawSha256": "6f7e57569e5a588df79984e15136a51c8ea0a4edff689d3a23f6d3b30170a70d",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "failures": [
+        "editor exceeded 8 ms"
+      ],
+      "firstMixMs": 11,
+      "n": 60,
+      "over": 50,
+      "otherMaxMs": 13.600000023841858,
+      "measured": {
+        "exportFirstMs": 26055.099999964237,
+        "exportSecondMs": 26060,
+        "dispatchP99Ms": 4.300000011920929,
+        "headroomP01Frames": 1792,
+        "headroomMinFrames": 1536,
+        "startupXruns": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    },
+    {
+      "id": "desktop-holdout-candidate-1",
+      "rawSha256": "143abfbe85f4ee833198f3020694bf1925fed60379130ac34f5f1dbfa3741f0d",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "failures": [
+        "editor exceeded 8 ms"
+      ],
+      "firstMixMs": 10.899999976158142,
+      "n": 60,
+      "over": 29,
+      "otherMaxMs": 14,
+      "measured": {
+        "exportFirstMs": 26326.19999998808,
+        "exportSecondMs": 26290.80000001192,
+        "dispatchP99Ms": 5.5,
+        "headroomP01Frames": 1408,
+        "headroomMinFrames": 1152,
+        "startupXruns": 0,
+        "xruns": 0,
+        "skipped": 0,
+        "lost": 0
+      }
+    }
+  ]
+}

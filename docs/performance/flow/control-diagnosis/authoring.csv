@@ -1,0 +1,5 @@
+job_gate,task,mode,source_bytes,tokens,build_commands,generated_bytes,artifact_bytes,gzip_bytes,artifact_sha256
+failed,gain,iframe,2117,630,0,0,2117,972,c1d95b06b5e688544fd4a25e44ed71ebd33730542e0b9fe439d2757494b2dad4
+failed,gain,wasm,722,232,1,83186,83186,32171,3f7ded8ea5e2eec778a6c845832e03f840a93b317ca66506996481ae7836fdb9
+failed,sine,iframe,1791,557,0,0,1791,849,dce6d2c9eaa40346a5c146ea91f612cbe8127f9d40a0f43e4616f2b9af36c60b
+failed,sine,wasm,1706,507,1,95344,95344,38423,bbb71a7fb05756f17cf0432688610da8c529c9218309685594f399dfc83698da

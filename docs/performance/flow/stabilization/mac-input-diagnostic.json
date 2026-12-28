@@ -1,0 +1,52 @@
+{
+  "revision": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "status": "invalid",
+  "scope": "Diagnostic reconstruction of the sealed packaged Mac scheduled-note input warmup. No verified delivery total or master timing.",
+  "sha256": {
+    "seal": "da0613be5e77b0978bf48fa2d73a209930837dab8b0057fd44ccc3b2afd40535",
+    "planner": "50eda7ea65575788b696895a480efdac4d7dcb355250d2e40fc53a0551095105",
+    "observation": "882c5116e589884d63508a2a50de2babe417a26e93d3e7ad5c854c075fa9177d",
+    "nativeJournal": "f45b93cc64f8402355bf5e825b36b05be62938cd175bafd3d6e16925ddfa3a84"
+  },
+  "planner": {
+    "dispatchGapMs": 376.3,
+    "previousClockFrame": 499712,
+    "nextClockFrame": 517632,
+    "clockIntervalsExpected": 1313,
+    "clockNotifications": 1279,
+    "meterWindowsExpected": 656,
+    "meterSamples": 640,
+    "firstUnplannedRow": 794,
+    "lastUnplannedRow": 826,
+    "skippedPlans": 33,
+    "firstUnplannedFrame": 502272,
+    "resumeFrameExclusive": 519168,
+    "unplannedFrames": 16896,
+    "unplannedQuanta": 132,
+    "xruns": 121
+  },
+  "nativeObserver": {
+    "status": "queue exhausted",
+    "quantumFrames": 128,
+    "packetCapacity": 128,
+    "retainedQuantaWithRequiredLaneAbsent": 124,
+    "retainedUncoveredBeforeQuiet": 113,
+    "retainedUncoveredDuringQuiet": 11,
+    "retainedCoveredDuringQuiet": 4,
+    "firstQuietFrame": 517760,
+    "quietEndFrameExclusive": 519680,
+    "missingPackets": 8,
+    "firstUnobservedFrame": 516352,
+    "unobservedEndFrameExclusive": 517376,
+    "oldestOutstandingPacketFrame": 499968,
+    "lastRetainedBeforeHoleFrame": 516224,
+    "minimumOutstandingNs": 338706875,
+    "bound": "The single FIFO drain had not returned any of the preceding 128 packet buffers when the next acquisition failed. The bound runs from the oldest packet acquisition bracket to the last retained pre-hole callback start. It does not identify a syscall or scheduling cause.",
+    "limit": "The eight lost packets were inside the unplanned interval. Their samples and mixer coverage are unknown. They are not additional skipped plans."
+  },
+  "listening": {
+    "validSourceWindows": 12,
+    "validMasterWindows": 0,
+    "unavailableOutputTimings": 12
+  }
+}

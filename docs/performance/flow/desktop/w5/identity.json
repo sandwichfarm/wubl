@@ -1,0 +1,1162 @@
+{
+  "app": {
+    "outsideStudioChanges": [
+      "Contents/MacOS/wubl",
+      "Contents/_CodeSignature/CodeResources"
+    ],
+    "w4": {
+      "bytes": 302770446,
+      "cdhash": "86d5ddca92a5741951af52afb3ad97cf03b2cd53",
+      "counts": {
+        "dir": 321,
+        "file": 608,
+        "link": 14
+      },
+      "electron": "45.7.0",
+      "extra": {
+        "LICENSE": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+        "LICENSES.chromium.html": "c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8",
+        "version": "6a703f6b631a0fe04a868509c981444cee48478746aa913e1ad2ba559da03138"
+      },
+      "helper": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+      "launcher": {
+        "bytesBeforeSignature": 33552,
+        "bytesInSignature": 18544,
+        "sha256": "9fb8ff376b653a4f0072b6ff1f133e4b91222a82b054cb26f6fdc50e3a137ebf",
+        "sha256BeforeSignature": "4d243acca7deae8fed6453af0028b8a24ee092da561a53dc536d740be3876e1e"
+      },
+      "relay": "c0d14c922a77182b37729010e88d084bb55299ee78f5efba72d30a034a7be141",
+      "resourceSeal": "6e5ef21697d78e6d71b7d67af7c448b35fdfc774d9fb871b04f2f5f193642faf",
+      "studio": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+      "tree": "75d414bbb56ac7f6ad585ce4ff2e06579bcc7eb7847f9dadebfb7bf3d6b4f192",
+      "verifier": "109e06f7cc2ff6eff4b1f9ed1249cbc11047f8ca17b3590a268ebed78f09773f"
+    },
+    "w4archive": {
+      "appMembers": 943,
+      "archive": "wubl-macos-arm64.zip",
+      "bytes": 139814147,
+      "export": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "manifest": "d8405a76d8705c603feb3807df74451c6b80b1a7161415fd2426127bb5bb17c5",
+      "metadataEntries": 1211,
+      "node": "v26.14.0",
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "sha256": "06e60390bc6f6c96a92bdb7b05813ab16a54507622c24961b5f6b0aec96944f1",
+      "smoke": "08cddfacae440e6e37902c24886fdb7edbf68fa1be2ee0d668178c1e37cb869e"
+    },
+    "w5": {
+      "bytes": 302767146,
+      "cdhash": "7ce464e5668feabdc5c363f7a72380e3c170c44e",
+      "counts": {
+        "dir": 321,
+        "file": 608,
+        "link": 14
+      },
+      "electron": "45.7.0",
+      "extra": {
+        "LICENSE": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+        "LICENSES.chromium.html": "c53638bf45845d195cc3db2c21163eb4b515e7c8e4dd2d3637881d4be235f1b8",
+        "version": "6a703f6b631a0fe04a868509c981444cee48478746aa913e1ad2ba559da03138"
+      },
+      "helper": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+      "launcher": {
+        "bytesBeforeSignature": 33552,
+        "bytesInSignature": 18544,
+        "sha256": "99e9e9c2f7cce90bf21e8041b3f5d4fc1fe9cd8f7fefad0c6c50d081362aafed",
+        "sha256BeforeSignature": "4d243acca7deae8fed6453af0028b8a24ee092da561a53dc536d740be3876e1e"
+      },
+      "relay": "c0d14c922a77182b37729010e88d084bb55299ee78f5efba72d30a034a7be141",
+      "resourceSeal": "4b3ce32a788a4f08e037cebf7abe9cff2aa13765ac291179e467ac0543bbac93",
+      "studio": "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62",
+      "tree": "cf4a033a247df0b358b0fa735bafee984ffffb1ed94faaa0d484b668fca8624a",
+      "verifier": "109e06f7cc2ff6eff4b1f9ed1249cbc11047f8ca17b3590a268ebed78f09773f"
+    },
+    "w5archive": {
+      "appMembers": 943,
+      "archive": "wubl-macos-arm64.zip",
+      "bytes": 139814871,
+      "export": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+      "manifest": "56bb96d29317ee8657698ceb11b04200f35de303abff2bee1ab81804e79af9cc",
+      "metadataEntries": 1211,
+      "node": "v26.14.0",
+      "runtime": "45.7.0 / 156.0.8078.129",
+      "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+      "sha256": "17fe8a6806aa179a521f04daa8dcdd4639b60a13f1d7fae7d4269928ae50d570",
+      "smoke": "da2614204d692d502418a7af1b461c3e779bf2e8f8c1333f58836f8aca156b56"
+    }
+  },
+  "instrumented": {
+    "changedOverlaySources": [
+      "apps/studio/src/audio/module-router.ts",
+      "apps/studio/src/audio/studio.ts",
+      "packages/host/src/device-handle.ts"
+    ],
+    "groups": {
+      "devices": {
+        "files": 2,
+        "tree": "30475b6eeafec378f1f2e5fec07affbad3ac79c27c9d603abf509f1f1067c3a0"
+      },
+      "historyData": {
+        "files": 159,
+        "tree": "00d04e9e8af1b79df19dbf9dfad30ae07bcee371b552f8800d1859983081375e"
+      },
+      "nonEngineWasm": {
+        "files": 3,
+        "tree": "865a56b273fa1609811113ad9fb50c58050fa5f85622ac40f278ed9230632ed3"
+      },
+      "notices": {
+        "files": 2,
+        "tree": "cfaf524dcbe58a2444209690f47b45411eba22445b4a34bf23cc877997e8e121"
+      }
+    },
+    "same": {
+      "files": 261,
+      "tree": "be3f1b3cf1a45a16765b2f7749f8a239d343b64ec408d1f8d7109ade04a9d531"
+    },
+    "w4": {
+      "bytes": 29274833,
+      "files": 328,
+      "identities": {
+        "cdhash": "59a9b30bf0ed6603dab8bc2db66a7125b711b055",
+        "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c",
+        "helper": {
+          "builtRevision": "622bcff337c4a3961cfdd46c9473301751502d6d",
+          "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+          "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
+          "sharedWith": "C",
+          "signature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c"
+        },
+        "measured": {
+          "buildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+          "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+          "executableHash": "52a8730deec59e891191bbf7daef03858f34bd4050e69c12e8f93263b32f0b65",
+          "hashFormat": "tree-v1",
+          "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
+          "nativeBuildHash": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+          "runtimeSampleFormat": "sample-v1",
+          "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a"
+        },
+        "overlay": [
+          {
+            "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+            "path": "apps/studio/src/audio/backend.ts",
+            "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+          },
+          {
+            "from": "0be157ff8aa5d96b71c12ab5708317287de8f95a514895be00544dc2511964f7",
+            "path": "apps/studio/src/audio/effect-placement.ts",
+            "to": "30edd4156e1c13ce5039bc7d8fbbcb702d1437fc72ed8004701d1e9ce6dc5b1e"
+          },
+          {
+            "from": "f8a8bea1ac24dc908a405a0629de08c082fabfb33b1d954eea86ccbd68f952ac",
+            "path": "apps/studio/src/audio/module-router.ts",
+            "to": "222758671dced26b66263bcffdbbeffe96c87a2578ba1832077af8d1ac1fecf4"
+          },
+          {
+            "from": "7d5fed0e91d91199c066e931fd628bb9d9d6830f85c560ed7ebb3c8b75f154b2",
+            "path": "apps/studio/src/audio/studio.ts",
+            "to": "778463a384aa5a2af400f2c5ab61cd17a159d5d5b7af53d283144d227e2b4022"
+          },
+          {
+            "from": null,
+            "path": "packages/host/src/benchmark-relay.ts",
+            "to": "5b4ac34554536afdb4d07a4a82c8ccaae28320f99c92842273f175333d5dfa94"
+          },
+          {
+            "from": "561aba23cb4ad494f0ccc9e7b2ca0b0280b5bb1847574ef23bf36dd5c5f2fc19",
+            "path": "packages/host/src/device-flow.ts",
+            "to": "967207331dd7489d8c302d76f7292609a0f0d3a1e641f169179f5765c3c823f7"
+          },
+          {
+            "from": "42eeeb76ca116de6b6bacc9773d10981957c6e22715f83b0a23ed137a36890c5",
+            "path": "packages/host/src/device-handle.ts",
+            "to": "c173a99033190c015c71e4888abbe403bb7dee714e05f51c640b9d4154e03591"
+          },
+          {
+            "from": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+            "path": "packages/host/src/flow-mount.ts",
+            "to": "99dbfa1833c5fdda7d4d8653492e16304eee532441450477f1b30fe21701b6f9"
+          },
+          {
+            "from": "39a2c8d3ecf05d470aa901bd7b6972598ab64b1613a5d34954c6d84a153b7ab8",
+            "path": "packages/host/src/flow-processor.ts",
+            "to": "d5128aa92327a531a6ef697116be39689c8e24ead01a9de5a3e3d6b84d0dc149"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-format.mjs",
+            "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-port.mjs",
+            "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-record.mjs",
+            "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+          },
+          {
+            "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+            "path": "packages/worklet/src/mixer.ts",
+            "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+          },
+          {
+            "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+            "path": "rust/worklet/src/lib.rs",
+            "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+          },
+          {
+            "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+            "path": "rust/worklet/src/pcm.rs",
+            "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+          },
+          {
+            "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+            "path": "rust/worklet/src/render.rs",
+            "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+          }
+        ],
+        "plain": {
+          "buildHash": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+          "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+          "executableHash": "9fb8ff376b653a4f0072b6ff1f133e4b91222a82b054cb26f6fdc50e3a137ebf",
+          "hashFormat": "tree-v1",
+          "helperHash": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+          "nativeBuildHash": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+          "runtimeSampleFormat": "sample-v1",
+          "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a"
+        },
+        "stageSha256": "525b7f40e63bd2bdf10daec8c791ea1b061a2b626515afc03796efeb64dbfe84"
+      },
+      "operator": "3223970f2fe6150d1686845f7e937c49743d9163e5c9eb7a1c1f25485f5d8a5f",
+      "tree": "9a96f3a4df8bd8131674638222c3f13d16448437070e484cbb252c7647518321"
+    },
+    "w4OnlyOrChanged": {
+      "assets/Discover-CV0wACWq.js": "c50f907423c82afdd7bd940455846acd650b96b4987bba2a6d042bac0202ae12",
+      "assets/DiscoverChart-xSZNbgv7.js": "9656ea11ba3a5cf1cc4901118c8ee11301142b7bd65be485ef7684026ce1a342",
+      "assets/Feed-DzbRVPur.js": "de1d0f66aa9e72c98c279e74c9dd0ee16b064790782a930c9c44a575dc393c9c",
+      "assets/FeedComments-BfIg4h0H.js": "6dd7d541f8bfa5bcf354c3ca67d440c7553ef856df08cddd002b5969b4b5a981",
+      "assets/OpenLink-7n2PYE1L.js": "9a078e72f8fac70b70638d46e44da18d2a83125ac86a58b48cc1ce38be094e98",
+      "assets/Profile-BZ8uYWQj.js": "f413ac2cd4f559a497ad7ef804cee2ab141aa92a5e006a7e4b97ca1ed248180e",
+      "assets/Publish-DvO-ncjt.js": "87d242473ace36683faf6df6ce17b2df33baf29951aedbe1fc3037e77e3486ca",
+      "assets/PublishProgress-Bi1teGsK.js": "9d6d5d890593216355b67874752ed3548e87869825fd0779e2fdbd12b171fc62",
+      "assets/Queue-fa1jOhB5.js": "11c07244fff2ae2cf5db76d07836ac7abbb2c90dd38c97fb5915b21e944a7007",
+      "assets/SignerPrompt-CeRc85SB.js": "93934cdc0257d3cb2c2e42bba7800af9eedf1d4670e20c252cd58de8bfdddc08",
+      "assets/assets-BZEdqNXk.js": "a7731f73e74cdbb392795aca976b8e42b837ecdfba23213e9b9d89d450c86328",
+      "assets/assets-DhYg8fnS.js": "a8ed52fe6ab07abea8a4c65853bad963384fb6b856f61103dd270440c9c69cda",
+      "assets/audio-4alsNnNL.js": "f87418dbb0d3efd86d2a63cb582d46ae911328602481e82cd6571d17ac470e6d",
+      "assets/audio-clips-_ftD_i80.js": "73e0e91d7a782d75efb6e25b0ab454eed6c547c66c4242bfb598cd92c03b3272",
+      "assets/audio-ui-CTggdK6o.js": "79e352a263c6a9f51a0e2b3e52c1bcdd3d982113e91e54c89d55bd41520b38e1",
+      "assets/engine-CxNvfCEf.js": "8853087bc1e8a6f588993af0ce5f430e4f14021570647d23377355ecf47fbf8a",
+      "assets/engine_bg-CJut60Ta.wasm": "b6848aa82b2e7a2d4b927dee3b618abafa7560d58ccb8437fa3e6f4bb3dc3c47",
+      "assets/feed-items-DX5SCuSC.js": "796408408762e86630372b9988dee55274f112a810c8ab4a36fcff231ba9c082",
+      "assets/history-store-3h3qyRfv.js": "963eea490b2433160788222e6530d052d0735c65237e9098fd542c8e76871616",
+      "assets/index-BkbgBQgd.js": "d3bbc7a763070ce787395716901264a061c7cb65acfe345de7fb3e36ab1df710",
+      "assets/instance-CKSj2roP.js": "e3ee1bc89f08103f0eeb4c0e83fc958135ba3ca217b6ef63070776c003b82b6a",
+      "assets/ledger-DlvX69qc.js": "8c9b562e662801406c42ed31833ff3ef1fffce5075e090fd7076cf3111404024",
+      "assets/library-DpJVEwWi.js": "e458268e439de3297b7f8dde67d9985be344bee6ed990df1e355622a42d2b31f",
+      "assets/mix-files-BhCzcSvi.js": "112b51dac9332e5e180be94724997f2a3a2c08dcd3fee580764a4f1edb0f13e9",
+      "assets/mix-files-X0Wx1OQu.js": "f71c12244544b81885f1452788035891f19c68a8d95f4b449b4b8150342b2a79",
+      "assets/modules-BjHPld-Z.js": "5c1eacc3f18a6684d6a103ba8cc1ccd3156a3a52b6264fee821973fbc012704d",
+      "assets/open-Ba5KaBIJ.js": "d3832ff91e0145dfa71b09b6fd3c6b3272d0ce09e4129b91d41cf3226b6a47c0",
+      "assets/open-D2EdhAv8.js": "0fe34788571ab6e539ac4d0535d02f00c193963815f63aad1229221518b780d7",
+      "assets/prepare-wasm-Do_Kof4L.js": "4ca6d5784b3d6472b38cc781604e078c7ed8153d37c1687b8b470156871cff53",
+      "assets/presets-CHA0edwa.js": "a0aeb263e93a386a92296b2568150f7333b0578d2618ad6aed75ec4b591e014a",
+      "assets/project-assets-CWa_2CVt.js": "595fae5c6228575888799eac66ad4a4b190eb20025747b6359e81c6c84b5297c",
+      "assets/project-assets-ZO66n90B.js": "af06132e869bd8f88f0926499067eacb5b519f816ed6a70577e52a5f660e6c1d",
+      "assets/publication-target-9Er-PwGV.js": "af9d547ff24c004473f062064e8d3795fc863c155b4dcc31012787825af5989b",
+      "assets/publication-target-CB_AKc48.js": "cf8fa8059165e1c3d6fd1c70e53052830bede59cbeb2ba968dc431fca966e8cb",
+      "assets/queue-D_AZA1m8.js": "c0dae41b04d63fe6480f011d99a63eef36716e022dca5fc235322b3edc5bbd58",
+      "assets/release-assets-BLAZYfIB.js": "c5b59f236f1a77423c0ef9f2f84998d1e2229cee24919a3a9c9f659e701700d1",
+      "assets/release-plan-nUVoqAbQ.js": "a3a65b1acdeb55da723f7cbac1edabda4cda16b04aebc3bcd4fcc1424a4046af",
+      "assets/render.worker-DouLFIVB.js": "2abf66c51a5e316baa332764fe2a19a075daa833758f3b0e403d36d00ff7f5df",
+      "assets/roles--O3we8Du.js": "04398e10426f75161809bcecb543c9c0916179516c1717bfd15f7b6aac5cf970",
+      "assets/runtime-sink-worker-CbZkGsSk.js": "eca3fc56f2c0a8b8e968bceee2b2e06c854470da6eb79e4e233285afd75385b6",
+      "assets/samples-D0Lj7MdH.js": "345cc3287ea37911fcfd4689dc3343c63a25d92585febbc0df947924b2f640a4",
+      "assets/samples-DhnjOtAa.js": "68f165fc1abdf81cbc1454a14ee04aa9c224acfa6602e95b97c256ed5c7b0150",
+      "assets/scene3d-DAdFQ6E4.js": "f92b61533891e7340298a998637f38601351ddb4b965d966cfa25ed18861675d",
+      "assets/secrets-NYiq_3tN.js": "4a772c89e1f490833ddc66207d2d1d68561080ccd81fb74c9d13995c991b80dd",
+      "assets/shared-DJHkUWGE.js": "eeb360ae8a936eb6fe12c0b267976d6a951816f118d6dc241ba1aa039306908c",
+      "assets/signing-BzDd50wU.js": "d106186e56daf67937a48274288bb6229876227b351b6eab15a2564ef0154679",
+      "assets/sigport-ZwdhUqiT.js": "753981a2cac76f7f4153c61ca7707342d295bd93ecc4bf0eb19d0afb725ed948",
+      "assets/sink-worker-DDzfnis6.js": "0e17b785df31aab665f920a6f44076aa85cdb6bd02412ccfe82ae87bea08d458",
+      "assets/sink-worker-core-BAZ6KZ7P.js": "9c744f998809a3bff22388df334fb905c2b33aade120e434b3c0f1c9cbba5816",
+      "assets/sink-worker-core-BsX5pd9j.js": "bcdd93dbfbb44b269888106a9aa3644ebdf7aba2b07a3dd20a3ef3855338a331",
+      "assets/social-DfCUeDHr.js": "f18b5e35377074fb90d40a6f4d5c9232418514f1aba830495377af9e4be90908",
+      "assets/social-client-DL5MLb72.js": "5b3909d97681d01a0f3345c364b6ccae8069135cbbe00e6e921ba6911138efd5",
+      "assets/social-relay-BiDxA8pw.js": "c118ebfe0c6784d9e4481ce6910aea116091ba8407ecb67955fc191df3089922",
+      "assets/social.worker-Caiydxly.js": "89c25349c2952309a4c8565f2ca5f316fa2f35dc2f0d252fc5ee47a220b1653d",
+      "assets/src-Bx5ijo8d.js": "80096207ce028f6667c05fecda97e198690d36d53ffd7f4d706f6193663d11e7",
+      "assets/src-CH_GJrOo.js": "dbfe41dffa02a08dd8253d6bd1099ae8156aef3ae40a03d13e4c6598e915a641",
+      "assets/src-D0A7_3Oz.js": "95602cc71627c210731e4cd61a48fed6912047d5da7c805540ae90551b417b93",
+      "assets/src-DKQDO6tL.js": "851897d696a497dc7adb6bb85a62f67fed5b8fd54d2e0fb3373af22f92578d5a",
+      "assets/stretch.worker-BbG9H9i4.js": "9a44e96bb49991d8750686fded4ec25c7e8e8ea24305ba8aa09f2709c4f8658f",
+      "assets/strict-CH5jFxQT.js": "e334569375a8ab736415fdbfb72eb09a835b1aff7e2f144afb5a6a891d852059",
+      "assets/tools-BhENQK06.js": "a62f8718b9d211afd89aba41af01e87a979565109a1f1e73d73918a2278e8a89",
+      "assets/trees-DgVX5owt.js": "4a40ee123c32d9625dcb56b140f03f479014550fb8ce4c2a066e4e265d0a5c87",
+      "assets/wav-files-DkXxUclb.js": "dfe929e11e021e2dc624fe6af7cae8efac81a9d10bd07648ad73f0b1d31a3241",
+      "assets/wav-nRE0HBMv.js": "d527948f2a58abf55aa10b5c9aa717d6128b259fa61fcf0e99cc620406ae64eb",
+      "assets/wav.worker-BYa9I9im.js": "b5c116608196510292a0b565f4ad6b45a1db186204bb1e2bd0eb9c51201a0b83",
+      "assets/wav.worker-DHf8vnPY.js": "ec0677c05afe9a1d8284e41931f0853d11f01457482c9760fd860db8f1f42e15",
+      "index.html": "830382f50049f0da7b4f77e636e263352203ee7eeca04bf52b64cd6aa467acd0"
+    },
+    "w5": {
+      "bytes": 29271533,
+      "files": 328,
+      "identities": {
+        "cdhash": "42097ff1af54118e22337a8d7c3a1c55a0c25baa",
+        "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c",
+        "helper": {
+          "builtRevision": "622bcff337c4a3961cfdd46c9473301751502d6d",
+          "revision": "a92266a67897c5e8c4ae0b725bccaca58111c05a",
+          "sha256": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
+          "sharedWith": "C",
+          "signature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c"
+        },
+        "measured": {
+          "buildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
+          "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+          "executableHash": "fbdaf577a2f1f7957c56c8e9eba1bde144286354b01de9359651e4735eb6da69",
+          "hashFormat": "tree-v1",
+          "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c",
+          "nativeBuildHash": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
+          "runtimeSampleFormat": "sample-v1",
+          "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a"
+        },
+        "overlay": [
+          {
+            "from": "14e927d612f542b04b7385153e36d48125278a7a6af4d5f40b7228f7fca21859",
+            "path": "apps/studio/src/audio/backend.ts",
+            "to": "4ac020758e4c2f2276702661176c20bb9e1cf2b888f730ca83db4fbf4582ad99"
+          },
+          {
+            "from": "0be157ff8aa5d96b71c12ab5708317287de8f95a514895be00544dc2511964f7",
+            "path": "apps/studio/src/audio/effect-placement.ts",
+            "to": "30edd4156e1c13ce5039bc7d8fbbcb702d1437fc72ed8004701d1e9ce6dc5b1e"
+          },
+          {
+            "from": "6fee59c7acbcd2e349c50babe40d5de150d452709e4530ee328c9ff7f3ee2711",
+            "path": "apps/studio/src/audio/module-router.ts",
+            "to": "dd21e5679324761ae64a35c5baa93570c7abcf4bccce6657e5bdb75f846644de"
+          },
+          {
+            "from": "dbbfac55e8c8362400a3ae793939a67fb828b3d7ff5be64a5934a3b321ba3632",
+            "path": "apps/studio/src/audio/studio.ts",
+            "to": "ab59199ee4d23a7e0cd15d9436808afb92da7e61be7cd4ac6a6940373aa2cbc9"
+          },
+          {
+            "from": null,
+            "path": "packages/host/src/benchmark-relay.ts",
+            "to": "5b4ac34554536afdb4d07a4a82c8ccaae28320f99c92842273f175333d5dfa94"
+          },
+          {
+            "from": "561aba23cb4ad494f0ccc9e7b2ca0b0280b5bb1847574ef23bf36dd5c5f2fc19",
+            "path": "packages/host/src/device-flow.ts",
+            "to": "967207331dd7489d8c302d76f7292609a0f0d3a1e641f169179f5765c3c823f7"
+          },
+          {
+            "from": "ac667282782ed69a28e01776d79577a5a4603e4e7e8885cdde06b5b2f72635cf",
+            "path": "packages/host/src/device-handle.ts",
+            "to": "7414d7393019a10e10f80ac119729ca97dbbd1287667fdea9c5e56367e08efad"
+          },
+          {
+            "from": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+            "path": "packages/host/src/flow-mount.ts",
+            "to": "99dbfa1833c5fdda7d4d8653492e16304eee532441450477f1b30fe21701b6f9"
+          },
+          {
+            "from": "39a2c8d3ecf05d470aa901bd7b6972598ab64b1613a5d34954c6d84a153b7ab8",
+            "path": "packages/host/src/flow-processor.ts",
+            "to": "d5128aa92327a531a6ef697116be39689c8e24ead01a9de5a3e3d6b84d0dc149"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-format.mjs",
+            "to": "62c8797baf1076a0a4ba080b59a813a96a0f45708674571b427c2d028bb8e12c"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-port.mjs",
+            "to": "f2c955e831041cc90d446d31c9e77ce4a9855a4d806e852727e49f82eafe4f0e"
+          },
+          {
+            "from": null,
+            "path": "packages/worklet/src/bench-record.mjs",
+            "to": "bb020019083caa11a73ea8a503321c02a8c6173e2450adb8d2a84ba38c8d31a1"
+          },
+          {
+            "from": "09883344165ca97a40af78b34ce9a9a4ecff6782e19c585f62f7b5fbe4f762b5",
+            "path": "packages/worklet/src/mixer.ts",
+            "to": "8e4ae5e6dbe36c484c04f84e8e48e1b1655aa77770f4206b44fcf834a6ca0f94"
+          },
+          {
+            "from": "0827cb4ddcdf3c01f800529a8a70b1f0e17e8f57aa36d514adf1997351c10b7d",
+            "path": "rust/worklet/src/lib.rs",
+            "to": "9638ec7e8c33333214e1a74e3205a7f1796ff4d924951004655c9c3197b05a7e"
+          },
+          {
+            "from": "464557ba620bbbd83ffbd6a842724967a9616a9597406190110362e295f47fbf",
+            "path": "rust/worklet/src/pcm.rs",
+            "to": "5a29702779917e8fbd77fb36e7a848f902f1137c5343578777dcc87621bc05db"
+          },
+          {
+            "from": "c52f1699a5a222d39ad8575d491e42154052dd198314fc30726b51fd1ed0ca29",
+            "path": "rust/worklet/src/render.rs",
+            "to": "5ec2aab27f010e5f0d28b37683fb92fdf8852acabb4ac11b835994145e467c71"
+          }
+        ],
+        "plain": {
+          "buildHash": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
+          "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+          "executableHash": "99e9e9c2f7cce90bf21e8041b3f5d4fc1fe9cd8f7fefad0c6c50d081362aafed",
+          "hashFormat": "tree-v1",
+          "helperHash": "8479d9527d43bb8575adc0823f62a75f34b2289d2573c1b3dd2b66555a3e6aaf",
+          "nativeBuildHash": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
+          "runtimeSampleFormat": "sample-v1",
+          "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a"
+        },
+        "stageSha256": "e5a943918ac8d32287eed52c136435ec2a14c8af517cb0c49ab711cbc876ab91"
+      },
+      "operator": "da26a0873556b8de612a6e14a5748d037f9b2938734cb7f87d22a35ef0407611",
+      "tree": "4fe9e23b17be8eeb47e587d6858ae2d9bfd5960af52c6e99ee530c3d689522cb"
+    },
+    "w5OnlyOrChanged": {
+      "assets/Discover-wx3nkllM.js": "e99560ac96c36878336fdc7a37fd5e445bd4f117cad1545970ffa82ef5fa4c55",
+      "assets/DiscoverChart-DvhnBZam.js": "4f399b895a726d8bb0a242f62873883c124a9358083c31675ca423a134396607",
+      "assets/Feed-CGmRRQLn.js": "6b0ed00c8b227a0c6048587a2aff16183003269a9f28ee562d9413be33b5a1fc",
+      "assets/FeedComments-CoErgeKU.js": "7869cde5ca18a2e93ca25d03f8f7bb74ee7eafb5bba0e6ef69f7fe538244b6ed",
+      "assets/OpenLink-C86ch-aQ.js": "2dd43c133010d2d07f665754dd4abae0a075ebc5eea6c0f1e0b26b756f47fb7d",
+      "assets/Profile-BNjqkKzh.js": "550b766724e01765260a73ebd9c88aa3e8614132e33cf5c9dfa6f491ec96f384",
+      "assets/Publish-4BL6eqEl.js": "6ef6414b91eb5dc8b9f5fc9f60c17c7ac5f91586d73fa51ffb65859b58d78949",
+      "assets/PublishProgress-CgFAyNQU.js": "ddf189b780981297d9d68153115b732c864cef3947bd071e751579142d882cf4",
+      "assets/Queue-tlceYjM9.js": "169e72409884c481bf9556f20cc19c56486576b1c9a6ed5174a1e3c6b2408ad3",
+      "assets/SignerPrompt-CW56fyWb.js": "5356bf0a36f477042650c698fea2ee0410a0d8db7119393910c8fd03e6ea89bd",
+      "assets/assets-Bmhv5ksH.js": "6930900f8fdfcf4798cfe066c5c5c9abaaae79d1d5ed116e80dd34a5dcae1b73",
+      "assets/assets-BrqK-lm8.js": "a29bbc0e45a626f3e2506a08660b8a901ef10caecc1c01204e6dd5d0b4e8fd28",
+      "assets/audio-clips-kZ3OseAF.js": "1334e48c2153efc6efe979c509499d3083ea361b44745b6c5cb089b592e5ace8",
+      "assets/audio-ui-DhaN-BBk.js": "f4db3c360f288d8a32595937c9edc53d00dc6d780539dc60c2485dd6f2f069fd",
+      "assets/audio-vWMSgJOR.js": "e0106b71bff52a4d26fe774afa2abfb7a10b1ad5bfd581f094ee09273dac35c2",
+      "assets/engine--yoIacHb.js": "daceed896cae9e347cd40dff8837182db2be7b7422071b086fbfb4d3bde6f99f",
+      "assets/engine_bg-DLfgSHV9.wasm": "2b13d82092302c06063f74b5314cf31d564c054a10ca1e416dff23d10be8f231",
+      "assets/feed-items-C-ArER2o.js": "8746e659c061dace94cdc8176e22e4bc3384d2f1d3044ef4e5e776bc06d93450",
+      "assets/history-store-CSnV31t7.js": "11b92cd5c4efd4b26b4a8a816a1de36b41d4f47121c7abfb5646f23bc57aa6d0",
+      "assets/index-BAOSdgNb.js": "8d319536281e06bf10cf884a58c7a0aef37a299b28e079efbba16695ef682e3c",
+      "assets/instance-CsE1sU4l.js": "9ec4421fd99ff7f110028e163cb4dde42ca5a102d0a61e4032471c14611cb719",
+      "assets/ledger-Cbgqe-S_.js": "f70b9f3e3d097820c5d197d17590ca60df98f59c214ff2ca749779e9771f36ac",
+      "assets/library-4Jt1oYG1.js": "235395d9b60bbf7c6dcdffe57603fac987993f0ceffac80847882320bfc89f68",
+      "assets/mix-files-DSMlvwLC.js": "84453668f467fdcc84fdacd964b022c6c93d9193ad42b835fbb5370af084ba99",
+      "assets/mix-files-q1AGc1nw.js": "ed27b020d96c2e227ec0ad51560a39ddeaf3b366a3b2bfa23e43fe05dd81d0ce",
+      "assets/modules-BCtCVebP.js": "cf034da1d18959a15b72e12c5938709eeb03291a8ad264ed6ba5c09a4b2c9934",
+      "assets/open-DHe8ciSd.js": "b4ce65aa76a16a3b3ef1fbba217d03bf4623b69d51fb84625c9778b8ae9392c4",
+      "assets/open-QQ9P2A-4.js": "558172952201c9d5298f3a8a3bf79967ce134dc2d988e1eb8e2d1690f653034b",
+      "assets/prepare-wasm-BZlO_bjE.js": "f78f0ea9ae93e29f89fdb722ac8193a3c291c564508f875d7f6fecaf4a7ee357",
+      "assets/presets-DqTyFVZS.js": "12a86df559a003653157283c96caa84dc85a821177a76708740f99883f94a0ec",
+      "assets/project-assets-BDNcP9XM.js": "5fa246762d9d8c60ecb266da87c36e47d97b417d6998a1a5ada66df9379aea75",
+      "assets/project-assets-CAGjWosX.js": "c61d972a64fc8a60d6d712f9d61bd6dc399faf52fc0e5609e4f04cd357a51380",
+      "assets/publication-target-DIiKEEVe.js": "77d49ff865048c806b000bf9371a6876106e672cccb9299123323614dba82ab0",
+      "assets/publication-target-pGVxuF9N.js": "46a66ff482ec75d6484db311b3af2d1015a2f0e7d7e6f09a534f97ac9acff54a",
+      "assets/queue-CGCczHLi.js": "aa17e24d6bc923de0b5325d84a2d94b584f446a76cd6218e0811030f86aec271",
+      "assets/release-assets-BJ3DumXD.js": "5978e9db9b48ec312cec1c15699f4ab7125631dd13e9156c30fc70f6774c0a1e",
+      "assets/release-plan-DylS0KIZ.js": "bde22ccb2c3912260f05f01c44743e5ff810eb9799d045e8466aea974435e62c",
+      "assets/render.worker-BbRvcFxc.js": "3ff8e71118d593c0584a70e62d949fa900f893e7a5101bab8a81788072bf453b",
+      "assets/roles-CidMv7Dx.js": "88272aecbc50ebfdc408ac0ff457d534ae51ac9ed9a9321da51aec5c146f1c12",
+      "assets/runtime-sink-worker-DAM0NyPn.js": "04101d6ab3a581ab166bc7633ca7ca0dbd8cab9ce1e7d895e12e567b23f7f830",
+      "assets/samples--5OXEXBr.js": "a32698bb3f9b0a9d7a851cd0230b01fa907862d2fd781bb8a6765e9629f28e94",
+      "assets/samples-BnJlJv90.js": "2340050d1dc1fe12b39d62497caf3c7418197bdcaf09d547e0c4f027d1579ca2",
+      "assets/scene3d-CgNR5EjT.js": "3332c0b7caf0aa9bee4173d8fd1b8db4cb28009cabc270e92da3dcd1ac4b4566",
+      "assets/secrets-FhmWwpNN.js": "4d2d37ab9f76c69f1ee96e57d1b6da044e278d3ab6d666f4b5a59bb7277afe47",
+      "assets/shared-Dj6AfJnX.js": "264be1247ba8621c1c0319c1367b5c9d1e784cc93040ef87826b66ac8bce7138",
+      "assets/signing-CEFTSoLM.js": "52763abc445a2d3093b417716592389ea6eaa758f3f5915d40458bfda22d1aa9",
+      "assets/sigport-DGwTIc0q.js": "088ee9c947af2e4b26293f5577878b470897317418db2dee29c3ddcf6a565430",
+      "assets/sink-worker-C0hV6dO8.js": "f107857c70cf38683b584592482065c53f5457fab709483b6d534d5e0b6460eb",
+      "assets/sink-worker-core-D_r47_vD.js": "a9235bdd68600d4ad7760c4b67b070958661c91370f22b261f2a67402890bf79",
+      "assets/sink-worker-core-b_nvfcQ4.js": "5315ba5b0eb47ab4fcfa4d22748b0c67df66d2eb37de1cbf538ff20a4721781d",
+      "assets/social-D5KIUX2Y.js": "087a84649c4b270830b8c2339a5e4c5e42e3b97701b515524cbdb7e760e7aefa",
+      "assets/social-client-ma2QcOZn.js": "0b48a0b6533e045bcc619a8434d1982d47c82ed4d77fc61af89267698e989231",
+      "assets/social-relay-C2r2mKSr.js": "5fe17eef988a26a484cc430ceb02e65f49a7342a5e9b87ad484c9bbb1dc6ea7e",
+      "assets/social.worker-B-tLIVdX.js": "aff71aa05cd639a48f38b3306fed8d0382735608a76d8d38c4a6216b839c5b29",
+      "assets/src-BTPYtRlH.js": "2c9f0a83a6a49324a5283c25d8e38cc8d83ebb0ccba0f878ee65990dcca456f4",
+      "assets/src-DPYkkm6W.js": "0dd7859b83148734ec0fb6212e3ed8e541ef366bb96d438725a74efe6d830e4d",
+      "assets/src-MnpMU4Cu.js": "8de9f1b4c402d7bd736b1ef2a3019f445875866ce35cf9cdf60ee488b889f614",
+      "assets/src-qbYqvpsD.js": "d353e55347103af5891227ff0996f81ec858e695e31705e7c62d61566b6a6ad9",
+      "assets/stretch.worker-BqUNcjdj.js": "ab13c16e693259786fcae0de603ece043f0101a968155f7a385f324c958369a7",
+      "assets/strict-pQAu5L2v.js": "8e665273a4e6a26ec4921445d22488772abfb09a18e432b7e6cbeebcaf0ff826",
+      "assets/tools-DHYjesu3.js": "e357cca22d37e811060e245af2f8ee73559f702f6128e77e301f4de12f5839c4",
+      "assets/trees-DxnGB_dU.js": "69f9086c36a8c264e588fcee006a2c57e87e2cf3a8af41d10274dd78d8b2152f",
+      "assets/wav-files-Bew_bz_p.js": "ae4e592c91c2736e3ea24197bc94befd2885867ded0e6eeeb5d1efd296260e7c",
+      "assets/wav-lcIer2yD.js": "60cf37ef49c33e6a4aefeb6f7c4671a68ad696b98c31b9c726c0b9a03d0a955b",
+      "assets/wav.worker-CWgYc51r.js": "ba298fd41726e9791eb982a6f7e6397f01967a781dfd4c87c7d06c346fe86b84",
+      "assets/wav.worker-be1Npght.js": "8de862711da0fc8306d0eed047d79589f77353f420593815feca6eaefe88838c",
+      "index.html": "e445b414b4e7b3622338107add60673d494e0344fcc598e88b0f08a681000110"
+    }
+  },
+  "policies": {
+    "guarded": 50,
+    "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+    "total": 50,
+    "w5": {
+      "bindings/verification.d.ts": "0456402a03a893ad7a9e8ed3370349e3e5f8836b741c18da69447b8f2063da5e",
+      "bindings/verification.js": "310aef7c5d6f60810ce6fd2abcd54468e81b0bdca90282e6cdc26b20afbf2132",
+      "bindings/verification_bg.wasm": "53387e5e068724b0abd63da33c04673b6f609b28b54244d1e5d8826d7d4484c2",
+      "bindings/verification_bg.wasm.d.ts": "619bffdf7d9578b16223d008c7ffefdc413be6173757eb18c93bb1a16af21862",
+      "compiled-policies.ts": "4ea408358f28a0fecd3c3fb8ac19e22bd31a56b6c5244fe68d474b977815fdc5",
+      "device-policies.ts": "2a8e2d39124a4019636db88c5d1af4bcb2c4a3df33df858f2f1b76ca7d08932a",
+      "verification.d.ts": "f47f406ac09b9a9041ddec97de8522706a0c37f1ced7bfbe3a0f3397d1c49392",
+      "verification.js": "2b937f5cb623d3f6aad3f08b32d84545e4119b9544ec0987764f434201f0eebb"
+    },
+    "worker": {
+      "applicationPin": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+      "digest": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+      "documentPin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0"
+    }
+  },
+  "qa": {
+    "groups": {
+      "wbuild": {
+        "commands": [
+          "pnpm install --frozen-lockfile",
+          "pnpm desktop:build",
+          "node apps/desktop/archive.mjs",
+          "pnpm --filter @wubl/web build",
+          "node scripts/build-site.mjs",
+          "pnpm check:site"
+        ],
+        "passed": 6,
+        "receipt": "abd266bc5f4d37958a434fd3874cd5bb749204127bfffcff1b98f71fd8834f80",
+        "source": "fe0d4c6a8c50d86a45b439d6e289b1713f4a3cb5a3318205eaa0bbae700e93a1"
+      },
+      "wbuildcov": {
+        "passed": 2,
+        "receipt": "abd266bc5f4d37958a434fd3874cd5bb749204127bfffcff1b98f71fd8834f80",
+        "source": "fe0d4c6a8c50d86a45b439d6e289b1713f4a3cb5a3318205eaa0bbae700e93a1"
+      },
+      "wdesk": {
+        "commands": [
+          "node apps/desktop/test/smoke.mjs --web",
+          "node apps/desktop/test/smoke.mjs --test-clock --unpacked",
+          "node apps/desktop/test/devices.mjs --unpacked",
+          "node apps/desktop/test/flow-smoke.mjs --unpacked",
+          "node apps/desktop/test/flow-history.mjs --unpacked",
+          "node apps/desktop/test/verification-smoke.mjs --unpacked",
+          "node apps/desktop/test/relay-smoke.mjs --unpacked",
+          "node apps/desktop/archive.mjs --manifest --unpacked",
+          "node tests/bench/sweep/native-mixer.mjs --check",
+          "pnpm test:rust",
+          "TARGET=desktop node tests/e2e/headroom.mjs --unpacked"
+        ],
+        "passed": 11,
+        "receipt": "abd266bc5f4d37958a434fd3874cd5bb749204127bfffcff1b98f71fd8834f80",
+        "source": "fe0d4c6a8c50d86a45b439d6e289b1713f4a3cb5a3318205eaa0bbae700e93a1"
+      },
+      "wdeskcov": {
+        "passed": 1,
+        "receipt": "abd266bc5f4d37958a434fd3874cd5bb749204127bfffcff1b98f71fd8834f80",
+        "source": "fe0d4c6a8c50d86a45b439d6e289b1713f4a3cb5a3318205eaa0bbae700e93a1"
+      },
+      "wstatic": {
+        "passed": 9,
+        "receipt": "abd266bc5f4d37958a434fd3874cd5bb749204127bfffcff1b98f71fd8834f80",
+        "source": "fe0d4c6a8c50d86a45b439d6e289b1713f4a3cb5a3318205eaa0bbae700e93a1"
+      }
+    },
+    "passed": 29
+  },
+  "registration": {
+    "checksumFile": "af828191f424d1c2329b9d02d5502c617182aaef10e68025a095d200e8c1199d",
+    "commit": "bff0053317fec9188dda203a24dc0933cf40e0f0",
+    "controlsUnchanged": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "freeze.json": "fd4802f1d2089162500366345cf5f333f4586cda6a63ec9addb961fc18551b7c",
+    "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+    "order.json": "bf548b9cd40b0cfcd3e901baa8fd5025bd701c1f1e0f1778705275cd831e7fdb",
+    "plan": "eab9b2dcdca50bdf404fbdf54f0d243f074a8ac9ccbd88cc88bb98fa80a708e5",
+    "playback-requalification.json": "4bf4e6c3688782ff3dbcbe8d75497026b0eb232837072f8735c86106887cd28d",
+    "preflight-w4.json": "6ae47f18adb1122ccf5bd00e3a65808c84779593f0d7ab4a754af3dbf3f73a82",
+    "product": [
+      "apps/studio/src/audio-work.ts",
+      "apps/studio/src/audio/expired-events.ts",
+      "apps/studio/src/audio/module-router.ts",
+      "apps/studio/src/audio/restore-channel.ts",
+      "apps/studio/src/audio/sessions.ts",
+      "apps/studio/src/audio/sidechain-order.ts",
+      "apps/studio/src/audio/studio.ts",
+      "packages/engine/src/sidechain.ts",
+      "packages/host/src/device-handle.ts",
+      "packages/host/src/index.ts",
+      "packages/host/src/sink-chain-request.ts",
+      "packages/host/src/sink-reconnect.ts",
+      "packages/protocol/src/audio-flow-host.ts",
+      "rust/planner/src/clock.rs",
+      "rust/planner/src/notes.rs",
+      "rust/planner/src/score.rs",
+      "rust/planner/src/window.rs"
+    ],
+    "sequence": "e35ab32f4e02a53e770b0e5a49dd3a462255a7b738197e801206e49f3b43817d",
+    "totalMinutes": 600
+  },
+  "release": {
+    "groups": {
+      "devices": {
+        "files": 2,
+        "tree": "30475b6eeafec378f1f2e5fec07affbad3ac79c27c9d603abf509f1f1067c3a0"
+      },
+      "historyData": {
+        "files": 159,
+        "tree": "00d04e9e8af1b79df19dbf9dfad30ae07bcee371b552f8800d1859983081375e"
+      },
+      "nonEngineWasm": {
+        "files": 3,
+        "tree": "79b29a111658873701e4335579e4285ccb9c2e99c1b55fc614c74a624f39b48b"
+      },
+      "notices": {
+        "files": 2,
+        "tree": "cfaf524dcbe58a2444209690f47b45411eba22445b4a34bf23cc877997e8e121"
+      }
+    },
+    "same": {
+      "files": 261,
+      "tree": "9175058f322ec13d63c8ca6aa188a0b6a06496f05f049a4420f5bb04e24eab7c"
+    },
+    "w4": {
+      "bytes": 29264042,
+      "files": 328,
+      "inventory": "6c876492c1a234087030c89d6327a61c057696b3826b5a5df5a41ccc3b545fd3",
+      "operator": "4a89df656735de5fe80b62839fb62b3ddc3f770983c28f719d6894c470e302a1",
+      "tree": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a"
+    },
+    "w4OnlyOrChanged": {
+      "assets/Discover-DJqgiiiq.js": "cd09bc867230f608b07512a0350f8686409f2b6130d85c72958da28c6f27d3ce",
+      "assets/DiscoverChart-Cg3Z26-W.js": "a8122f5240d2502d131ab43cf74995a0fe65e9a042bfbf9c3ce8973f6546f567",
+      "assets/Feed-BE4Njezv.js": "4835025414c54520b1c3808d65ea4478da2aea83ae4052d37a5099f09bb96d0d",
+      "assets/FeedComments-KSEhHGGF.js": "4acad6988180e794c22e4b20e394c6d95d46047d37783404112ef1d52f81c6f6",
+      "assets/OpenLink--9xoByRT.js": "36318de9ee0cfc2d2d407cca2381a5ae4fb0b3ae97b4cf1f35f713cee501f8fe",
+      "assets/Profile-eSzna6Eh.js": "d5981d53e8fd6403464a4199701d4ec291c7b4b8ba0f06cc3a4df30c72c078a0",
+      "assets/Publish-C_tg0AEv.js": "ededfdb312e39f6894202c6491bb922ad3ada828459464fc288e2c14b8c92e61",
+      "assets/PublishProgress-CAZpsZuy.js": "30435165eb40d4262e9350de3ad52ce8f6f82864c37c51bf78aa3857d59bac6d",
+      "assets/Queue-CNaLdOWY.js": "0aea3c5aac9981eaa85f17eaa46123c6f0319979c04d7d4750af62b63938718c",
+      "assets/SignerPrompt-Cdee1EOB.js": "63c6929d319d05cfd39c4a93f23831aa194a4c67acc52bbcf12246b80474a0ab",
+      "assets/assets-BWLXdH64.js": "2b77c355c371c1abbdc48f06ed3cc1694e7e26961948b0cf4a2169608d789c99",
+      "assets/assets-CT1t_Mwz.js": "b65bf4683e4e424ac538c1ec3e233ee44f98c4269c0d13d1dbc235b4da0f090c",
+      "assets/audio-4alsNnNL.js": "f87418dbb0d3efd86d2a63cb582d46ae911328602481e82cd6571d17ac470e6d",
+      "assets/audio-clips-CUdFfpsL.js": "ccf6ef7e941f85736c1cd6ff7a19f3af57d93d56519d3f01996a6ef4b0940c28",
+      "assets/audio-ui-BpdPCKQg.js": "6439d7ebb56c8da072248062c3ed9b82646db6b57eca75b6cdb121619b92b366",
+      "assets/engine-CqeODetZ.js": "6693827a3f03d1696a956f05cdb60e881a4207c973a545fd2e3caf999763474d",
+      "assets/engine_bg-CJut60Ta.wasm": "b6848aa82b2e7a2d4b927dee3b618abafa7560d58ccb8437fa3e6f4bb3dc3c47",
+      "assets/feed-items-gNgTAiJf.js": "3be3c61006126eac784975df82bd0c112acc5a943a2ae1859e2e264e299fc2b8",
+      "assets/history-store-BtMRL_pC.js": "974f5d27a90059926ffb88646cd0870d4b7d1e0e6b0c6aa0fad6885045ed0d81",
+      "assets/index-DBZl3z7Z.js": "90704986392c448c531c2bf46caa1dda4cca2cfa733e7af6b016904c6692cbf6",
+      "assets/instance-BvHcSiq5.js": "9af95fc768bca87fba9918aee96879faa138bd7c7be94030a5fe026404da64ca",
+      "assets/ledger-Du41FCP0.js": "80a52daa1ab12ff5d9be4413dfc60f0cea7fd44cb38dfd11bac8ffe4457e2603",
+      "assets/library-BR2crPwR.js": "b663550b6716bf3b8cdd85a295c31045d783cce3589d9bb603f56229d53b4d18",
+      "assets/mix-files-BOCFmGWO.js": "8358a127bf1aabe6223aa2b6198cb4f191ab55f81e9ea353f137d0017af6094b",
+      "assets/mix-files-D2V5jRmt.js": "30b0a76c9a63147705a5c2b9a596064a44c8fed9826c67f4a232229eb81183ce",
+      "assets/modules-akV3qA9M.js": "dcccbb750e553b4d6b70d4e27bb2647e6d7030852eed08436114656553456af6",
+      "assets/open-CGm2CWuR.js": "c71170012ea8560270c2d1a0dc92766010d3a9e764e7f9f4eb2be65b7fa4f0dd",
+      "assets/open-DZtmxn8n.js": "74aca97dabf8e50de1c77227d8fbcea9811e785a2326c43345cf92e0c1bfe209",
+      "assets/prepare-wasm-Bi9dNuHZ.js": "4f17aafd001f0ca400d0206a2de1ab3a9b5820c05bcd669234a6f01d61bdf6ab",
+      "assets/presets-CytZoDnV.js": "b7b0dc798ab6a0b189f346f6984d1d48dcdc60b8ad2166bf35b0d94c2a211d74",
+      "assets/project-assets-De15h_CI.js": "350e87b3338654d2e1f97952d0456ed307f340e4020a853c67ba96037dd00e72",
+      "assets/project-assets-paHp6YL-.js": "55405227b650864760dcce27ffbc155b8670db1261e6a9256681dc8fc5c3790d",
+      "assets/publication-target-CeAp3szG.js": "a56326c3135cf3fdf1b3df5b0e30b6899a2148c7af68511e24eff9b03c282794",
+      "assets/publication-target-X-uqH5w-.js": "423b327accaea56e08ebd9b32fa7b1e8632796679b0e3ee1ac39500763d62265",
+      "assets/queue-BWaIZnUg.js": "6c49b440ea5884bc76dd52c272c4a40adabc7b4d715cb7133091fcde4d782f29",
+      "assets/release-assets-DbWFYdYs.js": "6008468c07bf59d802d96aa92aee9854cf070078e116623124a71a7c789ef874",
+      "assets/release-plan-Cutc7b-b.js": "afc2179e26d5701d6b2b513721a654c321d02053e9fb435775b4fd643b242cfb",
+      "assets/render.worker-DouLFIVB.js": "2abf66c51a5e316baa332764fe2a19a075daa833758f3b0e403d36d00ff7f5df",
+      "assets/roles-DFX1sTbk.js": "c04080b4bb331342c7a3593c97d83238ca99844ea669bc73423c6c0e7fce5c42",
+      "assets/runtime-sink-worker-s_JO2XJa.js": "a8104824e27b2b351180c47a312411ceaa764aaa16831e5c7f1b03aa34b6f9f8",
+      "assets/samples-DhnjOtAa.js": "68f165fc1abdf81cbc1454a14ee04aa9c224acfa6602e95b97c256ed5c7b0150",
+      "assets/samples-DuB9ar8x.js": "f69086b333bd9010f89c1bc74b1f64a218606ba80dfecd8edc8419956d01b33f",
+      "assets/scene3d-DcxEZg2O.js": "069287d6453b749bdf39aa8c23de340448132687390baf7c48e4fda9422053fb",
+      "assets/secrets-BkJkUxzi.js": "9c425ea53d9160e531fccff66ee205917d161b83db1f2d6d8105259f2ad25414",
+      "assets/shared-lybPccEQ.js": "177e255ececf3b1a797f8af8e445526ef83699015749c321799abdce56689cb3",
+      "assets/signing-Bb99x2je.js": "7b51f58b5172a95a9e340b7de4837ca2bb14a62671680dc1f9211b25d6915e7d",
+      "assets/sigport-B0obNSY0.js": "7fdb2e7d5737aab0f4472f095979684356b79aeb9b0ebd621d46b92d03ee7c70",
+      "assets/sink-worker-DDzfnis6.js": "0e17b785df31aab665f920a6f44076aa85cdb6bd02412ccfe82ae87bea08d458",
+      "assets/sink-worker-core-BAZ6KZ7P.js": "9c744f998809a3bff22388df334fb905c2b33aade120e434b3c0f1c9cbba5816",
+      "assets/sink-worker-core-BsX5pd9j.js": "bcdd93dbfbb44b269888106a9aa3644ebdf7aba2b07a3dd20a3ef3855338a331",
+      "assets/social-client-Uv1Vo6Ev.js": "37ba1a5ec80e5212c9601c83347dd54a336db84ed3b5e6c06632f63ed84a39ae",
+      "assets/social-jvmv8qmT.js": "c7822aa8cf0b0b4a83fe2a4047d08925c94e4b32a3c8accc9358906346723af0",
+      "assets/social-relay-k97jLnKM.js": "0a1f59014eb33c0f4c91cc42f90a5466221bf65b2b5b5aba110fb9f84d4b0535",
+      "assets/social.worker-Caiydxly.js": "89c25349c2952309a4c8565f2ca5f316fa2f35dc2f0d252fc5ee47a220b1653d",
+      "assets/src-DKQDO6tL.js": "851897d696a497dc7adb6bb85a62f67fed5b8fd54d2e0fb3373af22f92578d5a",
+      "assets/src-DwswqjoI.js": "75f6316f5673233bcd5e2ab7510f90538a39e2b43666b362e9c460a1082b2203",
+      "assets/src-y-f7cBfC.js": "b1e74600ca00b28fc96ac9d6cd8ef3d42afa7e45f0272b43e4986da606e6b8d9",
+      "assets/src-zEEhLwAm.js": "dd0780687378313efcf4cb73d2089e606d026abf803d46640d59db8aac981c25",
+      "assets/stretch.worker-BbG9H9i4.js": "9a44e96bb49991d8750686fded4ec25c7e8e8ea24305ba8aa09f2709c4f8658f",
+      "assets/strict-C5iI6jhj.js": "02d3a948a46928b3ad26743fc01d4a2cd76a3c55ce46670c0779befe0dd3bcb5",
+      "assets/tools-4Ht3U5kU.js": "d48199f1eef9913335a8b1482b1474fbe618fad7a3542ec78684235f8c74e15b",
+      "assets/trees-8dbUtI12.js": "477bd34f7f7934e23471d77d9fa2984e055e6cbe13511a94bb213a84e9e8df57",
+      "assets/wav-files-BhVR0dzn.js": "1ec981b0d3618a594649d7c62874444e7b846b01b6be4cd66ccfb7a03b40f687",
+      "assets/wav-nRE0HBMv.js": "d527948f2a58abf55aa10b5c9aa717d6128b259fa61fcf0e99cc620406ae64eb",
+      "assets/wav.worker-BYa9I9im.js": "b5c116608196510292a0b565f4ad6b45a1db186204bb1e2bd0eb9c51201a0b83",
+      "assets/wav.worker-DHf8vnPY.js": "ec0677c05afe9a1d8284e41931f0853d11f01457482c9760fd860db8f1f42e15",
+      "index.html": "8ba2220d8bdb1d38d59037522186c82c33f2be5980d02536e8b61b00c7669db4"
+    },
+    "w5": {
+      "bytes": 29260742,
+      "files": 328,
+      "inventory": "afb7766d4a2ab6d0ffe3fbc3213b6113e5577bcac0140a42807e43acdd82d2ca",
+      "operator": "9150222cb0e05b485c5988a7122001c08ef60065d4ace13e07cad25b238c9327",
+      "tree": "c38f11bde4bdc38fe46981a30488c7d3d0f93403d1cbdc3c73e52e58b082be62"
+    },
+    "w5OnlyOrChanged": {
+      "assets/Discover-hJCMZsVQ.js": "4a985384789549f4b892f66e6bcdb2b23c0ea9662197613f899a676c0cd2a7a9",
+      "assets/DiscoverChart-DG8Ydy1q.js": "6637b4970f996fb6f3c8b692e092ec1c36c0984047a1606c7079a98a0613d240",
+      "assets/Feed-BTGtGNNq.js": "6909eb545b9d04621a940ec9378741d86016a5aa1c84b5823182e750ef06d670",
+      "assets/FeedComments-C7KLMKIP.js": "60a9cf1f24514b53e70a7b18dbaf404ef18dd6e990f171e13b2adae84a3a46e2",
+      "assets/OpenLink-B8rLpEJE.js": "9300efcac6f3f295a56db2bcf238dbda484d7fdcdfdbb5d7e6d5ff03a44e6d60",
+      "assets/Profile-BUI6OQFa.js": "8d1855728574e5ae472af9db84ecace7d8737fe56d4b9ca3db6e0d9d110b4a6c",
+      "assets/Publish-DlGOstUf.js": "2286445c3f940939d692f7c3ca601a3d82979365f6e479f40f8c3ca3ed235311",
+      "assets/PublishProgress-BDwbvglf.js": "0e8b11f6ecfa48587171ea6b24748543eb2d003152f225a5d7a1c5fe66877025",
+      "assets/Queue-DiWfEECi.js": "d5c10ebff569fdb89d0baaaa466402c3a9b8aac21b81457003687cc98bf1b668",
+      "assets/SignerPrompt-Dj_Ki3PZ.js": "7c3e7972d2db188de180565715744c558a03a605d53afe17d5b7acbde82a4c98",
+      "assets/assets-BJaZuwGY.js": "b2881f3d7e3c499e41eadf5af0e127163fd5e68c3874375e3a87983a2ae3715d",
+      "assets/assets-DnBbJUdr.js": "28f9daf994a734c901337fd1c942041d2c07dc11f021bb8ba226a82299df4672",
+      "assets/audio-clips-BswTh-e0.js": "391403e0c68db34a3f6901681faf7f79661fa907ad1f8cc831d8aaa9393d862e",
+      "assets/audio-ui-5-zwyBB2.js": "8c8778aa475f17dc5288726aeccb370a9374f3c896298821be5e6aefc8208f9c",
+      "assets/audio-vWMSgJOR.js": "e0106b71bff52a4d26fe774afa2abfb7a10b1ad5bfd581f094ee09273dac35c2",
+      "assets/engine-BMyPMzwt.js": "44f25a7d098ae11efb158e09664b377ba7a68ded7573d83e02d4374f615a22eb",
+      "assets/engine_bg-DLfgSHV9.wasm": "2b13d82092302c06063f74b5314cf31d564c054a10ca1e416dff23d10be8f231",
+      "assets/feed-items-DqFIFtZB.js": "83159526031ea2223316be9a81448848d6c1e647d6d365b6f619a071fbcc7e2f",
+      "assets/history-store-NZIigo97.js": "88db9352772e07599d0b8ea5e9a204db5950b76162e95e739a1fef7f2ae8303e",
+      "assets/index-D9lSzUA7.js": "f283f527174cc5e564a69a99c98db6c2135b71b76bfdc7b777685b2085b8c9cb",
+      "assets/instance-Bp98KaDH.js": "9029f5c97f973339218331a778030d508c2365655f63c243228527c1a310d452",
+      "assets/ledger-DTZidwNg.js": "e257ea9eb76555cc712e93e474381b58458b4acb7ea6019feaec27f6afabcfee",
+      "assets/library-B7Nqk2wm.js": "8f70a4ca37c1b3008d3973e5e6ce6d7443cc7bafe40dafe2630e350da3c4ff22",
+      "assets/mix-files-D1RAIGSF.js": "9d4eb2420e0d1e9d2429e203b62d57dde3768a1e1198e5f776f51530656b2701",
+      "assets/mix-files-DQu3547S.js": "629e130152f187761fb1a594d687e5d938c9061062bb600075150e0705c404d3",
+      "assets/modules-BHKo5UUy.js": "2bd17584ebc8e76498857677172fe854c4fe676093cb3dbf1f353f22b3aab10d",
+      "assets/open-CUGB7LjX.js": "8ddcf83343f5f00dccdc1689b89a60383d474506e80b1d8d2bc09776d0c55b4a",
+      "assets/open-DRl-0lHZ.js": "fa4991510945e5851de51056ed6f98e08c049c02915930144e632093e111a745",
+      "assets/prepare-wasm-DWkeoudF.js": "4c926ac59f75c1276dedd3850ec06aecb5db9d649c2cfa3763f3af73e969ed57",
+      "assets/presets-CunfQBM7.js": "39c6e34d5f21ba25e24c7bbf4c112356d399c1e018c854525493058459aedf32",
+      "assets/project-assets-DToLVFb_.js": "3db77a6b7abdd6a396bcba400fa4d9a1bf82819ddcbe8aff8ec263c0647366e1",
+      "assets/project-assets-M2LS30UV.js": "24936825c74a07618227c3aad9c3b788805913bc67297ddc5a8ffd148603df71",
+      "assets/publication-target-BEy6b2KM.js": "e0e01b889195f097e149bf660f6ca54edb92d84e13cc9c1f705f4fe2aef8a9ba",
+      "assets/publication-target-DbX8fhdQ.js": "cdd79c9ea0576163686a0c7e2c2b141ec90dad886afb3ad41b9e044ba42d8487",
+      "assets/queue-Dkp_Sm-1.js": "d645413e6759576cc486866f5cbfdba8b4c27b4fcf14cce3c88eb85e23e84134",
+      "assets/release-assets-DXBGWi8p.js": "3c8f6977eb44d1b018e64c6bdb3995f59ca8067013331dae919fa4bb7f66a3ab",
+      "assets/release-plan-8oulX9CN.js": "06dbc7d19dea17906f9fa33aee02f893ed68058c93a9b7a64235833852648c6f",
+      "assets/render.worker-BbRvcFxc.js": "3ff8e71118d593c0584a70e62d949fa900f893e7a5101bab8a81788072bf453b",
+      "assets/roles-CQixHkwt.js": "8906a416dad05bc23c56d4d1ecac599ccc082b8513418d9d05a14fc8d7e3213a",
+      "assets/runtime-sink-worker-BZSbnITU.js": "b987eb3d6e84044e57f5d07c597b25ec1bafff7fec2ecd99eef7306518606498",
+      "assets/samples-BnJlJv90.js": "2340050d1dc1fe12b39d62497caf3c7418197bdcaf09d547e0c4f027d1579ca2",
+      "assets/samples-BsVsZu0B.js": "395d2f97bb387f52bb7f9f09adbc69910890239b31fdb0472a85a8af1b03b621",
+      "assets/scene3d-Cw4YbE3g.js": "412ad70b8f1b29a915405ee36a1b432fafa0c05418740917998aed170d04905e",
+      "assets/secrets-DCSOR4Zp.js": "ce26702608adb222f634c2d19dc770f25e39758a411be630499773b03dac5e89",
+      "assets/shared-Ccpfpkd2.js": "97257f0d288ea7874d32a165ac4282fab3f3d5d4e0b8120fe7e5eceb915a7ab5",
+      "assets/signing-B09nKF0y.js": "5a82d8a450f3c42a738d9789841effc501f11bedc29160a7bb48aa2c8b4a576b",
+      "assets/sigport-CazWsN6t.js": "9b7e9c5f6a2cdb3f8b04f13f3f8085a5b9c831c73f55976dc95a159041b57fdf",
+      "assets/sink-worker-C0hV6dO8.js": "f107857c70cf38683b584592482065c53f5457fab709483b6d534d5e0b6460eb",
+      "assets/sink-worker-core-D_r47_vD.js": "a9235bdd68600d4ad7760c4b67b070958661c91370f22b261f2a67402890bf79",
+      "assets/sink-worker-core-b_nvfcQ4.js": "5315ba5b0eb47ab4fcfa4d22748b0c67df66d2eb37de1cbf538ff20a4721781d",
+      "assets/social-Dg_o2mV6.js": "15492ebc2d448632a30b49aec608f0880c7759599099884b84f85c36f161842c",
+      "assets/social-client-SY4zp7tW.js": "5dfba0989070dea542211a2559764f9cce58f48b85ebb65a19b2d7c06fce8c3e",
+      "assets/social-relay-RgaQ3fo_.js": "1a1657cda448394a9e6a42411758ecb80a294493c1e5dfa9de5eda10802ec672",
+      "assets/social.worker-B-tLIVdX.js": "aff71aa05cd639a48f38b3306fed8d0382735608a76d8d38c4a6216b839c5b29",
+      "assets/src-BnSK0OJb.js": "e8ac3d08cc3929ff598a6e04dfa29da7fee36163b2636aaf6acedc840cf77dfb",
+      "assets/src-Br1CJGid.js": "88c94e102ce05f619f1d7b21b90f4b8e97b66fd96454d0b9fb7b2200df1974db",
+      "assets/src-Dzaa0Keu.js": "5bcade2e29d63bc18a79f640240714891d9a130749b57debb44001395b44cc18",
+      "assets/src-MnpMU4Cu.js": "8de9f1b4c402d7bd736b1ef2a3019f445875866ce35cf9cdf60ee488b889f614",
+      "assets/stretch.worker-BqUNcjdj.js": "ab13c16e693259786fcae0de603ece043f0101a968155f7a385f324c958369a7",
+      "assets/strict-pflhRHRM.js": "a0c950bbbbb8b8f7d3306f4f4f6394ace014497c784fd294432e8cd10152b284",
+      "assets/tools-Cuq3tlEJ.js": "7da36a2325fd7d4b9263131863d770a5fb4033c0b2bdd6d12247e9d167d03a7a",
+      "assets/trees-Bkwgaqkx.js": "bc8207d8939ab938f068624fe89a04314a44a0771eb378acd4b1b4b2b8176888",
+      "assets/wav-files-BMH8Ch3G.js": "97411817c42dd393b0597ac0d2f8f4a7be695d22801c51f664d72102bdd5ed24",
+      "assets/wav-lcIer2yD.js": "60cf37ef49c33e6a4aefeb6f7c4671a68ad696b98c31b9c726c0b9a03d0a955b",
+      "assets/wav.worker-CWgYc51r.js": "ba298fd41726e9791eb982a6f7e6397f01967a781dfd4c87c7d06c346fe86b84",
+      "assets/wav.worker-be1Npght.js": "8de862711da0fc8306d0eed047d79589f77353f420593815feca6eaefe88838c",
+      "index.html": "50a290c129d6fc85f47a36373b6c15a84ba2d6d356587a6f1cb5f5669bc2746c"
+    }
+  },
+  "smoke": {
+    "frames": [
+      5120,
+      5120,
+      4608,
+      4608,
+      4608
+    ],
+    "historicalPins": [
+      [
+        {
+          "hash": "5532740875f4ba3c9b694765f89410d5e38380d4bda02eeeae084fb14a555238",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "7cfc4c73b434cf1866a7fb59fa4f616426e7c03b8ceae1441bbfec06b7acf454",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "4fb7b904e9971cc23d8e03de9edc70e118a60509d2a3508654c64d2716ea24ce",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "118addba7cfe80d9860567b73652659cc24775cff1da99ca0722e14650af50be",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "f1771111c3ca29e1bd1b9c4d542723b5aeee2cbd884488b20b674589647c5e1e",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "4fb7b904e9971cc23d8e03de9edc70e118a60509d2a3508654c64d2716ea24ce",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "d8120d56a19080278d98d90523d175aefa792caeec541d6dde77e0f228aa1d3f",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "6a2fbe25a4f9425ad5f8881aad39ad2d1f482f3d776ebb3c0a5451fb67dd2a58",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "0e4a892b06d3771f46c71eb1137843e0cc8f3d25aff95b0096148b512ad6c3af",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "f47f3f2073c54bafffb9d48ed009418d41e5e2ef05ffa3506bf1bca5c8d71b0f",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "5532740875f4ba3c9b694765f89410d5e38380d4bda02eeeae084fb14a555238",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "3f5803af05b309fbf3f188d3a1f8300107b0bb547297c621f730835ed6049747",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ],
+      [
+        {
+          "hash": "8a2b231c58701b1ef81cb995e887b541878365754e0dbaf99e7121401d4e5bbe",
+          "projection": "wasm",
+          "protocol": "flow"
+        },
+        {
+          "hash": "2627c1944de47336df82be070a2954330b8ecb941ac4220d09013c05f9c2c456",
+          "projection": "iframe",
+          "protocol": "flow"
+        },
+        {
+          "hash": "d030c5c6ac1702f0030e02612dcf1846651901340e9a63289f7f31e7b4b54958",
+          "projection": "iframe",
+          "protocol": "flow"
+        }
+      ]
+    ],
+    "historicalReopen": {
+      "blocks": [
+        8,
+        8,
+        8
+      ],
+      "callbacks": 40,
+      "error": "",
+      "frames": 4608,
+      "master": 0.6258774995803833,
+      "playing": true,
+      "xruns": 0
+    },
+    "historicalReports": 7,
+    "historicalTrials": [
+      {
+        "hash": "8ac83340255ab5f0795745f8c4ee6882d72fe677e847a89a15dfcc26e862a940",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "b8bdf82d50be9ec29488aa8726d407c246f3c815c9a0dbe7ce28a4cdaa971821",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "f6f25ad6c048b430e5adc72e599b6a540e487311cff72775772feaaf29f85844",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "e651792075277eac1aec7aca13f1b2a4a3d9546a93f23c408da6d48daa5f4219",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "19be96dec75521d50aba0c179e5f4ad80763d2ace28d017ca5278ad02183f630",
+        "projection": "iframe",
+        "protocol": "flow"
+      }
+    ],
+    "mixedSignal": {
+      "left_drop_db": 18,
+      "rate": 48000,
+      "right_rise_db": 18,
+      "starts_ms": [
+        50,
+        550,
+        1050,
+        1550
+      ]
+    },
+    "pcm": {
+      "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+      "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+      "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+      "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+    },
+    "reopenedMixedCapture": {
+      "advanced": [
+        282,
+        282,
+        282,
+        282
+      ],
+      "callbacks": 1136,
+      "missingFrames": 0,
+      "playing": true,
+      "signal": {
+        "left_drop_db": 18,
+        "rate": 48000,
+        "right_rise_db": 18,
+        "starts_ms": [
+          50,
+          550,
+          1050,
+          1550
+        ]
+      }
+    },
+    "reopenedMixedPins": [
+      {
+        "hash": "b87c10ec4c927ea140633410289bda86b37993c2fe83ef469c2152cbbf0b7749",
+        "kind": "acid",
+        "projection": "wasm",
+        "protocol": "flow"
+      },
+      {
+        "hash": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+        "kind": "fx-saturate",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+        "kind": "acid",
+        "projection": "iframe",
+        "protocol": "flow"
+      },
+      {
+        "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359",
+        "kind": "fx-saturate",
+        "projection": "wasm",
+        "protocol": "flow"
+      }
+    ],
+    "reports": {
+      "flow-history.json": "2e9b82c03d0024cb63d212e4df0f984ac3cd4057f3fd8c3510ef1a9de43c0e51",
+      "flow.json": "dcbf278ab1146b42d7490a8077990d19e73ee173b37e0eee60bfeb07f469889f"
+    },
+    "routeReports": [
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            9,
+            10,
+            10
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 5120,
+          "master": 0.632888913154602,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "iframe",
+          "iframe"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            9,
+            9,
+            9
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 5120,
+          "master": 0.6333343982696533,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "iframe",
+          "wasm"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            8,
+            9,
+            9
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 4608,
+          "master": 0.632888913154602,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "wasm",
+          "wasm"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      },
+      {
+        "callbacks": 40,
+        "observed": {
+          "blocks": [
+            8,
+            8,
+            8
+          ],
+          "callbacks": 40,
+          "error": "",
+          "frames": 4608,
+          "master": 0.6333343982696533,
+          "playing": true,
+          "xruns": 0
+        },
+        "pcm": {
+          "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+          "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+          "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+          "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+        },
+        "route": [
+          "wasm",
+          "iframe"
+        ],
+        "timing": {
+          "firstFrame": 600,
+          "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+        }
+      }
+    ],
+    "routes": [
+      [
+        "iframe",
+        "iframe"
+      ],
+      [
+        "iframe",
+        "wasm"
+      ],
+      [
+        "wasm",
+        "iframe"
+      ],
+      [
+        "wasm",
+        "wasm"
+      ]
+    ]
+  },
+  "w4": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+  "w4Report": "00ad0954ad57618df99bfd250caf1b8b9ea938cdd706e9cb4071752001039639",
+  "w5": "a92266a67897c5e8c4ae0b725bccaca58111c05a"
+}

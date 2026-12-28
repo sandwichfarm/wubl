@@ -45,9 +45,9 @@ If a module's audio isn't ready by the time it has to play, that moment plays la
 
 ## Why a crashed module can't stop the song
 
-Every module runs on its own, apart from the studio. The clock never waits for a module. If one crashes or goes silent, the studio marks it **Stopped**, mutes its track and keeps playing everything else. **RELOAD** starts it again.
+The mixer keeps its own clock. A late module can miss its chance to play a block. If the module crashes or stops answering, the studio closes it and marks it **Stopped**. A stopped instrument falls silent. The studio skips a stopped effect. **RELOAD** starts the module again.
 
-There is one limit today. A module that hangs, rather than crashing, can hold up the other modules for a moment, until the studio notices and stops it, after about a second and a half.
+A module that draws its own screen can slow down the studio and other modules if it hangs. During ordinary playback the studio allows about a second and a half for an outstanding reply. It allows more time while modules load.
 
 ## The loop wraps on the exact tick
 

@@ -1,0 +1,60 @@
+{
+  "format": "operator-journal-pid-removal-v1",
+  "implementation": {
+    "archive.mjs": "e90ce3f4334d9b35119708fddc73642eb19c2b5b07433a937bb2b35e9db14e7e",
+    "scrub.mjs": "e56bcb3748b2406ee7632bc4e9386811f5b4294827962eb0a23fe6c779a90348"
+  },
+  "operation": "Delete only attempts[*].pid from settled journals",
+  "source": {
+    "format": "gzip-parts-v2",
+    "indexSha256": "d933c7308f90eb11cc7c667440ae74fdddf72b9e654e31302dd0e2091312a1e4",
+    "indexBytes": 293,
+    "innerIndexSha256": "8d74fcab83c02b8a8df52bd047abbd6c52979bda5513e946166fed8793d39e84",
+    "innerIndexBytes": 1055378,
+    "indexPartBytes": 318812,
+    "fileCount": 3092,
+    "partCount": 3306,
+    "payloadBytes": 162863506,
+    "archiveBytes": 163182611,
+    "originalInventorySha256": "5d58e14b6761cacc4256d68ec3162abf29ed22c889c55ce164b6bd5861e42a0e"
+  },
+  "published": {
+    "format": "gzip-parts-v2",
+    "indexSha256": "fd013b1441c3ff103c7ce725dd777ff92c942e9a61b8ff9b91d21d7e4cfb1dd6",
+    "indexBytes": 293,
+    "innerIndexSha256": "a08200b4686920c3833f3d5afbb477d315088982b91dfe4655f8159c25f1d974",
+    "innerIndexBytes": 1055378,
+    "indexPartBytes": 318820,
+    "fileCount": 3092,
+    "partCount": 3306,
+    "payloadBytes": 162861272,
+    "archiveBytes": 163180385,
+    "originalInventorySha256": "5d58e14b6761cacc4256d68ec3162abf29ed22c889c55ce164b6bd5861e42a0e"
+  },
+  "journals": [
+    {
+      "fileNumber": 3092,
+      "path": "journal.json",
+      "pathSha256": "5bba1bca25264525d7c5e7254ea72629488262d52994b88e6f96aa553b5e2d61",
+      "attempts": 442,
+      "removed": 442,
+      "originalSha256": "213a0586740e2c462f91b747445474bfbd7de2aeb6c26881a0344e3556911087",
+      "originalBytes": 1364867,
+      "before": {
+        "bytes": 1364867,
+        "sha256": "efb5752ec35fc7760be4310e661bba6b97491a3da94fba12b8346e710bed808c",
+        "parts": 2
+      },
+      "after": {
+        "bytes": 1356067,
+        "sha256": "7f258254d94f1a182895f6d7c322ba197b749e3351d47272a739f4bcf3c937c8",
+        "parts": 2
+      },
+      "fileReferences": 3089,
+      "rawReferences": 442
+    }
+  ],
+  "removedFields": 442,
+  "unchangedFiles": 3091,
+  "unchangedFileInventorySha256": "fef46da0248ebe011b5c177e6001b64d1cb7a9d6aa6fe640e9274ee718236dde"
+}

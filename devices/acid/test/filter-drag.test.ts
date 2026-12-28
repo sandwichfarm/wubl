@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { runDevice } from '@wubl/device';
+import { runDevice } from '@wubl/device/flow';
 import { instrumentSurface } from '../../../tests/fixtures/instrument-surface.ts';
 
-vi.mock('@wubl/device', async load => ({ ...await load<typeof import('@wubl/device')>(), runDevice: vi.fn() }));
+vi.mock('@wubl/device/flow', async load => ({ ...await load<typeof import('@wubl/device/flow')>(), runDevice: vi.fn() }));
 
 async function filterPanel(context: object) {
   vi.resetModules();

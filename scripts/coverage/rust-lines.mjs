@@ -1,3 +1,5 @@
+import { unmappedChanges } from './source-identity.mjs';
+
 // LLVM's summary counts source lines per function. A closure can share a line
 // with its caller, and native and Wasm can compile different alternatives.
 // Reconstruct the line view in llvm-cov show for a distinct source-line union.
@@ -27,7 +29,7 @@ function sourceLines(segments, tests) {
   return lines;
 }
 
-function ranges(numbers) {
+export function ranges(numbers) {
   const spans = [];
   for (const n of numbers) {
     const last = spans.at(-1);
@@ -87,6 +89,14 @@ function lineMaps(results) {
     }
   }
   return bySource;
+}
+
+export function unmappedSources(results, identity, changes) {
+  const mapped = lineMaps(results);
+  return Object.fromEntries(Object.entries(identity.files).map(([file, info]) => {
+    const lines = mapped.get(file)?.lines ?? new Map();
+    return [file, unmappedChanges(info, changes.get(file), lines)];
+  }));
 }
 
 function summarize(bySource, changes) {

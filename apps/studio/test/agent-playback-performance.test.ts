@@ -29,7 +29,10 @@ describe('playback performance agent tool', () => {
     const result = await tool.run(source as never, args) as {projected_load:number};
     expect(result).toMatchObject({available:true,track:1,modules:2,projection_basis:'poly-reference'});
     expect(result.projected_load).toBeCloseTo(.8);
-    expect(studio.projectedLoad.mock.calls).toEqual([['poly'],['fx-drive']]);
+    // A duplicated unpinned slot uses the historical route. The one-kind
+    // projection above estimates a new module on today's default binding.
+    expect(studio.projectedLoad.mock.calls).toEqual([['poly', null], ['fx-drive', null]]);
+    expect(studio.projectedLoadBasis.mock.calls).toEqual(studio.projectedLoad.mock.calls);
     await expect(tool.run(source as never, {...args,kind:'poly'})).rejects.toThrow('either');
     await expect(tool.run(source as never, {...args,track:2})).rejects.toThrow('track');
   });

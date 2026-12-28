@@ -2,7 +2,7 @@
  * Offline render bookkeeping that needs no devices: how a render tells a slow but progressing module from one that
  * stopped answering, the structured failure it reports, and what a freeze has to render (issue #94).
  */
-import { freezeChain, incompleteRender, OfflineRender, regionEnd, renderStart, resolveSidechains, type Arrangement, type Project } from '@wubl/engine';
+import { childrenOf, freezeChain, incompleteRender, OfflineRender, regionEnd, renderStart, resolveSidechains, type Arrangement, type Project } from '@wubl/engine';
 export { trimSilence } from '@wubl/engine';
 
 export type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
@@ -120,8 +120,46 @@ export const OWN_STALL_MS = 1000;
  * the modules, since their answers could not be handled meanwhile either.
  */
 export class RenderWatch extends OfflineRender {
+  private nextTurn?: number;
+  private resume?: () => void;
+  private timer?: ReturnType<typeof setTimeout>;
+
   constructor(now: number, stallMs = STALL_MS) {
     super(now, stallMs, OWN_STALL_MS);
+  }
+
+  /** Fast replies may run entirely in microtasks. Leave a task boundary for
+   * interaction and cancellation at the next progress checkpoint. */
+  turnDue(now: number) {
+    this.nextTurn ??= now + 16;
+    if (now < this.nextTurn) return false;
+    this.nextTurn = now + 16;
+    return true;
+  }
+
+  /** A complete mixed position releases one window slot. The promise resumes
+   * after the entire synchronous batch and all of its readers have returned. */
+  readonly collect = (ring: number, frame: number, strip: Float32Array, raw: Float32Array) => {
+    this.accept(ring, frame, strip, raw);
+    if (this.resume && !this.gains.has(frame)) this.wake();
+  };
+
+  readonly wake = () => {
+    const resolve = this.resume;
+    if (!resolve) return;
+    this.resume = undefined;
+    clearTimeout(this.timer);
+    resolve();
+  };
+
+  /** Only the sequential planner waits. A synchronous flush can already
+   * have made room. Keep the 5 ms drain watchdog for a missing answer. */
+  waitForRow(sent?: number) {
+    if (sent !== undefined && !this.backpressure(sent)) return;
+    return new Promise<void>(resolve => {
+      this.resume = resolve;
+      this.timer = setTimeout(this.wake, 5);
+    });
   }
 }
 
@@ -129,6 +167,20 @@ export class RenderWatch extends OfflineRender {
 export function freezeTracks(project: Project, track: number): Set<number> {
   const edges = resolveSidechains(project).map(s => s?.kind === 'track' ? s.track : -1);
   return new Set(freezeChain(edges, track));
+}
+
+/** A selected bounce also needs the source of each sidechain and every child feeding a selected group. */
+export function bounceTracks(project: Project, only: ReadonlySet<number>): Set<number> {
+  const tracks = new Set(only);
+  const inputs = resolveSidechains(project);
+  for (const track of tracks) {
+    const t = project.tracks[track]!;
+    if (t.frozen) continue;
+    if (t.group) for (const child of childrenOf(project, track)) tracks.add(child);
+    const source = inputs[track];
+    if (source?.kind === 'track') tracks.add(source.track);
+  }
+  return tracks;
 }
 
 /** Where a track's last region on the timeline ends (ticks), 0 when it has none. */

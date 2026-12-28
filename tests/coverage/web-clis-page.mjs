@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createContext, runInContext, runInThisContext } from 'node:vm';
+import { createContext, runInContext } from 'node:vm';
+import { chromium } from 'playwright';
 import { run as checkPage } from '../../packages/conformance/src/page.ts';
 import { guestSource } from '../../packages/conformance/src/run.ts';
 import { runConformance } from '../../packages/conformance/src/index.ts';
@@ -77,32 +78,22 @@ async function checkPages(fixtures) {
   assert.ok(disconnectedPool.checks.some(check => check.detail === 'an instance never said hello'));
 }
 
-// Exercise the reusable browser path with the same in-process page. The child
-// has no browser installation, so the wrapper must report an upstream failure
-// while still returning the results from the local protocol pass.
+// The isolated child has no browser installation. The parent still has a
+// real browser, so the wrapper must also return the local protocol result.
 async function checkUpstreamFailure(fixtures) {
   const installation = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  const loaded = globalThis.__wublConformance;
-  let closed = false;
-  const browser = {
-    newPage: async () => ({
-      setContent() { globalThis.document = frameDocument(); },
-      addScriptTag({ content }) { runInThisContext(content); },
-      evaluate: (fn, input) => fn(input),
-      close() { closed = true; },
-    }),
-  };
+  const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
   try {
     process.env.PLAYWRIGHT_BROWSERS_PATH = join(process.cwd(), 'empty-browser-cache');
     const report = await runConformance(join(fixtures, 'handwritten.html'), { browser, budgetMs: 25 });
     assert.ok(report.upstream.error);
     assert.ok(report.wubl.ok);
     assert.ok(!report.ok);
-    assert.ok(closed);
+    assert.equal(browser.contexts().length, 0);
   } finally {
     if (installation === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
     else process.env.PLAYWRIGHT_BROWSERS_PATH = installation;
-    globalThis.__wublConformance = loaded;
+    await browser.close();
   }
 }
 

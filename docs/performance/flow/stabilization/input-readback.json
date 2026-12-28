@@ -1,0 +1,130 @@
+{
+  "revision": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "reportSha256": "110a531f929e4170afd3380d1f7cfe0508b8d79e3ab9ca115ef08eedc13cd797",
+  "web": [
+    {
+      "arm": "B",
+      "sha256": {
+        "graph": "e42fe2b03d17cd46670bb9fa0471ee827a4739d9be57b6909a1605b19d29ca8f",
+        "observation": "936916269427155a8efcacac73febc5c7087231f6c4cebbd5a32062f746e50b1",
+        "capture": "3e597866c0b180b2ad585e1672cc1d7c2da7a840989232c22f0d795eede7d190"
+      },
+      "status": "audio complete",
+      "clockTick": 0.09999996423721313,
+      "cursorTick": 128,
+      "start": 1308,
+      "end": 1718,
+      "offGridRows": 0,
+      "steadyFrames": 209920,
+      "completeNotes": 12,
+      "allClockPhases": {
+        "256": 1748
+      },
+      "rows": 410,
+      "dispatchLead": {
+        "2304": 410
+      },
+      "admissionLead": {
+        "2304": 410
+      },
+      "pageCursorAdvance": {
+        "0": 408,
+        "-128": 2
+      },
+      "rank": 406,
+      "p99": 3.100000023841858,
+      "tailMs": [
+        2.699999988079071,
+        2.899999976158142,
+        3.100000023841858,
+        3.399999976158142,
+        3.600000023841858,
+        3.600000023841858,
+        4.099999964237213
+      ],
+      "p01": 2304,
+      "min": 2304,
+      "movedRows": []
+    },
+    {
+      "arm": "candidate",
+      "sha256": {
+        "graph": "637cebac67b0841a3599c4816002b636111276585d04b56e9585125846e265dc",
+        "observation": "7c63baad480c733de22ee6e1348719f226b9ff3421d96729633d3e056ab330ee",
+        "capture": "9391d977650bc8c125def1218b63de1ade8ca618a8d48fdb009887281aec4983"
+      },
+      "status": "audio complete",
+      "clockTick": 0.09999996423721313,
+      "cursorTick": 128,
+      "start": 1308,
+      "end": 1708,
+      "offGridRows": 0,
+      "steadyFrames": 204288,
+      "completeNotes": 12,
+      "allClockPhases": {
+        "0": 1737
+      },
+      "rows": 400,
+      "dispatchLead": {
+        "2048": 400
+      },
+      "admissionLead": {
+        "1792": 1,
+        "2048": 399
+      },
+      "pageCursorAdvance": {
+        "0": 400
+      },
+      "rank": 396,
+      "p99": 3.100000023841858,
+      "tailMs": [
+        2.700000047683716,
+        3.100000023841858,
+        3.100000023841858,
+        3.100000023841858,
+        3.5,
+        3.5,
+        3.899999976158142
+      ],
+      "p01": 2048,
+      "min": 1792,
+      "movedRows": [
+        {
+          "i": 1347,
+          "t0": 781312,
+          "notified": 779264,
+          "admittedAt": 779520,
+          "dispatchMs": 1.5999999642372131
+        }
+      ]
+    }
+  ],
+  "mac": [
+    {
+      "arm": "B",
+      "sha256": {
+        "graph": "fdd9f6a9ded56cdbc30305831715ee6f5667e8d9ca3ce138fb5856a11cb362b5",
+        "observation": "534b2c597a00c94e9f1e34f33bfc4949f3bdbb3eb1474387bffd8b3ecb4f3fc0",
+        "capture": "4926d4bafb3af8e35e973644a3f2fff5af98a96a9f2888d69e49c2aedd87bb71"
+      },
+      "completeNotes": 12,
+      "steadyFrames": 209792,
+      "startupFrames": 670336,
+      "uncoveredQuanta": 0,
+      "expectedClocks": 1314,
+      "observedClocks": 1314,
+      "coalesced": 0,
+      "longestDispatchIntervalMs": 14.199999988079071,
+      "omissions": [],
+      "jumps": [],
+      "extraPlans": 0
+    },
+    {
+      "arm": "candidate",
+      "status": "invalid",
+      "playbackVerified": false,
+      "eligible": false,
+      "missingStartupFrames": null
+    }
+  ]
+}

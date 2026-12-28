@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { RINGS } from '@wubl/engine';
 import type { DeviceHandle } from '@wubl/host';
+import { ChannelResume } from '@wubl/host/recovery';
 import { PROTOCOL_VERSION, type Hello } from '@wubl/protocol';
 import { Studio } from '../src/audio/studio.ts';
 import { LiveQuality } from '../src/audio/load.ts';
 import type { Session } from '../src/audio/sessions.ts';
-import { ChannelResume } from '../src/audio/restore-channel.ts';
 
 const hello: Hello = { type:'hello', role:'instrument', protocol:PROTOCOL_VERSION, name:'Poly', pages:[], params:[], encodings:['f32'] };
 function recovering(beforeDisconnect?: (session: Session) => void) {
@@ -97,7 +98,7 @@ it.each(['before', 'after'])('keeps restored patch values when undo lands %s sin
   const restore = () => studio.restoreState({ id:'p1', kind:'piano', params:{ quality:2, cutoff:960 } });
   const {session,original,recovery,connected} = recovering(s => {
     studio.devices.set('p1',s);
-    s.info.kind = 'piano';
+    s.info = { ...s.info, kind:'piano' };
     s.quality = new LiveQuality(2);
     s.quality.reduced = true;
     const uncertain = s.quality.events(512, [
@@ -178,4 +179,257 @@ it('requests a remount if opaque processor state could have been lost', () => {
   });
   expect(original.close).toHaveBeenCalledOnce();
   expect(failed).toHaveBeenCalledWith(expect.stringContaining('unconfirmed processor state'));
+});
+
+function marker() {
+  const parent = new Uint8Array(4 << 20).fill(55);
+  parent.set([201, 11, 22, 33, 202], 455);
+  const bytes = parent.subarray(456, 459);
+  return { parent, bytes };
+}
+
+function eventBlock(t0: number, bytes: Uint8Array) {
+  return { type:'render', t0, bpm:130, frames:512, playing:true,
+    events:[{ kind:'data', t:t0, data:{ fields:[bytes, bytes] } }] };
+}
+
+it('queues exact event snapshots through stalled hello and isolates messages sharing a parent', () => {
+  const { session, connected, recovery, original, failed, reconnect } = recovering();
+  const { parent, bytes } = marker();
+  for (let i = 0; i < 32; i++) session.handle.send(eventBlock(512 * i, bytes));
+  expect(recovery['queuedBytes']).toBeLessThan(32768);
+  connected();
+  vi.advanceTimersByTime(499);
+  expect(original.send).not.toHaveBeenCalled();
+  parent.fill(0);
+  structuredClone(parent.buffer, { transfer: [parent.buffer] });
+  expect(recovery.consume(hello)).toBe(true);
+  const stores = new Set<ArrayBufferLike>();
+  for (const [i, [message]] of vi.mocked(original.send).mock.calls.entries()) {
+    const block = message as ReturnType<typeof eventBlock>;
+    expect(block.t0).toBe(512 * i);
+    const [first, second] = block.events[0]!.data.fields;
+    expect(first).toBe(second);
+    expect([...first!]).toEqual([11, 22, 33]);
+    expect(first!.byteOffset).toBe(0);
+    expect(first!.buffer.byteLength).toBe(3);
+    stores.add(first!.buffer);
+  }
+  expect(stores.size).toBe(32);
+  expect(recovery['queuedBytes']).toBe(0);
+  expect(recovery['pending']).toBeUndefined();
+  expect(failed).not.toHaveBeenCalled();
+  reconnect('fallback lost', []);
+  expect(failed).toHaveBeenCalledOnce();
+});
+
+it.each(['input', 'sidechain'])('keeps the original %s attached and queues only its exact borrowed span', plane => {
+  const { session, connected, recovery, original } = recovering();
+  const { bytes } = marker();
+  const pcm = new Float32Array(4096).fill(.25);
+  session.handle.send({ ...eventBlock(512, bytes), [plane]:pcm.subarray(1024, 2048) }, plane === 'input');
+  expect(pcm.byteLength).toBe(16384);
+  pcm.fill(-.25);
+  connected();
+  recovery.consume(hello);
+  const payload = vi.mocked(original.send).mock.calls[0]![0] as Record<string, Float32Array>;
+  expect(payload[plane]!.buffer.byteLength).toBe(4096);
+  expect(payload[plane]!.every(v => v === .25)).toBe(true);
+});
+
+it.each(['timeout', 'cancel', 'dispose', 'rejected', 'withdrawn', 'mismatch', 'bytes', 'count'])(
+  'clears queued storage and unresolved transitions on %s', mode => {
+    const { session, connected, recovery, original, failed, active } = recovering(s => {
+      s.recovery!.events.sent(0, [{ kind:'on', t:0, note:60, vel:.75 }]);
+    });
+    const { bytes } = marker();
+    session.handle.send(eventBlock(512, bytes));
+    session.handle.send(eventBlock(1024, bytes));
+    connected();
+    if (mode === 'timeout') vi.advanceTimersByTime(500);
+    if (mode === 'cancel') recovery.cancel();
+    if (mode === 'dispose') session.handle.close();
+    if (mode === 'rejected' || mode === 'withdrawn') {
+      vi.mocked(original.send).mockImplementationOnce(() => {
+        if (mode === 'rejected') throw Error('refused');
+        active.mockReturnValue(false);
+      });
+      recovery.consume(hello);
+    }
+    if (mode === 'mismatch') recovery.consume({ ...hello, name:'Other' });
+    if (mode === 'bytes') {
+      for (let i = 0; i < 2; i++) session.handle.send({ type:'state.set', state:new Uint8Array(2 << 20) });
+    }
+    if (mode === 'count') for (let i = 0; i < 31; i++) session.handle.send(eventBlock(1536 + i * 512, bytes));
+    expect(recovery['pending']).toBeUndefined();
+    expect(recovery['queuedBytes']).toBe(0);
+    expect(recovery.events.next(2048, [])).toEqual([]);
+    expect(recovery.consume(hello)).toBe(false);
+    expect(original.send).toHaveBeenCalledTimes(mode === 'rejected' || mode === 'withdrawn' ? 1 : 0);
+    expect(failed).toHaveBeenCalledTimes(['cancel', 'dispose', 'withdrawn'].includes(mode) ? 0 : 1);
+  },
+);
+
+it('refuses changed discriminators and cancels before any reentrant staging can publish', () => {
+  for (const changed of [true, false]) {
+    const { session, failed, recovery } = recovering();
+    const temporary = session.handle;
+    const get = vi.fn(() => 'render');
+    const invalid = Object.defineProperty({}, 'type', { get, enumerable:true });
+    const nested = new Proxy({ type:'state.set', state:null }, {
+      getOwnPropertyDescriptor(target, key) {
+        temporary.send({ type:'state.get', id:'reentered' });
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    temporary.send(changed ? invalid : nested);
+    expect(get).not.toHaveBeenCalled();
+    expect(recovery['pending']).toBeUndefined();
+    expect(recovery['queuedBytes']).toBe(0);
+    expect(failed).toHaveBeenCalledOnce();
+    temporary.send({ type:'state.get', id:'stale' });
+    expect(recovery['pending']).toBeUndefined();
+  }
+});
+
+it.each(['missing', 'hidden', 'configure', 'sample.load', 'state.get'])(
+  'refuses a missing or changing %s discriminator and releases earlier queue entries', type => {
+    const { session, failed, recovery, original, connected } = recovering();
+    session.handle.send({ type:'state.get', id:'earlier' });
+    let count = 0;
+    const changing = new Proxy({ type:'state.set', state:null }, {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'type' && ++count > 1) return { enumerable:true, configurable:true, value:type };
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const hidden = Object.defineProperty({ state:null }, 'type', { value:'state.set' });
+    session.handle.send(type === 'hidden' ? hidden : type === 'missing' ? { state:null } : changing);
+    connected();
+    expect(recovery.consume(hello)).toBe(false);
+    expect(original.send).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledOnce();
+    expect(recovery['pending']).toBeUndefined();
+    expect(recovery['queuedBytes']).toBe(0);
+    expect(recovery.resumed).toBe(0);
+  },
+);
+
+it.each(['before', 'after'])('keeps unresolved releases across a valid merged patch %s hello', phase => {
+  const { recovery, connected, failed } = recovering(s => {
+    s.recovery!.events.sent(0, [{ kind:'panic', t:0 }, { kind:'off', t:1, note:60 }]);
+  });
+  connected();
+  if (phase === 'after') expect(recovery.consume(hello)).toBe(true);
+  recovery.events.restoreParams(Object.fromEntries(Array.from({ length:257 }, (_, i) => [String(i), 1])));
+  if (phase === 'before') expect(recovery.consume(hello)).toBe(true);
+  expect(failed).not.toHaveBeenCalled();
+  expect(recovery.events.next(512, [])).toEqual([{kind:'panic', t:512}, {kind:'off', t:512, note:60}]);
+});
+
+it.each(['before', 'after'])('requires a clean remount for an invalid patch %s an empty hello', phase => {
+  const { recovery, connected, failed, original } = recovering(s => {
+    s.recovery!.events.sent(0, [{ kind:'off', t:0, note:60 }]);
+  });
+  connected();
+  if (phase === 'after') expect(recovery.consume(hello)).toBe(true);
+  recovery.events.restoreParams({ '':.5 });
+  expect(failed).toHaveBeenCalledOnce();
+  expect(original.close).toHaveBeenCalledOnce();
+  expect(original.send).not.toHaveBeenCalled();
+  expect(recovery.events.next(512, [])).toEqual([]);
+  expect(recovery.consume(hello)).toBe(false);
+  expect(recovery['pending']).toBeUndefined();
+});
+
+it.each(['cancel', 'hello'])('cannot publish while a later snapshot invokes a nested %s', action => {
+  const { recovery, original, session, failed, connected } = recovering();
+  connected();
+  session.handle.send({ type:'state.get', id:'earlier' });
+  const state = new Proxy({}, {
+    ownKeys() {
+      if (action === 'cancel') recovery.cancel();
+      else recovery.consume(hello);
+      return [];
+    },
+  });
+  session.handle.send({ type:'state.set', state });
+  expect(original.send).not.toHaveBeenCalled();
+  expect(failed).toHaveBeenCalledTimes(action === 'hello' ? 1 : 0);
+  expect(recovery['pending']).toBeUndefined();
+  expect(recovery['queuedBytes']).toBe(0);
+  expect(recovery.consume(hello)).toBe(false);
+});
+
+it.each(['merged', 'ordinary', 'accepted'])('charges only admitted edits and remounts on a %s recovery refusal', mode => {
+  const { session, connected, recovery, original } = recovering(s => {
+    if (mode !== 'ordinary') s.recovery!.events.sent(0, [{ kind:'off', t:0, note:60 }]);
+  });
+  connected();
+  expect(recovery.consume(hello)).toBe(true);
+  const job = { owner:session, interrupted:false };
+  const stopDevice = vi.fn(), dispatchError = vi.fn(), retireRequests = vi.fn();
+  const studio = Object.assign(Object.create(Studio.prototype), {
+    inputs:[], jobs:new Map([[1024 * RINGS, job]]), stopDevice, dispatchError, retireRequests,
+    reconciledEvents:0, flowCount:0,
+  });
+  const data = new Uint8Array(mode === 'accepted' ? 8 : 65480);
+  const request = { type:'render', t0:1024, frames:512, bpm:120, playing:true,
+    events:[{ kind:'data', t:1024, data }] };
+  vi.mocked(original.send).mockImplementation(() => {
+    if (mode === 'ordinary') throw Error('unavailable');
+    if (mode === 'merged') throw Error('recovered events exceed device limit');
+  });
+  studio.sendRender(session, request);
+  expect(original.send).toHaveBeenCalledOnce();
+  const edits = mode === 'ordinary' ? [] : [{ kind:'off', t:1024, note:60 }];
+  expect(vi.mocked(original.send).mock.calls[0]![0]).toMatchObject({ events:[...edits, ...request.events] });
+  expect(job.interrupted).toBe(mode !== 'accepted');
+  expect(retireRequests).toHaveBeenCalledTimes(mode === 'accepted' ? 0 : 1);
+  expect(stopDevice).toHaveBeenCalledTimes(mode === 'merged' ? 1 : 0);
+  expect(dispatchError).toHaveBeenCalledTimes(mode === 'ordinary' ? 1 : 0);
+  expect(studio.reconciledEvents).toBe(mode === 'accepted' ? 1 : 0);
+  expect(studio.flowCount).toBe(mode === 'accepted' ? 1 : 0);
+  if (mode !== 'accepted') {
+    const [owns] = retireRequests.mock.calls[0]!;
+    expect(owns(session, job)).toBe(true);
+    expect(owns(session, {})).toBe(mode === 'merged');
+    expect(owns({}, job)).toBe(false);
+  }
+});
+
+it.each(['full', 'later failure', 'accepted'])('distinguishes queue admission from later replay on %s', outcome => {
+  const { session, failed, recovery, original, connected } = recovering(s => {
+    s.recovery!.events.sent(0, [{ kind:'off', t:0, note:60 }]);
+  });
+  const studio = Object.assign(Object.create(Studio.prototype), { reconciledEvents:0, flowCount:0 });
+  if (outcome === 'full') {
+    for (let i = 0; i < 32; ++i) session.handle.send({ type:'state.get', id:String(i) });
+  }
+  studio.sendRender(session, { t0:1024, frames:512, bpm:120, playing:true, events:[] });
+  expect(studio.reconciledEvents).toBe(outcome === 'full' ? 0 : 1);
+  expect(original.send).not.toHaveBeenCalled();
+  if (outcome === 'later failure') vi.mocked(original.send).mockImplementationOnce(() => { throw Error('closed'); });
+  connected();
+  expect(recovery.consume(hello)).toBe(outcome !== 'full');
+  expect(failed).toHaveBeenCalledTimes(outcome === 'accepted' ? 0 : 1);
+  expect(studio.reconciledEvents).toBe(outcome === 'full' ? 0 : 1);
+  expect(recovery['pending']).toBeUndefined();
+  expect(recovery['queuedBytes']).toBe(0);
+});
+
+it.each(['offline', 'replaced'])('propagates %s refusal without stopping another owner', mode => {
+  const { session, connected, recovery, original } = recovering();
+  connected();
+  expect(recovery.consume(hello)).toBe(true);
+  vi.mocked(original.send).mockImplementationOnce(() => { throw Error('unavailable'); });
+  const owner = mode === 'offline' ? session : { ...session };
+  const stopDevice = vi.fn(), retireRequests = vi.fn();
+  const studio = Object.assign(Object.create(Studio.prototype), {
+    jobs:new Map([[0, {owner}]]), exporting:mode === 'offline', stopDevice, retireRequests,
+  });
+  const request = { t0:0, frames:512, events:[], bpm:120, playing:true };
+  expect(() => studio.sendRender(session, request)).toThrow('unavailable');
+  expect(retireRequests).not.toHaveBeenCalled();
+  expect(stopDevice).not.toHaveBeenCalled();
 });

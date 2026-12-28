@@ -1,0 +1,16 @@
+✔ extended clean (0.882375ms)
+✔ extended init (0.090458ms)
+✔ extended observe-trace (0.061959ms)
+✔ gpu clean-metal (0.258875ms)
+✔ gpu init-metal (0.041833ms)
+✔ gpu clean-default (0.049833ms)
+✔ gpu clean-software (0.025291ms)
+✔ a later good srcdoc or status cannot replace the first navigation (0.869833ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 50.618041

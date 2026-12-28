@@ -1,6 +1,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { lineage } from '../modules.ts';
+import { isLocalKind, localKind, parseLocalKind } from '../module-kind.ts';
 import { moduleKeys, moduleRoot, signedOutState } from '../nostr/derive.ts';
 import { assetKey } from '../nostr/ledger.ts';
 import { publishing } from '../nostr/publishing.svelte.ts';
@@ -23,9 +24,9 @@ function parents(kind: string): readonly string[] {
 
 /** The kind a local module's lineage is filed under (its root version); other kinds unchanged. */
 export function rootKind(kind: string): string {
-  if (!kind.startsWith('sha256:')) return kind;
+  if (!isLocalKind(kind)) return kind;
   const root = moduleRoot(kind, parents(kind));
-  return root ? 'sha256:' + root : kind;
+  return root ? localKind(root, parseLocalKind(kind)) : kind;
 }
 
 /** Asset keys any account on this device published (for signed-out glyphs); reloaded when the session changes. */
@@ -50,7 +51,7 @@ const signedIn = () => publishing.status === 'ready';
  */
 export function kindState(kind: string): ItemState | null {
   if (BUILT_IN.has(kind)) return 'built-in';
-  if (!kind.startsWith('sha256:')) return 'from-others';
+  if (!isLocalKind(kind)) return 'from-others';
   const ps = parents(kind);
   return signedIn() ? publishing.moduleState(kind, ps) : signedOutState('draft', moduleKeys(kind, ps), device());
 }

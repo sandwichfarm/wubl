@@ -13,6 +13,7 @@ import { previewPort as PORT, startPreview } from '../../apps/studio/test/previe
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { measuredInstrument } from './fixtures/profile-report.mjs';
 import { legacyAgentStorage } from './fixtures/legacy-agent.mjs';
 import { FUZZSAW, FUZZSAW_FIXES } from './fixtures/modules.mjs';
 
@@ -159,7 +160,9 @@ try {
   await page.waitForFunction((k) => window.__wubl.devices.some((d) => d.kind === k && d.status === 'streaming'), patched?.module, { timeout: 15000 })
     .then(() => check('the studio restarted track 5 with the new code', true), () => check('the studio restarted track 5 with the new code', false));
   const prof = results.find((x) => Array.isArray(x.rows));
-  check('profile_module measured inside the module, per scenario and per voice', prof?.measured_in_module === true && prof.rows.length >= 5 && typeof prof.per_voice_ms === 'number', JSON.stringify(prof?.rows?.map((r) => `${r.scenario} ${r.ms_per_block}`)));
+  check('profile_module measured inside the module, per scenario and per voice', measuredInstrument(prof), JSON.stringify({
+    internal:prof?.measured_in_module, fit:prof?.per_voice, perVoiceMs:prof?.per_voice_ms, rows:prof?.rows,
+  }));
   const an = results.find((x) => x.scenario);
   check('analyse_module read pitch, harmonics and envelope', Math.abs(an?.pitch?.cents ?? 99) < 3 && an?.harmonics?.levels_db?.length === 8 && an?.envelope?.release_ms > 20, `A3 ${an?.pitch?.hz} Hz, THD ${an?.harmonics?.thd_pct}%, release ${an?.envelope?.release_ms} ms`);
   check('analyse_module sent a spectrum and a waveform', media.filter((m) => m.type === 'image').length >= 3);

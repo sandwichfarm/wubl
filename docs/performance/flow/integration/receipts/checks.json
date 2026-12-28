@@ -1,0 +1,296 @@
+{
+  "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "wublTree": "e58266c28875deec7e3dc4409515a57d37c650b2",
+  "vendor": "09d139f5f88992b489c5cd81d57917817d850266",
+  "vendorTree": "af00917fd4388d3ce7fa27d4a9f5f9a7d5997650",
+  "gateReview": "1\t0\t.github/workflows/ci.yml",
+  "package": {
+    "web": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+    "node": "v26.14.0",
+    "arch": "arm64",
+    "platform": "darwin",
+    "mac": {
+      "digest": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+      "executable": "b9fa94fd7e5948f36fe9887b0dfa6d16fe6216c685a0bd07589dcf0f265853fd",
+      "binaries": {
+        "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+        "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+        "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+      },
+      "archive": "c6729a5fad1829e1cb4e277ab1349b7e388d2fb70d07f00e66247d1702e9a9c5"
+    }
+  },
+  "wublLocalChecks": {
+    "check": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:49Z",
+      "end": "2026-12-28T15:08:27Z",
+      "sha256": "51f2998933f6b4372b608f67927e8a2a69609be32985bfcccad491c72754fe62",
+      "commandReceipt": "1cd6423a8b0997ae4b3eaed43d9efd5c36402a8e54255b610b944b6f32120ed8",
+      "vitest": 5438
+    },
+    "coverage-tests": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:45Z",
+      "end": "2026-12-28T15:06:47Z",
+      "sha256": "c1b81b63ce458b0b06d14ec888e0b758c52f489242916b1bd12c9649ee604cf3",
+      "commandReceipt": "a98b448f6b120f1c7696170493d25c0fa121145bc420be1f6a6a4f38fcd90d03",
+      "node": 87
+    },
+    "diff-check": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:27Z",
+      "end": "2026-12-28T15:09:27Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "commandReceipt": "703c3296dee199126215df4cf63400f91aed27978c6b5093d7244268daa35a78"
+    },
+    "dsp": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:26Z",
+      "end": "2026-12-28T15:09:26Z",
+      "sha256": "a2d961d0217d57c223bc8c0fb19c6dcc511a096395c22ebb9845be352cb7ee3d",
+      "commandReceipt": "2132f61be186320168157aa3766257e4917645a3e46abf6af5c46bf4f8ae49c7"
+    },
+    "flow": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:00Z",
+      "end": "2026-12-28T15:09:18Z",
+      "sha256": "86a28e383c1637dba9cafd5354eaab29c5a77c144e1a06d21fcf9c7ba278c9b5",
+      "commandReceipt": "ee45a0f4a697fba23e7014b4f41297960afce79baaf4d1842b102f0adb55cae4",
+      "node": 230,
+      "rust": 26
+    },
+    "ledger": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:25Z",
+      "end": "2026-12-28T15:09:26Z",
+      "sha256": "8bb6b10f0dfeef543af2e299b4929ecc37d88d290a866a95dd03a70f7d545996",
+      "commandReceipt": "7f70d12e3edb99b924acd4c13d9c5fd0aaa0bcc1dc28e1e7bf1c81373b633a16"
+    },
+    "ledger-replay": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:26Z",
+      "end": "2026-12-28T15:09:26Z",
+      "sha256": "c2bb45f0d52e2b53d55ff6cd725c73a185dd423b381c59dc0fcfa43ea7834e87",
+      "commandReceipt": "21eedaa4f82c5d3e82a54287acbb7433c92980b687d1802b17a7fa71ef781875"
+    },
+    "nostr": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:18Z",
+      "end": "2026-12-28T15:09:25Z",
+      "sha256": "83e6c9361af6ce8bf95dedaa4cd0f5dc7b9cb043da623263934b68b80ad6051b",
+      "commandReceipt": "3b64f7ed96fad6dff97820871ef69a42e10515e23f4feff70930b7299aafdc03",
+      "vitest": 344
+    },
+    "rust": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:47Z",
+      "end": "2026-12-28T15:06:49Z",
+      "sha256": "9ffd0063e0f9caaa18469bfd4774ea4c487405d05e1295750598fbed9a8213d5",
+      "commandReceipt": "9dfb50625ce4faec747135fa5a6004de71b664bce82f5a10a0d8a10369869d9f",
+      "rust": 336
+    },
+    "slop-tests": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:45Z",
+      "end": "2026-12-28T15:06:45Z",
+      "sha256": "a925fa55d028f868ec135ea768e0bd8032e811d55b92bf12a9435ba11ce69e66",
+      "commandReceipt": "595e79ffe8ab295e3132397e085cc78548ff9038ca222018c1706de9ac525858",
+      "node": 62
+    },
+    "slop": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:22Z",
+      "end": "2026-12-28T15:06:44Z",
+      "sha256": "6444c666d890a218d43d43fd93d2013920b0babd779e913f3ed90445e2128bb1",
+      "commandReceipt": "1fafff3c43bddf0f4d8bdf417d3b46e20404b6717b8569d975eaedd5e0ff4524"
+    },
+    "sweep-tests": {
+      "exit": 0,
+      "start": "2026-12-28T15:06:47Z",
+      "end": "2026-12-28T15:06:47Z",
+      "sha256": "305a858dcc6bc52b12b751fe2b65636afe36c895c16970d157d56c2b8d9a7a9c",
+      "commandReceipt": "8feba3ad85c8859dbf884eb88408d2215012fc20d0098a8492ac69ebb412e5f6",
+      "node": 152
+    },
+    "tooling": {
+      "exit": 0,
+      "start": "2026-12-28T15:08:27Z",
+      "end": "2026-12-28T15:09:00Z",
+      "sha256": "ed5b314ae518d7e0eefc0cb656836a8468726ff25a180409ff4f2a69db036ba3",
+      "commandReceipt": "06db0d7bcf83ba53ca178197a5e31ec60cc76db4add0458f703f40158f646879",
+      "vitest": 111
+    },
+    "build-native": {
+      "exit": 0,
+      "start": "2026-12-28T15:09:27Z",
+      "end": "2026-12-28T15:11:35Z",
+      "sha256": "b260bd5d2c19e8bee695d1ff7529de3fe896eaaf5b13739e3e7cdd2762fce08a",
+      "commandReceipt": "0240c0c9586b35808bc03d2b785fe4c6fdc9c90f02be94ee631df3839e977f2e"
+    },
+    "build-site": {
+      "exit": 0,
+      "start": "2026-12-28T15:11:40Z",
+      "end": "2026-12-28T15:11:47Z",
+      "sha256": "856d90a41cc82cd36d97474f35e463a694e05f36521a8fa55cf7204550a23ffb",
+      "commandReceipt": "601f4d7af7b477612be3a6c969560dfdf0159587ac83587f3ecb5d7a5aab4718"
+    },
+    "site": {
+      "exit": 0,
+      "start": "2026-12-28T15:11:47Z",
+      "end": "2026-12-28T15:12:05Z",
+      "sha256": "4c42b74706c1788373947caa95f445abe56e52d92008f2d0308a5e02f02c23d3",
+      "commandReceipt": "88f5595a6f08249b01f0717982ee611ac791dd0a37930757492616bf2b0cba72"
+    },
+    "package": {
+      "exit": 0,
+      "start": "2026-12-28T15:12:05Z",
+      "end": "2026-12-28T15:12:09Z",
+      "sha256": "aaa6af5b14faa2442fb6b469b2177af3e4460899976bb6b236f50dd523efb812",
+      "commandReceipt": "1d869ee03500cb73c6a2d942ffebcd87e7576853f3a746b725c43e477ea71a96"
+    },
+    "archive": {
+      "exit": 0,
+      "start": "2026-12-28T15:12:09Z",
+      "end": "2026-12-28T15:12:20Z",
+      "sha256": "0422a7daf4a592df14d0cc9fb74a857017361921a10d3653845f392e4ba95d82",
+      "commandReceipt": "366b150e4ec49addc2ade2a97450c34cf3a188d8ef8821077e310b188a93dcbe"
+    },
+    "identity": {
+      "exit": 0,
+      "start": "2026-12-28T15:12:20Z",
+      "end": "2026-12-28T15:12:20Z",
+      "sha256": "7fd2f835d182c5099aa5c6f17c44eb9b3da9fc41b40e45a14e831dfb400e6d40",
+      "commandReceipt": "8d3554b5df3556faeeb65127ce6ab21e62e8383fac9ae5ed9b1ccf39503bee88"
+    },
+    "identity-original": {
+      "exit": 0,
+      "start": "2026-12-28T15:12:20Z",
+      "end": "2026-12-28T15:12:20Z",
+      "sha256": "8e41a4e20db25c645d5637897f26730c168d3e0c904664db3d36df1bfd4c0046",
+      "commandReceipt": "95b79f6aa2f906ae8cf82e4a81abcfcc270dee5d0dad7b03c74018171b30351c"
+    }
+  },
+  "flowLocalChecks": {
+    "fmt": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:36Z",
+      "end": "2026-12-28T12:17:37Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "commandReceipt": "3d6cde4bb52dc2d8e912111c547f8be323d8ffff7ed4831da3fc96b6a7d390fd"
+    },
+    "clippy": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:37Z",
+      "end": "2026-12-28T12:17:41Z",
+      "sha256": "7bf112df7b1f1855337e5fef066d87222e2c8700ca930255ce27a4d86c33e283",
+      "commandReceipt": "a0e6110878aa26367f155b81470a23405adb818621ebbe2fdb770185fd401a26"
+    },
+    "rust": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:41Z",
+      "end": "2026-12-28T12:17:49Z",
+      "sha256": "8cab67bb4c91e843405aa8137c91328d50792d9379cacd38e912a31db65ab5d9",
+      "commandReceipt": "3eb364119bf15372f3c36273b04cb2c1290db710af9ea534b07cffe11a328365",
+      "rust": 61
+    },
+    "rust-doc": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:49Z",
+      "end": "2026-12-28T12:17:49Z",
+      "sha256": "cb43fb1fb273c5c223832114058c0d8b669dd2304bb37d3a0c6f3b76596bab34",
+      "commandReceipt": "0579f44cd26dae94deacaaf9720a043a3a2c9da060e3f2060455171e036f08dd"
+    },
+    "build": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:49Z",
+      "end": "2026-12-28T12:17:51Z",
+      "sha256": "896089a533dc7a44d43efb528593af0bc6633f30b68f19824a440463ee26f275",
+      "commandReceipt": "8cd05c319220576c4d91317cac4d10aa2cc059540e4abae5446e9b6f25c0c335"
+    },
+    "validate": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:51Z",
+      "end": "2026-12-28T12:17:52Z",
+      "sha256": "0b8995b6bd5e50e322b10f2681fee0500f352f865df7b1b11e2ce3ae617c177c",
+      "commandReceipt": "112c37949d13f171b7c6cb3e4edc437755dd4bdd43c20483d750af9aea72179a"
+    },
+    "pack": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:52Z",
+      "end": "2026-12-28T12:17:54Z",
+      "sha256": "ec53187ca8ec0208fa8e70dcc06a3df109df40e12bd0f3951c7d4cffd0a885ed",
+      "commandReceipt": "42b4f0fcb37abd814b5598fdfff936f8d9cf34d5d7591eea425d585a8b2ef10e"
+    },
+    "test": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:54Z",
+      "end": "2026-12-28T12:17:55Z",
+      "sha256": "ebeba1a7def65e41ffeba72934171c329b81ab6bb76cf2241e3d81c6933d4bda",
+      "commandReceipt": "36fc81818c259631ac14c41655f89b50a8a4883c1f1e034e122b0681d1011c2a",
+      "node": 315
+    },
+    "browser": {
+      "exit": 0,
+      "start": "2026-12-28T12:17:55Z",
+      "end": "2026-12-28T12:19:00Z",
+      "sha256": "f995d27993dea3ae871a971bc433a6613187438303ace3abf0afcb24edfdd3ea",
+      "commandReceipt": "f72059645e415aa4daf68d25a9827838e51e10777e612545cff00417cbac63d7",
+      "node": 167
+    },
+    "webkit": {
+      "exit": 0,
+      "start": "2026-12-28T12:19:00Z",
+      "end": "2026-12-28T12:19:01Z",
+      "sha256": "848541baeab1e5595398011ed985c8c446e04698534a40afff25be743fce1c1c",
+      "commandReceipt": "81df20e53e1700bf8b1abc50c470b161f61a3a2327de4c40038ecedb57ecd339"
+    },
+    "webkit-native": {
+      "exit": 1,
+      "start": "2026-12-28T12:19:01Z",
+      "end": "2026-12-28T12:19:01Z",
+      "sha256": "b96c8375fcc855b08128c05e067b66225d89a20886194043bcc5eb900c85e7f2",
+      "commandReceipt": "9f2e7c9c3e256194dbdfb8237c276631e7508530d7a80dec9f1f4acd17ed8ac3",
+      "limitation": "Local macOS refused native WPE, which requires Linux. Linux conformance job 161724090714 passed on this revision."
+    },
+    "docs-build": {
+      "exit": 0,
+      "start": "2026-12-28T12:19:01Z",
+      "end": "2026-12-28T12:19:04Z",
+      "sha256": "9dd9de30c5e6e95757ee0ff2013b3c2123324c5565f7e556a19571a3f2a291f9",
+      "commandReceipt": "83f8ba7d664c701482d21a13f49017d3b7f36a68d31511015dd961f1563b27f5"
+    },
+    "docs-test": {
+      "exit": 0,
+      "start": "2026-12-28T12:19:04Z",
+      "end": "2026-12-28T12:19:32Z",
+      "sha256": "03ef39bbaa81024fe286849daa15ff4b6dbfda7fb182f002ac0b3b82b1f4e706",
+      "commandReceipt": "e2e2892ff327712e99dc2cef22b1ead0191bdc5c9be4711575c18cdf412b83ab",
+      "node": 7
+    },
+    "coverage": {
+      "exit": 0,
+      "start": "2026-12-28T12:19:32Z",
+      "end": "2026-12-28T12:21:17Z",
+      "sha256": "2c824de982b461d6852576315adb777dec1dab7d281e78bd56e8abd438338520",
+      "commandReceipt": "25e98947d11665325237aed8c8c1b1eafadf0ca1b752f0462c4cf8e036b62313",
+      "node": 476,
+      "rust": 57
+    },
+    "diff": {
+      "exit": 0,
+      "start": "2026-12-28T12:21:17Z",
+      "end": "2026-12-28T12:21:17Z",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "commandReceipt": "a04ccf2443183d0fd24970793a7e4a79d25eb1653596f3faa9dc394d805c6b6c"
+    }
+  },
+  "flowSourceDigest": "45e044d3cc2496d3495a0228692b63053c02254050a82984bd918ec64aa8fb18",
+  "flowMapping": {
+    "lines": 4455,
+    "covered": 4455,
+    "missed": 0,
+    "unmapped": 0
+  },
+  "flowReportSha256": "cfdbffb3283b246f50517556c36104420d3c28e44f2238b47962f829a61ec1fd"
+}

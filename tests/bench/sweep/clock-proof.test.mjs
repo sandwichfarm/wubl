@@ -31,6 +31,20 @@ test('the native target proves the effective lock even if the adaptive estimate 
   assert.equal(mismatch.phases.drain.mismatches,1);
 });
 
+test('capture the observed scheduling range and never reuse a stale native delay', t=>{
+  const delays = [];
+  const proof=run(t,true,null,(m,phase)=>{
+    delays.push(window.__clockProof.nativeDelay());
+    if (phase==='startup') m.delay=0;
+  });
+  assert.deepEqual(delays,[null,0,null]);
+  assert.equal(proof.phases.steady.minHorizon,90);
+  assert.equal(proof.phases.steady.maxHorizon,90);
+  const locked=run(t,true,40);
+  assert.equal(locked.phases.steady.minHorizon,40);
+  assert.equal(locked.phases.steady.maxHorizon,40);
+});
+
 test('one late device underrun vetoes a clean mixer even in drain', t=>{
   const proof=run(t,false,40,(_,phase,ctx)=>{
     if (phase==='drain') ctx.playbackStats.underrunEvents++;
@@ -46,6 +60,16 @@ test('missing browser statistics stay unavailable', t=>{
   });
   assert.equal(proof.phases.steady.output.durationMs,null);
   assert.equal(proof.phases.steady.output.events,0);
+});
+
+test('a browser denying access to playback statistics does not synthesize a healthy zero',t=>{
+  const st={audio:{native:false},ctx:{get playbackStats(){ throw Error('forbidden'); }},onAudio(){}};
+  globalThis.window={__wubl:{studio:st,setHorizonLock(v){st.horizonLock=v;}}};
+  t.after(()=>{delete globalThis.window;});
+  installClockProof(40);
+  window.__clockProof.mark('steady');
+  const proof=window.__clockProof.finish();
+  assert.equal(browserOutputStatus(proof,'steady'),'unavailable');
 });
 
 

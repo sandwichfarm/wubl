@@ -42,7 +42,7 @@ describe('NIP-5D publication parity', () => {
     });
   }
 
-  it('passes a plain four-field record through the worker boundary', async () => {
+  it('passes a plain binding and identity record through the worker boundary', async () => {
     for (const { event, files, expected } of vectors) {
       const read = async (hash: string) => new Uint8Array(files.find(f => f.sha256 === hash)!.bytes);
       const result = await verifyInWasm(JSON.stringify(event), read);

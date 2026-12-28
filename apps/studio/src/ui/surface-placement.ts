@@ -1,11 +1,11 @@
 import type { Store } from '../state.svelte.ts';
 
 type Placement = { x: number; y: number; scale: number; w: number; h: number; z: number; seen: number; dirty: boolean };
-const hide = (frame: HTMLIFrameElement) => { frame.style.left = '-20000px'; frame.style.transform = ''; };
+const hide = (frame: HTMLElement) => { frame.style.left = '-20000px'; frame.style.transform = ''; };
 
 /** Place each surface over its active slot without moving or reloading the iframe. */
 export function startSurfacePlacement(store: Store): () => void {
-  const placed = new Map<HTMLIFrameElement, Placement>();
+  const placed = new Map<HTMLElement, Placement>();
   let raf = 0, nextPlace = 0, pass = 0, wasExporting = false;
   let previous: Store['activeSurfaces'] | null = null;
   function setFrameInert(exporting: boolean) {
@@ -34,6 +34,10 @@ export function startSurfacePlacement(store: Store): () => void {
     // Batch writes after the last geometry read. Release references to removed frames.
     for (const [frame, p] of placed) {
       if (p.seen !== pass) { hide(frame); placed.delete(frame); continue; }
+      if (frame.dataset?.flowSurface !== undefined) {
+        const fps = String(store.performance?.fps ?? 60);
+        if (frame.dataset.fps !== fps) frame.dataset.fps = fps;
+      }
       if (!p.dirty) continue;
       p.dirty = false;
       frame.style.width = `${p.w}px`;

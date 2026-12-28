@@ -1,0 +1,3072 @@
+{
+  "reportSha256": "110a531f929e4170afd3380d1f7cfe0508b8d79e3ab9ca115ef08eedc13cd797",
+  "revision": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "operator": "b77dae8a1fa111a5cab4be27c96337991637faf3",
+  "seal": "da0613be5e77b0978bf48fa2d73a209930837dab8b0057fd44ccc3b2afd40535",
+  "freeze": "a628b0865a6538906d5bc796d8232681831c6885407ec7d2128efeca6ad4d81c",
+  "registration": "a3b38ead45fa4d78fab2c9e0d9a384802d6f3f8a4c26c4b064447ab1d10c59d4",
+  "startedUTC": "2026-12-28T22:56:29.900Z",
+  "finishedUTC": "2026-12-28T23:01:29.301Z",
+  "attempted": 8,
+  "scheduled": 8,
+  "valid": 3,
+  "verified": 6,
+  "parity": false,
+  "input": [
+    {
+      "target": "browser",
+      "control": "B",
+      "scheduled": 1,
+      "eligible": 1,
+      "deadlineMargin": {
+        "status": "not-met",
+        "dispatch": {
+          "status": "met",
+          "samples": [
+            {
+              "trial": 1,
+              "gain": 0,
+              "step": 0.09999996423721313,
+              "ticks": 0,
+              "adverse": false
+            }
+          ],
+          "adverse": 0,
+          "medianTicks": 0
+        },
+        "headroom": {
+          "status": "not-met",
+          "samples": [
+            {
+              "trial": 1,
+              "gain": -256,
+              "step": 128,
+              "ticks": -2,
+              "adverse": true
+            }
+          ],
+          "adverse": 1,
+          "medianTicks": -2
+        },
+        "observed": "met"
+      }
+    },
+    {
+      "target": "desktop",
+      "control": "B",
+      "scheduled": 1,
+      "eligible": 0,
+      "deadlineMargin": {
+        "status": "unverified",
+        "dispatch": {
+          "status": "unverified",
+          "samples": [],
+          "adverse": 0,
+          "medianTicks": null
+        },
+        "headroom": {
+          "status": "unverified",
+          "samples": [],
+          "adverse": 0,
+          "medianTicks": null
+        },
+        "observed": "unverified"
+      }
+    }
+  ],
+  "editor": {
+    "expected": 240,
+    "observed": 240,
+    "over": 14,
+    "firstMix": 4,
+    "firstOver": 2
+  },
+  "observations": [
+    {
+      "id": "browser-input-candidate-1",
+      "status": "valid",
+      "playbackVerified": true,
+      "rawSha256": "7c63baad480c733de22ee6e1348719f226b9ff3421d96729633d3e056ab330ee",
+      "observedFailures": [],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "listenerCount": 12,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 669952,
+          "scheduled": 669952,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 204288,
+          "scheduled": 204288,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 12800,
+          "scheduled": 12800,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "parity": {
+        "status": "matched",
+        "content": "input sample PCM and rendered WAV",
+        "samples": [
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 217.69999998807907
+          },
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 177.0999999642372
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 1.300000011920929,
+          "dispatchP95Ms": 2.199999988079071,
+          "dispatchP99Ms": 3.100000023841858,
+          "dispatchMaxMs": 3.899999976158142,
+          "headroomP01Frames": 2048,
+          "headroomMinFrames": 1792,
+          "engineP50Ms": 48.458333333333336,
+          "engineP95Ms": 53.81249999999758,
+          "engineP99Ms": 53.81249999999758,
+          "engineMaxMs": 53.81249999999758,
+          "outputP50Ms": 77.87966667858927,
+          "outputP95Ms": 84.61099998808277,
+          "outputP99Ms": 84.61099998808277,
+          "outputMaxMs": 84.61099998808277,
+          "readyMs": 28.400000035762787
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 1.7999511361122131
+        }
+      }
+    },
+    {
+      "id": "browser-input-B-1",
+      "status": "valid",
+      "playbackVerified": true,
+      "rawSha256": "936916269427155a8efcacac73febc5c7087231f6c4cebbd5a32062f746e50b1",
+      "observedFailures": [],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "listenerCount": 12,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 669696,
+          "scheduled": 669696,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 209920,
+          "scheduled": 209920,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 12544,
+          "scheduled": 12544,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "parity": {
+        "status": "matched",
+        "content": "input sample PCM and rendered WAV",
+        "samples": [
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 227.19999998807907
+          },
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 198
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 1.4000000357627869,
+          "dispatchP95Ms": 2,
+          "dispatchP99Ms": 3.100000023841858,
+          "dispatchMaxMs": 4.099999964237213,
+          "headroomP01Frames": 2304,
+          "headroomMinFrames": 2304,
+          "engineP50Ms": 59.12499999999758,
+          "engineP95Ms": 59.125,
+          "engineP99Ms": 59.125,
+          "engineMaxMs": 59.125,
+          "outputP50Ms": 86.73133333333317,
+          "outputP95Ms": 91.740333333335,
+          "outputP99Ms": 91.740333333335,
+          "outputMaxMs": 91.740333333335,
+          "readyMs": 30.5
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 1.6998534798622131
+        }
+      }
+    },
+    {
+      "id": "desktop-input-B-1",
+      "status": "valid",
+      "playbackVerified": true,
+      "rawSha256": "534b2c597a00c94e9f1e34f33bfc4949f3bdbb3eb1474387bffd8b3ecb4f3fc0",
+      "observedFailures": [],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "listenerCount": 12,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 670336,
+          "scheduled": 670336,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 209792,
+          "scheduled": 209792,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 12544,
+          "scheduled": 12544,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "parity": {
+        "status": "matched",
+        "content": "input sample PCM and rendered WAV",
+        "samples": [
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 224.29999995231628
+          },
+          {
+            "pcm": "213eaefd1e3a63421db1ca0c8ec914e23b52d5048a6aebfd06cbad272a12ec20",
+            "wav": "bb3500d03bd40a538bd36ab7ac54916218321339eb3caee718797928fc05593c",
+            "ms": 189.10000002384186
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 0.800000011920929,
+          "dispatchP95Ms": 2.100000023841858,
+          "dispatchP99Ms": 3.300000011920929,
+          "dispatchMaxMs": 5.600000023841858,
+          "headroomP01Frames": 1792,
+          "headroomMinFrames": 1792,
+          "engineP50Ms": 50.65833332141241,
+          "engineP95Ms": 56.35833330949148,
+          "engineP99Ms": 56.35833330949148,
+          "engineMaxMs": 56.35833330949148,
+          "outputP50Ms": 49.01009206690105,
+          "outputP95Ms": 55.44055006689814,
+          "outputP99Ms": 55.44055006689814,
+          "outputMaxMs": 55.44055006689814,
+          "readyMs": 62.80000001192093
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 2.3280712454872132
+        }
+      }
+    },
+    {
+      "id": "desktop-input-candidate-1",
+      "status": "invalid",
+      "playbackVerified": false,
+      "rawSha256": "882c5116e589884d63508a2a50de2babe417a26e93d3e7ad5c854c075fa9177d",
+      "observedFailures": [],
+      "excluded": true,
+      "startup": {
+        "xruns": 121,
+        "lost": 0,
+        "skipped": 33
+      },
+      "missingStartupFrames": null,
+      "steadyXruns": 0,
+      "listenerCount": 12,
+      "parity": {
+        "status": "unverified",
+        "content": "input sample PCM and rendered WAV",
+        "samples": []
+      },
+      "measurements": null
+    },
+    {
+      "id": "desktop-studio-candidate-1",
+      "status": "invalid",
+      "playbackVerified": false,
+      "rawSha256": "7178adf96b260c3dbded6a3f8823f0b3dabdd6d56c6973ae4fe4a4a45bb8510d",
+      "observedFailures": [
+        "editor exceeded 8 ms"
+      ],
+      "excluded": true,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 688,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 85760,
+          "scheduled": 85760,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 720000,
+          "scheduled": 720000,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 13440,
+          "scheduled": 13440,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "liveStats": {
+        "frames": 2048,
+        "underflows": 0,
+        "overflows": 0
+      },
+      "editor": {
+        "complete": true,
+        "planned": 60,
+        "observed": 60,
+        "missed": 0,
+        "jsBudgetMs": 8,
+        "jsOverBudget": 1
+      },
+      "switches": [
+        {
+          "slot": 0,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 8.5,
+          "xruns": 0
+        },
+        {
+          "slot": 1,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 4,
+          "xruns": 0
+        },
+        {
+          "slot": 2,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.5,
+          "xruns": 0
+        },
+        {
+          "slot": 3,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 4,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 5,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 6,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 7,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 8,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 9,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 10,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 11,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 12,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.5,
+          "xruns": 0
+        },
+        {
+          "slot": 13,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 14,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 15,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 16,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.5,
+          "xruns": 0
+        },
+        {
+          "slot": 17,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.799999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 18,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 19,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 20,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 21,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 22,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.5,
+          "xruns": 0
+        },
+        {
+          "slot": 23,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 24,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 25,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 26,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 27,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 28,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 29,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 30,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 31,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 32,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 33,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.700000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 34,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 35,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 36,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 37,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 38,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 39,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 40,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 41,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 42,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 43,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 44,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 45,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 46,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 47,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 48,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 49,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 50,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 51,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 52,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 53,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 54,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 55,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 56,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 57,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 58,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 59,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        }
+      ],
+      "parity": {
+        "status": "matched",
+        "content": "export PCM and WAV",
+        "samples": [
+          {
+            "pcm": "5038f6d367b14369b6f5460e0e7f55c08d79c3495fe1ab360e7b446759c0b7d8",
+            "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+            "ms": 2718.199999988079
+          },
+          {
+            "pcm": "5038f6d367b14369b6f5460e0e7f55c08d79c3495fe1ab360e7b446759c0b7d8",
+            "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+            "ms": 2662.5
+          }
+        ]
+      },
+      "measurements": null
+    },
+    {
+      "id": "browser-studio-candidate-1",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "rawSha256": "75f9c79006b94aee389dfa965a27fd6190cbb0c92d3e1bcd68e78e7c4a5a0110",
+      "observedFailures": [
+        "editor exceeded 8 ms"
+      ],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": null
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 85504,
+          "scheduled": 85504,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 720000,
+          "scheduled": 720000,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 12928,
+          "scheduled": 12928,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "liveStats": {
+        "frames": 1536,
+        "underflows": 0,
+        "overflows": 0
+      },
+      "editor": {
+        "complete": true,
+        "planned": 60,
+        "observed": 60,
+        "missed": 0,
+        "jsBudgetMs": 8,
+        "jsOverBudget": 1
+      },
+      "switches": [
+        {
+          "slot": 0,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 8.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 1,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 4.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 2,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 3,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 4.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 4,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 5,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.799999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 6,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 7,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 4,
+          "xruns": 0
+        },
+        {
+          "slot": 8,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 9,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 10,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 11,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 12,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 13,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 14,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 15,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 16,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 17,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 18,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 19,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 20,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.200000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 21,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 22,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 23,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 24,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 25,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 26,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5,
+          "xruns": 0
+        },
+        {
+          "slot": 27,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 28,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 29,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 30,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 31,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 32,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 33,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 34,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 35,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 36,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 37,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 38,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 39,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 40,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 41,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 42,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 43,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 4,
+          "xruns": 0
+        },
+        {
+          "slot": 44,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 45,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 46,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 47,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 48,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 49,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 50,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 51,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 52,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.5,
+          "xruns": 0
+        },
+        {
+          "slot": 53,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 54,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 55,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.700000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 56,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 57,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 58,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.900000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 59,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.900000035762787,
+          "xruns": 0
+        }
+      ],
+      "parity": {
+        "status": "matched",
+        "content": "export PCM and WAV",
+        "samples": [
+          {
+            "pcm": "5038f6d367b14369b6f5460e0e7f55c08d79c3495fe1ab360e7b446759c0b7d8",
+            "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+            "ms": 2679.5
+          },
+          {
+            "pcm": "5038f6d367b14369b6f5460e0e7f55c08d79c3495fe1ab360e7b446759c0b7d8",
+            "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+            "ms": 2592.7000000476837
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 4,
+          "dispatchP95Ms": 5.800000011920929,
+          "dispatchP99Ms": 8.600000023841858,
+          "dispatchMaxMs": 17.80000001192093,
+          "headroomP01Frames": 2048,
+          "headroomMinFrames": 1280,
+          "readyMs": 959.1999999880791,
+          "editorJsP50Ms": 4.199999988079071,
+          "editorJsP95Ms": 5.600000023841858,
+          "editorJsP99Ms": 8.399999976158142,
+          "editorJsMaxMs": 8.399999976158142,
+          "exportFirstMs": 2679.5,
+          "exportSecondMs": 2592.7000000476837
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 1.5999999642372131
+        }
+      }
+    },
+    {
+      "id": "browser-holdout-candidate-1",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "rawSha256": "f3714b38295dd8f435a37733b5af10d7c05b728948cff2325bacc36be67096c6",
+      "observedFailures": [
+        "editor exceeded 8 ms"
+      ],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": null
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 84992,
+          "scheduled": 84992,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 720000,
+          "scheduled": 720000,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 13184,
+          "scheduled": 13184,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "liveStats": null,
+      "editor": {
+        "complete": true,
+        "planned": 60,
+        "observed": 60,
+        "missed": 0,
+        "jsBudgetMs": 8,
+        "jsOverBudget": 5
+      },
+      "switches": [
+        {
+          "slot": 0,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 7.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 1,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 2,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 3,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 5.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 4,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 5,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 9.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 6,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 7,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 8,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 9,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 10,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.700000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 11,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.5,
+          "xruns": 0
+        },
+        {
+          "slot": 12,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 6,
+          "xruns": 0
+        },
+        {
+          "slot": 13,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 14,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 15,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.5,
+          "xruns": 0
+        },
+        {
+          "slot": 16,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 17,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 18,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 19,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 20,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 21,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8,
+          "xruns": 0
+        },
+        {
+          "slot": 22,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 6.700000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 23,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 24,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 25,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 26,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 27,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 28,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 29,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 30,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.5,
+          "xruns": 0
+        },
+        {
+          "slot": 31,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 32,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 33,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 34,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 35,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8,
+          "xruns": 0
+        },
+        {
+          "slot": 36,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5,
+          "xruns": 0
+        },
+        {
+          "slot": 37,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 38,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.299999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 39,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 40,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 41,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 42,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 43,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.799999952316284,
+          "xruns": 0
+        },
+        {
+          "slot": 44,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 45,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 46,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 6.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 47,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 48,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 49,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8,
+          "xruns": 0
+        },
+        {
+          "slot": 50,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.5,
+          "xruns": 0
+        },
+        {
+          "slot": 51,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 52,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 53,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7,
+          "xruns": 0
+        },
+        {
+          "slot": 54,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 55,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 56,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 57,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 9,
+          "xruns": 0
+        },
+        {
+          "slot": 58,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 5.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 59,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 5.600000023841858,
+          "xruns": 0
+        }
+      ],
+      "parity": {
+        "status": "matched",
+        "content": "export PCM and WAV",
+        "samples": [
+          {
+            "pcm": "5c405d3501e39e11d290503b7568f4c0a71eb97515b6de8b458d02044a69203f",
+            "wav": "4cb7bba2540f9555ef70b4153af88b47cae8ba6be074dba8107d76ace9a71289",
+            "ms": 25751.599999964237
+          },
+          {
+            "pcm": "5c405d3501e39e11d290503b7568f4c0a71eb97515b6de8b458d02044a69203f",
+            "wav": "4cb7bba2540f9555ef70b4153af88b47cae8ba6be074dba8107d76ace9a71289",
+            "ms": 26102.600000023842
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 1.199999988079071,
+          "dispatchP95Ms": 3.099999964237213,
+          "dispatchP99Ms": 4.300000011920929,
+          "dispatchMaxMs": 10,
+          "headroomP01Frames": 2048,
+          "headroomMinFrames": 1792,
+          "readyMs": 153.4000000357628,
+          "editorJsP50Ms": 5.899999976158142,
+          "editorJsP95Ms": 8.299999952316284,
+          "editorJsP99Ms": 9.099999964237213,
+          "editorJsMaxMs": 9.099999964237213,
+          "exportFirstMs": 25751.599999964237,
+          "exportSecondMs": 26102.600000023842
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 1.8998046517372131
+        }
+      }
+    },
+    {
+      "id": "desktop-holdout-candidate-1",
+      "status": "application-failure",
+      "playbackVerified": true,
+      "rawSha256": "04283335653507b7ee3c218c09f0df6662ff3aa9d7e4a302c116ba2e9f62227d",
+      "observedFailures": [
+        "editor exceeded 8 ms"
+      ],
+      "excluded": false,
+      "startup": {
+        "xruns": 0,
+        "lost": 0,
+        "skipped": 0,
+        "native": {
+          "callbacks": 688,
+          "late": 0,
+          "lost": 0,
+          "dropped": 0
+        }
+      },
+      "missingStartupFrames": 0,
+      "steadyXruns": 0,
+      "phaseDelivery": {
+        "startup": {
+          "frames": 85760,
+          "scheduled": 85760,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "steady": {
+          "frames": 720000,
+          "scheduled": 720000,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        },
+        "drain": {
+          "frames": 13568,
+          "scheduled": 13568,
+          "quiet": 0,
+          "failures": {
+            "rejected": 0,
+            "silent": 0,
+            "skipped": 0,
+            "timeout": 0,
+            "cancelled": 0,
+            "stale": 0,
+            "late": 0,
+            "degraded": 0,
+            "missing": 0,
+            "duplicate": 0
+          }
+        }
+      },
+      "liveStats": null,
+      "editor": {
+        "complete": true,
+        "planned": 60,
+        "observed": 60,
+        "missed": 0,
+        "jsBudgetMs": 8,
+        "jsOverBudget": 7
+      },
+      "switches": [
+        {
+          "slot": 0,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 7.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 1,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.5,
+          "xruns": 0
+        },
+        {
+          "slot": 2,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3,
+          "xruns": 0
+        },
+        {
+          "slot": 3,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 4,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 5,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7,
+          "xruns": 0
+        },
+        {
+          "slot": 6,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 7,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.5,
+          "xruns": 0
+        },
+        {
+          "slot": 8,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 9,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 10,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 11,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 12,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 13,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 14,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 15,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.5,
+          "xruns": 0
+        },
+        {
+          "slot": 16,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.900000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 17,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 18,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.900000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 19,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 20,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.5,
+          "xruns": 0
+        },
+        {
+          "slot": 21,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 22,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 23,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 24,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2,
+          "xruns": 0
+        },
+        {
+          "slot": 25,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 5.700000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 26,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.900000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 27,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.100000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 28,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 29,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 30,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3,
+          "xruns": 0
+        },
+        {
+          "slot": 31,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 32,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 33,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 34,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.200000047683716,
+          "xruns": 0
+        },
+        {
+          "slot": 35,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 36,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3,
+          "xruns": 0
+        },
+        {
+          "slot": 37,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.5,
+          "xruns": 0
+        },
+        {
+          "slot": 38,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 4,
+          "xruns": 0
+        },
+        {
+          "slot": 39,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 40,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 41,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.899999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 42,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 43,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 44,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 45,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.199999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 46,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 1.600000023841858,
+          "xruns": 0
+        },
+        {
+          "slot": 47,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3,
+          "xruns": 0
+        },
+        {
+          "slot": 48,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 1.5,
+          "xruns": 0
+        },
+        {
+          "slot": 49,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 3.300000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 50,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.599999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 51,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 5.400000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 52,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 2.900000035762787,
+          "xruns": 0
+        },
+        {
+          "slot": 53,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 6.399999976158142,
+          "xruns": 0
+        },
+        {
+          "slot": 54,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3,
+          "xruns": 0
+        },
+        {
+          "slot": 55,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 8.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 56,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.099999964237213,
+          "xruns": 0
+        },
+        {
+          "slot": 57,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.699999988079071,
+          "xruns": 0
+        },
+        {
+          "slot": 58,
+          "mode": "MIX",
+          "actualView": "mix",
+          "visible": true,
+          "playing": true,
+          "js": 3.800000011920929,
+          "xruns": 0
+        },
+        {
+          "slot": 59,
+          "mode": "ARRANGE",
+          "actualView": "timeline",
+          "visible": true,
+          "playing": true,
+          "js": 7.800000011920929,
+          "xruns": 0
+        }
+      ],
+      "parity": {
+        "status": "matched",
+        "content": "export PCM and WAV",
+        "samples": [
+          {
+            "pcm": "5c405d3501e39e11d290503b7568f4c0a71eb97515b6de8b458d02044a69203f",
+            "wav": "4cb7bba2540f9555ef70b4153af88b47cae8ba6be074dba8107d76ace9a71289",
+            "ms": 27248.399999976158
+          },
+          {
+            "pcm": "5c405d3501e39e11d290503b7568f4c0a71eb97515b6de8b458d02044a69203f",
+            "wav": "4cb7bba2540f9555ef70b4153af88b47cae8ba6be074dba8107d76ace9a71289",
+            "ms": 26168.099999964237
+          }
+        ]
+      },
+      "measurements": {
+        "values": {
+          "dispatchP50Ms": 1.2000000476837158,
+          "dispatchP95Ms": 2.699999988079071,
+          "dispatchP99Ms": 6.099999964237213,
+          "dispatchMaxMs": 10.5,
+          "headroomP01Frames": 1664,
+          "headroomMinFrames": 1280,
+          "readyMs": 169.10000002384186,
+          "editorJsP50Ms": 3.899999976158142,
+          "editorJsP95Ms": 8.199999988079071,
+          "editorJsP99Ms": 8.699999988079071,
+          "editorJsMaxMs": 8.699999988079071,
+          "exportFirstMs": 27248.399999976158,
+          "exportSecondMs": 26168.099999964237
+        },
+        "precision": {
+          "clockStepMs": 0.09999996423721313,
+          "cursorStepFrames": 128,
+          "skewBoundMs": 2.9479442923622132
+        }
+      }
+    }
+  ]
+}

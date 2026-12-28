@@ -1,3 +1,4 @@
+import { moduleId } from './module-publication.ts';
 import { naddrEncode } from 'applesauce-core/helpers';
 import { address, check, distinct, isHash, itemTypes, kinds, one, relayUrl, tag, tags, uint, unsigned, values, type UnsignedEvent } from './wire.ts';
 import { fileTags, jsonFile, readFiles, type FileRef } from './files.ts';
@@ -144,7 +145,7 @@ export function readItem(e: UnsignedEvent, writing = false) {
     case 'preset': {
       const modules = [
         ...meta.links.filter(l => l.marker === 'module' && /^(33570|35129):/.test(l.target)).map(l => l.target),
-        ...meta.external.filter(id => /^wubl:(device:[\w-]+|sha256:[0-9a-f]{64})$/.test(id)),
+        ...meta.external.filter(id => moduleId.test(id)),
       ];
       check(params && modules.length && files.length === 1, 'Invalid preset binding');
       preset = embedded('preset') as Preset | undefined;

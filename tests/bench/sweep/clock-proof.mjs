@@ -25,7 +25,7 @@ export function installClockProof(lock) {
   if (window.__clockProof) throw Error('A clock measurement is still active');
   s.setHorizonLock(lock);
   if (lock === null && !native) st.horizonMs = 40;
-  let active, before;
+  let active, before, nativeDelay = null;
   const audio = st.audio, send = audio.send;
   function observeSend(message) {
     if (active?.counters && message?.t === 'quiet') active.counters.quietCommands++;
@@ -52,14 +52,18 @@ export function installClockProof(lock) {
     const current = snapshot();
     if (active && !native) active.output = delta(before,current);
     before = current;
-    active = phase ? phases[phase] = {clocks:0, mismatches:0, minLead:Infinity, maxLead:0} : null;
+    active = phase ? phases[phase] = {
+      clocks:0, mismatches:0, minLead:Infinity, maxLead:0, minHorizon:Infinity, maxHorizon:0,
+    } : null;
     if (active && st.quiet && typeof send === 'function') active.counters = {
       at:st.audibleFrame, until:st.quiet.until, depth:st.quiet.depth, maskedClocks:0, quietCommands:0,
     };
   }
   function onAudio(m) {
     if (active && m.t === 'clock') {
-      const lead = (lock ?? (native ? m.horizon : st.horizonMs))*48 + 512;
+      const horizon = lock ?? (native ? m.horizon : st.horizonMs);
+      const lead = horizon*48 + 512;
+      if (native) nativeDelay = Number.isSafeInteger(m.delay) && m.delay >= 0 ? m.delay : null;
       // The native helper aligns each target to an entire 512-frame block.
       const expected = Math.ceil((m.frame+lead)/512)*512;
       const actual = native ? m.target - m.frame : st.leadFrames;
@@ -69,6 +73,8 @@ export function installClockProof(lock) {
       active.clocks++;
       active.minLead = Math.min(active.minLead,actual);
       active.maxLead = Math.max(active.maxLead,actual);
+      active.minHorizon = Math.min(active.minHorizon,horizon);
+      active.maxHorizon = Math.max(active.maxHorizon,horizon);
     }
     return original.call(this,m);
   }
@@ -76,6 +82,9 @@ export function installClockProof(lock) {
   if (typeof send === 'function') audio.send = observeSend;
   window.__clockProof = {
     mark,
+    // The production backend defaults a missing native delay to zero. Retain
+    // the original clock's validity separately for software-output estimates.
+    nativeDelay:() => nativeDelay,
     finish() {
       mark(null);
       if (st.onAudio !== onAudio) throw Error('Unclosed audio clock probe');

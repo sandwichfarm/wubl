@@ -1,0 +1,11 @@
+file://<journey>/tests/e2e/fixtures/attached-frame.mjs:14
+  throw new Error('No attached child frame belongs to the selected iframe');
+        ^
+
+Error: No attached child frame belongs to the selected iframe
+    at findOwner (file://<journey>/tests/e2e/fixtures/attached-frame.mjs:14:9)
+    at async attachedFrame (file://<journey>/tests/e2e/fixtures/attached-frame.mjs:19:27)
+    at async torusStage (file://<journey>/tests/e2e/fixtures/torus.mjs:17:19)
+    at async file://<journey>/tests/e2e/torus.mjs:70:17
+
+Node.js v26.14.0

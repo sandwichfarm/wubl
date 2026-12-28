@@ -1,0 +1,182 @@
+{
+  "native": {
+    "sha256": {
+      "graph": "1954fa2c9630217920d38c2fbce722f295da19469068e50526be87c5c782e207",
+      "observation": "93815b352350afea7d84afdddac22178819a124514142f4b0e7299f5c5928dd0",
+      "capture": "1de1e1339fc625c17cab8f0cf2fb2c633b85b568ae63fc9e5ea8a7301628261c"
+    },
+    "status": "failed",
+    "before": {
+      "i": 737,
+      "t0": 515584,
+      "frame": 513536,
+      "dispatch": 10858.5,
+      "commit": 10859.600000023842,
+      "submit": 10859.600000023842,
+      "admittedAt": 513536
+    },
+    "after": {
+      "i": 744,
+      "t0": 519168,
+      "frame": 517632,
+      "dispatch": 10950.400000035763,
+      "commit": 10952.900000035763,
+      "submit": 10953,
+      "admittedAt": 518144
+    },
+    "jumps": [
+      {
+        "i": 744,
+        "previous": 513536,
+        "frame": 517632
+      }
+    ],
+    "burst": [
+      745
+    ],
+    "omitted": [
+      738,
+      739,
+      740,
+      741,
+      742,
+      743
+    ],
+    "dispatchGapMs": 91.90000003576279,
+    "expectedClocks": 1313,
+    "actualClocks": 1306,
+    "skippedClocks": 7,
+    "expectedMeters": 657,
+    "actualMeters": 654,
+    "missingMeters": 3,
+    "overBudget": 0,
+    "lead": 2432,
+    "frontier": 516096,
+    "restart": 519168,
+    "target": 520192,
+    "alreadyExpired": 3,
+    "additionalSkipped": 3,
+    "firstMissing": 516096,
+    "lastMissing": 519040,
+    "quantaMissing": 24,
+    "xruns": 15,
+    "quiet": 13,
+    "quietFrom": 518016,
+    "quietUntil": 519680,
+    "missingInQuiet": 9,
+    "presentInQuiet": 4,
+    "missingStageObservations": 30,
+    "startupFrames": 669952,
+    "startupConsumed": 666880,
+    "startupSilent": 669952,
+    "steadyConsumed": 209664,
+    "completeSubsequentNotes": 12,
+    "localMinIntervalMs": 1.6129579999997077,
+    "localMaxIntervalMs": 3.815833999999086,
+    "localMaxCallbackNs": 24125
+  },
+  "web": {
+    "control": {
+      "sha256": "96b46e3c71f4b16ade555518618ba565aba6e513522d5c8f774d42a60237cff5",
+      "status": "failed incomplete listening window"
+    },
+    "B": {
+      "arm": "B",
+      "sha256": {
+        "graph": "78dba89b0bba5dd544a736bf509637132acf1b65334009dcbbed1d2ef20099ef",
+        "observation": "2fcbb56d053f75f4c15b96ebfc93ea0aae5b4c1508e2857e570b9041b02c89ff",
+        "capture": "48d19bac09283f2b397669507d4a7e93b93a5d7ee895a6b423dc2f83d0661066"
+      },
+      "status": "audio complete",
+      "clockTick": 0.09999996423721313,
+      "cursorTick": 128,
+      "start": 1308,
+      "end": 1719,
+      "steadyFrames": 209920,
+      "completeNotes": 12,
+      "allClockPhases": {
+        "256": 1748
+      },
+      "rows": 411,
+      "dispatchLead": {
+        "2304": 411
+      },
+      "admissionLead": {
+        "2048": 1,
+        "2304": 410
+      },
+      "pageCursorAdvance": {
+        "0": 410,
+        "-128": 1
+      },
+      "rank": 407,
+      "p99": 3.599999964237213,
+      "tailMs": [
+        3.199999988079071,
+        3.5,
+        3.599999964237213,
+        3.600000023841858,
+        3.699999988079071,
+        4.199999988079071,
+        5.399999976158142
+      ],
+      "p01": 2304,
+      "min": 2048,
+      "movedRows": [
+        {
+          "i": 1554,
+          "t0": 886272,
+          "notified": 883968,
+          "admittedAt": 884224,
+          "dispatchMs": 5.399999976158142
+        }
+      ]
+    },
+    "K": {
+      "arm": "candidate",
+      "sha256": {
+        "graph": "31ce48db17f58d655e0b6d78e0cd332c076035febff79aade69db6fa0494a273",
+        "observation": "80fcd1003dd84796a64af2fa98a6ec731b668d4872eb2da9bd86b623d5cfc39e",
+        "capture": "ee38584a017b66aa53eaa01c19e89424448ba6e60f0fa1e0934eb54c4143d081"
+      },
+      "status": "audio complete",
+      "clockTick": 0.09999996423721313,
+      "cursorTick": 128,
+      "start": 1309,
+      "end": 1708,
+      "steadyFrames": 204032,
+      "completeNotes": 12,
+      "allClockPhases": {
+        "0": 1737
+      },
+      "rows": 399,
+      "dispatchLead": {
+        "2048": 399
+      },
+      "admissionLead": {
+        "2048": 399
+      },
+      "pageCursorAdvance": {
+        "0": 399
+      },
+      "rank": 396,
+      "p99": 3.699999988079071,
+      "tailMs": [
+        3.099999964237213,
+        3.200000047683716,
+        3.400000035762787,
+        3.699999988079071,
+        3.699999988079071,
+        3.800000011920929,
+        3.900000035762787
+      ],
+      "p01": 2048,
+      "min": 2048,
+      "movedRows": []
+    },
+    "headroomTicks": -2,
+    "gainTicks": -1.000000596046661,
+    "excessMs": 5.960464477539063e-8,
+    "deltaMs": 0.10000002384185791
+  }
+}

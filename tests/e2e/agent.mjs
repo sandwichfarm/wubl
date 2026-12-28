@@ -120,7 +120,9 @@ try {
   check('request carries the key, model, tools and fallbacks', first?.headers.authorization === 'Bearer sk-ant-test' && first.body.model === 'claude-opus-5-5' && first.body.tools?.some((t) => t.name === 'create_module') && first.body.fallbacks === 'default' && /server-side-fallback-2026-07-01/.test(first.headers['anthropic-beta'] ?? ''),
     `${first?.body.tools?.length} tools · beta ${first?.headers['anthropic-beta']} · fb ${first?.body.fallbacks}`);
   const refused = requests[1] ? JSON.parse(requests[1].body.messages.at(-1).content[0].content) : {};
-  check('broken module refused in quarantine, reason sent back', refused.ok === false && /not finite/.test(refused.reason ?? ''), refused.reason);
+  // The trusted FLOW decoder rejects BROKEN's played NaN before quarantine can inspect a block.
+  check('quarantine reports the FLOW refusal for nonfinite output',
+    refused.ok === false && refused.reason === 'closed: Invalid wubl audio sample value', refused.reason);
   check('refused module never reached a track', !(await ev(() => window.__wubl.project.tracks.some((t) => [t.instrument, ...t.effects].some((d) => d && window.__wubl.loaded.find((m) => m.address === d.kind)?.title === 'BROKEN')))));
   const placed = requests[2] ? JSON.parse(requests[2].body.messages.at(-1).content[0].content) : {};
   check('working module placed on track 6', placed.ok === true && placed.track === 6 && placed.role === 'instrument' && placed.peak > 0.01, `peak ${placed.peak}`);

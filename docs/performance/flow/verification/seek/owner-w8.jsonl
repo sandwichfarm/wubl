@@ -1,0 +1,16 @@
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":20.72,"joining":true,"old":[],"step":1554,"now":[[1550,0.44000000000005457],[1561,0]]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":20.72,"joining":false,"old":[[1511,0.25],[1536,1]],"step":1554,"now":[]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21,"joining":true,"old":[],"step":1575,"now":[[1550,0]]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21,"joining":false,"old":[[1025,1],[1050,0]],"step":1575,"now":[]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21.5,"joining":true,"old":[],"step":1612,"now":[[1550,0]]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21.5,"joining":false,"old":[[1025,0.625],[1037,1],[1062,0]],"step":1612,"now":[]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21.1,"joining":true,"old":[],"step":1582,"now":[[1550,0]]}
+{"revision":"7023da45137667b2fc06129a4b33eb51a95f6f21","q":21.1,"joining":false,"old":[[1025,0.924999999999983],[1027,1],[1052,0]],"step":1582,"now":[]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":20.72,"joining":true,"old":[],"step":1554,"now":[[1554,0.2799999999999727],[1561,0]]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":20.72,"joining":false,"old":[[1511,0.25]],"step":1554,"now":[[1536,1],[1550,0.44000000000005457]]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21,"joining":true,"old":[],"step":1575,"now":[[1550,0]]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21,"joining":false,"old":[[1025,1],[1050,0]],"step":1575,"now":[]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21.5,"joining":true,"old":[[1025,0.625],[1037,1],[1062,0]],"step":1612,"now":[]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21.5,"joining":false,"old":[[1025,0.625],[1037,1],[1062,0]],"step":1612,"now":[]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21.1,"joining":true,"old":[[1025,0.924999999999983],[1027,1],[1052,0]],"step":1582,"now":[]}
+{"revision":"acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4","q":21.1,"joining":false,"old":[[1025,0.924999999999983],[1027,1],[1052,0]],"step":1582,"now":[]}

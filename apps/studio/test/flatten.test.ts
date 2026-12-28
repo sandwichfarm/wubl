@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkProject, compileTempo, emptyProject, mixDevice, newRegion, newTrack, normalizeProject, Scheduler, sendParam, songFrame, TICKS_PER_BAR, withSend, zoneFor, type Project } from '@wubl/engine';
 import { barsCovering, flattenTrack, samplesUsed, trackSamples } from '../src/audio-clips.ts';
+import { builtinPin } from '../src/builtin-projection.ts';
 
 const SR = 48000;
 const B = 512;
@@ -44,7 +45,7 @@ describe('flatten a frozen track', () => {
     if (typeof q === 'string') throw new Error(q);
     const t = q.tracks[0]!;
     expect(t.frozen).toBeUndefined();
-    expect(t.instrument).toEqual({ id: 'smp', kind: 'sampler', params: {} });
+    expect(t.instrument).toEqual({ id: 'smp', kind: 'sampler', pin: builtinPin('sampler'), params: {} });
     expect(t.effects).toEqual([]);
     expect(t.slots.filter(Boolean).length).toBe(1);
     const clip = t.slots[0]!;

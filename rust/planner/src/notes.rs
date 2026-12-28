@@ -45,6 +45,7 @@ pub(crate) struct Trigger<'a> {
 pub(crate) enum Release {
     Panic(f64),
     Stop(f64),
+    Resume { before: f64, frame: f64 },
     Before(f64),
     Cut(f64),
     Orphan(f64),
@@ -55,9 +56,10 @@ impl Voices<'_> {
         frame_at(self.time.segment, tick, self.time.rate)
     }
 
-    fn release_at(&self, s: &Sounding, cause: Release) -> Option<f64> {
-        match cause {
+    fn release_at(&self, s: &mut Sounding, cause: Release) -> Option<f64> {
+        let frame = match cause {
             Release::Stop(frame) | Release::Panic(frame) => Some(frame),
+            Release::Resume { before, frame } if s.off < before => Some(frame),
             Release::Before(tick) if s.off < tick => Some(self.frame(s.off)),
             Release::Cut(tick) if s.off > tick => Some(self.frame(tick)),
             Release::Orphan(tick) if s.off > tick => {
@@ -65,7 +67,15 @@ impl Voices<'_> {
                 (!self.track.lane.iter().any(|r| r.id == id)).then(|| self.frame(tick))
             }
             _ => None,
+        }?;
+        // Offs sort before attacks at the same sample. Preserve a positive
+        // gate for one sample, including when a cut supersedes its natural
+        // release. Keep ownership if that sample is outside this window.
+        if frame == s.on && matches!(cause, Release::Before(_) | Release::Cut(_)) {
+            s.off = crate::clock::Clock::subtick(self.time.segment, self.time.rate, frame + 1.);
+            return matches!(cause, Release::Before(end) if s.off < end).then_some(frame + 1.);
         }
+        Some(frame)
     }
 
     pub fn release(&self, held: &mut Held, cause: Release, out: &mut Vec<Event>) {
@@ -73,7 +83,7 @@ impl Voices<'_> {
         if sounding.is_empty() {
             return;
         }
-        sounding.retain(|voice| {
+        sounding.retain_mut(|voice| {
             let Some(frame) = self.release_at(voice, cause) else {
                 return true;
             };

@@ -1,9 +1,15 @@
 ---
 title: "PCM encodings"
-description: "The two PCM encodings of the device protocol, f32 and i16b64: their exact byte layout, how the shell picks one, and when to offer each."
+description: "Studio uses stereo Float32 audio. Older HTML can keep its f32 or i16b64 callbacks through conversion inside the guest."
 ---
 
 # PCM encodings
+
+[Standalone FLOW](/protocol/standalone#render-an-interval) always uses stereo, interleaved little-endian Float32. Each plane takes `count × 8` bytes. Raw sample uploads use acknowledged chunks. A standalone device declares exactly `encodings: ['f32']`.
+
+## Historical Napplet encoding negotiation
+
+Studio installs a [guest adapter](/protocol/#historical-nap-flow) for older HTML. The adapter negotiates with the script inside the sandbox. The private FLOW session carries Float32 audio throughout.
 
 ```ts
 // packages/protocol/src/index.ts
@@ -19,13 +25,13 @@ The negotiated encoding covers `block.pcm` (device → shell) and `render.input`
 
 ## f32
 
-The studio prefers `f32` when offered. Each PCM field contains a `Float32Array` with `frames × 2` elements. The experimental binding preserves these typed arrays across the private port using the rules in [Web transfer draft #166](https://github.com/napplet/naps/pull/166). That draft closed without merging. Wubl transfers the samples without JSON encoding.
+The adapter prefers `f32` when offered. Each PCM field contains a `Float32Array` with `frames × 2` elements. A historical callback sees typed arrays without JSON encoding.
 
-The default send clones the value, so the sender can reuse its scratch storage. The SDK allocates an exclusive `f32` buffer per output block and passes `{ transfer: [pcm.buffer] }` to `handle.reply`. A successful transfer detaches the entire buffer, including any views sharing it. Transfer only buffers you own exclusively. Omit the option for shared or reusable storage.
+The adapter snapshots a borrowed reply into its own output before returning. The historical SDK allocates an exclusive `f32` buffer per block and passes `{ transfer: [pcm.buffer] }` to `handle.reply`. A successful transfer detaches the entire buffer, including any views sharing it. Transfer only buffers you own exclusively. Omit the option for shared or reusable storage.
 
 ## i16b64
 
-Older modules can negotiate `i16b64`, a base64 string of little-endian signed 16-bit samples, `frames × 2` of them (`frames × 4` bytes before base64). The same FLOW binding carries this string.
+Older modules can negotiate `i16b64`, a base64 string containing `frames × 2` little-endian signed 16-bit samples (`frames × 4` bytes before base64). The adapter encodes the input for the old script and decodes its reply back into Float32 before completing the Result.
 
 ```ts
 // encode (encodePcm): clamp, then scale by 32767
@@ -39,17 +45,16 @@ Samples beyond ±1 are clipped by this encoding. The byte order is the platform'
 ## Negotiation
 
 1. The device lists what it can send in `hello.encodings`. `checkHello` requires at least one known value.
-2. The shell calls `negotiateEncoding(hello.encodings)` and takes the first encoding in **its own** preference order (`['f32', 'i16b64']`) that the device lists. If there is none, the device is stopped with `no common encoding`.
-3. The shell sends the choice in `configure.encoding`. From then on both sides use it for every PCM field.
+2. The guest adapter calls `negotiateEncoding(hello.encodings)` and takes the first supported entry in its preference order of `f32` followed by `i16b64`. An unsupported declaration fails admission.
+3. The script receives that choice in `configure.encoding`. All render and reply PCM fields visible to that script use the selected encoding.
 
-The order of `hello.encodings` therefore does not change the outcome in this shell. A device built with `@wubl/device` offers both unless `DeviceDefinition.encodings` narrows it.
+The order of `hello.encodings` does not affect the choice. The historical `@wubl/device` entry offers both unless `DeviceDefinition.encodings` narrows it.
 
 ## Validation
 
-`decodePcm` returns `null` for a value that is neither a `Float32Array` nor a string, for invalid base64, and for any length other than `frames × 2` samples. The shell then stops the device with `malformed block`, and does the same for any non-finite sample. On the device side the SDK decodes `render.input` and `render.sidechain` with `decodePcm` too: a bad `input` becomes `ctx.input = null`, and a bad `sidechain` becomes `ctx.sidechain = null` (silence), never a fault.
+`decodePcm` checks the representation and expected sample count. The adapter bounds the encoded string length before decoding. It checks the reply type, clock, length and Float32 view before completing a pull. A malformed answer cannot supply mixer audio. The host independently [validates the Result](/protocol/standalone#ownership-and-validation), including finiteness and any pass-through peak.
 
 ## Which to offer
 
-- Offer both (the SDK default). The shell picks `f32` where it can.
-- Keep `i16b64` for compatibility with modules that encode signed 16-bit samples.
-- Offer only `f32` if you need values beyond ±1 to survive the trip. The shell still clips at the master output.
+- For new standalone HTML or Wasm, declare only `f32`.
+- When maintaining historical HTML, prefer `f32` to avoid 16-bit clipping and quantization. Existing `i16b64` callbacks remain supported inside the frame.

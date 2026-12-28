@@ -7,9 +7,11 @@ import { closeSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, openSync, read
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { digest } from './web-guests.mjs';
+import { guestScript } from './web-frame-targets.mjs';
 import { fixtureNames, fixtureTarget, fixtureMap, prepareFixtures } from './web-fixtures.mjs';
 import { controls } from '../../tests/coverage/studio/paths.mjs';
 import { journeyCommand } from '../studio-journeys.mjs';
@@ -27,10 +29,18 @@ const extra = [
 ];
 const additional = {
   'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
+  'flow-studio': 'tests/e2e/flow-studio.mjs',
+  'flow-acid': 'tests/e2e/flow-acid.mjs',
+  'flow-authoring': 'tests/e2e/flow-authoring.mjs',
+  'flow-history': 'tests/e2e/flow-history.mjs',
   'web-actions': 'tests/coverage/web-actions.mjs',
   'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs',
 };
-const expanded = [...journeys, ...extra, ...fixtureNames];
+export const flowJourneys = [
+  'flow-studio', 'flow-acid', 'flow-authoring', 'flow-history', 'controls-flow',
+  'torus', 'controls-torus', 'web-modules', 'site',
+];
+const expanded = [...new Set([...journeys, ...extra, ...fixtureNames, ...flowJourneys])];
 
 async function previewPort() {
   const socket = createServer().listen(0, '127.0.0.1');
@@ -60,6 +70,10 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
     copyFileSync(source(file), target(file));
   }
   const { packageManager } = JSON.parse(readFileSync(source('package.json'), 'utf8'));
+  if (names.includes('prism')) {
+    mkdirSync(target('devices/prism/src'), { recursive: true });
+    for (const file of ['devices/prism/src/params.ts', 'devices/prism/src/presets.ts']) copyFileSync(source(file), target(file));
+  }
   if (names.includes('torus')) {
     const file = 'devices/torus/dist/device.html';
     const device = devices.find(device => device.id === 'torus');
@@ -76,7 +90,8 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
       copyFileSync(source(file), target(file));
     }
   }
-  if (names.includes('web-actions') || names.some(name => controls.has(name))) {
+  const session = names.includes('web-actions') || names.some(name => controls.has(name));
+  if (session) {
     for (const path of [
       'tests/coverage/studio', 'tests/parity/actions', 'tests/parity/upgrade',
       'tests/parity/instrument.mjs', additional['web-actions'],
@@ -84,19 +99,22 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
       'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
     ]) cpSync(source(path), target(path), { recursive: true });
   }
-  const modules = devices.map(({ id, role, html, hash, title }) => {
-    const source = id === 'skin' || id === 'fx-convolve' ? { html, hash, title, dTag: id } : undefined;
+  const modules = devices.map(({ id, role, protocol, projection, html, hash, title }) => {
+    const source = id === 'skin' || id === 'fx-convolve' ? { address: id, protocol, projection, html, hash, title } : undefined;
     return { id, role, source };
   });
   writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(modules));
   writeFileSync(target('package.json'), JSON.stringify({ private: true, type: 'module', packageManager }));
   writeFileSync(target('pnpm-workspace.yaml'), 'packages:\n  - apps/studio\n');
-  for (const dir of ['node_modules', 'apps/studio/src', 'packages']) {
+  // The packaged session adapter also imports the process observer.
+  for (const dir of ['node_modules', 'apps/studio/src', 'packages', 'tests/bench']) {
     symlinkSync(source(dir), target(dir), 'junction');
   }
   if (names.some(name => fixtureNames.includes(name))) prepareFixtures(root, sandbox);
   else symlinkSync(source('apps/studio/node_modules'), target('apps/studio/node_modules'), 'junction');
   symlinkSync(directory, target('apps/studio/dist'), 'junction');
+  // Resolve the copied adapter and its imports before the first browser starts.
+  if (session) return import(pathToFileURL(target('apps/desktop/test/session.mjs')).href);
 }
 
 function composeSite(root, sandbox, home) {
@@ -125,8 +143,9 @@ export function mergeSnapshots(target) {
   const seen = new Set();
   for (const file of readdirSync(snapshots)) {
     const scripts = JSON.parse(gunzipSync(readFileSync(join(snapshots, file))));
-    for (const { hash, ...script } of scripts) {
-      if (script.url === 'about:srcdoc') {
+    for (const profile of scripts) {
+      const { hash, ...script } = profile;
+      if (guestScript(profile)) {
         merge(guests, hash, script);
         continue;
       }
@@ -151,6 +170,10 @@ async function run({ sandbox, out, name }) {
   };
   for (const key of ['WUBL_TEST_URL', 'WUBL_MEMORY_SHOT', 'WUBL_SHOT_NAME', 'WUBL_DIST', 'WUBL_OLD_DIST', 'WUBL_DEBUG_SHOTS', 'WUBL_BEFORE']) delete env[key];
   if (name === 'viewport') env.WUBL_E2E_PORT = await previewPort();
+  if (name.startsWith('flow-')) {
+    env.WUBL_DIST = join(sandbox, 'apps/studio/dist');
+    env.WUBL_ENGINES = 'chromium';
+  }
   // Keep the 43 consecutive local relay ports below the usual ephemeral
   // port range so the preview server cannot land inside the relay pool.
   if (fixtureNames.includes(name)) env.WUBL_RELAY_BASE = String(18000 + (process.pid % 100) * 128);
@@ -176,7 +199,7 @@ export async function collectJourneys({ root, directory, home, out, devices, sou
   const studio = { directory, hashes: new Map(), collected: new Map(), guests };
   const site = { directory: home, hashes: new Map(), collected: new Map(), guests };
   try {
-    fixture({ root, directory, sandbox, devices, names, diagnostic });
+    await fixture({ root, directory, sandbox, devices, names, diagnostic });
     mkdirSync(out, { recursive: true });
     for (const name of names) {
       assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes(journeyCommand(name).join(' '))),

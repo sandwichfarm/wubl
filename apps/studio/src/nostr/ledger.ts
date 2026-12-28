@@ -1,3 +1,4 @@
+import { localKind } from '../module-kind.ts';
 import { store, type KV, type Readable } from './store.ts';
 
 export type RelayStatus = 'accepted' | 'rejected' | 'failed' | 'timeout' | 'pending';
@@ -24,7 +25,7 @@ export type LedgerState = Readonly<Record<string, LedgerRecord>>;
 /** Local asset keys: `song:<projectId>`, `module:sha256:<hex>`, `sample:<id>`, `preset:<moduleKind>:<NAME>`, `clip:<projectId>:<clipId>`. */
 export const assetKey = {
   song: (projectId: string) => 'song:' + projectId,
-  module: (sha: string) => 'module:sha256:' + sha,
+  module: (sha: string, binding?: Parameters<typeof localKind>[1]) => 'module:' + localKind(sha, binding),
   sample: (id: string) => 'sample:' + id,
   preset: (moduleKind: string, name: string) => 'preset:' + moduleKind + ':' + name,
   clip: (projectId: string, clipId: string) => 'clip:' + projectId + ':' + clipId,

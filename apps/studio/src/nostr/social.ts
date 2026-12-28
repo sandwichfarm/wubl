@@ -118,7 +118,7 @@ export function social(o: SocialOptions) {
       const send = paced(pace, () => {
         if (!last) return;
         for (const p of last.presets) shown.set(p.key, p.entry);
-        return onDetail({ ...last, key: row.key, license: text(data.license, 64), protocol: text(data.protocol, 32), description: text(data.description, 400), hasFiles: packHasFiles(e),
+        return onDetail({ ...last, key: row.key, license: text(data.license, 64), protocol: text(data.protocol === 'napplet' ? undefined : data.protocol, 32), description: text(data.description, 400), hasFiles: packHasFiles(e),
           target: group === 'modules' ? target(e, row.source) : null, manifests: group === 'modules' ? manifestCoordinates(client, moduleCoordinates(e)) : [],
           use: group === 'presets' ? use(e) : null, presets: last.presets.map(({ entry: p, ...x }) => ({ ...x, use: use(p) })) });
       });

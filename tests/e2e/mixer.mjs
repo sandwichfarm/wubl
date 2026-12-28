@@ -18,6 +18,61 @@ const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
+async function stripChanges(page) {
+  const selector = page.locator('.mix [data-strip="1"] select');
+  const group = await page.evaluate(() => window.__wubl.project.tracks.find(t => t.group).id);
+  check('a routed strip follows its output group', await selector.inputValue() === group);
+  await selector.selectOption('');
+  check('selecting MASTER removes the output route', await page.evaluate(() => !window.__wubl.project.tracks[1].output));
+  const second = await page.evaluate(() => {
+    const s = window.__wubl;
+    const index = s.addTrack({ group: true, at: s.project.tracks.length });
+    return s.project.tracks[index].id;
+  });
+  await selector.selectOption(second);
+  await page.evaluate(id => window.__wubl.setOutput(1, id), group);
+  const follows = await selector.inputValue() === group;
+  await page.evaluate(id => window.__wubl.setOutput(1, id), second);
+  check('the selected output follows project edits after a manual selection', follows && await selector.inputValue() === second);
+
+  await page.evaluate(id => window.__wubl.setStrip(id, { hpf: 120, lpf: 4000 }), RETURN_A);
+  const high = page.locator(`[data-tone="hpf:${RETURN_A}"]`);
+  const low = page.locator(`[data-tone="lpf:${RETURN_A}"]`);
+  check('the return controls reflect independent cutoffs', await high.getAttribute('aria-label') === 'High-pass 120' &&
+    await low.getAttribute('aria-label') === 'Low-pass 4.0k');
+  await high.dblclick();
+  check('resetting the high-pass preserves the low-pass', await page.evaluate(() => {
+    const bus = window.__wubl.returnBus(0);
+    return bus.hpf === undefined && bus.lpf === 4000;
+  }));
+  await low.dblclick();
+  check('resetting the low-pass turns both labels off', await high.getAttribute('aria-label') === 'High-pass off' &&
+    await low.getAttribute('aria-label') === 'Low-pass off');
+}
+
+async function stripModules(page) {
+  const group = await page.evaluate(() => {
+    const s = window.__wubl;
+    const track = s.project.tracks.findIndex(t => t.group);
+    s.addModuleAt('fx-delay', { track, slot: 1 });
+    return track;
+  });
+  const button = page.locator(`div.mix [data-drop-chain="${group}:1"].mod:not(.free)`);
+  await button.click();
+  check('a group without an instrument opens its first effect in slot one',
+    await page.evaluate(track => window.__wubl.track === track && window.__wubl.deviceSlot === 1, group));
+  await button.click({ button: 'right' });
+  check('the group effect opens its module menu', await page.locator('[data-context-menu]').isVisible());
+  await page.keyboard.press('Escape');
+  await page.locator('div.mix .hd[data-drop-track="0"]').click();
+  check('a track header returns to the instrument', await page.evaluate(() => {
+    const s = window.__wubl;
+    return s.track === 0 && s.deviceSlot === 0;
+  }));
+  await page.locator(`div.mix .hd[data-drop-track="${RETURN_A}"]`).click();
+  check('a return header opens the return chain', await page.evaluate(id => window.__wubl.chain === id, RETURN_A));
+}
+
 try {
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -31,9 +86,38 @@ try {
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
+  // First MIX must include the complete mixer. Richer projects should not install
+  // a pair of hover listeners for every header and every device in every chain.
+  const first = await ev(async () => {
+    const s = window.__wubl;
+    let perButton = 0, onMixer = 0;
+    const listen = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, ...args) {
+      if (type === 'pointerenter' || type === 'pointerleave') {
+        if (this instanceof HTMLButtonElement && this.matches('.hd, .mod')) perButton++;
+        if (this instanceof HTMLDivElement && this.matches('.mix')) onMixer++;
+      }
+      return listen.call(this, type, ...args);
+    };
+    try {
+      s.usePreset('MIX');
+      await Promise.resolve();
+    } finally { EventTarget.prototype.addEventListener = listen; }
+    const strips = [...document.querySelectorAll('.mix .ch')];
+    const full = strips.length === s.project.tracks.length + s.project.returns.length + 1;
+    const controls = strips.every(strip => {
+      const scale = [...strip.querySelectorAll('.scale span')].map(e => e.textContent);
+      const tone = [...strip.querySelectorAll('.tn')].map(e => e.getAttribute('aria-label'));
+      return scale.join(' ') === '+6 0 -12 -24 -48 -∞' &&
+        (strip.matches('.master') || tone.join(' ') === 'High-pass off Low-pass off Width 100%');
+    });
+    return { full, controls, perButton, onMixer };
+  });
+  check('all mixer strips, fader scales and tone controls are ready on first use', first.full && first.controls, JSON.stringify(first));
+  check('mixer hover handling does not grow with the number of strips or modules', first.perButton === 0 && first.onMixer === 2, JSON.stringify(first));
+
   await ev(([returnA, master]) => {
     const s = window.__wubl;
-    s.usePreset('MIX');
     s.renameTrack(0, 'LATE TRAM KEYS');
     s.renameTrack(2, 'WARM PAD');
     s.addModuleAt('fx-delay', { track: 0, slot: 1 });
@@ -137,6 +221,8 @@ try {
   await page.waitForTimeout(600);
   await lineUp('1180x600');
   await page.screenshot({ path: join(out, `mixer-small-${suffix}.png`) });
+  await stripChanges(page);
+  await stripModules(page);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } finally {

@@ -1,0 +1,24 @@
+{
+  "name": "Offline scheduling on release builds",
+  "red": 1,
+  "green": 5,
+  "integration": 230,
+  "suites": 22,
+  "limit": 33,
+  "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+  "logical": 104960,
+  "requests": {
+    "C": 32290,
+    "D": 35000,
+    "I": 91510,
+    "candidate": 23540
+  },
+  "logs": {
+    "r1-offline-red": "65e6cce6ba900a0f53b5280dd57492d0f45fae4fc23328927c17a9001640db93",
+    "r1-offline-green": "5acb2dafcd1b2f61e0ffe0d076b11a9d635fc64f7d70aeded771523013ec9819",
+    "r1-qualification": "280fd381ce593534060ed70a3c88bc4ebab8164fb6dd69043a729648e191201e",
+    "r1-stage": "0a5fb68993efa78e8881f9776586b55a5f5f5e31464a210cc9018ad20676c1b2"
+  },
+  "script": "7359e0e0bbefedabffe2de1a765a79a01bee1b6093e49f0d9b12dc096f499647",
+  "plan": "7c0c8c33a43f27130c2e93073823778fb7766dac735fb7d154b499480651ca57"
+}

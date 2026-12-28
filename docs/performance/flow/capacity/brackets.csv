@@ -1,0 +1,23 @@
+target,arm,referencePair,fromStartHighestClean,fromStartNextRepeatedDirty,steadyHighestClean,steadyNextRepeatedDirty,nextObservedFailure,observedFailures,failedSlots
+browser,A,AI,32,,32,,64,5,capacity-96-web-1-A capacity-96-web-2-A capacity-96-web-3-A capacity-96-web-4-A capacity-64-web-4-A
+browser,B,AB,64,,64,,96,4,capacity-96-web-1-B capacity-96-web-2-B capacity-96-web-3-B capacity-96-web-4-B
+browser,C,CI,32,,32,,64,5,capacity-96-web-1-C capacity-96-web-2-C capacity-96-web-3-C capacity-96-web-4-C capacity-64-web-4-C
+browser,D,DI,32,64,32,,64,8,capacity-64-web-1-D capacity-96-web-1-D capacity-64-web-2-D capacity-96-web-2-D capacity-64-web-3-D capacity-96-web-3-D capacity-96-web-4-D capacity-64-web-4-D
+browser,E,DE,,,32,,16,1,capacity-16-web-4-E
+browser,F,DF,32,,32,,64,1,capacity-64-web-3-F
+browser,I,AI,64,,64,,96,4,capacity-96-web-1-I capacity-96-web-2-I capacity-96-web-3-I capacity-96-web-4-I
+browser,W,IW,64,,64,,,0,
+browser,M,IM,64,,64,,,0,
+browser,P,IP,,,32,,64,1,capacity-64-web-4-P
+browser,R,RI,64,,64,,,0,
+desktop,A,AI,16,,16,,32,6,capacity-96-desktop-1-A capacity-32-desktop-2-A capacity-96-desktop-2-A capacity-96-desktop-3-A capacity-96-desktop-4-A capacity-64-desktop-4-A
+desktop,B,AB,32,,32,,64,6,capacity-96-desktop-1-B capacity-96-desktop-2-B capacity-96-desktop-3-B capacity-96-desktop-4-B capacity-16-desktop-4-B capacity-64-desktop-4-B
+desktop,C,CI,,,,,16,9,capacity-96-desktop-1-C capacity-64-desktop-2-C capacity-96-desktop-2-C capacity-16-desktop-2-C capacity-64-desktop-3-C capacity-96-desktop-3-C capacity-96-desktop-4-C capacity-32-desktop-4-C capacity-64-desktop-4-C
+desktop,D,DI,16,64,16,64,32,10,capacity-64-desktop-1-D capacity-96-desktop-1-D capacity-32-desktop-2-D capacity-64-desktop-2-D capacity-96-desktop-2-D capacity-64-desktop-3-D capacity-96-desktop-3-D capacity-96-desktop-4-D capacity-32-desktop-4-D capacity-64-desktop-4-D
+desktop,E,DE,32,,32,,64,2,capacity-96-desktop-1-E capacity-64-desktop-2-E
+desktop,F,DF,16,,32,,64,2,capacity-64-desktop-1-F capacity-64-desktop-4-F
+desktop,I,AI,64,,64,,96,5,capacity-32-desktop-1-I capacity-96-desktop-1-I capacity-96-desktop-2-I capacity-96-desktop-3-I capacity-96-desktop-4-I
+desktop,W,IW,64,,64,,96,3,capacity-96-desktop-1-W capacity-16-desktop-2-W capacity-96-desktop-3-W
+desktop,M,IM,16,,16,,32,3,capacity-64-desktop-1-M capacity-32-desktop-2-M capacity-96-desktop-4-M
+desktop,P,IP,,,,,32,5,capacity-64-desktop-1-P capacity-32-desktop-2-P capacity-64-desktop-2-P capacity-64-desktop-3-P capacity-32-desktop-3-P
+desktop,R,RI,32,,32,,64,1,capacity-64-desktop-4-R

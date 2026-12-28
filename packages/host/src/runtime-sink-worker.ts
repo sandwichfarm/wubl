@@ -1,4 +1,4 @@
-/** Kehto owns the authenticated guest port. The other ports here are private host control links. */
+/** Only the host can supply a standalone endpoint through a private control link. */
 import { dedicatedWorkerScope, startRuntimeWorker } from '@kehto/shell';
 import type { SinkWorkerCore } from './sink-worker-core.ts';
 
@@ -9,7 +9,7 @@ startRuntimeWorker(dedicatedWorkerScope(), async context => {
   const flows = devices.createRuntimeDeviceFlows();
   let core: SinkWorkerCore | undefined;
   let disconnect: (() => void) | undefined;
-  flows.chainResult = (id, channel, payload) => core?.result(id, channel, payload);
+  flows.chainResult = (id, channel, payload, validated) => core?.result(id, channel, payload, validated);
   flows.chainFailure = (id, channel, reason) => core?.failure(id, channel, reason);
   flows.chainRetire = channel => core?.retire(channel);
   context.onMediaPort((name, port) => {
@@ -20,5 +20,5 @@ startRuntimeWorker(dedicatedWorkerScope(), async context => {
     core = new worker.SinkWorkerCore((value, transfer = []) => port.postMessage(value, transfer), flows);
     disconnect = worker.bindSinkControl(port, core);
   });
-  return { services: { flow: flows.service }, onNappletBound: flows.bound };
+  return {};
 });

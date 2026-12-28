@@ -1,3 +1,4 @@
+import { readManifest } from './module-publication.ts';
 import { address, check, copyUnsigned, distinct, isHash, kinds, one, releaseId, tag, tags, uint, unsigned, values, webUrl, type UnsignedEvent } from './wire.ts';
 import { fileTag, locatorTag, parseFile, readFiles, readLocators, type FileRef, type Locator } from './files.ts';
 import { metadata, readMetadata, type Details } from './metadata.ts';
@@ -99,17 +100,6 @@ export function tagManifest(input: UnsignedEvent, role: 'instrument' | 'effect')
   e.tags.push(['t', 'wubl'], ['t', 'wubl-' + role]);
   readManifest(e);
   return copyUnsigned(e);
-}
-
-/** A listing for discovery only. Execution and quarantine stay with the host's NIP-5D resolver. */
-export function readManifest(e: UnsignedEvent) {
-  const x = one(e, 'x');
-  const d = one(e, 'd');
-  const topics = values(e, 't');
-  check(isHash(x) && topics.includes('wubl'), 'Expected a wubl manifest');
-  return { family: 'manifest' as const, d, title: tag(e, 'title') ?? d, topics, hashes: [x],
-    role: topics.includes('wubl-effect') ? 'effect' : topics.includes('wubl-instrument') ? 'instrument' : undefined,
-    locators: readLocators(e).filter(l => l.transport === 'blossom') };
 }
 
 export interface Availability {

@@ -1,0 +1,33 @@
+{"event":"meta","origin":"http://127.0.0.1:63567/","mode":"diag-software","chromium":"159.0.8154.6","assets":"8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206","audio":"491c87ab5a93a585195420fa0ce5f4e276104b009dafa7c2cfecbd581d463358","gpu":["--enable-unsafe-swiftshader"]}
+{"event":"parsed","id":"31","mode":"diag-software","length":67072,"line":1,"col":407}
+{"event":"parsed","id":"33","mode":"diag-software","length":69770,"line":1,"col":407}
+{"event":"parsed","id":"35","mode":"diag-software","length":59153,"line":1,"col":407}
+{"event":"parsed","id":"37","mode":"diag-software","length":59025,"line":1,"col":407}
+{"event":"parsed","id":"39","mode":"diag-software","length":59333,"line":1,"col":407}
+{"event":"console","mode":"diag-software","t":546,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":373,\"ms\":149.5,\"where\":\"long-animation-frame\"}"}
+{"event":"parsed","id":"118","mode":"diag-software","length":5682928,"line":1,"col":408}
+{"event":"console","mode":"diag-software","t":782,"text":"tracehost task {\"label\":\"longtask\",\"start\":615.0999999940395,\"ms\":113,\"where\":\"cross-origin-descendant\",\"container\":\"\"}"}
+{"event":"console","mode":"diag-software","t":782,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":605.4000000059605,\"ms\":124.09999999403954,\"where\":\"long-animation-frame\"}"}
+{"event":"logpoint","mode":"diag-software","location":{"scriptId":"118","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"118","lineNumber":2,"columnNumber":14720},"source":"00b52db80d557b17e6826e8fd54fe20e515f629b2b313e1a097becfe07e04311"}
+{"event":"closepoint","mode":"diag-software","actual":{"scriptId":"118","lineNumber":2,"columnNumber":26688}}
+{"event":"console","mode":"diag-software","t":1974,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":790.4000000059605,\"ms\":150.80000001192093,\"where\":\"long-animation-frame\"}"}
+{"event":"outcome","mode":"diag-software","first":{"id":"torus-my4ap2d9s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"last":{"id":"torus-my4ap2d9s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":603},{"event":"nav","no":9,"url":"about:srcdoc","t":615}]}
+{"event":"opened","mode":"diag-software","displayed":{"id":"torus-my4ap2d9s","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":603},{"event":"nav","no":9,"url":"about:srcdoc","t":615}]}
+{"event":"gpu","mode":"diag-software","renderer":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)","vendor":"Google Inc. (Google)","feature":"unavailable_software","devices":["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)"]}
+{"event":"meta","origin":"http://127.0.0.1:63567/","mode":"diag-metal","chromium":"159.0.8154.6","assets":"8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206","audio":"491c87ab5a93a585195420fa0ce5f4e276104b009dafa7c2cfecbd581d463358","gpu":["--enable-gpu","--use-angle=metal"]}
+{"event":"parsed","id":"31","mode":"diag-metal","length":67072,"line":1,"col":407}
+{"event":"parsed","id":"33","mode":"diag-metal","length":69770,"line":1,"col":407}
+{"event":"parsed","id":"35","mode":"diag-metal","length":59153,"line":1,"col":407}
+{"event":"parsed","id":"37","mode":"diag-metal","length":59025,"line":1,"col":407}
+{"event":"parsed","id":"39","mode":"diag-metal","length":59333,"line":1,"col":407}
+{"event":"console","mode":"diag-metal","t":544,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":362.59999999403954,\"ms\":154.30000001192093,\"where\":\"long-animation-frame\"}"}
+{"event":"parsed","id":"118","mode":"diag-metal","length":5682928,"line":1,"col":408}
+{"event":"console","mode":"diag-metal","t":779,"text":"tracehost task {\"label\":\"longtask\",\"start\":605.5999999940395,\"ms\":115,\"where\":\"cross-origin-descendant\",\"container\":\"\"}"}
+{"event":"console","mode":"diag-metal","t":779,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":598.5999999940395,\"ms\":123.09999999403954,\"where\":\"long-animation-frame\"}"}
+{"event":"logpoint","mode":"diag-metal","location":{"scriptId":"118","lineNumber":2,"columnNumber":14720},"actual":{"scriptId":"118","lineNumber":2,"columnNumber":14720},"source":"00b52db80d557b17e6826e8fd54fe20e515f629b2b313e1a097becfe07e04311"}
+{"event":"closepoint","mode":"diag-metal","actual":{"scriptId":"118","lineNumber":2,"columnNumber":26688}}
+{"event":"console","mode":"diag-metal","t":919,"text":"tracehost task {\"label\":\"longtask\",\"start\":786.8000000119209,\"ms\":52,\"where\":\"cross-origin-descendant\",\"container\":\"\"}"}
+{"event":"console","mode":"diag-metal","t":993,"text":"tracehost task {\"label\":\"long-animation-frame\",\"start\":779.8000000119209,\"ms\":129,\"where\":\"long-animation-frame\"}"}
+{"event":"outcome","mode":"diag-metal","first":{"id":"torus-my4ap6ius","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"last":{"id":"torus-my4ap6ius","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":596},{"event":"nav","no":9,"url":"about:srcdoc","t":609}]}
+{"event":"opened","mode":"diag-metal","displayed":{"id":"torus-my4ap6ius","status":"streaming","hash":"c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974","current":true,"visible":true,"title":"torus","connected":1},"nav":[{"event":"attach","no":9,"url":"","t":596},{"event":"nav","no":9,"url":"about:srcdoc","t":609}]}
+{"event":"gpu","mode":"diag-metal","renderer":"ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Version 15.6 (Build 24G84))","vendor":"Google Inc. (Apple)","feature":"enabled","devices":["ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Version 15.6 (Build 24G84))"]}

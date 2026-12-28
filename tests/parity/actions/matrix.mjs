@@ -3,7 +3,7 @@ import { PARITY } from '../../../apps/studio/src/agent/parity.ts';
 const cell = value => String(value).replaceAll('|', '\\|');
 const row = cells => '| ' + cells.map(cell).join(' | ') + ' |';
 
-export function matrix({ platform, control, revision, after, extra, catalog, approvalStillVisible }) {
+export function matrix({ platform, control, revision, after, extra, catalog, extensions, supplemental, approvalStillVisible }) {
   const totals = { exercised: 0, denialsOnly: 0, staticOnly: 0, personOnly: 0, personTested: 0, musician: 0, tool: 0, store: 0 };
   const registry = PARITY.map(({ area, action, tool }, index) => {
     const number = index + 1;
@@ -23,7 +23,10 @@ export function matrix({ platform, control, revision, after, extra, catalog, app
   const title = control ? 'Reference control' : 'Reference and port';
   const lines = [
     '# ' + title + ' on ' + platform, '',
-    'Compared with ' + revision + '. All ' + after.length + ' checkpoints and ' + catalog.count + ' tool definitions matched.',
+    'Compared with ' + revision + '. All ' + (after.length - supplemental.length) + ' common checkpoints matched.',
+    extensions ? 'Checked ' + catalog.count + ' tool definitions. Validated the FLOW extensions on ' +
+      extensions.tools.map(tool => '`' + tool + '`').join(', ') + ' separately.' : 'All ' + catalog.count + ' tool definitions matched.',
+    ...(supplemental.length ? ['The final ' + supplemental.length + ' Workbench steps run only on the candidate.'] : []),
     'Numbers point to the replay steps below. Dashes in every step column mean only the registry covers the row here.',
     'Musician steps use the interface. Store steps use the musician’s edit API. Denials test a boundary.',
     'One accepted example exercises a row. Other gestures or options on that row may be untested.', '',

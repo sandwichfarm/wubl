@@ -6,6 +6,7 @@ import { chainCapacity, MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/e
 import { formatParam, unitFromParam, paramFromUnit, type ParamSpec } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
 import { duplicateHint } from '../track-projection.ts';
+import { builtinPin } from '../builtin-projection.ts';
 import { dropEl, SEP, type DropTarget, type MenuEntry } from './gesture.ts';
 
 export function trackMenu(store: Store, i: number, rename?: () => void): MenuEntry[] {
@@ -65,6 +66,11 @@ export function moduleMenu(store: Store, track: number, slot: number, ref: Devic
   return [
     { label: slot === 0 ? 'Duplicate to a free track' : 'Duplicate', hint: '⌥-drag', run: slot === 0 || n < chainCapacity(track) ? () => store.duplicateModule(track, slot) : undefined },
     { label: ref.bypass ? 'Turn on' : 'Bypass', on: !!ref.bypass, run: () => store.toggleBypass(ref.id) },
+    builtinPin(ref.kind, 'wasm') ? { label: 'Engine', row: (['iframe', 'wasm'] as const).map(projection => ({
+      label: projection === 'iframe' ? 'HTML' : 'WASM',
+      on: ref.pin?.protocol === 'flow' && ref.pin.projection === projection,
+      run: () => void store.setProjection(ref.id, projection),
+    })) } : null,
     ...(slot > 0 ? [
       { label: 'Process', row: ([['ST', null], ['MID', 'mid'], ['SIDE', 'side']] as const).map(([l, v]) => ({ label: l, title: v ? `process the ${v} only` : 'process stereo', on: (ref.ms ?? null) === v, run: () => { store.setSlot(ref.id, { ms: v }); } })) },
       { label: `Mix to 100% wet${ref.mix !== undefined ? ` (now ${Math.round(ref.mix * 100)}%)` : ''}`, hint: 'dbl-click MIX', run: ref.mix !== undefined ? () => { store.setSlot(ref.id, { mix: 1 }); } : undefined },

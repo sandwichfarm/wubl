@@ -142,6 +142,15 @@ it.each([
   expect(pulls).toHaveLength(1);
 });
 
+it('retires a valid late reply before the periodic chain timeout task can run', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const { core, messages } = fixture();
+  core.start(1, [source], block);
+  vi.setSystemTime(Date.now() + 3000);
+  answer(core, 1, 'a', new Float32Array(4));
+  expect(messages).toEqual([{ t: 'done', id: 1, ms: [], error: 'chain timed out' }]);
+});
+
 it('fails an unexpected active route and ignores unknown job ids and late failures', () => {
   const {core,messages} = fixture();
   core.start(1,stages,block);

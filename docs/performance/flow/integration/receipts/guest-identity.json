@@ -1,0 +1,55 @@
+{
+  "identities": [
+    {
+      "head": "0b74df8ff5417f8e91790d21c47e634e24352940",
+      "tree": "509a291b1f91753bec5d1a8b17fa01a9eb26d17d",
+      "generatedCensus": "5532f8c0e8e3878a44fa9a225537388d02e43d0a625231b98aa8fefe72e40d07",
+      "archivedCensus": "c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a"
+    },
+    {
+      "head": "7c024f1e2b20c4af006703214e1da6d2212a920c",
+      "tree": "4361a0518ecf936689eb54e2a9f58654ad4306a1",
+      "generatedCensus": "dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600",
+      "archivedCensus": "c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a"
+    },
+    {
+      "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "tree": "e58266c28875deec7e3dc4409515a57d37c650b2",
+      "generatedCensus": "dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600",
+      "archivedCensus": "c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a"
+    }
+  ],
+  "onlyChanged": [
+    "gut"
+  ],
+  "originalDiagnostic": "91591053eb00f12e68b6c714fa110b197555d879dc1190216a618a6fe9095464",
+  "currentTooling": "ed5b314ae518d7e0eefc0cb656836a8468726ff25a180409ff4f2a69db036ba3",
+  "method": "Acorn 8.19.0, ECMAScript 2024 in script mode. eslint-scope 8.4.0 maps lexical definitions and resolved references. Exact canonical AST including literal and property keys, lexical scope graph including unresolved references, plus complete HTML replacing only resolved binding spellings, matched. No script evaluation.",
+  "prior": {
+    "rawSha256": "57ab0acaf226410b81920934b6e6ece48b88a20d91fc87b9d89bf943654d5d6c",
+    "bytes": 96834,
+    "scopes": 865,
+    "bindings": 2104,
+    "identifierOccurrences": 8056,
+    "semanticIdentifiers": 8056,
+    "unresolvedOccurrences": 680,
+    "normalizedSha256": "2daa0e6ce58461a7cb0f25bd28bf6ff879328326b7ac79c3388d18d38e0f053d",
+    "astSha256": "d50abf0ab949b6ebc20395512422081832e94a5f1648859e904211525f19adb2",
+    "scopeSha256": "33240547ca13319bbbc05dde5dfaa50fdac3e5408c19292c9ce21dad4b7ba91a"
+  },
+  "current": {
+    "rawSha256": "ee3f69793d3eb5ff06bf4807616f51b461a67820099bf5b55dee0a869bc2de8d",
+    "bytes": 96834,
+    "scopes": 865,
+    "bindings": 2104,
+    "identifierOccurrences": 8056,
+    "semanticIdentifiers": 8056,
+    "unresolvedOccurrences": 680,
+    "normalizedSha256": "2daa0e6ce58461a7cb0f25bd28bf6ff879328326b7ac79c3388d18d38e0f053d",
+    "astSha256": "d50abf0ab949b6ebc20395512422081832e94a5f1648859e904211525f19adb2",
+    "scopeSha256": "33240547ca13319bbbc05dde5dfaa50fdac3e5408c19292c9ce21dad4b7ba91a"
+  },
+  "changedOccurrences": 630,
+  "renamedBindings": 152,
+  "differingBytePositions": 647
+}

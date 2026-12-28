@@ -1,0 +1,2974 @@
+{
+  "scope": "Functional checks. Muted browser output and simulated Rust desktop audio. Live script tests exclude KVM boots. No physical input, output or benchmark conclusions.",
+  "groups": [
+    {
+      "label": "typed",
+      "frozen": true,
+      "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+      "assetDigests": {
+        "web": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+        "node": "v26.14.0",
+        "arch": "arm64",
+        "platform": "darwin",
+        "mac": {
+          "digest": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+          "executable": "b9fa94fd7e5948f36fe9887b0dfa6d16fe6216c685a0bd07589dcf0f265853fd",
+          "binaries": {
+            "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+            "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+            "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+          },
+          "archive": "c6729a5fad1829e1cb4e277ab1349b7e388d2fb70d07f00e66247d1702e9a9c5"
+        }
+      },
+      "reference": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+      "start": "2026-12-28T15:14:36.853+00:00",
+      "engines": "chromium,firefox,webkit",
+      "unpacked": true,
+      "runnerSha256": {
+        "README.md": "b5ba85f3f3ba014b986ff9d85a591eb07e03156dda5a204b86359ab5d41fb068",
+        "desktop_signed.mjs": "4362d055338dc5e1379b532a85bc8d2a7ad40902f3b48ffe68275d794c14d29d",
+        "groups.py": "d37f838f69b9a1b78f23040218305c7298c65ca717bd86adb9b11539426bb957",
+        "identity.mjs": "10257f0441ef70e9143eadc6a92b58b6643fd2f7169e8ba187346869ed7d870a",
+        "live_receipts.py": "590e75fee3d659475319f75eac45a7df5f06c21673fd4c0e09481a9bad870ea5",
+        "report.py": "f534d000382042951907b0eefd5be75554ff2f7fca03cc78ad2ce025faf51710",
+        "run.py": "7f11057bec1a451a7a1ab1b9e575894224939f8e9cb9e02043ae4374ab5fac80",
+        "starter.mjs": "5ce1e0aad33cdb598a515edf213e0d5267bc18dbcb39c23290e5744152571ecd",
+        "web_modules.mjs": "1af98b15156e6e39ae18f91e93b24f296613b624427ffdead94c7cb18069e8ae"
+      },
+      "checks": [
+        {
+          "name": "build",
+          "group": "live",
+          "command": "bash -n iso/build.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.061+00:00",
+          "end": "2026-12-28T15:14:37.067+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "make-iso",
+          "group": "live",
+          "command": "bash -n iso/make-iso.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.067+00:00",
+          "end": "2026-12-28T15:14:37.072+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "persistence",
+          "group": "live",
+          "command": "bash -n iso/test/persistence.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.072+00:00",
+          "end": "2026-12-28T15:14:37.077+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "flow-live",
+          "group": "live",
+          "command": "bash -n iso/test/flow-live.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.077+00:00",
+          "end": "2026-12-28T15:14:37.081+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "wubl-flash",
+          "group": "live",
+          "command": "bash -n iso/flash/wubl-flash",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.081+00:00",
+          "end": "2026-12-28T15:14:37.086+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "session",
+          "group": "live",
+          "command": "bash -n iso/rootfs/usr/lib/wubl/session",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.086+00:00",
+          "end": "2026-12-28T15:14:37.091+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "test-report",
+          "group": "live",
+          "command": "bash -n iso/rootfs/usr/lib/wubl/test-report",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.091+00:00",
+          "end": "2026-12-28T15:14:37.095+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "screen",
+          "group": "live",
+          "command": "sh -n iso/rootfs/usr/lib/wubl/screen.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.095+00:00",
+          "end": "2026-12-28T15:14:37.100+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "9995-wubl",
+          "group": "live",
+          "command": "sh -n iso/rootfs/usr/lib/live/boot/9995-wubl.sh",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.101+00:00",
+          "end": "2026-12-28T15:14:37.106+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "wubl",
+          "group": "live",
+          "command": "sh -n iso/rootfs/etc/initramfs-tools/scripts/init-top/wubl",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.106+00:00",
+          "end": "2026-12-28T15:14:37.111+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "automount",
+          "group": "live",
+          "command": "sh -n iso/rootfs/usr/lib/wubl/automount",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:14:37.111+00:00",
+          "end": "2026-12-28T15:14:37.116+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "live-coverage",
+          "group": "live",
+          "command": "node --test --experimental-test-coverage --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs --test-coverage-include=iso/boot-report.mjs '--test-coverage-include=iso/flow-*.mjs' --test-coverage-include=apps/desktop/asset-digest.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/automount.test.mjs iso/test/boot-report.test.mjs iso/test/branch-bundle.test.mjs iso/test/flow-playback.test.mjs iso/test/flow-profile.test.mjs iso/test/playback.test.mjs iso/test/profile-boots.test.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:14:37.116+00:00",
+          "end": "2026-12-28T15:14:42.993+00:00",
+          "sha256": "f2d7ae0709ed72f5d17e313dd69fa7ac68665a1c467cec1c955fd718e678bac5",
+          "passed": true,
+          "observed": {
+            "tests": 63,
+            "pass": 63,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        },
+        {
+          "name": "wire-unit",
+          "group": "observer",
+          "command": "node --test tests/coverage/flow-observer.test.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 30,
+          "start": "2026-12-28T15:14:42.993+00:00",
+          "end": "2026-12-28T15:14:43.093+00:00",
+          "sha256": "4b9935b39dcd5b2c0a0cf89fb1a3eadd1a790cafa3ab91941c246018265b9eeb",
+          "passed": true,
+          "observed": {
+            "tests": 11,
+            "pass": 11,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        },
+        {
+          "name": "workbench-inc",
+          "group": "observer",
+          "command": "node tests/coverage/studio/check.mjs flow",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:14:43.094+00:00",
+          "end": "2026-12-28T15:14:56.540+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "starter-chromium",
+          "group": "starter",
+          "command": "node $E/qa/platform/starter.mjs chromium $E/logs/platform/typed/starter-chromium.json",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:14:56.540+00:00",
+          "end": "2026-12-28T15:15:03.449+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "4fceb9ac4be41e5b16137b602570fa11306216f9f9e882c51072f65f2c3534d1",
+          "passed": true,
+          "observed": {
+            "mode": "chromium",
+            "ok": true,
+            "stage": "complete",
+            "version": "159.0.8154.6",
+            "muted": true,
+            "isolation": {
+              "checked": 7,
+              "common": {
+                "origin": "null",
+                "parentDenied": true,
+                "storageDenied": true,
+                "nested": 0,
+                "frozen": true,
+                "api": [
+                  "define",
+                  "signal"
+                ],
+                "inc": "undefined",
+                "node": "undefined",
+                "audio": "undefined",
+                "fetch": "undefined",
+                "socket": "undefined",
+                "worker": "undefined"
+              }
+            },
+            "quiet": {
+              "peak": 0,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "press": {
+              "peak": 0.11097587645053864,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "edit": {
+              "peak": 0.4777582585811615,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "restart": {
+              "peak": 0.518326997756958,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "before": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "after": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "input": {
+              "supported": true,
+              "source": "440 Hz stereo sine at 0.5 amplitude",
+              "path": "synthetic-stream-capture-worklet"
+            },
+            "heard": {
+              "peak": 0.5011872053146362,
+              "frames": 24000,
+              "missingFrames": 0,
+              "dispatch": {
+                "count": 58,
+                "nonfinite": 0,
+                "peak": 0.5
+              },
+              "level": 0.4999999701976776,
+              "lock": 40,
+              "stats": {
+                "frames": 2048,
+                "underflows": 0,
+                "overflows": 0
+              }
+            },
+            "disarmed": {
+              "route": null,
+              "state": "off",
+              "stats": null,
+              "level": 0
+            },
+            "open": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 16,
+              "sinkFrames": 0,
+              "deviceFrames": 16
+            },
+            "project": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "reopened": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "persistedPins": [
+              7,
+              7
+            ]
+          }
+        },
+        {
+          "name": "starter-firefox",
+          "group": "starter",
+          "command": "node $E/qa/platform/starter.mjs firefox $E/logs/platform/typed/starter-firefox.json",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:15:03.450+00:00",
+          "end": "2026-12-28T15:15:12.594+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "b4bbc3408ac3e7ce9cdfb6a070ad01c9871c12afc220fc38309ed97bd51d5bd3",
+          "passed": true,
+          "observed": {
+            "mode": "firefox",
+            "ok": true,
+            "stage": "complete",
+            "version": "159.0",
+            "muted": true,
+            "isolation": {
+              "checked": 7,
+              "common": {
+                "origin": "null",
+                "parentDenied": true,
+                "storageDenied": true,
+                "nested": 0,
+                "frozen": true,
+                "api": [
+                  "define",
+                  "signal"
+                ],
+                "inc": "undefined",
+                "node": "undefined",
+                "audio": "undefined",
+                "fetch": "undefined",
+                "socket": "undefined",
+                "worker": "undefined"
+              }
+            },
+            "quiet": {
+              "peak": 0,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "press": {
+              "peak": 0.11097587645053864,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "edit": {
+              "peak": 0.4784594178199768,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "restart": {
+              "peak": 0.3375670611858368,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "before": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "after": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "input": {
+              "supported": true,
+              "source": "440 Hz stereo sine at 0.5 amplitude",
+              "path": "synthetic-stream-capture-worklet"
+            },
+            "heard": {
+              "peak": 0.5011872053146362,
+              "frames": 24000,
+              "missingFrames": 0,
+              "dispatch": {
+                "count": 57,
+                "nonfinite": 0,
+                "peak": 0.5
+              },
+              "level": 0.49999985098838806,
+              "lock": 40,
+              "stats": {
+                "frames": 2048,
+                "underflows": 0,
+                "overflows": 0
+              }
+            },
+            "disarmed": {
+              "route": null,
+              "state": "off",
+              "stats": null,
+              "level": 0
+            },
+            "open": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 16,
+              "sinkFrames": 0,
+              "deviceFrames": 16
+            },
+            "project": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "reopened": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "persistedPins": [
+              7,
+              7
+            ]
+          }
+        },
+        {
+          "name": "starter-webkit",
+          "group": "starter",
+          "command": "node $E/qa/platform/starter.mjs webkit $E/logs/platform/typed/starter-webkit.json",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:15:12.594+00:00",
+          "end": "2026-12-28T15:15:19.401+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "49c422c1856294d407cd21622b68982b4ee10632c891c4c9c6944140abea893d",
+          "passed": true,
+          "observed": {
+            "mode": "webkit",
+            "ok": true,
+            "stage": "complete",
+            "version": "27.2",
+            "muted": true,
+            "isolation": {
+              "checked": 7,
+              "common": {
+                "origin": "null",
+                "parentDenied": true,
+                "storageDenied": true,
+                "nested": 0,
+                "frozen": true,
+                "api": [
+                  "define",
+                  "signal"
+                ],
+                "inc": "undefined",
+                "node": "undefined",
+                "audio": "undefined",
+                "fetch": "undefined",
+                "socket": "undefined",
+                "worker": "undefined"
+              }
+            },
+            "quiet": {
+              "peak": 0,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "press": {
+              "peak": 0.11097587645053864,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "edit": {
+              "peak": 0.47880566120147705,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "restart": {
+              "peak": 0.5197222828865051,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "before": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "after": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "input": {
+              "supported": true,
+              "source": "440 Hz stereo sine at 0.5 amplitude",
+              "path": "synthetic-stream-capture-worklet"
+            },
+            "heard": {
+              "peak": 0.5011872053146362,
+              "frames": 24000,
+              "missingFrames": 0,
+              "dispatch": {
+                "count": 56,
+                "nonfinite": 0,
+                "peak": 0.5
+              },
+              "level": 0.4999999701976776,
+              "lock": 40,
+              "stats": {
+                "frames": 2048,
+                "underflows": 0,
+                "overflows": 0
+              }
+            },
+            "disarmed": {
+              "route": null,
+              "state": "off",
+              "stats": null,
+              "level": 0
+            },
+            "open": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 16,
+              "sinkFrames": 0,
+              "deviceFrames": 16
+            },
+            "project": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "reopened": {
+              "driver": "AudioWorklet",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "persistedPins": [
+              7,
+              7
+            ]
+          }
+        },
+        {
+          "name": "flow-host",
+          "group": "core",
+          "command": "node tests/e2e/flow-host.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 140,
+          "start": "2026-12-28T15:15:19.401+00:00",
+          "end": "2026-12-28T15:15:33.558+00:00",
+          "sha256": "31bc7288cc2ce8329dd049ba3cbf207f4ebc5d8919e655d668af38d02b102e7e",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "modes": {
+                "main": {
+                  "chains": 0,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "sink": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "combined": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                }
+              }
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "modes": {
+                "main": {
+                  "chains": 0,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "sink": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "combined": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                }
+              }
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "modes": {
+                "main": {
+                  "chains": 0,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "sink": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                },
+                "combined": {
+                  "chains": 9,
+                  "leaks": 0,
+                  "failures": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "flow-history",
+          "group": "core",
+          "command": "node tests/e2e/flow-history.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 180,
+          "start": "2026-12-28T15:15:33.558+00:00",
+          "end": "2026-12-28T15:15:59.464+00:00",
+          "sha256": "b63ff70e2f1c0449f1b169f13ac5afde4d02e4dd9b45ae9291aa4636f12d751a",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/app/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/app/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/app/",
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5,
+              "files": 27,
+              "cached": 4,
+              "offlineRequests": 0
+            }
+          ]
+        },
+        {
+          "name": "flow-legacy-signed",
+          "group": "core",
+          "command": "node tests/e2e/flow-legacy-signed.mjs \"$SIGNED_1\" \"$SIGNED_2\" \"$SIGNED_3\"",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 180,
+          "start": "2026-12-28T15:15:59.464+00:00",
+          "end": "2026-12-28T15:16:27.082+00:00",
+          "sha256": "e3cae0642073192741e518690632440e8d6df17b0a158c90769423d0767a43d3",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/app/",
+              "archive": "a93195ac9b54aaa0370975b8b2a9ac97068ae49e8213ae56a02389ecbb3af114",
+              "api": "legacy",
+              "files": 2,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 96000,
+                "peak": 0.48896756768226624,
+                "sha256": "627d6e6b8efa59f2f3d39efa5b10811f9b6182b9b7607b50fb175cf4d67a8a0e"
+              },
+              "live": [
+                0.27606824040412903,
+                0.2709595561027527
+              ],
+              "witness": "guest",
+              "native": [
+                8,
+                8
+              ],
+              "detached": [
+                8,
+                8
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "pinDigest": "7c4ceccd4679eae9bbf936897c24b20e40394950a072d5b6961b2332d64204c0",
+              "case": "public fixture"
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                9,
+                12
+              ],
+              "detached": [
+                9,
+                12
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 1",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                9,
+                10
+              ],
+              "detached": [
+                9,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 2",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                12,
+                10
+              ],
+              "detached": [
+                12,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 3",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/app/",
+              "archive": "a93195ac9b54aaa0370975b8b2a9ac97068ae49e8213ae56a02389ecbb3af114",
+              "api": "legacy",
+              "files": 2,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 96000,
+                "peak": 0.48896756768226624,
+                "sha256": "627d6e6b8efa59f2f3d39efa5b10811f9b6182b9b7607b50fb175cf4d67a8a0e"
+              },
+              "live": [
+                0.2709595561027527,
+                0.27594587206840515
+              ],
+              "witness": "host",
+              "native": [
+                9,
+                9
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "pinDigest": "7c4ceccd4679eae9bbf936897c24b20e40394950a072d5b6961b2332d64204c0",
+              "case": "public fixture"
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "host",
+              "native": [
+                11,
+                11
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 1",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "host",
+              "native": [
+                9,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 2",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "host",
+              "native": [
+                10,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 3",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/app/",
+              "archive": "a93195ac9b54aaa0370975b8b2a9ac97068ae49e8213ae56a02389ecbb3af114",
+              "api": "legacy",
+              "files": 2,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 96000,
+                "peak": 0.48896756768226624,
+                "sha256": "627d6e6b8efa59f2f3d39efa5b10811f9b6182b9b7607b50fb175cf4d67a8a0e"
+              },
+              "live": [
+                0.27606824040412903,
+                0.27594587206840515
+              ],
+              "witness": "guest",
+              "native": [
+                9,
+                9
+              ],
+              "detached": [
+                9,
+                9
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "pinDigest": "7c4ceccd4679eae9bbf936897c24b20e40394950a072d5b6961b2332d64204c0",
+              "case": "public fixture"
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                15,
+                16
+              ],
+              "detached": [
+                15,
+                16
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 1",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                11,
+                11
+              ],
+              "detached": [
+                11,
+                11
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 2",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                12,
+                10
+              ],
+              "detached": [
+                12,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 3",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/app/",
+              "archive": "a93195ac9b54aaa0370975b8b2a9ac97068ae49e8213ae56a02389ecbb3af114",
+              "api": "legacy",
+              "files": 2,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 96000,
+                "peak": 0.48896756768226624,
+                "sha256": "627d6e6b8efa59f2f3d39efa5b10811f9b6182b9b7607b50fb175cf4d67a8a0e"
+              },
+              "live": [
+                0.2760070562362671,
+                0.27606824040412903
+              ],
+              "witness": "guest",
+              "native": [
+                9,
+                7
+              ],
+              "detached": [
+                9,
+                7
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "pinDigest": "7c4ceccd4679eae9bbf936897c24b20e40394950a072d5b6961b2332d64204c0",
+              "case": "public fixture"
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                9,
+                10
+              ],
+              "detached": [
+                9,
+                10
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 1",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                10,
+                9
+              ],
+              "detached": [
+                10,
+                9
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 2",
+              "samePCMAndPinAcrossEngines": true
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "api": "napplet",
+              "files": 1,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 92903
+              },
+              "live": [
+                true,
+                true
+              ],
+              "witness": "guest",
+              "native": [
+                11,
+                8
+              ],
+              "detached": [
+                11,
+                8
+              ],
+              "blockedRelays": 0,
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "case": "private archive 3",
+              "samePCMAndPinAcrossEngines": true
+            }
+          ]
+        },
+        {
+          "name": "flow-studio",
+          "group": "core",
+          "command": "node tests/e2e/flow-studio.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 230,
+          "start": "2026-12-28T15:16:27.082+00:00",
+          "end": "2026-12-28T15:17:06.433+00:00",
+          "sha256": "b5a2be28e269b2d06b429f4d05c05e50fa75dad97d68b4f5609384b434cba8f5",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/app/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/app/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/app/",
+              "verified": [
+                "iframe → iframe",
+                "iframe → wasm",
+                "wasm → wasm",
+                "wasm → iframe"
+              ],
+              "audio": {
+                "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+              },
+              "scene": {
+                "firstFrame": 600,
+                "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+              },
+              "vocoderWithFrozenSource": "7e529454f66e993941a033ef9709c885e89ad9548cfb99352da5e8544836bb58",
+              "playback": "muted AudioWorklet",
+              "recordedFrames": 12000,
+              "offlineRequests": 0
+            }
+          ]
+        },
+        {
+          "name": "flow-authoring",
+          "group": "core",
+          "command": "node tests/e2e/flow-authoring.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 150,
+          "start": "2026-12-28T15:17:06.433+00:00",
+          "end": "2026-12-28T15:17:27.083+00:00",
+          "sha256": "9e1a138e8c5c69714eb09b79305ef40a86c7b4360646df41647e89dcc6c5c2cf",
+          "passed": true,
+          "observed": {
+            "chromium": "159.0.8154.6",
+            "firefox": "159.0",
+            "webkit": "27.2"
+          }
+        },
+        {
+          "name": "song-file-address",
+          "group": "core",
+          "command": "node tests/e2e/song-file-address.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 210,
+          "start": "2026-12-28T15:17:27.083+00:00",
+          "end": "2026-12-28T15:18:13.893+00:00",
+          "sha256": "c4cbe874ee7dc24d1ef9ddef5ca9ccf37cb6b9e95565baeafc918f3aac7e3dec",
+          "passed": true,
+          "observed": {
+            "checks": 156,
+            "mounts": [
+              {
+                "engine": "chromium",
+                "version": "159.0.8154.6",
+                "base": "/app/"
+              },
+              {
+                "engine": "chromium",
+                "version": "159.0.8154.6",
+                "base": "/"
+              },
+              {
+                "engine": "firefox",
+                "version": "159.0",
+                "base": "/app/"
+              },
+              {
+                "engine": "firefox",
+                "version": "159.0",
+                "base": "/"
+              },
+              {
+                "engine": "webkit",
+                "version": "27.2",
+                "base": "/app/"
+              },
+              {
+                "engine": "webkit",
+                "version": "27.2",
+                "base": "/"
+              }
+            ],
+            "verificationCases": {
+              "A": 6,
+              "A2": 6,
+              "B": 6,
+              "B2": 6,
+              "D": 6,
+              "F": 6
+            }
+          }
+        },
+        {
+          "name": "client",
+          "group": "web",
+          "command": "pnpm test:static",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 200,
+          "start": "2026-12-28T15:18:13.893+00:00",
+          "end": "2026-12-28T15:18:51.631+00:00",
+          "sha256": "9a000755ed889821d740bc9fb3a2e3b55adcdd829a340e5102c5b9cef771c9a4",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/app/",
+              "passed": true,
+              "liveBlocks": 113,
+              "exportBlocks": 3093,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            },
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "base": "/",
+              "passed": true,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/app/",
+              "passed": true,
+              "liveBlocks": 105,
+              "exportBlocks": 3094,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "base": "/",
+              "passed": true,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/app/",
+              "passed": true,
+              "liveBlocks": 108,
+              "exportBlocks": 3094,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "base": "/",
+              "passed": true,
+              "offlineSignInMenu": true,
+              "files": 29,
+              "first": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "offline": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce",
+              "muted": true,
+              "errors": 0,
+              "denied": 0
+            }
+          ]
+        },
+        {
+          "name": "journey-unit",
+          "group": "web",
+          "command": "node --test tests/e2e/headroom.test.mjs tests/e2e/production-modules.test.mjs tests/e2e/profile-report.test.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 35,
+          "start": "2026-12-28T15:18:51.632+00:00",
+          "end": "2026-12-28T15:18:51.726+00:00",
+          "sha256": "5dcc2bfcaee2ece2ba725565d10fea1a15e0385682a2626242782dba99a8d85f",
+          "passed": true,
+          "observed": {
+            "tests": 18,
+            "pass": 18,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        },
+        {
+          "name": "worker-start",
+          "group": "web",
+          "command": "node tests/e2e/worker-start.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:18:51.727+00:00",
+          "end": "2026-12-28T15:19:05.534+00:00",
+          "sha256": "a0162906c396d86d1dba427d501e14655e72292b8015988fd540a0351ab00182",
+          "passed": true
+        },
+        {
+          "name": "flow-processor",
+          "group": "web",
+          "command": "node tests/e2e/flow-processor.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:19:05.535+00:00",
+          "end": "2026-12-28T15:19:16.420+00:00",
+          "sha256": "bb8787ca4053d24336f1c10ef717efa53ae62323eb623b3e7ab493aaa11ba2fc",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "workers": [
+                0,
+                8,
+                16,
+                24
+              ],
+              "digest": "58df9ef4fd6f9ad818e827d314f1474ae3e26ed21d63e10e0dc4ac5f4f44290a",
+              "census": {
+                "pins": "dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600",
+                "documents": 50,
+                "refused": 53,
+                "example": {
+                  "hash": "40516712f27a3f948573c143da5de000ac264026298a9853c5b6c8569c204139",
+                  "peak": 0.25
+                }
+              }
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "workers": [
+                0,
+                8,
+                16,
+                24
+              ],
+              "digest": "58df9ef4fd6f9ad818e827d314f1474ae3e26ed21d63e10e0dc4ac5f4f44290a",
+              "census": {
+                "pins": "dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600",
+                "documents": 50,
+                "refused": 53,
+                "example": {
+                  "hash": "40516712f27a3f948573c143da5de000ac264026298a9853c5b6c8569c204139",
+                  "peak": 0.25
+                }
+              }
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "workers": [
+                0,
+                8,
+                16,
+                24
+              ],
+              "digest": "58df9ef4fd6f9ad818e827d314f1474ae3e26ed21d63e10e0dc4ac5f4f44290a",
+              "census": {
+                "pins": "dc7311c619b84550a3372a983b4c905ac92a95f96423f392d1829405f37a8600",
+                "documents": 50,
+                "refused": 53,
+                "example": {
+                  "hash": "40516712f27a3f948573c143da5de000ac264026298a9853c5b6c8569c204139",
+                  "peak": 0.25
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "flow-studio-freeze-sender",
+          "group": "web",
+          "command": "node tests/e2e/flow-studio-freeze-sender.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 90,
+          "start": "2026-12-28T15:19:16.421+00:00",
+          "end": "2026-12-28T15:19:17.712+00:00",
+          "sha256": "5f6c944fddbec6bf1c0a3f0f98e4fef3f42c68107c92b7a3f3c4658db93b8ade",
+          "passed": true
+        },
+        {
+          "name": "flow-acid",
+          "group": "web",
+          "command": "node tests/e2e/flow-acid.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:19:17.712+00:00",
+          "end": "2026-12-28T15:19:22.886+00:00",
+          "sha256": "31daec2e93a031faaf8898ea060c6fbc44cad17c13294c2088dd18f936911f51",
+          "passed": true
+        },
+        {
+          "name": "flow-studio-samples",
+          "group": "web",
+          "command": "node tests/e2e/flow-studio-samples.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 180,
+          "start": "2026-12-28T15:19:22.886+00:00",
+          "end": "2026-12-28T15:19:33.859+00:00",
+          "sha256": "3a02ecdde362b58395781aac657b3a805cb4c8f5aa2aefad4e7f6709bb5f0172",
+          "passed": true,
+          "observed": [
+            {
+              "engine": "chromium",
+              "version": "159.0.8154.6",
+              "sender": "c6cf32a9fdb3ad3d510f9fcc605fde2e7bd18cab2a1469cf29b82cf219929e2b",
+              "receiver": "d5b32baaa496a26f056ad767dd396a4a574b1f4cdf3867dcaa18dea177840c16",
+              "wav": "735f9cc4b334ffbb8f68c99cd43a9d5ef7f8df12c27881e06718212d0313a48b"
+            },
+            {
+              "engine": "firefox",
+              "version": "159.0",
+              "sender": "c6cf32a9fdb3ad3d510f9fcc605fde2e7bd18cab2a1469cf29b82cf219929e2b",
+              "receiver": "d5b32baaa496a26f056ad767dd396a4a574b1f4cdf3867dcaa18dea177840c16",
+              "wav": "735f9cc4b334ffbb8f68c99cd43a9d5ef7f8df12c27881e06718212d0313a48b"
+            },
+            {
+              "engine": "webkit",
+              "version": "27.2",
+              "sender": "c6cf32a9fdb3ad3d510f9fcc605fde2e7bd18cab2a1469cf29b82cf219929e2b",
+              "receiver": "d5b32baaa496a26f056ad767dd396a4a574b1f4cdf3867dcaa18dea177840c16",
+              "wav": "735f9cc4b334ffbb8f68c99cd43a9d5ef7f8df12c27881e06718212d0313a48b"
+            }
+          ]
+        },
+        {
+          "name": "headroom",
+          "group": "web",
+          "command": "node tests/e2e/headroom.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 150,
+          "start": "2026-12-28T15:19:33.859+00:00",
+          "end": "2026-12-28T15:19:42.736+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "starter-macos",
+          "group": "desktop",
+          "command": "node $E/qa/platform/starter.mjs desktop $E/logs/platform/typed/starter-desktop.json --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:19:42.736+00:00",
+          "end": "2026-12-28T15:19:52.159+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "0175da0542ca6f7039074ddfe2e65b28495179321008b67e3ddcb69e829a4f67",
+          "passed": true,
+          "observed": {
+            "mode": "desktop",
+            "ok": true,
+            "stage": "complete",
+            "version": "45.7.0 / 156.0.8078.129",
+            "packaged": true,
+            "isolation": {
+              "checked": 7,
+              "common": {
+                "origin": "null",
+                "parentDenied": true,
+                "storageDenied": true,
+                "nested": 0,
+                "frozen": true,
+                "api": [
+                  "define",
+                  "signal"
+                ],
+                "inc": "undefined",
+                "node": "undefined",
+                "audio": "undefined",
+                "fetch": "undefined",
+                "socket": "undefined",
+                "worker": "undefined"
+              }
+            },
+            "quiet": {
+              "peak": 0,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "press": {
+              "peak": 0.11097587645053864,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": false,
+              "lock": 40
+            },
+            "edit": {
+              "peak": 0.5265687704086304,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "restart": {
+              "peak": 0.5007864832878113,
+              "frames": 16800,
+              "missingFrames": 0,
+              "playing": true,
+              "lock": 40
+            },
+            "before": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "after": {
+              "bytes": 6329848,
+              "sha256": "6f45adcdf1db6d7a20d7594b029de68bbc59af10ce1e0d9f457623b7bb9695d5"
+            },
+            "input": {
+              "supported": true,
+              "source": "440 Hz stereo sine at 0.5 amplitude",
+              "path": "simulated-rust-input"
+            },
+            "heard": {
+              "peak": 0.5011872053146362,
+              "frames": 24000,
+              "missingFrames": 0,
+              "dispatch": {
+                "count": 55,
+                "nonfinite": 0,
+                "peak": 0.5
+              },
+              "level": 0.49999314546585083,
+              "lock": 40,
+              "stats": {
+                "frames": 1536,
+                "underflows": 0,
+                "overflows": 0
+              }
+            },
+            "disarmed": {
+              "route": null,
+              "state": "off",
+              "stats": null,
+              "level": 0
+            },
+            "open": {
+              "driver": "simulated",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 16,
+              "sinkFrames": 0,
+              "deviceFrames": 16
+            },
+            "project": {
+              "driver": "simulated",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "reopened": {
+              "driver": "simulated",
+              "lock": 40,
+              "rate": 48000,
+              "channels": 2,
+              "totalFrames": 7,
+              "sinkFrames": 0,
+              "deviceFrames": 7
+            },
+            "persistedPins": [
+              7,
+              7
+            ]
+          }
+        },
+        {
+          "name": "legacy-signed-macos",
+          "group": "desktop",
+          "command": "node $E/qa/platform/desktop_signed.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:19:52.159+00:00",
+          "end": "2026-12-28T15:19:53.641+00:00",
+          "sha256": "45d202d98a3b809117085303c89291217609ecc1ff0654cd2025cec45e92a55e",
+          "passed": true,
+          "observed": [
+            {
+              "version": "45.7.0 / 156.0.8078.129",
+              "driver": "simulated",
+              "archive": "a93195ac9b54aaa0370975b8b2a9ac97068ae49e8213ae56a02389ecbb3af114",
+              "api": "legacy",
+              "files": 2,
+              "PCM": {
+                "skipped": [],
+                "sampleRate": 48000,
+                "frames": 96000,
+                "peak": 0.48896756768226624,
+                "sha256": "627d6e6b8efa59f2f3d39efa5b10811f9b6182b9b7607b50fb175cf4d67a8a0e"
+              },
+              "live": [
+                0.27606824040412903,
+                0.2760070562362671
+              ],
+              "witness": "host",
+              "native": [
+                10,
+                9
+              ],
+              "originalBytes": true,
+              "editedRefused": true,
+              "revoked": true,
+              "pinDigest": "7c4ceccd4679eae9bbf936897c24b20e40394950a072d5b6961b2332d64204c0",
+              "case": "public fixture",
+              "relayObservation": "unmeasured on the packaged host"
+            }
+          ]
+        },
+        {
+          "name": "audio-web",
+          "group": "desktop",
+          "command": "node apps/desktop/test/smoke.mjs --web",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 90,
+          "start": "2026-12-28T15:19:53.641+00:00",
+          "end": "2026-12-28T15:19:59.236+00:00",
+          "sha256": "1e0407928d8f735f9c4044a6f8905e784693d87c02ea07d645a40cb9b0f1e6c2",
+          "receiptSha256": "9302caafe0759d1535714c55455b995afd0b6bc08e9d93aeb89f5d921e7805a6",
+          "passed": true,
+          "observed": {
+            "version": "159.0.8154.6",
+            "driver": "AudioWorklet",
+            "native": false,
+            "mode": "web",
+            "wav": {
+              "bytes": 6329848,
+              "sha": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce"
+            }
+          }
+        },
+        {
+          "name": "audio-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/smoke.mjs --test-clock --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:19:59.236+00:00",
+          "end": "2026-12-28T15:20:09.060+00:00",
+          "sha256": "25f557a51f869058537fcf83040ae65aef285162183f72ff38e05bf6d4b7884c",
+          "receiptSha256": "c5ee30d9943f087dfd47240311c387c28a51e67c9e85e02c5494533455bb487e",
+          "passed": true,
+          "observed": {
+            "version": "45.7.0 / 156.0.8078.129",
+            "driver": "simulated",
+            "native": true,
+            "mode": "desktop",
+            "reopened": true,
+            "deniedAndReloaded": true,
+            "wav": {
+              "bytes": 6329848,
+              "sha": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce"
+            }
+          }
+        },
+        {
+          "name": "same-wav",
+          "group": "desktop",
+          "command": "node -e 'const s = id => require('\"'\"'./test-results/native/'\"'\"'+id+'\"'\"'/smoke.json'\"'\"').export;const {sha} = s('\"'\"'desktop'\"'\"');require('\"'\"'node:assert/strict'\"'\"').match(sha,/^[0-9a-f]{64}$/);require('\"'\"'node:assert/strict'\"'\"').equal(sha,s('\"'\"'web'\"'\"').sha);console.log(JSON.stringify({sha}));'",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 15,
+          "start": "2026-12-28T15:20:09.060+00:00",
+          "end": "2026-12-28T15:20:09.095+00:00",
+          "sha256": "5ab0dcda46f0552fc55fafb62e443fc63116d3b2a36771fa6900c8bf204747b6",
+          "passed": true,
+          "observed": [
+            {
+              "sha": "40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce"
+            }
+          ]
+        },
+        {
+          "name": "devices-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/devices.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:20:09.096+00:00",
+          "end": "2026-12-28T15:20:12.932+00:00",
+          "sha256": "27ad54895bb13648952d2dab1afbc0f6741b48d4466ad33fa792c46087addb0c",
+          "passed": true
+        },
+        {
+          "name": "flow-smoke-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/flow-smoke.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:20:12.932+00:00",
+          "end": "2026-12-28T15:20:19.424+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "f6615aa5c614867e46d3fc965571fdbc63ce8a766e532ccf9dc07d2adb0ac814",
+          "passed": true,
+          "observed": {
+            "version": "45.7.0 / 156.0.8078.129",
+            "driver": "simulated",
+            "native": true,
+            "routes": [
+              {
+                "route": [
+                  "iframe",
+                  "iframe"
+                ],
+                "callbacks": 40,
+                "pcm": {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                "timing": {
+                  "firstFrame": 600,
+                  "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+                }
+              },
+              {
+                "route": [
+                  "iframe",
+                  "wasm"
+                ],
+                "callbacks": 40,
+                "pcm": {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                "timing": {
+                  "firstFrame": 600,
+                  "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+                }
+              },
+              {
+                "route": [
+                  "wasm",
+                  "wasm"
+                ],
+                "callbacks": 40,
+                "pcm": {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                "timing": {
+                  "firstFrame": 600,
+                  "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+                }
+              },
+              {
+                "route": [
+                  "wasm",
+                  "iframe"
+                ],
+                "callbacks": 40,
+                "pcm": {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                "timing": {
+                  "firstFrame": 600,
+                  "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+                }
+              }
+            ],
+            "reopened": {
+              "playing": true,
+              "callbacks": 1136,
+              "missingFrames": 0,
+              "advanced": [
+                283,
+                283,
+                283,
+                283
+              ],
+              "signal": {
+                "rate": 48000,
+                "starts_ms": [
+                  25,
+                  525,
+                  1025,
+                  1525
+                ],
+                "left_drop_db": 18,
+                "right_rise_db": 18
+              }
+            }
+          }
+        },
+        {
+          "name": "flow-history-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/flow-history.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:20:19.424+00:00",
+          "end": "2026-12-28T15:20:23.517+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "receiptSha256": "7c97a5dd6df5e39506116174d21af6fd17f9394ef9f4d4e10d0d9052cc6565b9",
+          "passed": true,
+          "observed": {
+            "first": {
+              "audio": [
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                },
+                {
+                  "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+                  "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+                  "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+                  "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+                }
+              ],
+              "projects": 9,
+              "trials": 5
+            },
+            "reopened": {
+              "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+              "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+              "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+              "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+            }
+          }
+        },
+        {
+          "name": "verification-smoke-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/verification-smoke.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:20:23.518+00:00",
+          "end": "2026-12-28T15:20:24.332+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "relay-smoke-macos",
+          "group": "desktop",
+          "command": "node apps/desktop/test/relay-smoke.mjs --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 100,
+          "start": "2026-12-28T15:20:24.332+00:00",
+          "end": "2026-12-28T15:20:26.121+00:00",
+          "sha256": "3bd388e7841f1d7b8a64ca0fa88f75a146162a79fbc47aba4fdd7d835bf1e952",
+          "passed": true
+        },
+        {
+          "name": "macos-manifest",
+          "group": "desktop",
+          "command": "node apps/desktop/archive.mjs --manifest --unpacked",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 30,
+          "start": "2026-12-28T15:20:26.121+00:00",
+          "end": "2026-12-28T15:20:26.294+00:00",
+          "sha256": "e1f76302ea1b8df2d5b6dfdb11c32eb5fd470df96d4f83e4925f5d470151bad5",
+          "receiptSha256": "6c1726b80d7eafc8e6fd43ceaa4567813ee3506ad430a1db43c36704a6d03115",
+          "passed": true,
+          "observed": {
+            "revision": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+            "platform": "macos",
+            "arch": "arm64",
+            "bytes": 142709881,
+            "sha256": "c6729a5fad1829e1cb4e277ab1349b7e388d2fb70d07f00e66247d1702e9a9c5",
+            "studio": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+            "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+            "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+            "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a",
+            "node": "v26.14.0",
+            "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
+          }
+        },
+        {
+          "name": "headroom-macos",
+          "group": "desktop",
+          "command": "node tests/e2e/headroom.mjs --unpacked",
+          "env": {
+            "TARGET": "desktop"
+          },
+          "exit": 0,
+          "timeoutSeconds": 150,
+          "start": "2026-12-28T15:20:26.294+00:00",
+          "end": "2026-12-28T15:20:35.430+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "web-modules",
+          "group": "extended",
+          "command": "node $E/qa/platform/web_modules.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 240,
+          "start": "2026-12-28T15:20:35.430+00:00",
+          "end": "2026-12-28T15:21:10.082+00:00",
+          "sha256": "63d12afd5f151f00ee5eb7117346943ed60c633d8a2cc70164c69290f93949f0",
+          "passed": true,
+          "observed": [
+            "acid",
+            "bow",
+            "brass",
+            "breath",
+            "drums",
+            "dust",
+            "fx-comp",
+            "fx-convolve",
+            "fx-delay",
+            "fx-eq",
+            "fx-filter",
+            "fx-imager",
+            "fx-limit",
+            "fx-reverb",
+            "fx-saturate",
+            "fx-squash",
+            "fx-tape",
+            "fx-transient",
+            "gut",
+            "keys",
+            "op1-amp",
+            "op1-cluster",
+            "op1-cwo",
+            "op1-dbox",
+            "op1-delay",
+            "op1-digital",
+            "op1-dimension",
+            "op1-dna",
+            "op1-drwave",
+            "op1-dsynth",
+            "op1-fazer",
+            "op1-fm",
+            "op1-grid",
+            "op1-mother",
+            "op1-nitro",
+            "op1-phase",
+            "op1-phone",
+            "op1-pulse",
+            "op1-punch",
+            "op1-spring",
+            "op1-string",
+            "op1-terminal",
+            "op1-vocoder",
+            "op1-voltage",
+            "piano",
+            "poly",
+            "prism",
+            "sampler",
+            "skin",
+            "torus"
+          ]
+        },
+        {
+          "name": "web-flow-clis",
+          "group": "extended",
+          "command": "node tests/coverage/web-flow-clis.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 120,
+          "start": "2026-12-28T15:21:10.082+00:00",
+          "end": "2026-12-28T15:21:15.099+00:00",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "passed": true
+        },
+        {
+          "name": "golden",
+          "group": "parity",
+          "command": "pnpm test:parity",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 35,
+          "start": "2026-12-28T15:21:15.100+00:00",
+          "end": "2026-12-28T15:21:15.481+00:00",
+          "sha256": "109b45067f68d27ed5f7c500751a3b2571405fe04b3f60c9bb60bf119525d5ee",
+          "passed": true,
+          "observed": [
+            {
+              "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+              "traces": 24,
+              "total": 5870,
+              "plans": 5406,
+              "extraPlans": 0,
+              "wasmPlans": 5406
+            }
+          ]
+        },
+        {
+          "name": "seeded",
+          "group": "parity",
+          "command": "node tests/parity/engine.mjs $TEST_CONTROL",
+          "env": {
+            "PARITY_SEEDS": "100"
+          },
+          "exit": 0,
+          "timeoutSeconds": 60,
+          "start": "2026-12-28T15:21:15.481+00:00",
+          "end": "2026-12-28T15:21:16.328+00:00",
+          "sha256": "33e793ec8ec306152e0d6ec6f7641b09022e46c78a9ac767d7e8ef48aa346960",
+          "passed": true,
+          "observed": [
+            {
+              "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+              "traces": 24,
+              "total": 5870,
+              "plans": 5406,
+              "extraPlans": 48000,
+              "wasmPlans": 53406
+            }
+          ]
+        },
+        {
+          "name": "device-rows",
+          "group": "parity",
+          "command": "node tests/parity/devices/compare.mjs --reference=$TEST_CONTROL --rows",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 80,
+          "start": "2026-12-28T15:21:16.329+00:00",
+          "end": "2026-12-28T15:21:22.089+00:00",
+          "sha256": "5a61933f4e7eb85be1dcb6b889f940e2a8f1102789249560a9f0adbbcf1251f3",
+          "passed": true,
+          "observed": {
+            "referenceSDK": "6d3b7f306e8915db1c422a200a4521dfc59615e8c59818b64c82b614773cd40c",
+            "devices": 50,
+            "cases": 150,
+            "framesPerTransport": 1286400,
+            "pullsPerTransport": 2400,
+            "packetsPerTransport": 2883,
+            "reportsPerTransport": 33,
+            "transfers": {
+              "legacy": 0,
+              "flow": 1600
+            },
+            "pcmDigest": "0a84eb30e7045ce3e6f7b24e4ed0ff47feb336105d48572f59b60c2b64dfcd2b",
+            "controlDigest": "5f6fd744efb316e75047cf80274aff5f1480e381b51d77972617bd612d4b408e",
+            "current": {
+              "cases": 100,
+              "transfers": 2024
+            }
+          }
+        },
+        {
+          "name": "bindings",
+          "group": "parity",
+          "command": "node --test tests/parity/actions/bindings.test.mjs",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 30,
+          "start": "2026-12-28T15:21:22.089+00:00",
+          "end": "2026-12-28T15:21:22.196+00:00",
+          "sha256": "66b7305fccb14e1260ae6968ad7c4af8d6e9d817f5a6edf8cb1fdd10120d5507",
+          "passed": true,
+          "observed": {
+            "tests": 5,
+            "pass": 5,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0
+          }
+        },
+        {
+          "name": "editor-actions",
+          "group": "parity",
+          "command": "node tests/parity/actions.mjs --reference=$TEST_CONTROL --platform=both",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 290,
+          "start": "2026-12-28T15:21:22.196+00:00",
+          "end": "2026-12-28T15:22:47.593+00:00",
+          "sha256": "b69564b85f5dc8142b90bb7a655fcc2708238d09de2642a3ab791bce4f824623",
+          "passed": true,
+          "observed": [
+            {
+              "label": "web",
+              "checkpoints": 540,
+              "exercised": 306,
+              "denialsOnly": 0,
+              "staticOnly": 2,
+              "personOnly": 27,
+              "personTested": 25,
+              "candidateOnly": 4
+            },
+            {
+              "label": "desktop",
+              "checkpoints": 539,
+              "exercised": 300,
+              "denialsOnly": 0,
+              "staticOnly": 8,
+              "personOnly": 27,
+              "personTested": 23,
+              "candidateOnly": 4
+            }
+          ]
+        },
+        {
+          "name": "upgrade-chromium",
+          "group": "parity",
+          "command": "node tests/parity/upgrade.mjs --reference=$TEST_CONTROL --platform=both --browser=chromium",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 190,
+          "start": "2026-12-28T15:22:47.593+00:00",
+          "end": "2026-12-28T15:23:20.491+00:00",
+          "sha256": "bdef56f6d7abe32fb37b7329f733c4e6ab1500bcd6c776fef9526f144d37e68e",
+          "passed": true,
+          "observed": [
+            {
+              "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+              "platform": "web",
+              "control": false,
+              "wasm": 3,
+              "versions": 2,
+              "conversations": 2,
+              "importedBy": [
+                "web",
+                "desktop"
+              ],
+              "browser": "chromium",
+              "guests": {
+                "web": {
+                  "protocol": "0.1.0",
+                  "offered": [
+                    "f32"
+                  ],
+                  "encoding": "f32",
+                  "frames": 96000,
+                  "sha256": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+                },
+                "desktop": {
+                  "protocol": "0.1.0",
+                  "offered": [
+                    "f32"
+                  ],
+                  "encoding": "f32",
+                  "frames": 96000,
+                  "sha256": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+                }
+              }
+            },
+            {
+              "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+              "platform": "desktop",
+              "control": false,
+              "wasm": 2,
+              "versions": 2,
+              "conversations": 2,
+              "importedBy": [
+                "web",
+                "desktop"
+              ],
+              "browser": "chromium",
+              "guests": {
+                "web": {
+                  "protocol": "0.1.0",
+                  "offered": [
+                    "f32"
+                  ],
+                  "encoding": "f32",
+                  "frames": 96000,
+                  "sha256": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+                },
+                "desktop": {
+                  "protocol": "0.1.0",
+                  "offered": [
+                    "f32"
+                  ],
+                  "encoding": "f32",
+                  "frames": 96000,
+                  "sha256": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "upgrade-firefox",
+          "group": "parity",
+          "command": "node tests/parity/upgrade.mjs --reference=$TEST_CONTROL --platform=web --browser=firefox",
+          "env": {},
+          "exit": 0,
+          "timeoutSeconds": 140,
+          "start": "2026-12-28T15:23:20.491+00:00",
+          "end": "2026-12-28T15:23:40.564+00:00",
+          "sha256": "73ba529e4bdc3f9e2d5d35579c97f7d8b5254e3db29a1a56b446af2039454222",
+          "passed": true,
+          "observed": [
+            {
+              "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+              "platform": "web",
+              "control": false,
+              "wasm": 3,
+              "versions": 2,
+              "conversations": 2,
+              "importedBy": [
+                "web"
+              ],
+              "browser": "firefox",
+              "guests": {
+                "web": {
+                  "protocol": "0.1.0",
+                  "offered": [
+                    "f32"
+                  ],
+                  "encoding": "f32",
+                  "frames": 96000,
+                  "sha256": "0edfc9eb0727cebf0380559904df8cb541b720347970e7e5413778355d590ad2"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "failures": []
+    }
+  ],
+  "scopeNote": "Three original archives are represented by ordinal labels. Their input hashes, pin hashes, peaks and PCM hashes stay private. Their live signal fields record positive amplitude. Each retained its exact input pin and PCM across all four combinations. The packaged signed test used the public fixture.",
+  "sourceReceiptSHA256": "1e11886611564b3a9cb528efe5d5995c8660d4755def369063a491dd90d0474d"
+}

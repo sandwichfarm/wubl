@@ -4,7 +4,7 @@ import { DESTS, MATRIX_SLOTS, SOURCES, params } from '../params.ts';
 /**
  * prism's control kit: knobs with modulation rings, selectors, toggles, value
  * boxes, popup menus, and drag-and-drop of mod sources onto controls.
- * Every control writes through `api.setParam`; the shell owns the values.
+ * The shell owns the values and schedules each edit.
  * Pointer only: the studio keeps the keyboard.
  */
 
@@ -41,6 +41,11 @@ export function arc(cx: number, cy: number, r: number, a0: number, a1: number): 
 
 export interface ModSlot { slot: number; src: number; dst: number; amt: number; bi: boolean }
 
+function controlValue(p: ParamSpec, value: number): number {
+  const clamped = Math.max(p.min, Math.min(p.max, value));
+  return p.step ? Math.round(clamped / p.step) * p.step : clamped;
+}
+
 /** Shared state and helpers for every control on the surface. */
 export class Ui {
   /** Called on animation frames after any param changed. */
@@ -61,10 +66,19 @@ export class Ui {
   }
   get(id: string): number { return this.api.view().params[id] ?? SPEC.get(id)!.default; }
   set(id: string, v: number): void {
-    const p = SPEC.get(id)!;
-    v = Math.max(p.min, Math.min(p.max, v));
-    if (p.step) v = Math.round(v / p.step) * p.step;
-    if (v !== this.get(id)) this.api.setParam(id, v);
+    const value = controlValue(SPEC.get(id)!, v);
+    if (value !== this.get(id)) this.api.setParam(id, value);
+  }
+  /** A preset replaces the entire patch, including controls omitted from its sparse values. */
+  loadPreset(values: Readonly<Record<string, number>>): void {
+    const changes = [];
+    for (const p of SPEC.values()) {
+      const value = controlValue(p, values[p.id] ?? p.default);
+      if (value !== this.get(p.id)) changes.push({ id: p.id, value });
+    }
+    if (!changes.length) return;
+    if (this.api.setParams) this.api.setParams(changes);
+    else for (const { id, value } of changes) this.api.setParam(id, value);
   }
   /** Whether any param changed since the last call (cheap: compares the live record). */
   poll(): boolean {

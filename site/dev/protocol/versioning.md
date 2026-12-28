@@ -23,7 +23,7 @@ The current version is shown on the [message reference](/reference/messages).
 
 - `hello.protocol` and `configure.protocol` are semver strings. Each side sends its own `PROTOCOL_VERSION`: the SDK puts it in `hello`, the studio puts it in `configure`.
 - The shell accepts a `hello` only when its major version equals the shell's. Otherwise `checkHello` returns `protocol <v> unsupported` and the device is stopped with `bad hello: protocol <v> unsupported`.
-- Nothing else is compared. The shell does not negotiate a version and does not gate features by minor version: it gates them by what the `hello` declares (`noteFx`, `sidechain`, `samples`, `reports`). The SDK does not read `configure.protocol`.
+- The device major-version check is independent of FLOW session negotiation. Studio gates features by declared capabilities (`noteFx`, `sidechain`, `samples`, `reports`).
 
 ## Compatibility rules
 
@@ -31,15 +31,15 @@ Within a major version:
 
 - A new minor version MUST be backward compatible: every message a device of an earlier minor sends stays valid, and the shell sends an older device nothing it did not ask for.
 - New capabilities are opt-in through new optional `hello` fields. A device that does not declare one never receives the matching message fields or events.
-- Both sides MUST ignore fields and message types they do not know. The JSON Schemas allow extra fields for this reason, and `createDeviceCore.handle` and `Studio.onDeviceMessage` skip unknown `type`s.
+- Device handlers can ignore optional fields where the profile permits them. The FLOW and audio profile decoders still enforce recognized operations, signal shapes, bounds and ordering.
 
 A change that breaks these rules needs a new major version, which current shells will refuse.
 
 ## Identifying the binding
 
-The application protocol stays at `0.6.0` on [NAP-FLOW](/protocol/#transport). Direct clients should include `transport: 'flow'` in `hello`. For an older build, a compatibility adapter inside the guest translates its existing API calls to FLOW and adds `transport: 'legacy'` to its outgoing `hello`. The original bytes, hashes and publication stay intact. There is only one transport on the wire.
+The device message version, FLOW session version, Wasm ABI and publication selector are independent. Check the [signed selector](/tooling/publishing) or the trusted local source decision before allocating a guest. Reopen a saved processor with its original projection and exact bytes.
 
-This optional field is advisory. Missing or unfamiliar values leave the client type unknown. No marker grants permissions. See [helping with an upgrade](/agents/runtime-modules#helping-with-an-upgrade).
+A [standalone FLOW processor](/protocol/standalone) and a historical NAP-FLOW client can both report `transport: 'flow'`. A signed Web selector of `napplet` or an absent selector chooses the historical Web interface. Its guest adapter also supports older inbound INC callbacks. The host marks introductions from those callbacks with `transport: 'legacy'`. This diagnostic can never select a binding or grant permissions. All audio uses standalone FLOW. See [runtime modules](/agents/runtime-modules) for comparing and approving a fork.
 
 ## History
 

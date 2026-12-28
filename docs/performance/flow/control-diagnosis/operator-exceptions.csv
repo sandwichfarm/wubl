@@ -1,0 +1,10 @@
+job_gate,log_order,position,row,stage,exception_category
+failed,1,69,restricted-1-W-64,guest-probe,Wasm admission budget exceeded
+failed,2,71,restricted-1-I-64,guest-probe,Strict iframe admission budget exceeded
+failed,3,72,restricted-1-D-64,guest-probe,Strict iframe admission budget exceeded
+failed,4,73,restricted-1-E-64,guest-probe,Wasm admission budget exceeded
+failed,5,74,restricted-2-E-64,guest-probe,Wasm admission budget exceeded
+failed,6,75,restricted-2-D-64,guest-probe,Strict iframe admission budget exceeded
+failed,7,76,restricted-2-I-64,guest-probe,Strict iframe admission budget exceeded
+failed,8,78,restricted-2-W-64,guest-probe,Wasm admission budget exceeded
+failed,9,122,memory-2-M-64,finish-profile,Inconsistent Web mixer observation

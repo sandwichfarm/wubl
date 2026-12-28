@@ -2,7 +2,7 @@
 //! tracks decide whether to read their timeline lane or a launched slot.
 
 use crate::automation::Interval;
-use crate::clock::{Piece, Song};
+use crate::clock::Song;
 use crate::notes::{Release, Voices};
 use crate::timeline::{self, Output};
 use crate::torus::{self, Timing, TorusWindow};
@@ -20,16 +20,18 @@ impl Planner {
     pub(crate) fn plan_with(&mut self, beats: bool, hold: bool, base: Base<'_>) -> &Block {
         let start = self.frontier();
         let end = start + self.clock.frames;
+        let jumped = !self.block.playing || start > self.block.t0 + self.block.frames;
         self.tracks.resize(self.score.tracks.len());
         self.block
             .begin(start, self.clock.frames, self.tracks.len());
         self.automation.begin(start, &mut self.block.params);
         if self.panic_pending {
+            self.panic_pending = false;
             base.observe(self);
-            self.flush_panic(base);
+            self.release_all(Release::Panic(start), base);
         }
         if self.playing() {
-            self.advance(end, beats, base);
+            self.advance(end, beats, base, jumped);
         }
         for i in 0..self.tracks.len() {
             let state = &mut self.tracks[i];
@@ -65,8 +67,7 @@ impl Planner {
         }
     }
 
-    fn flush_panic(&mut self, base: Base<'_>) {
-        self.panic_pending = false;
+    fn release_all(&mut self, cause: Release, base: Base<'_>) {
         let time = Timing {
             segment: self.clock.segment,
             rate: self.clock.rate,
@@ -75,7 +76,9 @@ impl Planner {
         for i in 0..self.tracks.len() {
             let state = &mut self.tracks[i];
             let out = &mut self.block.notes[i];
-            out.push(Event::new(self.clock.frontier, Payload::Panic));
+            if let Release::Panic(frame) = cause {
+                out.push(Event::new(frame, Payload::Panic));
+            }
             let voices = Voices {
                 track: &self.score.tracks[i],
                 automation: &self.automation,
@@ -83,13 +86,74 @@ impl Planner {
                 base,
                 bpm: self.score.bpm,
             };
-            voices.release(&mut state.held, Release::Panic(self.clock.frontier), out);
+            voices.release(&mut state.held, cause, out);
         }
     }
 
-    fn advance(&mut self, end: f64, beats: bool, base: Base<'_>) {
+    fn advance(&mut self, end: f64, beats: bool, base: Base<'_>, mut jumped: bool) {
+        let target = self.clock.segment;
+        if self.clock.subticks && target.frame0 > self.frontier() {
+            let grid = self.clock.position(self.frontier());
+            if grid < target.tick0 && !jumped {
+                // A faster live edit can put the first projected whole
+                // tick before its anchor. Tempo lanes still follow it.
+                if !self.score.steps.is_empty() {
+                    let desired = self.tempo_for(grid);
+                    if desired != self.bpm() {
+                        self.clock.switch(grid, desired);
+                    }
+                }
+            } else if let Some(previous) = self.clock.preceding() {
+                // A slower tempo would project not-yet-played fractions
+                // into the past. Finish that partial tick on its old clock.
+                self.clock.segment = previous;
+                let mut from = self.clock.edge(self.frontier());
+                let to = if end > target.frame0 {
+                    target.tick0
+                } else {
+                    self.clock.edge(end)
+                };
+                while from < to {
+                    self.scenes.apply_exact(&self.score, &mut self.tracks, from);
+                    let until = self.scenes.next().min(to);
+                    self.window(from..until, beats, base, jumped);
+                    jumped = false;
+                    from = until;
+                }
+                self.clock.segment = target;
+                if end <= target.frame0 {
+                    return;
+                }
+                self.schedule(target.tick0, end, beats, base, jumped);
+                return;
+            }
+        }
+        let mut from = self.clock.edge(self.frontier());
+        if jumped {
+            from = from.max(target.tick0);
+        }
+        self.schedule(from, end, beats, base, jumped);
+    }
+
+    fn schedule(&mut self, mut from: f64, end: f64, beats: bool, base: Base<'_>, mut jumped: bool) {
         let steps = !self.score.steps.is_empty();
-        let mut from = self.clock.first(self.frontier());
+        // A faster live tempo can move the song position back relative to
+        // the first uncommitted tick. Preserve the continuous clock used by
+        // the score without replaying notes already sent in the last block.
+        let mut to = self.clock.edge(end);
+        // A slow clock can put the next whole tick beyond this block.
+        // A gap can still have left voices due before the frontier.
+        if from >= to {
+            if jumped {
+                base.observe(self);
+                let gap = Release::Resume {
+                    before: from,
+                    frame: self.frontier(),
+                };
+                self.release_all(gap, base);
+            }
+            return;
+        }
         loop {
             self.scenes.apply_exact(&self.score, &mut self.tracks, from);
             if steps {
@@ -97,14 +161,15 @@ impl Planner {
                 let desired = self.tempo_for(from);
                 if desired != self.bpm() {
                     self.clock.switch(from, desired);
+                    to = self.clock.edge(end);
                 }
             }
-            let to = self.clock.first(end);
             let mut next = self.scenes.next();
             if steps {
                 next = next.min(self.split_at(from, to));
             }
-            self.window(from..to.min(next), beats, base);
+            self.window(from..to.min(next), beats, base, jumped);
+            jumped = false;
             if next >= to {
                 break;
             }
@@ -123,12 +188,16 @@ impl Planner {
         if !timeline {
             return bpm.clamp(MIN_BPM, MAX_BPM);
         }
-        let song = self
-            .clock
-            .seek
-            .filter(|s| s.at <= tick)
-            .map_or_else(|| self.song_at(tick), |s| s.song);
-        tempo_at(&self.score.steps, bpm, song).clamp(MIN_BPM, MAX_BPM)
+        let steps = &self.score.steps;
+        let tempo = if let Some(seek) = self.clock.seek.filter(|s| s.at <= tick) {
+            tempo_at(steps, bpm, seek.song)
+        } else if self.clock.subticks {
+            let i = self.clock.map.position(tick).tempo_index(steps);
+            steps[..i].last().map_or(bpm, |step| step.bpm)
+        } else {
+            tempo_at(steps, bpm, self.song_at(tick))
+        };
+        tempo.clamp(MIN_BPM, MAX_BPM)
     }
 
     fn split_at(&mut self, from: f64, to: f64) -> f64 {
@@ -138,11 +207,33 @@ impl Planner {
                 next = tick;
             }
         };
-        for piece in self.clock.map.pieces(from, to) {
-            consider(piece.from);
-            let step = next_tempo_step(&self.score.steps, piece.song);
-            if step < piece.end() {
-                consider(piece.from + step - piece.song);
+        if let Some(seek) = self
+            .clock
+            .seek
+            .filter(|s| s.at <= from && s.at.fract() != 0.)
+        {
+            // A sub-tick seek can precede the grid sample used by the
+            // established integer transport. Split at its first step or wrap.
+            let next = next_tempo_step(&self.score.steps, seek.song);
+            consider(from + (next - seek.song));
+            if let Some(brace) = self.clock.brace(&self.score) {
+                consider(from + (brace.end - seek.song));
+            }
+        } else {
+            for piece in self.clock.map.pieces(from, to) {
+                consider(piece.from);
+                let steps = &self.score.steps;
+                let step = if self.clock.subticks {
+                    steps
+                        .get(piece.tempo_index(steps))
+                        .map_or(f64::INFINITY, |s| s.tick)
+                } else {
+                    next_tempo_step(steps, piece.song)
+                };
+                let at = piece.transport(step);
+                if at < piece.to {
+                    consider(at);
+                }
             }
         }
         if let Some(seek) = self.clock.seek {
@@ -159,7 +250,7 @@ impl Planner {
         next
     }
 
-    fn window(&mut self, range: Range<f64>, beats: bool, base: Base<'_>) {
+    fn window(&mut self, range: Range<f64>, beats: bool, base: Base<'_>, jumped: bool) {
         let from = range.start;
         let to = range.end;
         self.clock.follow_loop(&self.score, from);
@@ -172,6 +263,10 @@ impl Planner {
             &self.clock,
             self.recording.then_some(&mut self.marks),
         );
+        let start = from.max(self.clock.song_from);
+        if start < to {
+            self.automation.prepare(&self.tracks, to);
+        }
         base.observe(self);
         let time = Timing {
             segment: self.clock.segment,
@@ -191,7 +286,7 @@ impl Planner {
                 events: &mut self.block.notes[i],
                 hits: &mut self.hits,
             };
-            TrackWindow {
+            let mut window = TrackWindow {
                 i,
                 state,
                 voices,
@@ -200,49 +295,52 @@ impl Planner {
                 song_from: self.clock.song_from,
                 recording: self.recording,
                 takes: &mut self.takes,
+            };
+            if jumped && !window.state.held.sounding.is_empty() {
+                window.resume(range.clone(), seek, self.clock.frontier);
+            } else {
+                window.render(range.clone(), seek);
             }
-            .render(range.clone(), seek);
         }
-        if to > self.clock.song_from {
-            let pieces = self.clock.map.pieces(from.max(self.clock.song_from), to);
-            for p in pieces {
+        if start < to {
+            let mut grid = start;
+            if self.clock.subticks {
+                grid = self
+                    .clock
+                    .position(self.frontier())
+                    .min(seek.unwrap_or(to))
+                    .max(start);
+                if start < grid {
+                    self.controls(start..grid, &time, false);
+                }
+            }
+            if grid < to {
+                self.controls(grid..to, &time, true);
+            }
+        }
+        if beats {
+            self.clock.pulses(&self.score, range, &mut self.block.beats);
+        }
+    }
+
+    // Keep interpolation on its original grid. Only anchors and actual
+    // curve events start a new value in the leading sub-tick interval.
+    fn controls(&mut self, range: Range<f64>, time: &Timing, grid: bool) {
+        let pieces = self.clock.map.pieces(range.start, range.end);
+        for p in pieces {
+            if grid || p.from == p.origin.0 {
                 self.block
                     .song
                     .push((frame_at(time.segment, p.from, time.rate), p.song));
             }
-            let interval = Interval {
-                pieces,
-                tracks: &self.tracks,
-                segment: time.segment,
-                rate: time.rate,
-            };
-            self.automation.render(interval, &mut self.block.params);
         }
-        if beats {
-            self.pulses(range, time);
-        }
-    }
-
-    fn pulses(&mut self, range: Range<f64>, time: Timing) {
-        let from = range.start;
-        let to = range.end;
-        let groove = [Piece {
-            from,
-            to,
-            song: from,
-            cap: f64::INFINITY,
-        }];
-        let windows = if self.groove_only() {
-            &groove[..]
-        } else {
-            self.clock.map.pieces(from, to)
+        let interval = Interval {
+            pieces,
+            grid,
+            segment: time.segment,
+            rate: time.rate,
         };
-        for p in windows {
-            for (tick, accent) in self.score.meter.pulses(p.song, p.song + p.to - p.from) {
-                let frame = frame_at(time.segment, p.from + tick - p.song, time.rate);
-                self.block.beats.push((frame, accent));
-            }
-        }
+        self.automation.render(interval, &mut self.block.params);
     }
 }
 
@@ -258,6 +356,32 @@ struct TrackWindow<'a> {
 }
 
 impl TrackWindow<'_> {
+    // Retire skipped voices before attacks can retake their pitch or lock.
+    // Only the first window after a clock gap needs this extra pass.
+    fn resume(&mut self, range: Range<f64>, seek: Option<f64>, frame: f64) {
+        let before = self.output.events.len();
+        self.release(Release::Resume {
+            before: range.start,
+            frame,
+        });
+        let after = self.output.events.len();
+        self.render(range, seek);
+        // A new lock at the restart frame takes over without a transient
+        // restore. Leave all other tied events in their original order.
+        let notes = &mut self.output.events;
+        let mut split = after;
+        for i in (before..after).rev() {
+            if let Payload::Param(id, _) = notes[i].payload
+                && notes[split..].iter().any(|e| {
+                    e.t == frame && matches!(e.payload, Payload::Param(key, _) if key == id)
+                })
+            {
+                notes.remove(i);
+                split -= 1;
+            }
+        }
+    }
+
     fn render(&mut self, range: Range<f64>, seek: Option<f64>) {
         let mut cursor = range.start;
         if let Some(at) = seek
@@ -314,6 +438,7 @@ impl TrackWindow<'_> {
         self.release(Release::Cut(at));
         self.release(Release::Before(at));
         self.state.since = at;
+        self.state.notes_from = at;
     }
 
     fn launch(&mut self, q: Pending, at: f64) {
@@ -337,6 +462,7 @@ impl TrackWindow<'_> {
     }
 
     fn source(&mut self, mut range: Range<f64>) {
+        range.start = range.start.max(self.state.notes_from);
         if self.state.timeline {
             range.start = range.start.max(self.song_from);
         }

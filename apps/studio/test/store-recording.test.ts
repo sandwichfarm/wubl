@@ -106,6 +106,21 @@ it('routes desktop key releases to the original track and consumes mapped notes'
   } finally { midiMap.clear(); }
 });
 
+it('uses the original fractional launch grid to estimate the beginning of a take', async () => {
+  const s = session(), clock = s.studio.scheduler;
+  s.live = 'on';
+  s.setBpm(120);
+  s.setLaunchQuantum(40.55);
+  clock.play();
+  clock.next();
+  Object.assign(s.studio.audio, { position: () => 500 });
+  expect(clock.tickAtFrame(500)).toBe(20);
+  expect(await s.recordTake(2, 1, { start: 'song' })).toMatchObject({ ok: true });
+  expect(s.take?.startFrame).toBe(1014);
+  expect(s.project.launchQuantum).toBe(40.55);
+  expect(s.cancelTake()).toBe(true);
+});
+
 it('cancels a waiting RECORD take without saving a clip or leaving the microphone tap attached', async () => {
   const s = session();
   s.live = 'on';

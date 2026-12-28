@@ -1,9 +1,13 @@
 ---
 title: "Outside wubl"
-description: "How a module detects whether a wubl shell is running it, and the notice card it shows in another NIP-5D shell or a plain browser tab."
+description: "What happens outside Studio and when the historical Napplet SDK shows the module notice."
 ---
 
 # Outside wubl
+
+A restricted [FLOW document](/protocol/standalone) has an inert script. It stays inactive in a plain tab. Compiled Wasm needs a compatible host. Application-pinned HTML uses only `window.flow` and stays inactive when that API is absent. None of these paths requires an outside-wubl notice.
+
+## Historical SDK
 
 ```ts
 // packages/sdk/src/detect.ts
@@ -28,7 +32,9 @@ Other NIP-5D shells can mount a module, and anyone can open its HTML in a browse
 
 ## Detection
 
-A wubl shell opens a `wubl.device` flow for every module. `connectToDeviceFlow` compares the format, rate and capacity with `WUBL_FLOW`. It closes handles for other formats or settings and keeps listening. The compatibility entry point `connectToWubl` delegates to this function when you supply `onFlow`.
+Studio's [historical guest adapter](/protocol/#historical-nap-flow) offers one local `wubl.device` handle inside the frame. `connectToDeviceFlow` compares the format, tick rate and capacity with `WUBL_FLOW`. The historical values remain 48,000 ticks per second and capacity 256. The private standalone FLOW session accepts one outstanding Work request for that adapter.
+
+In another shell, `connectToDeviceFlow` closes handles for other formats or settings and keeps listening. The compatibility entry point `connectToWubl` delegates to this function when you supply `onFlow`.
 
 | Situation | Decided | `kind` | Notice |
 |---|---|---|---|

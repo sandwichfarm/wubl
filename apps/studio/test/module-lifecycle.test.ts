@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyProject, NO_LATENCY, RINGS } from '@wubl/engine';
+import { StageNotice, pruneDue, sinkExpired, sinkExpiry, stageNotice } from '@wubl/engine/lifecycle';
 import { BLOCK_MS, moduleHealth, moduleProblem, SLOW_SHARE } from '../src/audio/health.ts';
 import { WATCHDOG_MS } from '../src/audio/module-router.ts';
 import { Studio } from '../src/audio/studio.ts';
@@ -209,7 +210,7 @@ describe('watchdog clock, stage ownership and recovery', () => {
     const { studio, s, id } = fixture();
     const reload = vi.spyOn(studio, 'reloadVerified').mockImplementation(async () => {
       s.info.status = 'streaming';
-      s.outstanding = 0;
+      Object.assign(s, { ready: true, outstanding: 0 });
       return studio.healthOf(id);
     });
     studio['mounting'].set('other', Promise.resolve());
@@ -284,35 +285,16 @@ describe('watchdog clock, stage ownership and recovery', () => {
   });
 });
 
-it('confirms stale slow-stage notifications and expires host chains at the exact wall deadline', () => {
-  const { studio } = fixture();
-  const host = studio.host;
-  const failed = vi.fn(), postMessage = vi.fn(), onSlow = vi.fn();
-  const date = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  Object.assign(host, { worker: { postMessage }, workerFailed: failed });
-  const stage = { channel: 'c', sink: 0, events: [] };
-  const pending = { id: 7, stages: [stage], keys: ['c:0'], done: vi.fn(), onSlow, now: 1000 };
-  host['rememberChain']({ ...pending, block: job(0) });
-  const ping = { id: 7, stage: 0, t: 'stalled' as const };
-  host['handleSlowMessage']({ ...ping, stage: -1, at: 1000 });
-  host['handleSlowMessage']({ ...ping, stage: 1, at: 1000 });
-  host['handleSlowMessage']({ ...ping, t: 'slow' });
-  for (const at of ['750', NaN, 749]) host['handleSlowMessage']({ ...ping, at });
-  expect(postMessage).toHaveBeenCalledTimes(4);
-  expect(onSlow).not.toHaveBeenCalled();
-  host['handleSlowMessage']({ ...ping, at: 750 });
-  expect(onSlow).toHaveBeenCalledWith(0);
-  host['prune'](249);
-  expect(host['lastPrune']).toBe(0);
-  host['prune'](250);
-  expect(host['lastPrune']).toBe(250);
-  date.mockReturnValue(4999);
-  host['checkSinkExpiry']();
-  expect(failed).not.toHaveBeenCalled();
-  date.mockReturnValue(5000);
-  host['checkSinkExpiry']();
-  expect(failed).toHaveBeenCalledWith('sink worker unresponsive');
-  host['finishChain'](7, { ms: [] });
-  host['rememberChain']({ ...pending, block: { ...job(0), slowAfterMs: 6000 } });
-  expect(host['chains'].get(7)?.expires).toBe(9000);
+it('uses the shared Rust boundaries for stale stage notices, pruning and host expiry', () => {
+  const now = 1000;
+  for (const stage of [-1, 1]) expect(stageNotice(stage, 1, now, now)).toBe(StageNotice.Ignore);
+  for (const at of [undefined, NaN, 749]) expect(stageNotice(0, 1, at, now)).toBe(StageNotice.Confirm);
+  expect(stageNotice(0, 1, 750, now)).toBe(StageNotice.Report);
+  expect(pruneDue(249, 0)).toBe(false);
+  expect(pruneDue(250, 0)).toBe(true);
+  const expiry = sinkExpiry(now, 0);
+  expect(expiry).toBe(5000);
+  expect(sinkExpired(4999, expiry)).toBe(false);
+  expect(sinkExpired(5000, expiry)).toBe(true);
+  expect(sinkExpiry(now, 6000)).toBe(9000);
 });

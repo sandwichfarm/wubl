@@ -1,4 +1,11 @@
-use crate::{Layout, block::Block, delay::DelayBank};
+#[cfg(target_arch = "wasm32")]
+use crate::planes::Accumulator;
+use crate::{
+    Layout,
+    block::Block,
+    delay::DelayBank,
+    planes::{Output, Planes},
+};
 use std::collections::VecDeque;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -16,13 +23,24 @@ pub struct BusGraph {
     serial: u32,
     delivering: u32,
     bus: usize,
+    #[cfg(target_arch = "wasm32")]
+    kernel: Option<Accumulator>,
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl BusGraph {
-    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(constructor))]
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(constructor)]
+    pub fn new(kernel: Option<Accumulator>) -> Self {
+        Self {
+            kernel,
+            ..Self::default()
+        }
     }
 
     /// Keep a pool at the render horizon's high-water mark. No topology or
@@ -56,9 +74,11 @@ impl BusGraph {
         sends: &[f32],
         end: &[f32],
         end_sends: &[f32],
-    ) -> Option<Vec<f32>> {
+    ) -> Option<Output> {
         let i = self.find(generation)?;
         self.active[i].schedule(initial, sends, end, end_sends);
+        #[cfg(target_arch = "wasm32")]
+        self.active[i].select(self.kernel.as_ref());
         self.release(i, RINGS)
     }
 
@@ -67,7 +87,7 @@ impl BusGraph {
             .is_some_and(|i| self.active[i].wants(ring))
     }
 
-    pub fn next(&mut self, generation: u32, source: usize) -> Option<Vec<f32>> {
+    pub fn next(&mut self, generation: u32, source: usize) -> Option<Output> {
         let i = self.find(generation)?;
         self.release(i, source)
     }
@@ -102,7 +122,7 @@ impl BusGraph {
         failures
     }
 
-    pub fn fail(&mut self, generation: u32, source: usize) -> Option<Vec<f32>> {
+    pub fn fail(&mut self, generation: u32, source: usize) -> Option<Output> {
         let i = self.find(generation)?;
         self.complete(i, source, |_, _| {})
     }
@@ -147,10 +167,12 @@ impl BusGraph {
     }
 
     fn retire(&mut self, i: usize) {
+        #[cfg(target_arch = "wasm32")]
+        self.active[i].planes.views.reset();
         self.spare.push_back(self.active.remove(i).unwrap());
     }
 
-    fn release(&mut self, i: usize, source: usize) -> Option<Vec<f32>> {
+    fn release(&mut self, i: usize, source: usize) -> Option<Output> {
         let block = &mut self.active[i];
         if let Some((ring, inputs)) = block.ready(source) {
             self.bus = ring;
@@ -159,6 +181,9 @@ impl BusGraph {
         }
         if block.pending == 0 {
             self.retire(i);
+        } else {
+            #[cfg(target_arch = "wasm32")]
+            block.settle(source);
         }
         None
     }
@@ -167,8 +192,8 @@ impl BusGraph {
         &mut self,
         index: usize,
         source: usize,
-        write: impl FnOnce(&mut Vec<f32>, usize),
-    ) -> Option<Vec<f32>> {
+        write: impl FnOnce(&mut Planes, usize),
+    ) -> Option<Output> {
         if self.active[index].finish(source, write) {
             self.release(index, source)
         } else {
@@ -180,10 +205,9 @@ impl BusGraph {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn done(&mut self, source: usize, t0: f64, pcm: Option<&[f32]>) -> Option<Vec<f32>> {
         let i = self.position(t0)?;
-        self.complete(i, source, |buffer, len| {
+        self.complete(i, source, |planes, len| {
             if let Some(input) = pcm {
-                buffer.extend_from_slice(&input[..len.min(input.len())]);
-                buffer.resize(len, f32::NAN);
+                planes.store(source, input, len);
             }
         })
     }
@@ -192,25 +216,19 @@ impl BusGraph {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl BusGraph {
-    /// Copy only when this source really feeds a bus. The same buffer can
-    /// immediately be transferred to the mixer and detached on return.
+    /// An owner may detach the backing after exhausting synchronous replies
+    /// with next(). Stable native and export inputs stay borrowed until read.
     pub fn done(
         &mut self,
         source: usize,
         t0: f64,
         pcm: Option<js_sys::Float32Array>,
-    ) -> Option<Vec<f32>> {
+        transfer: Option<bool>,
+    ) -> Option<Output> {
         let index = self.position(t0)?;
-        self.complete(index, source, |buffer, len| {
+        self.complete(index, source, |planes, len| {
             if let Some(input) = pcm {
-                buffer.resize(len, 0.);
-                let samples = input.length() as usize;
-                if samples > len {
-                    input.subarray(0, len as u32).copy_to(buffer);
-                } else {
-                    input.copy_to(&mut buffer[..samples]);
-                    buffer[samples..].fill(f32::NAN);
-                }
+                planes.store(source, input, len, transfer.unwrap_or(false));
             }
         })
     }

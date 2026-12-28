@@ -5,7 +5,7 @@ import { c, field, info, section } from '@wubl/sdk/term';
 export const WUBL_SKILLS = [
   { name: 'wubl-module', does: 'entry point: idea → sound design → build → check → deploy' },
   { name: 'build-wubl-device', does: 'use @wubl/device for DSP, parameters, pages and surfaces' },
-  { name: 'wubl-check', does: 'run and read wubl conformance (both passes)' },
+  { name: 'wubl-check', does: 'check standalone FLOW and historical modules' },
   { name: 'wubl-deploy', does: 'publish with the #wubl topic; never without a dry run' },
 ] as const;
 
@@ -17,9 +17,9 @@ export const UPSTREAM_INCLUDED = [
 /** Upstream skills wubl leaves out, and why: they would mislead a module author. */
 export const UPSTREAM_EXCLUDED = [
   { name: 'napplet-design / -make / -build', why: 'wubl modules are nostr-agnostic DSP; wubl-module replaces these' },
-  { name: 'napplet-sdk / -interop', why: 'the studio grants only NAP-FLOW through the injected Web binding' },
+  { name: 'napplet-sdk / -interop', why: 'standalone modules use window.flow and historical modules use NAP-FLOW' },
   { name: 'napplet-ui', why: 'module surfaces are fixed-size instrument panels, not responsive applets' },
-  { name: 'napplet-test', why: 'wubl-check runs upstream conformance plus the wubl protocol' },
+  { name: 'napplet-test', why: 'wubl-check tests the selected binding and the wubl protocol' },
   { name: 'napplet-port / -port-napp / -migrate', why: 'no social or legacy app layers to port' },
 ] as const;
 

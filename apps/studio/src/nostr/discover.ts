@@ -5,11 +5,12 @@
  * Discovery only finds: LOAD still verifies the author's signature and every file hash.
  */
 import {
-  authorInfo, browse, byCoordinate, kinds, presetsFor, supportedImplementations,
+  authorInfo, browse, byCoordinate, kinds, modulePublicationKinds, presetsFor, supportedImplementations,
   type Coverage, type FeedChange, type NostrClient, type ParsedEvent, type Query, type Row,
 } from '@wubl/nostr';
-import { naddrEncode, npubEncode } from 'nostr-tools/nip19';
+import { naddrEncode, neventEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
+import { isLocalKind } from '../module-kind.ts';
 import { clampParams } from './discover-ui.ts';
 import { profileOf, type Profile } from './profile.ts';
 
@@ -20,7 +21,7 @@ export type KindFilter = 'everything' | 'modules' | 'presets' | 'songs' | 'sampl
 
 export const KIND_FILTERS: readonly { id: KindFilter; label: string; kinds: readonly number[] }[] = [
   { id: 'everything', label: 'EVERYTHING', kinds: [] },
-  { id: 'modules', label: 'MODULES', kinds: [kinds.module, kinds.manifest] },
+  { id: 'modules', label: 'MODULES', kinds: [kinds.module, ...modulePublicationKinds] },
   { id: 'presets', label: 'PRESETS', kinds: [kinds.preset] },
   { id: 'songs', label: 'SONGS', kinds: [kinds.song] },
   { id: 'samples', label: 'SAMPLES', kinds: [kinds.sample] },
@@ -434,11 +435,15 @@ const hintsOf = (...groups: (string | undefined)[][]) => {
 };
 
 /**
- * What LOAD gets for a discovered module: the naddr of its NIP-5D manifest (35129). A listing (33570) resolves
- * to its nip5d implementation. LOAD fetches it, checks the signature and every file hash, then runs the handshake.
+ * Pin a discovered FLOW event immediately. Historical listings still resolve to their named Web manifest.
+ * LOAD authenticates the event, checks each file and runs the same quarantine as a pasted address.
  */
 export function loadTarget(row: Pick<DiscoverRow, 'entry' | 'source'>, writeRelays: readonly string[] = []): Target {
-  const { event } = row.entry;
+  const { event, data } = row.entry;
+  if (data.family === 'manifest' && (event.kind !== kinds.manifest || data.protocol === 'flow')) {
+    const relays = hintsOf([...writeRelays], [row.source]);
+    return { ok: true, address: neventEncode({ kind: event.kind, author: event.pubkey, id: event.id, relays }) };
+  }
   if (event.kind === kinds.manifest) {
     const d = event.tags.find((t) => t[0] === 'd')?.[1] ?? '';
     return { ok: true, address: naddrEncode({ kind: kinds.manifest, pubkey: event.pubkey, identifier: d, relays: hintsOf([...writeRelays], [row.source]) }) };
@@ -465,7 +470,7 @@ export function presetModules(entry: ParsedEvent): { builtIn: string[]; local: s
   const add = (m: string | undefined) => {
     if (!m) return;
     if (m.startsWith('wubl:device:')) builtIn.add(m.slice('wubl:device:'.length));
-    else if (/^wubl:sha256:[0-9a-f]{64}$/.test(m)) local.add(m.slice('wubl:'.length));
+    else if (m.startsWith('wubl:') && isLocalKind(m.slice(5))) local.add(m.slice(5));
     else if (parseCoordinate(m)) coordinates.add(m);
   };
   add(data.preset?.module);
@@ -503,9 +508,10 @@ export const rawParams = (entry: ParsedEvent): unknown => (entry.data as { prese
 
 export type MemberAction = 'module' | 'preset' | 'song' | 'sample' | 'clip' | 'pack';
 const MEMBER_ACTION: Record<number, MemberAction> = {
-  [kinds.module]: 'module', [kinds.manifest]: 'module', [kinds.preset]: 'preset',
+  [kinds.module]: 'module', [kinds.preset]: 'preset',
   [kinds.song]: 'song', [kinds.sample]: 'sample', [kinds.clip]: 'clip', [kinds.pack]: 'pack',
 };
 /** What a pack member does from the pack: the same action as its own row in DISCOVER. */
-export const memberAction = (entry: Pick<ParsedEvent, 'event'>): MemberAction | null => MEMBER_ACTION[entry.event.kind] ?? null;
+export const memberAction = (entry: Pick<ParsedEvent, 'event'>): MemberAction | null =>
+  modulePublicationKinds.includes(entry.event.kind) ? 'module' : MEMBER_ACTION[entry.event.kind] ?? null;
 

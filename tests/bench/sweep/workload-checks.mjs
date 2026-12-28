@@ -21,6 +21,20 @@ export function matchingExports(first, second, hashes) {
     typeof first?.sha==='string' && /^[a-f0-9]{64}$/i.test(first.sha) && first.sha===second?.sha;
 }
 
+// Frozen INC and NAP-FLOW each produced these exact bytes on both hosts.
+// Comparing only to a second export would accept repeatably missing tracks.
+export function validMatrixExport(render) {
+  if (render?.complete !== true || render.frames !== 839225 || render.requestedFrames !== render.frames ||
+      render.samples !== render.frames * 2 || render.bytes !== 44 + render.frames * 4 ||
+      render.sha !== '28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772' ||
+      render.pcmSha256 !== '5038f6d367b14369b6f5460e0e7f55c08d79c3495fe1ab360e7b446759c0b7d8') return false;
+  const { productMs, bytesMs, digestMs, scanMs, elapsedMs, pcmDigestMs } = render;
+  return productMs > 0 && [productMs, bytesMs, digestMs, scanMs, elapsedMs, pcmDigestMs].every(ms => Number.isFinite(ms) && ms >= 0)
+    && Math.abs(elapsedMs - productMs - bytesMs - digestMs - scanMs) < 1e-6
+    && render.channels === 2 && render.rate === 48000 && render.bits === 16 && render.peak === 4126
+    && render.clipped === 0 && Number.isFinite(render.rms) && render.rms > 5;
+}
+
 // Sampling alone can miss a stop in the last quarter-second before drain.
 // Read the engine's active list at the end and match every original slot by id.
 export function streamingThroughout(loaded, samples, final) {

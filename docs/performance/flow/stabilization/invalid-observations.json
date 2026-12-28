@@ -1,0 +1,101 @@
+{
+  "head": "6d30474b7de823d8cd26d53ac1d9ee15c4447530",
+  "reportSha256": "110a531f929e4170afd3380d1f7cfe0508b8d79e3ab9ca115ef08eedc13cd797",
+  "input": {
+    "id": "desktop-input-candidate-1",
+    "source": {
+      "raw": "882c5116e589884d63508a2a50de2babe417a26e93d3e7ad5c854c075fa9177d",
+      "graph": "50eda7ea65575788b696895a480efdac4d7dcb355250d2e40fc53a0551095105",
+      "journal": "f45b93cc64f8402355bf5e825b36b05be62938cd175bafd3d6e16925ddfa3a84",
+      "process": "3362566391ba199d7b5bd302341c870563bbcc90933661de75a32c8f6efe525e"
+    },
+    "status": "invalid",
+    "playbackVerified": false,
+    "reasons": [
+      "Mixer quiet window overlapped live playback",
+      "Native observer queue exhausted",
+      "No valid graph output",
+      "Unverified live-note scheduling, PCM or WAV"
+    ],
+    "startup": {
+      "xruns": 121,
+      "lost": 0,
+      "skipped": 33,
+      "expectedClocks": 1313,
+      "observedClocks": 1279,
+      "coalesced": 34,
+      "expectedMeterWindows": 656,
+      "observedMeterWindows": 640,
+      "absentMeterWindows": 16,
+      "quietCommands": 1,
+      "observedMaxCallbackMicros": 128,
+      "observedOverBudget": 0
+    },
+    "planner": {
+      "before": 793,
+      "after": 827,
+      "clockBefore": 499712,
+      "clockAfter": 517632,
+      "dispatchGapMs": 376.30000001192093,
+      "previousSubmitMs": 1.800000011920929,
+      "firstUnplannedFrame": 502272,
+      "restart": 519168,
+      "elapsedBlocks": 30,
+      "restartAdvanceBlocks": 3,
+      "unplannedFrames": 16896
+    },
+    "nativeHeaders": {
+      "count": 7716,
+      "holes": [
+        {
+          "fromInclusive": 516352,
+          "toExclusive": 517376,
+          "lostPackets": 8
+        }
+      ],
+      "loss": 8
+    },
+    "sourceChecks": 12,
+    "masterWindowsQualified": 0,
+    "nativeTimestampsAvailable": 0,
+    "verifiedMissingFrames": null,
+    "parity": "unverified",
+    "limitation": "A planner interval and a hole in the native observer are different quantities. Neither supplies a verified mixer total."
+  },
+  "studio": {
+    "id": "desktop-studio-candidate-1",
+    "source": {
+      "raw": "7178adf96b260c3dbded6a3f8823f0b3dabdd6d56c6973ae4fe4a4a45bb8510d",
+      "graph": "f04d17590ffc28d67216307f0050ae2be91ab66d74ce9d883b7b90832f43fa3c",
+      "journal": "be0d1836fd4cc4a5f70771c71f8619c2c0513faddc9e4611d54725386f2c1eb2",
+      "process": "aee5a9fd11acb211e6115f903fc9598617b27d2a4dc83a9379c2bf8e8319109a"
+    },
+    "status": "invalid",
+    "playbackVerified": false,
+    "reasons": [
+      "incomplete process sample",
+      "tree counter regression"
+    ],
+    "additionalFailure": [
+      "editor exceeded 8 ms"
+    ],
+    "processSampling": {
+      "steadySamples": 293,
+      "unstableSamples": 1,
+      "observationAfterSteadyMs": 5502.6714585,
+      "exitAfterSteadyMs": 5503.637834,
+      "nextObservationMs": 5503.789438,
+      "processCount": [
+        7,
+        6,
+        6
+      ],
+      "role": "non-editor renderer",
+      "inclusiveCounterFell": true,
+      "parentReportedWaitedChildAtFollowingObservation": true
+    },
+    "observedSteadyFrames": 720000,
+    "parity": "matched",
+    "limitation": "The missing process sample invalidates the interval. Render digests and raw switch times remain diagnostic observations only."
+  }
+}

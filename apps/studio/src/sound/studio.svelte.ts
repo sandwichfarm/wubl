@@ -1,3 +1,4 @@
+import { builtinPin } from '../builtin-projection.ts';
 /**
  * Sound commissioning (issue #69) inside the studio: wires the commission manager (jobs.ts) to the sample store,
  * the sample measurements, the keymap, the renderer and the musician's settings. The `sound` agent tool and the
@@ -646,7 +647,7 @@ export function withLayer(p: Project, ref: number, keymap: Keymap, o: { name: st
   const name = o.name.slice(0, 32);
   const tracks = copied.tracks.map((t, i) => (i !== at ? t : {
     ...t, name, effects: [], volume: Math.max(-70, Math.min(6, src.volume + o.gainDb)),
-    instrument: { id: newId(SAMPLER), kind: SAMPLER, params: {}, keymap },
+    instrument: { id: newId(SAMPLER), kind: SAMPLER, pin: builtinPin(SAMPLER), params: {}, keymap },
   }));
   return { project: { ...copied, tracks }, track: at, name };
 }
@@ -655,6 +656,6 @@ export function withLayer(p: Project, ref: number, keymap: Keymap, o: { name: st
 function withReplace(p: Project, ref: number, keymap: Keymap, gainDb: number): { project: Project; track: number } | string {
   const src = p.tracks[ref];
   if (!src?.instrument) return `track ${ref + 1} has no instrument`;
-  const tracks = p.tracks.map((t, i) => (i !== ref ? t : { ...t, volume: Math.max(-70, Math.min(6, t.volume + gainDb)), instrument: { id: newId(SAMPLER), kind: SAMPLER, params: {}, keymap } }));
+  const tracks = p.tracks.map((t, i) => (i !== ref ? t : { ...t, volume: Math.max(-70, Math.min(6, t.volume + gainDb)), instrument: { id: newId(SAMPLER), kind: SAMPLER, pin: builtinPin(SAMPLER), params: {}, keymap } }));
   return { project: { ...p, tracks }, track: ref };
 }

@@ -1,0 +1,25 @@
+2026-12-26T12:30:05.2673448Z {"sampleProof":"7da8a9dbc07cd727144cb2c8c538e201733455ba06f67a8ad1da90e345be95bb","bytes":57903,"rejected":23}
+2026-12-26T12:30:21.7202396Z {"engine":"chromium","version":"159.0.8154.6","modes":{"main":{"chains":0,"leaks":0,"failures":[]},"sink":{"chains":9,"leaks":0,"failures":[]},"combined":{"chains":9,"leaks":0,"failures":[]}}}
+2026-12-26T12:30:32.4061322Z node:internal/modules/run_main:111
+2026-12-26T12:30:32.4063436Z     triggerUncaughtException(
+2026-12-26T12:30:32.4064334Z     ^
+2026-12-26T12:30:32.4064772Z 
+2026-12-26T12:30:32.4065425Z page.waitForFunction: Error: acid stopped no audio for 1502 ms
+2026-12-26T12:30:32.4066321Z     at eval (eval at predicate (eval at evaluate (:370:30)), <anonymous>:4:23)
+2026-12-26T12:30:32.4066867Z     at predicate (eval at evaluate (:370:30), <anonymous>:7:27)
+2026-12-26T12:30:32.4067310Z     at next (eval at evaluate (:370:30), <anonymous>:29:33)
+2026-12-26T12:30:32.4067825Z     at arrange (/home/runner/work/wubl/wubl/tests/e2e/flow-processor.mjs:109:14)
+2026-12-26T12:30:32.4069042Z     at async verify (/home/runner/work/wubl/wubl/tests/e2e/flow-processor.mjs:202:18)
+2026-12-26T12:30:32.4069757Z     at async visitStudio (/home/runner/work/wubl/wubl/tests/e2e/fixtures/flow-studio-browser.mjs:31:22)
+2026-12-26T12:30:32.4070458Z     at async file:///home/runner/work/wubl/wubl/tests/e2e/flow-processor.mjs:227:20 {
+2026-12-26T12:30:32.4070891Z   log: []
+2026-12-26T12:30:32.4071107Z }
+2026-12-26T12:30:32.4071221Z 
+2026-12-26T12:30:32.4071335Z Node.js v26.13.1
+2026-12-26T12:30:32.4352376Z node:internal/errors:999
+2026-12-26T12:30:32.4353029Z   const err = new Error(message);
+2026-12-26T12:30:32.4353350Z               ^
+2026-12-26T12:30:32.4353534Z 
+2026-12-26T12:30:32.4354488Z Error: Command failed: /opt/hostedtoolcache/node/26.13.1/x64/bin/node --import file:///home/runner/work/wubl/wubl/scripts/coverage/web-cdp.mjs tests/e2e/flow-processor.mjs
+2026-12-26T12:30:32.4355358Z     at genericNodeError (node:internal/errors:999:15)
+2026-12-26T12:30:32.4355824Z     at wrappedFn (node:internal/errors:544:14)

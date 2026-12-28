@@ -10,6 +10,7 @@
 import { mergeEvents, PPQ, Scheduler, type DeviceRef, type Project } from '@wubl/engine';
 import type { DeviceEvent, Hello, PerformanceShape, ReportSummary } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
+import { instanceHello, instancePin } from './module-authoring.ts';
 import { BIG, play, SR, type Driver } from '../bench/driver.ts';
 import { barBeat, summariseInferred, type KeptEntry, type ModuleReport } from '../audio/reports.ts';
 import { noteName } from '../music/theory.ts';
@@ -139,7 +140,7 @@ function keptOut(kept: ModuleReport, opts: { inferred?: boolean; limit?: number 
 function instrumentOf(store: Store, track: number): { ref: DeviceRef; hello: Hello } {
   const ref = store.project.tracks[track]?.instrument;
   if (!ref) throw new ToolError(`track ${track + 1} has no instrument`);
-  const hello = store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
+  const hello = instanceHello(store, ref);
   if (!hello) throw new ToolError('the module has not started yet: try again in a moment');
   return { ref, hello };
 }
@@ -165,7 +166,7 @@ export const PERFORMANCE_TOOLS: readonly AgentTool[] = [
       if (!clip) throw new ToolError(`track ${track + 1} slot ${slot + 1} is empty`);
       if (clip.audio) throw new ToolError(`track ${track + 1} slot ${slot + 1} is an audio clip: it has no written performance to check`);
       if (!clip.notes.length) return { ...head, slot: slot + 1, clip: clip.name, summary: { inferred: 0, adjusted: 0, infeasible: 0, limited: 0 }, entries: [], note: 'the clip has no notes' };
-      const src = await store.moduleBytes(ref.kind);
+      const src = await store.moduleBytes(ref.kind, instancePin(store, ref));
       if (!src) throw new ToolError(`the bytes of ${ref.kind} are not here`);
       let d: Driver;
       try { d = await store.studio.benchDriver(src); } catch (e) { throw new ToolError(`could not start a copy of ${hello.name}: ${e instanceof Error ? e.message : String(e)}`); }

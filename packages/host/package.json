@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./archive": "./src/archive.ts",
+    "./artifact": "./src/artifact.ts",
+    "./audition": "./src/device-audition.ts",
+    "./authoring": "./src/authoring.ts",
+    "./build": "./src/build.ts",
+    "./recovery": "./src/restore-channel.ts",
+    "./resolve": "./src/resolve.ts"
   },
   "dependencies": {
+    "@sandwichfarm/flow": "link:../../vendor/flow",
     "@kehto/runtime": "0.33.0",
     "@kehto/shell": "0.40.0",
     "@napplet/core": "^0.45.0",

@@ -5,6 +5,7 @@ import { join,resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { serve } from '../server.cjs';
 import { executable,root } from '../paths.mjs';
+import { openMeasuredBrowser, trackResources } from '../../../tests/bench/standalone/process-run.mjs';
 
 export const profileDir = () => mkdtempSync(join(tmpdir(),'wubl test '));
 // Benchmarks default to the packaged Rust mixer with a paced output buffer and no physical device.
@@ -17,26 +18,48 @@ export function launchBenchmark(mode, options) {
   return launch(mode, {...options, simulated:mode === 'desktop'});
 }
 
-export async function launch(mode,{base,profile,simulated=false,throttle=Number(process.env.THROTTLE || 1)}={}) {
+function desktopExecutable() {
+  if (process.env.WUBL_BENCH_EXECUTABLE) return process.env.WUBL_BENCH_EXECUTABLE;
+  if (!process.env.WUBL_BENCH_DIR) return executable;
+  const name = {darwin:'wubl.app/Contents/MacOS/wubl',win32:'wubl.exe'}[process.platform] ?? 'wubl';
+  return join(process.env.WUBL_BENCH_DIR, name);
+}
+
+async function desktopController({folder, simulated, dir, resourceMode}) {
+  const options = {
+    executablePath:desktopExecutable(), chromiumSandbox:true,
+    // Never use a personal keychain, even when starting a hidden session.
+    args:['--user-data-dir='+folder,'--use-mock-keychain','--mute-audio'],
+    env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
+  };
+  if (trackResources(resourceMode)) {
+    assert.ok(simulated && !benchmarkHardware);
+    const measured = await openMeasuredBrowser({host:'desktop', options, dir, resourceMode});
+    return {measured,app:measured.app,pid:measured.pid};
+  }
+  const app = await electron.launch(options);
+  return {app,pid:app.process().pid};
+}
+
+export async function launch(mode,{base,profile,simulated=false,throttle=Number(process.env.THROTTLE || 1),dir,resourceMode}={}) {
   if (mode === 'desktop' && process.env.WUBL_TEST_CLOCK === '1') simulated = true;
   const folder = profile ?? profileDir();
-  let app, browser, server, page, pid, version;
+  let app, browser, server, page, pid, version, measured;
   async function close() {
-    await app?.close();
-    await browser?.close();
-    await server?.close();
-    if (!profile) rmSync(folder,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+    try {
+      if (measured) return await measured.close();
+      await app?.close();
+      await browser?.close();
+      await server?.close();
+    } finally {
+      if (!profile) rmSync(folder,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+    }
   }
   try {
     if (mode === 'desktop') {
-      app = await electron.launch({
-        executablePath:process.env.WUBL_BENCH_EXECUTABLE || (process.env.WUBL_BENCH_DIR ? join(process.env.WUBL_BENCH_DIR,process.platform==='darwin'?'wubl.app/Contents/MacOS/wubl':process.platform==='win32'?'wubl.exe':'wubl') : executable),chromiumSandbox:true,
-        // Never the person's own Keychain (main.cjs does the same for a hidden run).
-        args:['--user-data-dir='+folder,'--use-mock-keychain','--mute-audio'],
-        env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
-      });
+      ({app, pid, measured} = await desktopController({folder, simulated, dir, resourceMode}));
       page = await app.firstWindow();
-      pid = app.process().pid;
+      await measured?.attach(page);
       version = await app.evaluate(({app}) => {
         if (app.commandLine.hasSwitch('no-sandbox')) throw new Error('Chromium sandbox disabled');
         return process.versions.electron + ' / ' + process.versions.chrome;
@@ -68,7 +91,8 @@ export async function launch(mode,{base,profile,simulated=false,throttle=Number(
     assert.ok(!info.error,info.error);
     assert.equal(info.native,mode==='desktop');
     assert.equal(info.driver==='simulated',simulated);
-    return {page,app,pid,version,info,errors,close};
+    await measured?.mark('ready');
+    return {...measured,page,app,pid,version,info,errors,close};
   } catch (e) { await close(); throw e; }
 }
 

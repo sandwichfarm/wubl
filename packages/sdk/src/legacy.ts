@@ -173,7 +173,9 @@ class RenderQueue {
     const index = this.index(value.t0, value.frames);
     const entry = this.pending[index];
     if (!entry) return this.violation('Unexpected or duplicate block');
-    if (!decodePcm(value.pcm, entry.length)) return this.violation('Invalid device block');
+    const pcm = value.pcm;
+    const oversized = typeof pcm === 'string' && pcm.length > Math.ceil(entry.length * 4 / 3) * 4;
+    if (oversized || !decodePcm(pcm, entry.length)) return this.violation('Invalid device block');
     // Borrowed buffers must be snapshotted. A refused handoff refunds the
     // request, so leave its clock intact until a retry succeeds.
     if (entry.id) {

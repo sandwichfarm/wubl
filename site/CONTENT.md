@@ -32,7 +32,7 @@ Both suites share one theme (`site/shared`): the wubl black ground, Space Grotes
 
 **Tone:** precise, neutral and dense. State contracts with MUST, SHOULD and MAY when they are normative. Show types, message shapes and commands before prose about them. Name the source file that defines each thing.
 
-**Words** · "Module" is the product word and "device" is the code word (`@wubl/device`, `DeviceDefinition`, `runDevice`). Use NIP-5D Web projection and NAP-FLOW for the implementation. Teach `runDevice` first and the direct `window.napplet.flow` binding for custom runtimes.
+**Words** · "Module" is the product word and "device" is the code word (`@wubl/device`, `DeviceDefinition`, `runDevice`). Teach standalone FLOW with `window.flow.define` and the `wubl.audio/1` profile first. Reserve `@wubl/device/flow` for application-pinned builds. Label the historical NIP-5D Web projection, NAP-FLOW, `runDevice` template and `window.napplet.flow` examples explicitly.
 
 **Shape:**
 - **Start:** build, check and publish a first module.

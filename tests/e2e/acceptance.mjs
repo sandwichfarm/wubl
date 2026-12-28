@@ -1,6 +1,6 @@
 // MVP acceptance, headless (never a visible window). Each check maps to a line
 // of docs/00-mvp-and-roadmap.md "Acceptance test". Run after `pnpm build`:
-//   node tests/e2e/acceptance.mjs [--skip-network]
+//   node tests/e2e/acceptance.mjs [--skip-network] [--flow]
 import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { readFileSync } from 'node:fs';
 import { nip19 } from 'nostr-tools';
@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 
 const URL_ = `http://127.0.0.1:${PORT}/?starter`; // the starter groove (the demo song is checked in demo.mjs)
 const skipNetwork = process.argv.includes('--skip-network');
+const binding = process.argv.includes('--flow') ? 'flow' : 'napplet';
 let failures = 0;
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -150,19 +151,24 @@ try {
 
   // ---------------------------------------------------------------- 2/6/9. acceptance load: 8 × (poly + delay + reverb) while the UI is used
   {
-    await page.evaluate(() => {
+    await page.evaluate(protocol => {
       const s = window.__wubl;
       s.studio.scheduler.stop();
+      // Keep old, unpinned projects on their native binding. The companion
+      // journey selects standalone processors for the same score and edits.
+      const device = (id, kind) => ({
+        id, kind, params: {}, ...(protocol === 'flow' ? { pin: s.builtinPin(kind, 'iframe') } : {}),
+      });
       s.edit((p) => ({
         ...p, bpm: 124,
         tracks: p.tracks.map((t, i) => ({
           ...t, name: `P${i + 1}`, volume: -16, mute: false, solo: false,
-          instrument: { id: `poly-${i}`, kind: 'poly', params: {} },
-          effects: [{ id: `dly-${i}`, kind: 'fx-delay', params: {} }, { id: `rev-${i}`, kind: 'fx-reverb', params: {} }],
+          instrument: device(`poly-${i}`, 'poly'),
+          effects: [device(`dly-${i}`, 'fx-delay'), device(`rev-${i}`, 'fx-reverb')],
           slots: t.slots.map((_, j) => j === 0 ? { id: `c${i}`, name: 'CH', lengthTicks: 3840 * 2, notes: [0, 1920, 3840, 5760].flatMap((tick, k) => [0, 3, 7].map((iv) => ({ tick, dur: 1700, pitch: 48 + i + iv + (k % 2) * 5, vel: 0.7 }))) } : null),
         })),
       }), { devices: true });
-    });
+    }, binding);
     const ok24 = await waitDevices(page, 24, 40000);
     await page.evaluate(() => {
       window.__long = [];
@@ -183,9 +189,11 @@ try {
       xruns: window.__wubl.xruns - window.__x0, horizon: window.__wubl.horizon, live: window.__wubl.liveMs, flow: window.__wubl.flowPerSec,
       long: window.__long.length, longMax: Math.round(Math.max(0, ...window.__long)), stopped: window.__wubl.devices.filter((d) => d.status === 'stopped').length,
       peak: Math.max(...window.__wubl.meters.master),
+      protocols: [...window.__wubl.studio.devices.values()].map(({ handle }) => handle.protocol),
     }));
+    check('all 24 mounted bindings use ' + binding, load.protocols.length === 24 && load.protocols.every(p => p === binding));
     check('2/6/9 24 devices (8 × poly→delay→reverb) stream', ok24 && load.stopped === 0, `${load.stopped} stopped`);
-    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, FLOW ${load.flow}/s`);
+    check('9 30 s under UI use: underruns', load.xruns <= 3, `xruns ${load.xruns}, horizon ${load.horizon} ms, live ${load.live} ms, ${binding} messages ${load.flow}/s`);
     check('9 main-thread long tasks (>50 ms) during playback', load.long <= 2, `${load.long} long tasks, max ${load.longMax} ms`);
     if (load.xruns > 0) {
       const evidence = await page.evaluate(() => ({

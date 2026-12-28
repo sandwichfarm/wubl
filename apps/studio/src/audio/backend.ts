@@ -72,6 +72,7 @@ class WebAudio {
   private capture?: AudioWorkletNode;
   private nodes: AudioNode[] = [];
   private captureLoaded = false;
+  private captureId = 0;
 
   get running() { return !!this.node && this.ctx.state === 'running'; }
   get latency() { return this.ctx.outputLatency || this.ctx.baseLatency || 0; }
@@ -150,10 +151,18 @@ class WebAudio {
 
   /** Arm the input (`device`: a deviceId from enumerateDevices, or the default). */
   async arm(receive: Capture, device?: string | null) {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(device ? { deviceId: { exact: device } } : {}) } });
+    const id = ++this.captureId;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(device ? { deviceId: { exact: device } } : {}) } });
+    // A grant can arrive after disarm or even after the next device opened.
+    if (id !== this.captureId) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    this.stream = stream;
     try {
       if (!this.captureLoaded) { await this.ctx.audioWorklet.addModule(captureUrl); this.captureLoaded = true; }
-      const src = this.ctx.createMediaStreamSource(this.stream);
+      if (id !== this.captureId) return;
+      const src = this.ctx.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(this.ctx, 'wubl-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
       const mute = this.ctx.createGain();
       mute.gain.value = 0;
@@ -166,7 +175,10 @@ class WebAudio {
       this.capture = node;
       this.nodes = [src, node, mute, mon];
       node.port.onmessage = e => { if (e.data?.t === 'live') receive(e.data.data, e.data.peak); };
-    } catch (e) { this.disarm(); throw e; }
+    } catch (e) {
+      if (id === this.captureId) this.disarm();
+      throw e;
+    }
   }
 
   /** Hear the input through the outputs (or not). */
@@ -176,7 +188,11 @@ class WebAudio {
   }
 
   disarm() {
-    this.capture?.port.postMessage({ t: 'stop' });
+    this.captureId++;
+    if (this.capture) {
+      this.capture.port.onmessage = null;
+      this.capture.port.postMessage({ t: 'stop' });
+    }
     this.capture = undefined;
     this.monitorGain = undefined;
     for (const n of this.nodes) n.disconnect();
@@ -196,6 +212,7 @@ class DesktopAudio {
   private frame = 0;
   private last = 0;
   private capture?: Capture;
+  private captureId = 0;
   constructor(private readonly bridge: Bridge) {}
 
   async start(receive: Listener) {
@@ -236,7 +253,15 @@ class DesktopAudio {
   async devices(): Promise<SoundDevices> { return (await this.bridge.devices?.()) ?? { outputs: [], inputs: [] }; }
   async setOutput(id: string | null): Promise<void> { this.output = id; await this.bridge.output?.(id); }
   readonly canMonitor = false;
-  async arm(receive: Capture, device?: string | null) { await this.bridge.input(true, device ?? null); this.capture = receive; }
+  async arm(receive: Capture, device?: string | null) {
+    const id = ++this.captureId;
+    await this.bridge.input(true, device ?? null);
+    if (id === this.captureId) this.capture = receive;
+  }
   monitor(_on: boolean) {}
-  disarm() { this.capture = undefined; void this.bridge.input(false).catch(() => {}); }
+  disarm() {
+    this.captureId++;
+    this.capture = undefined;
+    void this.bridge.input(false).catch(error => console.warn('Could not disarm audio input', error));
+  }
 }

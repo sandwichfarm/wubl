@@ -8,12 +8,12 @@ export async function recoverTier(when) {
   const withdrawn = when === 'withdrawn';
   const read = id => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Processor state query timed out')), 2000);
-    st.onDeviceMessage = function(session, ref, message) {
+    st.onDeviceMessage = function(session, ref, message, checked) {
       if (session === device && message?.type === 'state' && message.id === id) {
         clearTimeout(timer);
         resolve(message.state.params);
       }
-      return original.call(this, session, ref, message);
+      return original.call(this, session, ref, message, checked);
     };
     device.handle.send({type:'state.get',id});
   });

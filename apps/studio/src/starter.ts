@@ -1,3 +1,4 @@
+import { builtinPin } from './builtin-projection.ts';
 import { emptyProject, newId, stepNote, TICKS_PER_BAR, TICKS_PER_STEP, type Clip, type Note, type Project, type Track } from '@wubl/engine';
 
 const S = TICKS_PER_STEP;
@@ -22,7 +23,7 @@ const n = (step: number, steps: number, pitch: number, vel = 0.8): Note => ({ ti
 export function starterProject(): Project {
   const base = emptyProject('first wubl');
   const slots = (clips: readonly (Clip | null)[]) => base.scenes.map((_, i) => clips[i] ?? null);
-  const dev = (kind: string) => ({ id: newId(kind), kind, params: {} });
+  const dev = (kind: string) => ({ id: newId(kind), kind, pin: builtinPin(kind), params: {} });
 
   const kit: Clip[] = [
     drums({ 0: 'X...X...X...X...', 2: '..x...x...x...x.' }, 'INTRO'),

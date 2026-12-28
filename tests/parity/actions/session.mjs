@@ -150,6 +150,7 @@ export async function connect(page, platform) {
   await control.click();
   return {
     call: port.call,
+    definitions: port.tools,
     catalog: { count: port.tools.length, sha: createHash('sha256').update(JSON.stringify(port.tools)).digest('hex') },
     async finish(ported) {
       await control.click();

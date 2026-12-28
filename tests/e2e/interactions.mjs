@@ -15,6 +15,133 @@ let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shots = join(root, 'docs/screenshots');
 
+// Leaving a dense roll must not tear down its reactive grid during playback.
+// Hold a real note drag through the switch and check both editors' keyboard ownership.
+async function retainedRoll(page) {
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    const track = s.project.tracks.findIndex((t, i) => t.instrument && !s.isDrumTrack(i) && s.hello(t.instrument)?.surface);
+    s.createClip(track, 2, 8);
+    s.setClipNotes(track, 2, () => [{ tick:0, dur:240, pitch:60, vel:.75 }]);
+    s.select({track, scene:2});
+    s.usePreset('ARRANGE');
+    if (!s.playing) s.togglePlay();
+  });
+  const note = page.locator('.roll [aria-label="C4 step 1 note"]');
+  await note.waitFor();
+  await page.waitForFunction(() => {
+    const roll = document.querySelector('.roll');
+    const bottom = roll.getBoundingClientRect().bottom;
+    return window.__wubl.playing && [...roll.querySelectorAll('.lane')].every(row =>
+      row.getBoundingClientRect().top >= bottom || row.lastElementChild?.matches('.rc'));
+  });
+  const old = await note.elementHandle();
+  const box = await note.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const hidden = await old.evaluate(async cell => {
+    const s = window.__wubl;
+    const key = s.keyHandlers.bottom;
+    cell.closest('.roll').scrollTop = 13;
+    s.usePreset('MIX');
+    await Promise.resolve();
+    return { inert:!!cell.closest('[hidden][inert]'), same:cell.isConnected, handler:!!s.keyHandlers.bottom && key !== s.keyHandlers.bottom };
+  });
+  check('MIX keeps the inactive roll inert and releases its keys', Object.values(hidden).every(Boolean), JSON.stringify(hidden));
+  await page.mouse.move(box.x + 64, box.y + 35);
+  await page.mouse.up();
+  const restored = await old.evaluate(async cell => {
+    const s = window.__wubl;
+    const key = s.keyHandlers.bottom;
+    const [n] = s.selectedClip.notes;
+    s.setNotes(ns => [...ns, { tick:480, dur:240, pitch:60, vel:1 }]);
+    s.usePreset('ARRANGE');
+    await Promise.resolve();
+    const roll = document.querySelector('.roll');
+    return { same:cell.isConnected && !cell.closest('[inert]'), selected:cell.matches('.sel'),
+      unchanged:n.tick === 0 && n.pitch === 60, scroll:roll.scrollTop === 13,
+      current:!!roll.querySelector('[aria-label="C4 step 3 note"]'), handler:!!s.keyHandlers.bottom && key !== s.keyHandlers.bottom };
+  });
+  check('ARRANGE restores the live roll, scroll and selection without continuing the drag',
+    Object.values(restored).every(Boolean), JSON.stringify(restored));
+  await releasedVelocity(page);
+  await rollSurface(page);
+  await page.evaluate(() => { window.__wubl.usePreset('MIX'); window.__wubl.togglePlay(); });
+  await page.waitForFunction(() => !window.__wubl.playing && !document.querySelector('.roll'));
+  await old.dispose();
+}
+
+// A completed velocity drag must not resume when an unrelated pointer
+// crosses the same retained bar while pressed.
+async function releasedVelocity(page) {
+  const bar = page.locator('.rollhost .vb').first();
+  const start = await bar.boundingBox();
+  await page.mouse.move(start.x + 2, start.y + start.height - 4);
+  await page.mouse.down();
+  const pressed = await bar.getAttribute('aria-label');
+  await page.mouse.move(start.x + 2, start.y + start.height / 2);
+  await page.mouse.up();
+  const before = await bar.getAttribute('aria-label');
+  await page.evaluate(async () => {
+    window.__wubl.usePreset('MIX');
+    await Promise.resolve();
+    window.__wubl.usePreset('ARRANGE');
+  });
+  const box = await bar.boundingBox();
+  const bottom = box.y + box.height - 2;
+  await page.mouse.move(box.x + 40, bottom);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 2, bottom);
+  await page.mouse.up();
+  const after = await bar.getAttribute('aria-label');
+  check('a released velocity bar ignores unrelated drags after switching', before === after && before !== pressed, `${before} → ${after}`);
+}
+
+async function rollSurface(page) {
+  const surface = page.locator('.mid .surf > .slot[role=group][data-surface-slot]');
+  async function showSurface(max) {
+    await page.evaluate(max => {
+      const s = window.__wubl;
+      s.deviceSlot = 0;
+      s.setLayout(l => ({ ...l, bottom:{ open:true, view:'surface', max } }));
+    }, max);
+    await surface.waitFor();
+    return surface.evaluate(el => {
+      const s = window.__wubl;
+      const id = s.selectedDevice?.id;
+      return !!id && el.dataset.surfaceSlot === id && s.slotFor(id)?.el === el
+        && s.studio.frameOf(id)?.isConnected && !!el.getAttribute('aria-label');
+    });
+  }
+  const roll = page.locator('.mid .rollhost');
+  check('the selected module owns the surface while its roll stays inert',
+    await showSurface(false) && await roll.count() === 1 && await roll.evaluate(el => el.inert && el.hidden));
+  check('maximising a different editor does not construct an unvisited roll',
+    await showSurface(true) && await roll.count() === 0);
+  check('restoring the surface keeps the previous grid disposed', await showSurface(false) && await roll.count() === 0);
+  const empty = await page.evaluate(() => {
+    const s = window.__wubl;
+    const scene = s.selectedTrack.slots.findIndex(slot => !slot);
+    if (scene < 0) throw Error('Expected an empty slot on the starter track');
+    s.select({ track:s.track, scene });
+    s.usePreset('ARRANGE');
+    return scene;
+  });
+  const label = await roll.locator('.empty p').textContent();
+  check('returning to an empty slot shows the selected scene', label.includes(`slot ${empty + 1}.`), label);
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    s.setLayout(l => ({ ...l, bottom:{ ...l.bottom, open:false } }));
+  });
+  check('closing the pane releases the hidden grid', await roll.count() === 0 && await showSurface(false) && await roll.count() === 0);
+  await page.evaluate(() => { const s = window.__wubl; s.select({ track:s.track, scene:2 }); });
+  await page.evaluate(() => window.__wubl.usePreset('ARRANGE'));
+  await roll.waitFor();
+  await roll.locator('[aria-label="C4 step 3 note"]').waitFor({ state:'attached' });
+  check('the selected clip returns in the active roll after pane replacement',
+    await roll.evaluate(el => !el.hidden && !el.inert && !!window.__wubl.keyHandlers.bottom));
+}
+
 try {
   const url = `http://127.0.0.1:${PORT}/`;
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
@@ -309,6 +436,7 @@ try {
   check('and the keyboard closes it', !(await menuOpen()));
 
   await page.screenshot({ path: join(shots, 'interactions-studio.png') });
+  await retainedRoll(page);
   const stopped = await ev(() => window.__wubl.devices.filter((d) => d.status === 'stopped').map((d) => `${d.kind}: ${d.error}`));
   check('no module stopped along the way', stopped.length === 0, stopped.join(' | '));
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

@@ -2,9 +2,13 @@
 //! 120 BPM maps one transport tick to one frame unless specified otherwise.
 
 mod automation;
+mod automation_boundary;
 mod notes;
 mod preview;
+mod projection;
+mod resume;
 mod scenes;
+mod subticks;
 mod time;
 mod torus;
 

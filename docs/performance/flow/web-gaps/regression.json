@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "release": {
+    "js": "fbe75b3396ad8c375317485c28cc986b6e76750226d15e5d80f95fb7334273e1",
+    "wasm": "fba25272603312c2a6c553a3c04f36c8402bb1fe1fa0f5426be84857a7b414f8"
+  },
+  "normal": [
+    890624,
+    890752,
+    890880,
+    891008,
+    891136
+  ],
+  "ordinary": [
+    890624,
+    890752,
+    890880,
+    891008,
+    891136
+  ],
+  "stale": [
+    890624,
+    890752,
+    890752,
+    891008,
+    891136
+  ],
+  "repeated": [
+    890624,
+    890752,
+    890752,
+    891008,
+    891136
+  ],
+  "controls": {
+    "repeatedFrame": {
+      "discontinuities": 2,
+      "rejected": true
+    },
+    "repeatedSignal": {
+      "discontinuities": 0,
+      "rejected": false
+    },
+    "silent": {
+      "discontinuities": 0,
+      "rejected": false
+    },
+    "forwardGap": {
+      "discontinuities": 1,
+      "rejected": true
+    }
+  }
+}

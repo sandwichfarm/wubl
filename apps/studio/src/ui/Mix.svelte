@@ -2,10 +2,9 @@
   import { retainedPointer } from './retained-pointer.ts';
   import { retainedReads } from './retained-reads.ts';
   import { emptyTrackHint } from '../track-projection.ts';
-  import type { DeviceRef } from '@wubl/engine';
   import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
-  import { FILTER_MAX, FILTER_MIN, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, WIDTH_MAX, chainCapacity, chainEffects, returnsOf, sendOf, type StripSettings } from '@wubl/engine';
+  import { FILTER_MAX, FILTER_MIN, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, WIDTH_MAX, chainCapacity, chainEffects, returnsOf, sendOf, type DeviceRef, type StripSettings, type Track } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
   let { store: source, active = true }: { store: Store; active?: boolean } = $props();
@@ -13,9 +12,9 @@
   const pointer = retainedPointer();
   let mix: HTMLDivElement | undefined = $state();
   let scrollLeft = 0, scrollTop = 0;
-  $effect.pre(() => {
-    if (!active && mix) { scrollLeft = mix.scrollLeft; scrollTop = mix.scrollTop; }
-  });
+  export function saveScroll() {
+    if (mix) { scrollLeft = mix.scrollLeft; scrollTop = mix.scrollTop; }
+  }
   $effect(() => {
     if (active && mix) { mix.scrollLeft = scrollLeft; mix.scrollTop = scrollTop; }
   });
@@ -24,7 +23,6 @@
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
   // The meter has a fixed layout. Only its foreground transform changes during playback.
   const meterScale = (peak: number) => peak > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(peak) + 60) / 60)) : 0;
-  const SCALE = ['+6', '0', '-12', '-24', '-48', '-∞'];
 
   function drag(e: PointerEvent, set: (db: number) => void) {
     if (!primary(e)) return;
@@ -60,12 +58,7 @@
   const hzU = (hz: number) => Math.log(hz / FILTER_MIN) / Math.log(FILTER_MAX / FILTER_MIN);
   const uHz = (u: number) => Math.round(FILTER_MIN * (FILTER_MAX / FILTER_MIN) ** u);
   const fmtHz = (hz: number) => (hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)}k` : String(Math.round(hz)));
-  const toneText = (k: Tone, s: StripSettings) => (k === 'width' ? `${Math.round((s.width ?? 1) * 100)}%` : s[k] === undefined ? 'off' : fmtHz(s[k]!));
-  const TONE_TITLE: Record<Tone, string> = {
-    hpf: 'High-pass (12 dB/oct): drag up · ⇧ fine · double-click: off',
-    lpf: 'Low-pass (12 dB/oct): drag down · ⇧ fine · double-click: off',
-    width: 'Stereo width: 0% mono · 100% as is · 200% wide · drag · double-click: 100%',
-  };
+  const cutoff = (hz: number | undefined) => hz === undefined ? 'off' : fmtHz(hz);
   const stripOf = (chain: number): StripSettings => (chain >= RETURN_A ? store.returnBus(chain - RETURN_A) : store.project.tracks[chain]!) ?? {};
   function toneDrag(e: PointerEvent, chain: number, k: Tone) {
     if (!primary(e)) return;
@@ -89,7 +82,17 @@
 
   const rets = $derived(returnsOf(store.project));
   const mfx = $derived(store.project.masterEffects ?? []);
-  const knobDeg = (db: number) => Math.round(pos(db) * 270 - 135);
+  // A return or track edit changes the send row. Build the labels and knob
+  // positions together instead of subscribing each field separately.
+  const sendsFor = (track: Track) => rets.map(({ id, color, name }, r) => {
+    const send = sendOf(track, r);
+    return {
+      id, color, name, on: !!send, pre: send?.pre,
+      label: `Send ${name} ${send ? `${send.db.toFixed(1)} dB${send.pre ? ' pre-fader' : ''}` : 'off'}`,
+      transform: send ? `rotate(${Math.round(pos(send.db) * 270 - 135)}deg)` : undefined,
+      volume: send ? fmtVol(send.db) : 'off',
+    };
+  });
 
   /** Drag a send knob up or down (⇧ fine); one drag is one undo step. */
   function sendDrag(e: PointerEvent, i: number, r: number) {
@@ -167,24 +170,26 @@
   const fxH = $derived(fxRows * MOD_H + (fxRows - 1) * MOD_GAP + 11);
   const sendH = $derived(sendRows * SEND_H + (sendRows - 1) * SEND_GAP + 9);
 
-  /** A truncated label scrolls to its end while the pointer is over `node`, and snaps back when it leaves. */
-  function marquee(node: HTMLElement) {
-    const enter = () => {
-      for (const el of node.querySelectorAll<HTMLElement>('.nm')) {
-        const d = el.scrollWidth - el.clientWidth;
-        if (d <= 1) continue;
-        el.style.setProperty('--shift', `${-d}px`);
-        el.style.setProperty('--dur', `${Math.max(0.6, d / 28).toFixed(2)}s`);
-        el.classList.add('run');
-      }
-    };
-    const leave = () => { for (const el of node.querySelectorAll<HTMLElement>('.nm.run')) el.classList.remove('run'); };
-    node.addEventListener('pointerenter', enter);
-    node.addEventListener('pointerleave', leave);
-    return { destroy() { node.removeEventListener('pointerenter', enter); node.removeEventListener('pointerleave', leave); } };
+  // Capture non-bubbling events once for the mixer. Moving between children
+  // of the same button must not restart its label's scroll.
+  function watchLabels(node: HTMLElement) {
+    const controller = new AbortController();
+    node.addEventListener('pointerenter', marquee, { capture: true, signal: controller.signal });
+    node.addEventListener('pointerleave', marquee, { capture: true, signal: controller.signal });
+    return { destroy: () => controller.abort() };
   }
-  /** The group a track's strip goes into, if any. */
-  const groupOf = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((g) => g.id === o && g.group) ?? null : null; };
+  function marquee(event: PointerEvent) {
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement)) return;
+    const label = button.querySelector<HTMLElement>('.nm');
+    if (!label) return;
+    if (event.type === 'pointerleave') { label.classList.remove('run'); return; }
+    const distance = label.scrollWidth - label.clientWidth;
+    if (distance <= 1) return;
+    label.style.setProperty('--shift', `${-distance}px`);
+    label.style.setProperty('--dur', `${Math.max(0.6, distance / 28).toFixed(2)}s`);
+    label.classList.add('run');
+  }
   /** Clicking a module on a frozen track says why it can't change instead. */
   const thawed = (i: number) => !store.frozenGuard(i);
 
@@ -237,26 +242,55 @@
   }
 </script>
 
-<div class="mix" bind:this={mix} hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up} style:--fx-h={`${fxH}px`} style:--send-h={`${sendH}px`}>
+<!-- Fixed strip controls and markings can be cloned as a single template.
+     Only the values change. No keyed lists or per-mark effects are needed. -->
+{#snippet scale()}
+  <div class="scale"><span>+6</span><span>0</span><span>-12</span><span>-24</span><span>-48</span><span>-∞</span></div>
+{/snippet}
+
+{#snippet tone(chain: number, strip: StripSettings)}
+  {@const high = cutoff(strip.hpf)}
+  {@const low = cutoff(strip.lpf)}
+  {@const width = `${Math.round((strip.width ?? 1) * 100)}%`}
+  <div class="tone" data-tone-strip={chain}>
+    <button class="tn" class:on={strip.hpf !== undefined} data-tone="hpf:{chain}" aria-label="High-pass {high}"
+      title="High-pass (12 dB/oct): drag up · ⇧ fine · double-click: off"
+      onpointerdown={(e) => toneDrag(e, chain, 'hpf')} ondblclick={() => store.setStrip(chain, { hpf: null })}>
+      <span>HP</span><b>{high}</b>
+    </button>
+    <button class="tn" class:on={strip.lpf !== undefined} data-tone="lpf:{chain}" aria-label="Low-pass {low}"
+      title="Low-pass (12 dB/oct): drag down · ⇧ fine · double-click: off"
+      onpointerdown={(e) => toneDrag(e, chain, 'lpf')} ondblclick={() => store.setStrip(chain, { lpf: null })}>
+      <span>LP</span><b>{low}</b>
+    </button>
+    <button class="tn" class:on={strip.width !== undefined} data-tone="width:{chain}" aria-label="Width {width}"
+      title="Stereo width: 0% mono · 100% as is · 200% wide · drag · double-click: 100%"
+      onpointerdown={(e) => toneDrag(e, chain, 'width')} ondblclick={() => store.setStrip(chain, { width: null })}>
+      <span>W</span><b>{width}</b>
+    </button>
+  </div>
+{/snippet}
+
+<div class="mix" use:watchLabels bind:this={mix} hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up}
+  style:--fx-h={`${fxH}px`} style:--send-h={`${sendH}px`}>
   {#each store.project.tracks as t, i (t.id)}
     {@const sel = store.chain === i}
-    {@const grp = groupOf(i)}
+    {@const grp = t.output ? store.project.tracks.find(g => g.id === t.output && g.group) : null}
     {@const outs = store.outputChoices(i)}
     <div class="ch" class:sel class:group={t.group} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} data-strip={i}>
-      <button class="hd" use:marquee data-drop-track={i} data-menu title={`${t.name}${t.group ? ' · group' : ''} · drag to move · ⌥-drag to copy · right-click for more`} onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}>{#if t.group}<i class="fold" aria-hidden="true"></i>{/if}<b class="nm">{t.name}</b></button>
+      <button class="hd" data-drop-track={i} data-menu title={`${t.name}${t.group ? ' · group' : ''} · drag to move · ⌥-drag to copy · right-click for more`} onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}>{#if t.group}<i class="fold" aria-hidden="true"></i>{/if}<b class="nm">{t.name}</b></button>
       {#if grp}<div class="member" title={`In group ${grp.name}`}></div>{/if}
       {#if store.freezing === t.id}<div class="frz busy">FREEZING…<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></div>{:else if t.frozen}<div class="frz" title="Frozen: plays its rendered audio · unfreeze to change its modules">❄ FROZEN</div>{/if}
       <div class="chain">
-        {#each [t.instrument, ...t.effects] as d, slot (d?.id ?? `e${slot}`)}
-          {#if d}
-            {@const info = store.info(d)}
-            {@const name = store.hello(d)?.name ?? d.kind}
-            <button class="mod" use:marquee class:bypass={d.bypass} class:off={!!t.frozen} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu title={name}
-              onpointerdown={(e) => { if (!t.frozen) modDrag(e, i, slot, d); }} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); if (thawed(i)) openMenu(store, e, `module · ${name}`, moduleMenu(store, i, slot, d)); else e.preventDefault(); }}
-              onclick={() => { if (dragJustEnded() || !thawed(i)) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
-              <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>{#if slot > 0}{#if d.ms || d.mix !== undefined}<i class="shape" title={`${d.ms ? `${d.ms} only` : 'stereo'} · ${Math.round((d.mix ?? 1) * 100)}% wet`}>{d.ms ? (d.ms === 'mid' ? 'M' : 'S') : ''}{d.mix !== undefined ? ` ${Math.round(d.mix * 100)}%` : ''}</i>{/if}{/if}
-            </button>
-          {/if}
+        {#each t.instrument ? [t.instrument, ...t.effects] : t.effects as d, j (d.id)}
+          {@const slot = t.instrument ? j : j + 1}
+          {@const info = store.info(d)}
+          {@const name = info?.hello?.name ?? d.kind}
+          <button class="mod" class:bypass={d.bypass} class:off={!!t.frozen} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu title={name}
+            onpointerdown={(e) => { if (!t.frozen) modDrag(e, i, slot, d); }} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); if (thawed(i)) openMenu(store, e, `module · ${name}`, moduleMenu(store, i, slot, d)); else e.preventDefault(); }}
+            onclick={() => { if (dragJustEnded() || !thawed(i)) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
+            <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>{#if slot > 0 && (d.ms || d.mix !== undefined)}<i class="shape" title={`${d.ms ? `${d.ms} only` : 'stereo'} · ${Math.round((d.mix ?? 1) * 100)}% wet`}>{d.ms ? (d.ms === 'mid' ? 'M' : 'S') : ''}{d.mix !== undefined ? ` ${Math.round(d.mix * 100)}%` : ''}</i>{/if}
+          </button>
         {/each}
         {#if t.group && t.effects.length < chainCapacity(i)}
           <button class="mod free" data-drop-chain="{i}:{t.effects.length + 1}" data-drop-axis="y" title="Drop an effect here, or select and pick one in the browser · groups take effects only" onclick={() => { store.track = i; store.selectModule(t.effects.length + 1); }}>+ effect</button>
@@ -269,28 +303,18 @@
         </select>
       </label>
       <div class="sends">
-        {#each rets as rb, r (rb.id)}
-          {@const s = sendOf(t, r)}
-          {@const name = rb.name}
-          <button class="send" data-send={`${i}:${r}`} style:--rc={rb.color} aria-label={`Send ${name} ${s ? `${s.db.toFixed(1)} dB${s.pre ? ' pre-fader' : ''}` : 'off'}`} title="Drag up or down · ⇧ fine · double-click: off · right-click: pre / post" data-menu
+        {#each sendsFor(t) as send, r (send.id)}
+          <button class="send" data-send={`${i}:${r}`} style:--rc={send.color} aria-label={send.label} title="Drag up or down · ⇧ fine · double-click: off · right-click: pre / post" data-menu
             onpointerdown={(e) => sendDrag(e, i, r)} ondblclick={() => store.setSend(i, r, { db: -70 })} oncontextmenu={(e) => sendMenu(e, i, r)}>
-            <span class="knob" class:on={!!s} style:transform={s ? `rotate(${knobDeg(s.db)}deg)` : undefined}></span>
-            <span class="sv"><b class:on={!!s}>{name}{#if s?.pre}<i>·PRE</i>{/if}</b><span>{s ? fmtVol(s.db) : 'off'}</span></span>
+            <span class="knob" class:on={send.on} style:transform={send.transform}></span>
+            <span class="sv"><b class:on={send.on}>{send.name}{#if send.pre}<i>·PRE</i>{/if}</b><span>{send.volume}</span></span>
           </button>
         {/each}
       </div>
-      <div class="tone" data-tone-strip={i}>
-        {#each (['hpf', 'lpf', 'width'] as const) as k (k)}
-          {@const st = stripOf(i)}
-          <button class="tn" class:on={k === 'width' ? st.width !== undefined : st[k] !== undefined} data-tone={`${k}:${i}`} title={TONE_TITLE[k]} aria-label={`${k === 'hpf' ? 'High-pass' : k === 'lpf' ? 'Low-pass' : 'Width'} ${toneText(k, st)}`}
-            onpointerdown={(e) => toneDrag(e, i, k)} ondblclick={() => store.setStrip(i, { [k]: null })}>
-            <span>{k === 'hpf' ? 'HP' : k === 'lpf' ? 'LP' : 'W'}</span><b>{toneText(k, st)}</b>
-          </button>
-        {/each}
-      </div>
+      {@render tone(i, t)}
       <div class="row"><span class="label">PAN</span>{#if latOf(i) > 0}<span class="lat" data-lat={i} title={`Its modules delay it ${latOf(i)} frames: the studio delays the other strips to match`}>LAT {fmtLat(latOf(i))}</span>{/if}<button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => panDrag(e, i)} ondblclick={() => store.editTrack(i, (x) => ({ ...x, pan: 0 }))}>{fmtPan(t.pan)}</button></div>
       <div class="fader">
-        <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
+        {@render scale()}
         <div class="track" data-midi-target={`volume:${i}`} role="slider" tabindex="-1" aria-label={`${t.name} volume`} aria-valuenow={t.volume} aria-valuemin={-70} aria-valuemax={6}
           onpointerdown={(e) => drag(e, (db) => store.editTrack(i, (x) => ({ ...x, volume: db }), { coalesce: `vol:${i}` }))}
           ondblclick={() => store.editTrack(i, (x) => ({ ...x, volume: -6 }))}>
@@ -318,8 +342,8 @@
         {@const d = fx[k]}
         {#if d}
           {@const info = store.info(d)}
-          {@const name = store.hello(d)?.name ?? d.kind}
-          <button class="mod" use:marquee class:bypass={d.bypass} data-drop-chain="{chain}:{k + 1}" data-drop-axis="y" data-menu title={name}
+          {@const name = info?.hello?.name ?? d.kind}
+          <button class="mod" class:bypass={d.bypass} data-drop-chain="{chain}:{k + 1}" data-drop-axis="y" data-menu title={name}
             onpointerdown={(e) => modDrag(e, chain, k + 1, d)} oncontextmenu={(e) => { openBus(chain, k + 1); openMenu(store, e, `module · ${name}`, moduleMenu(store, chain, k + 1, d)); }}
             onclick={() => { if (!dragJustEnded()) openBus(chain, k + 1); }}>
             <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>{#if d.ms || d.mix !== undefined}<i class="shape" title={`${d.ms ? `${d.ms} only` : 'stereo'} · ${Math.round((d.mix ?? 1) * 100)}% wet`}>{d.ms ? (d.ms === 'mid' ? 'M' : 'S') : ''}{d.mix !== undefined ? ` ${Math.round(d.mix * 100)}%` : ''}</i>{/if}
@@ -334,22 +358,14 @@
     {@const chain = RETURN_A + r}
     {@const feeds = store.project.tracks.filter((t) => sendOf(t, r)).length}
     <div class="ch ret" class:sel={store.chain === chain} style:--c={b.color} data-return={b.name}>
-      <button class="hd" use:marquee data-drop-track={chain} data-menu title={`Return ${b.name} · select · right-click for more`} onclick={() => openBus(chain)} oncontextmenu={(e) => busMenu(e, chain)}><b class="nm">{b.name}</b><span class="tag">RETURN</span></button>
+      <button class="hd" data-drop-track={chain} data-menu title={`Return ${b.name} · select · right-click for more`} onclick={() => openBus(chain)} oncontextmenu={(e) => busMenu(e, chain)}><b class="nm">{b.name}</b><span class="tag">RETURN</span></button>
       {@render busChain(chain, b.effects)}
       <div class="out"><span class="label">OUT</span><span class="fixed">MASTER</span></div>
       <div class="sends in"><span class="label">IN ← {feeds} SEND{feeds === 1 ? '' : 'S'}</span></div>
-      <div class="tone" data-tone-strip={chain}>
-        {#each (['hpf', 'lpf', 'width'] as const) as k (k)}
-          {@const st = stripOf(chain)}
-          <button class="tn" class:on={k === 'width' ? st.width !== undefined : st[k] !== undefined} data-tone={`${k}:${chain}`} title={TONE_TITLE[k]} aria-label={`${k === 'hpf' ? 'High-pass' : k === 'lpf' ? 'Low-pass' : 'Width'} ${toneText(k, st)}`}
-            onpointerdown={(e) => toneDrag(e, chain, k)} ondblclick={() => store.setStrip(chain, { [k]: null })}>
-            <span>{k === 'hpf' ? 'HP' : k === 'lpf' ? 'LP' : 'W'}</span><b>{toneText(k, st)}</b>
-          </button>
-        {/each}
-      </div>
+      {@render tone(chain, b)}
       <div class="row"><span class="label">PAN</span>{#if latOf(chain) > 0}<span class="lat" data-lat={chain} title={`Its effects delay it ${latOf(chain)} frames: the studio delays the other strips to match`}>LAT {fmtLat(latOf(chain))}</span>{/if}<button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => retPanDrag(e, r)} ondblclick={() => store.setReturn(r, { pan: 0 })}>{fmtPan(b.pan)}</button></div>
       <div class="fader">
-        <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
+        {@render scale()}
         <div class="track" role="slider" tabindex="-1" aria-label={`Return ${b.name} volume`} aria-valuenow={b.volume} aria-valuemin={-70} aria-valuemax={6}
           onpointerdown={(e) => drag(e, (db) => store.setReturn(r, { volume: db }, `rvol:${chain}`))} ondblclick={() => store.setReturn(r, { volume: 0 })}>
           <div class="lvl" style:transform={`scaleY(${meterScale(store.meters.peaks[chain] ?? 0)})`}></div>
@@ -375,7 +391,7 @@
     <div class="tone"></div>
     <div class="row"><span class="label">L · R</span></div>
     <div class="fader">
-      <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
+      {@render scale()}
       <div class="track" role="slider" tabindex="-1" aria-label="Master volume" aria-valuenow={store.project.masterVolume ?? 0} aria-valuemin={-70} aria-valuemax={6}
         onpointerdown={(e) => drag(e, (db) => store.setMaster(db))} ondblclick={() => store.setMaster(0)}>
         <div class="lvl l" style:transform={`scaleY(${meterScale(store.meters.master[0])})`}></div>

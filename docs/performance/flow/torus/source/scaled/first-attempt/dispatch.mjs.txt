@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import { torusStage } from '../guard-compare/torus-paired.mjs'
+import { inspectPosition } from './geometry.mjs'
+
+const sequence = [
+  'click:add-sphere', 'click:add-triangle', 'click:add-box', 'click:merge-3',
+  'fill:triangles:12', 'press:triangles:ArrowRight', 'press:triangles:ArrowLeft',
+  'click:size-up', 'click:volume-down-2', 'click:voice-bell', 'click:zoom-in',
+]
+
+// Independent of the fixture's whole-frame counts. A once-only listener records browser input
+// on the pinned DOM control. No listener dispatches events or changes their outcome.
+function capture(target, type) {
+  const events = []
+  function note(event) {
+    events.push({
+      type:event.type, trusted:event.isTrusted, connected:target.isConnected,
+      intended:event.currentTarget === target && event.target?.closest('button,input') === target,
+      name:target.dataset.testid, key:event.key, button:event.button,
+      x:event.clientX, y:event.clientY,
+    })
+  }
+  target.addEventListener(type,note,{ capture:true, once:true })
+  return () => {
+    target.removeEventListener(type,note,true)
+    return events
+  }
+}
+
+async function act(binding,target,step) {
+  const { page } = binding
+  const point = await inspectPosition(binding,target,step)
+  if (step.kind === 'fill') {
+    // Match the existing journey's range setup. This is not a trusted key observation.
+    await target.fill(step.value)
+    return
+  }
+  if (step.kind === 'press') {
+    await target.press(step.value)
+    return
+  }
+  // Hover can open an overlay. A changed hit or owner is terminal, never a request to click through it.
+  await page.mouse.move(...point)
+  const checked = await inspectPosition(binding,target,step)
+  assert.deepEqual(checked,point,'Point moved on hover')
+  binding.live()
+  await page.mouse.click(...checked)
+}
+
+function validateEvent(step) {
+  assert.equal(step.events.length,1,'Missing browser event at the pinned control')
+  const [event] = step.events
+  assert.ok(event.trusted && event.connected && event.intended && event.name === step.name)
+  if (step.kind === 'press') {
+    assert.equal(event.type,'keydown')
+    assert.equal(event.key,step.value)
+  } else {
+    assert.equal(event.type,'click')
+    assert.equal(event.button,0)
+    const { box } = step.geometry.at(-1).actual
+    assert.ok(event.x >= box.left && event.x < box.right && event.y >= box.top && event.y < box.bottom,
+      'Trusted click landed outside the checked control bounds')
+  }
+}
+
+async function perform(binding,name,kind,value) {
+  binding.live()
+  const { frame, out } = binding
+  out.lastControl = name
+  const command = [kind,name,...(value === undefined ? [] : [value])].join(':')
+  assert.equal(command,sequence[out.input.length])
+  const step = { name,kind,value,geometry:[] }
+  out.input.push(step)
+  const handles = await frame.getByTestId(name).elementHandles()
+  let monitor
+  try {
+    assert.equal(handles.length,1,'Expected a unique mounted Torus control')
+    const [target] = handles
+    if (kind !== 'fill') monitor = await target.evaluateHandle(capture,kind === 'press' ? 'keydown' : 'click')
+    try { await act(binding,target,step) }
+    finally {
+      if (monitor) step.events = await monitor.evaluate(read => read())
+    }
+    if (monitor) validateEvent(step)
+    binding.live()
+    assert.ok(await binding.node.evaluate((el,id) =>
+      el.isConnected && !!el.contentWindow && window.__wubl.studio.frameOf(id) === el, binding.id))
+    step.done = true
+  } finally {
+    await monitor?.dispose()
+    await Promise.all(handles.map(h => h.dispose()))
+  }
+}
+
+function wrap(binding) {
+  const { frame } = binding
+  return {
+    evaluate:frame.evaluate.bind(frame),
+    waitForFunction:frame.waitForFunction.bind(frame),
+    getByTestId(name) {
+      return {
+        click:() => perform(binding,name,'click'),
+        press:key => perform(binding,name,'press',key),
+        fill:value => perform(binding,name,'fill',value),
+      }
+    },
+  }
+}
+
+export function checkedStage(page,out) {
+  let binding, adapter
+  out.input = []
+  out.lifecycle = []
+  const changed = (frame,reason) => {
+    if (frame === binding?.frame) out.lifecycle.push(reason)
+  }
+  const navigated = frame => changed(frame,'navigate')
+  const detached = frame => changed(frame,'detach')
+  page.on('framenavigated',navigated)
+  page.on('framedetached',detached)
+  function live() {
+    const { frame } = binding
+    assert.deepEqual(out.lifecycle,[],'Frame reloaded or detached')
+    assert.ok(!frame.isDetached() && frame.parentFrame() === page.mainFrame() && frame.url() === 'about:srcdoc')
+  }
+  return {
+    async stage(p,id) {
+      assert.equal(p,page)
+      if (binding) live()
+      const frame = await torusStage(page,id,out.dispatch)
+      if (binding) {
+        assert.equal(id,binding.id)
+        assert.ok(frame === binding.frame,'Torus frame was replaced')
+      } else {
+        const node = await frame.frameElement()
+        binding = { frame,node,id,page,out,live }
+        adapter = wrap(binding)
+      }
+      live()
+      assert.ok(await binding.node.evaluate((el,key) =>
+        el.isConnected && !!el.contentWindow && window.__wubl.studio.frameOf(key) === el, id))
+      return adapter
+    },
+    verify() {
+      live()
+      assert.equal(out.input.length,sequence.length)
+      assert.ok(out.input.every(s => s.done))
+      assert.equal(out.after.clicks,8)
+      assert.equal(out.after.keys,2)
+      assert.equal(out.after.exposed,0)
+      assert.ok(out.after.results > out.before.results)
+      assert.equal(out.after.locked,out.dispatch === 'guarded')
+      if (out.after.locked) assert.equal(out.after.visible,0)
+    },
+    async release() {
+      page.off('framenavigated',navigated)
+      page.off('framedetached',detached)
+      await binding?.node.dispose()
+    },
+  }
+}

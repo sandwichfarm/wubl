@@ -20,7 +20,7 @@ Because a module only ever renders the block it's asked for, the studio stays in
 Anyone can write and publish a module, so wubl doesn't have to trust one to let you play it.
 
 - A module can't reach your song or your data.
-- A module that crashes or goes silent is marked **Stopped** and its track is muted. The rest of the song keeps going.
+- The studio closes a module that crashes or stops answering and marks it **Stopped**. A stopped instrument falls silent. The studio skips a stopped effect. Other tracks keep playing.
 - A module can't hold up the clock. The studio never waits for one.
 
 ## Modules declare, the studio draws
@@ -52,8 +52,8 @@ A module the agent writes goes through the same checks, and is also played once,
 ## Where modules come from
 
 - **Bundled modules** come with wubl. They're listed in the BROWSER, and on [Every bundled module](/reference/modules).
-- **Loaded modules** are published by their authors and loaded by address. They show in the BROWSER with **↓**.
-- **Written modules** are written by the agent in your studio. They show with **✦**, and their code stays in your browser.
+- **Loaded modules** are published by their authors and loaded by address. They show in the BROWSER with **↓**. A [song file](/guides/save-and-open#which-module-version-plays) can carry the version used when it was saved.
+- **Written modules** are written by the agent in your studio. They show with **✦**. The studio keeps their code in this browser and includes it in a song zip.
 
 ## Related
 

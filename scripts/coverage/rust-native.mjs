@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { parseScopes } from './rust-audit.mjs';
 import { cargo, root } from './rust-tools.mjs';
 
 export const metrics = ['lines', 'functions', 'regions', 'branches'];
@@ -68,16 +69,10 @@ export function productionTotals(data, scopes, report) {
 }
 
 export function readScopes(files, env) {
-  const scopes = new Map();
-  if (!files.length) return scopes;
+  if (!files.length) return parseScopes(files, '');
   const args = ['run', '--quiet', '--locked', '--manifest-path', 'tests/coverage/rust-runtime/Cargo.toml',
     '--bin', 'scopes', '--', ...files];
-  for (const line of cargo(args, { env }).trim().split('\n').filter(Boolean)) {
-    const [file, start, end] = line.split('\t');
-    if (!scopes.has(file)) scopes.set(file, []);
-    scopes.get(file).push([Number(start), Number(end)]);
-  }
-  return scopes;
+  return parseScopes(files, cargo(args, { env }));
 }
 
 function testCounts({ data, args, scopes, cwd, env, file }) {

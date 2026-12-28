@@ -1,0 +1,2 @@
+2026-12-26T15:32:50.8775927Z [wubl coverage] acid track 13 watchdog 1507 ms
+2026-12-26T15:32:51.3048665Z page.waitForFunction: Error: acid stopped no audio for 1507 ms

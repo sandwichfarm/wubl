@@ -1,0 +1,29 @@
+<!doctype html>
+<title>Inline gain</title>
+<script type="application/flow">
+let gain = 0.75
+window.flow.define({
+  type: 'hello', profile: 'wubl.audio/1', protocol: '0.6.0', transport: 'flow',
+  name: 'Inline gain', role: 'effect', encodings: ['f32'],
+  params: [{ id: 'gain', name: 'GAIN', min: 0, max: 1, default: 0.75 }],
+  pages: [{ name: 'Level', params: ['gain'] }]
+}, {
+  signal(event) {
+    if (event.type === 'configure') flow.signal({ type: 'ready' })
+  },
+  process({ input, output, meta, start, count }) {
+    const source = new Float32Array(input.buffer, input.byteOffset, input.byteLength / 4)
+    const target = new Float32Array(output.buffer, output.byteOffset, output.byteLength / 4)
+    let change = 0
+    for (let frame = 0; frame < count; ++frame) {
+      while (change < meta.events.length && meta.events[change].t === start + frame) {
+        const event = meta.events[change++]
+        if (event.kind === 'param' && event.id === 'gain') gain = event.value
+      }
+      if (!meta.hasInput) continue
+      target[frame * 2] = source[frame * 2] * gain
+      target[frame * 2 + 1] = source[frame * 2 + 1] * gain
+    }
+  }
+})
+</script>

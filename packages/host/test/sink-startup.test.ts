@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { FlowObserver, RuntimeWorkerSetupContext } from '@kehto/shell';
+import type { RuntimeWorkerSetupContext } from '@kehto/shell';
+import { Op } from '@sandwichfarm/flow/types';
+import { configure, FlowPeer, hello, until } from './flow-peer.ts';
+import type { FlowBinding } from '../src/flow-processor.ts';
 import type { DeviceNotice } from '../src/device-flow.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from '../src/worker-protocol.ts';
 
@@ -57,26 +60,25 @@ it('queues the first controls and PCM in order, then switches to direct dispatch
   ]);
 });
 
-type Setup = (context: Pick<RuntimeWorkerSetupContext, 'onMediaPort'>) => Promise<{
-  services: { flow: unknown };
-  onNappletBound: (id: string, environment: { capabilities: { domains: string[] } }) => void;
-}>;
+type Setup = (context: Pick<RuntimeWorkerSetupContext, 'onMediaPort'>) => Promise<object>;
 
-// Exercise the real runtime adapter. Only the authenticated shell boundary is scripted here.
+// Preserve early private posts while the worker is still loading its Wasm implementation.
 async function combined() {
   const scope = new EventTarget();
   vi.stubGlobal('self', scope);
-  let sequence = 0;
-  const pull = vi.fn(() => 'pull-' + ++sequence);
-  const handle = { signal: vi.fn(() => true), cancel: vi.fn(() => true), close: vi.fn(() => true), pull };
-  const open = vi.fn((_id: string, _offer: unknown, _observer: FlowObserver) => handle);
-  const service = { open };
+  vi.stubGlobal('document', { createElement: () => ({ dataset: {} }) });
   const startRuntimeWorker = vi.fn<(_scope: EventTarget, setup: Setup) => void>();
-  vi.doMock('@kehto/shell', () => ({ startRuntimeWorker, dedicatedWorkerScope: () => scope, createFlowService: () => service }));
+  vi.doMock('@kehto/shell', () => ({ startRuntimeWorker, dedicatedWorkerScope: () => scope }));
   const chain = channel<WorkerHostMessage>(), devices = channel<DeviceNotice>(), ignored = channel<unknown>();
+  const peer = new FlowPeer({ reviewed: true });
+  const route = 'flow-1';
+  const binding: FlowBinding = {
+    channel: route, windowId: 'instrument', generation: 1, rate: 48000, native: true, port: peer.pair.port1,
+  };
   duringLoad(() => {
     expect(startRuntimeWorker.mock.calls[0]?.[0]).toBe(scope);
-    chain.host.postMessage({ t:'ping', id:7 });
+    chain.host.postMessage({ t: 'ping', id: 7 });
+    devices.host.postMessage({ t: 'bindFlow', binding }, [binding.port]);
   });
   await import('../src/runtime-sink-worker.ts');
   const setup = startRuntimeWorker.mock.calls[0]![1];
@@ -85,102 +87,150 @@ async function combined() {
     register('wubl-sink-control', chain.worker);
     return () => {};
   });
-  const result = await setup({onMediaPort});
-  expect(result.services.flow).toBe(service);
+  const result = await setup({ onMediaPort });
+  expect(result).not.toHaveProperty('services.flow');
+  expect(result).not.toHaveProperty('onNappletBound');
   expect(ignored.worker.onmessage).toBeNull();
   const attach = onMediaPort.mock.calls[0]![0];
-  result.onNappletBound('instrument', {capabilities:{domains:['flow']}});
   attach('wubl-device-control', devices.worker);
-  await vi.waitFor(() => {
-    expect(chain.seen).toEqual([{ t:'pong',id:7 }]);
-    expect(devices.seen[0]).toMatchObject({ t:'opened',windowId:'instrument' });
+  await until(() => {
+    expect(chain.seen).toEqual([{ t: 'pong', id: 7 }]);
+    expect(devices.seen).toEqual([
+      { t: 'opened', windowId: 'instrument', channel: route, reports: false },
+      { t: 'message', channel: route, payload: hello },
+    ]);
   });
-  const opened = devices.seen[0]!;
-  if (opened.t !== 'opened') throw new Error('device did not open');
-  const block = { track:0,t0:512,frames:2,bpm:120,playing:true,direct:false };
-  const job = {t:'chain',id:1,stages:[{channel:opened.channel,events:[]}],block} as const;
-  return { chain, devices, handle, attach, observer:open.mock.calls[0]![2], route:opened.channel, job };
+  chain.host.postMessage({ t: 'device', channel: route, payload: configure });
+  await until(() => expect(peer.controls[0]?.meta).toEqual(configure));
+  peer.signal({ type: 'ready' });
+  await until(() => expect(devices.seen[2]).toEqual({ t: 'message', channel: route, configuration: 1, payload: { type: 'ready' } }));
+  const block = { track: 0, t0: 512, frames: 2, bpm: 120, playing: true, direct: false };
+  const job = { t: 'chain', id: 1, stages: [{ channel: route, events: [] }], block } as const;
+  return { chain, devices, peer, attach, route, job };
 }
 
-it('runs ordered signals and keyed FLOW pulls in the runtime and forwards only final PCM', async () => {
-  const { chain, devices, handle, observer, route, job } = await combined();
-  const signal = {type:'configure',encoding:'f32'};
-  chain.host.postMessage({ t:'device', channel:route, payload:signal });
+it('orders controls before FLOW work and forwards only the final validated PCM', async () => {
+  const { chain, devices, peer, route, job } = await combined();
+  const control = { type: 'state.set', state: { gain: 0.75 } };
+  chain.host.postMessage({ t: 'device', channel: route, payload: control });
   chain.host.postMessage(job);
-  await vi.waitFor(() => expect(handle.pull).toHaveBeenCalledOnce());
-  expect(handle.signal).toHaveBeenCalledWith(signal);
-  expect(handle.signal.mock.invocationCallOrder[0]).toBeLessThan(handle.pull.mock.invocationCallOrder[0]!);
-  expect(handle.pull).toHaveBeenCalledWith(512, 2,
-    {type:'render',t0:512,frames:2,bpm:120,playing:true,events:[]}, undefined);
-  const pcm = Float32Array.of(0.75,0.5,-1,0.25);
-  const payload = {type:'block',t0:512,frames:2,pcm};
-  observer.onSignal?.(payload);
-  observer.onResult({id:'stale',payload});
-  expect(pcm.byteLength).toBe(16);
-  observer.onResult({id:'pull-1',payload});
+  await peer.expectWork(1);
+  expect(peer.messages.map(row => row.op)).toEqual([Op.Open, Op.Signal, Op.Signal, Op.Work]);
+  expect(peer.controls[1]?.meta).toEqual(control);
+  expect(peer.work[0]).toMatchObject({
+    start: 512, count: 2, outputBytes: 16, meta: { bpm: 120, playing: true, events: [] },
+  });
+  const pcm = Float32Array.of(0.75, 0.5, -1, 0.25);
+  peer.reply(0, 0, { generation: 2 });
+  peer.reply(0, 0, { data: new Uint8Array(pcm.buffer) });
   expect(pcm.byteLength).toBe(0);
-  observer.onResult({id:'pull-1',error:'duplicate'});
-  await vi.waitFor(() => expect(chain.seen.slice(1)).toEqual([
-    {t:'done',id:1,ms:[null],pcm:Float32Array.of(0.75,0.5,-1,0.25)},
+  peer.reply(0, 0);
+  await until(() => expect(chain.seen.slice(1)).toEqual([
+    { t: 'done', id: 1, ms: [0.1], pcm: Float32Array.of(0.75, 0.5, -1, 0.25) },
   ]));
-  expect(devices.seen).toHaveLength(1);
+  expect(devices.seen).toHaveLength(3);
 });
 
 it('cancels the old control generation before replacement and ignores its stale reply', async () => {
-  const { chain, handle, attach, observer, job } = await combined();
+  const { chain, attach, peer, job } = await combined();
   chain.host.postMessage(job);
-  await vi.waitFor(() => expect(handle.pull).toHaveBeenCalledOnce());
+  await peer.expectWork(1);
   const next = channel<WorkerHostMessage>();
   attach('wubl-sink-control', next.worker);
-  expect(handle.cancel).toHaveBeenCalledExactlyOnceWith('pull-1','cancelled');
-  next.host.postMessage({...job,id:2});
-  await vi.waitFor(() => expect(handle.pull).toHaveBeenCalledTimes(2));
-  observer.onResult({id:'pull-1',payload:{type:'block',t0:512,frames:2,pcm:new Float32Array(4)}});
-  observer.onResult({id:'pull-2',error:'declined'});
-  await vi.waitFor(() => expect(next.seen).toEqual([{t:'done',id:2,ms:[],error:'declined',stage:0}]));
-  expect(chain.seen).toEqual([{t:'pong',id:7}]);
+  await until(() => expect(peer.messages.at(-1)).toMatchObject({ op: Op.Cancel, id: peer.work[0]!.id }));
+  expect(chain.worker.onmessage).toBeNull();
+  chain.worker.dispatchEvent(new MessageEvent('message', { data: { t: 'ping', id: 11 } }));
+  next.host.postMessage({ t: 'ping', id: 8 });
+  next.host.postMessage({ ...job, id: 2 });
+  await peer.expectWork(2);
+  peer.reply(0, 1);
+  peer.reply(1, 0.25);
+  await until(() => expect(next.seen).toEqual([
+    { t: 'pong', id: 8 },
+    { t: 'done', id: 2, ms: [0.1], pcm: new Float32Array(4).fill(0.25) },
+  ]));
+  const last = channel<WorkerHostMessage>();
+  attach('wubl-sink-control', last.worker);
+  expect(next.worker.onmessage).toBeNull();
+  last.host.postMessage({ t: 'ping', id: 9 });
+  await until(() => expect(last.seen).toEqual([{ t: 'pong', id: 9 }]));
+  expect(chain.seen).toEqual([{ t: 'pong', id: 7 }]);
 });
 
-it('retires the dependent jobs on revocation and closes a corrupted host control', async () => {
-  const { chain, handle, observer, job, devices } = await combined();
+it.each(['sink', 'device'])('cancels in-flight work when configured over the private %s control', async control => {
+  const { chain, devices, peer, route, job } = await combined();
   chain.host.postMessage(job);
-  await vi.waitFor(() => expect(handle.pull).toHaveBeenCalledOnce());
-  observer.onClosed('revoked');
-  await vi.waitFor(() => expect(chain.seen[1]).toEqual({t:'done',id:1,ms:[],error:'channel closed'}));
-  expect(devices.seen[1]).toMatchObject({t:'closed',reason:'revoked'});
+  await peer.expectWork(1);
+  const link = control === 'sink' ? chain : devices;
+  link.host.postMessage({ t: 'device', channel: route, payload: configure });
+  await until(() => expect(peer.messages.slice(-2)).toMatchObject([
+    { op: Op.Cancel, id: peer.work[0]!.id },
+    { op: Op.Signal, meta: configure },
+  ]));
+  // The sink invalidates a whole chain. The device port can identify the pending stage.
+  const retired = { t: 'done', id: 1, ms: [], error: 'processor reconfigured', ...(control === 'device' && { stage: 0 }) };
+  await until(() => expect(chain.seen[1]).toEqual(retired));
+  peer.reply(0, 0.75);
+  peer.signal({ type: 'ready' });
+  await until(() => expect(devices.seen[3]).toEqual({ t: 'message', channel: route, configuration: 2, payload: { type: 'ready' } }));
+  chain.host.postMessage({ ...job, id: 2, block: { ...job.block, t0: 1024 } });
+  await peer.expectWork(2);
+  peer.reply(1, -0.5);
+  await until(() => expect(chain.seen.slice(1)).toEqual([
+    retired, { t: 'done', id: 2, ms: [0.1], pcm: new Float32Array(4).fill(-0.5) },
+  ]));
+});
+
+it('retires dependent jobs on revocation and closes a corrupted host control', async () => {
+  const { chain, peer, job, devices, route } = await combined();
+  chain.host.postMessage(job);
+  await peer.expectWork(1);
+  peer.close();
+  await until(() => expect(chain.seen[1]).toEqual({ t: 'done', id: 1, ms: [], error: 'channel closed' }));
+  await until(() => expect(devices.seen[3]).toEqual({ t: 'closed', channel: route, reason: 'peer-closed' }));
   chain.worker.dispatchEvent(new MessageEvent('messageerror'));
   expect(chain.worker.onmessage).toBeNull();
 });
 
-it('retires old handles when replacing device control and drops commands and replies from the old port', async () => {
-  const { devices, attach, observer, handle, route, chain, job } = await combined();
+it('retires a replaced device control and drops commands and replies on its old port', async () => {
+  const { devices, attach, peer, route, chain, job } = await combined();
   chain.host.postMessage(job);
-  await vi.waitFor(() => expect(handle.pull).toHaveBeenCalledOnce());
+  await peer.expectWork(1);
   const next = channel<DeviceNotice>();
   attach('wubl-device-control', next.worker);
-  expect(handle.close).toHaveBeenCalledOnce();
-  const stale = { t: 'device', channel: route, payload: { type: 'reset' } };
+  await until(() => expect(peer.messages.at(-1)?.op).toBe(Op.Close));
+  const stale = { t: 'device', channel: route, payload: { type: 'state.get', id: 'late' } };
   devices.worker.dispatchEvent(new MessageEvent('message', { data: stale }));
-  observer.onSignal?.('late');
-  observer.onResult({ id: 'pull-1', payload: { type:'block', t0:512, frames:2, pcm:new Float32Array(4) } });
+  peer.signal({ type: 'state', id: 'late', state: 42 });
+  peer.reply(0);
   next.host.postMessage({ t: 'reopen', channel: route });
-  await vi.waitFor(() => expect(next.seen).toEqual([
+  await until(() => expect(next.seen).toEqual([
     { t: 'closed', channel: route, reason: 'Error: device flow no longer live' },
   ]));
-  expect(handle.signal).not.toHaveBeenCalled();
-  expect(devices.seen).toEqual([
-    expect.objectContaining({ t: 'opened', channel: route }),
-    { t: 'disconnected' },
-  ]);
-  expect(chain.seen.at(-1)).toEqual({t:'done',id:1,ms:[],error:'channel closed'});
+  expect(peer.controls).toHaveLength(1);
+  await until(() => expect(devices.seen.slice(3)).toEqual([{ t: 'disconnected' }]));
+  await until(() => expect(chain.seen.at(-1)).toEqual({ t: 'done', id: 1, ms: [], error: 'channel closed' }));
 });
 
-it('does not offer a fresh generation when the old flow refuses retirement', async () => {
-  const { devices, handle, route } = await combined();
-  handle.close.mockReturnValueOnce(false);
+it('refuses to reopen a processor while its configuration is uncertain', async () => {
+  const { devices, peer, route } = await combined();
+  devices.host.postMessage({ t: 'device', channel: route, payload: configure });
+  await until(() => expect(peer.controls).toHaveLength(2));
   devices.host.postMessage({ t: 'reopen', channel: route });
-  await vi.waitFor(() => expect(devices.seen[1]).toEqual({
-    t: 'closed', channel: route, reason: 'Error: device flow could not be retired',
+  await until(() => expect(devices.seen.slice(3)).toEqual([
+    { t: 'closed', channel: route, reason: 'Error: processor cannot resume' },
+  ]));
+  devices.host.postMessage({ t: 'close', channel: route });
+  await until(() => expect(peer.messages.at(-1)?.op).toBe(Op.Close));
+});
+
+it('rejects a signal masquerading as a chain result before exposing any PCM', async () => {
+  const { chain, devices, job, peer, route } = await combined();
+  chain.host.postMessage(job);
+  await peer.expectWork(1);
+  peer.signal({ type: 'block', t0: 512, frames: 2, pcm: 'AAEAAQABAAE=' });
+  await until(() => expect(devices.seen[3]).toEqual({
+    t: 'closed', channel: route, reason: 'Unexpected wubl audio device signal',
   }));
-  expect(handle.close).toHaveBeenCalledOnce();
+  await until(() => expect(chain.seen.slice(1)).toEqual([{ t: 'done', id: 1, ms: [], error: 'channel closed' }]));
 });

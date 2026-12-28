@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { failedBenchTiming } from './fixtures/production-bench.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'docs/production-modules');
@@ -136,6 +137,10 @@ try {
     console.log(`INFO  ${k}: ${r.verdict} ${JSON.stringify(r.checks)}`);
     const ok = done && r.kind === k && (r.verdict === 'pass' || (k === 'fx-convolve' && r.verdict === 'warn')) && (r.checks?.length ?? 0) >= 8;
     check(`BENCH › TEST: ${k} ${k === 'fx-convolve' ? 'passes or warns' : 'passes'}`, ok, `${r.kind} ${r.verdict}`);
+    if (!ok) {
+      const timing = await failedBenchTiming(page, k, done && r.kind === k);
+      console.log('INFO  BENCH failure', JSON.stringify({ module: k, done, timing }));
+    }
     if (shots && k === 'fx-limit') { await page.waitForTimeout(300); await page.locator('[data-bench]').screenshot({ path: join(out, 'bench-fx-limit.png') }); console.log('wrote docs/production-modules/bench-fx-limit.png'); }
   }
   console.log('INFO  verdicts', JSON.stringify(verdicts));

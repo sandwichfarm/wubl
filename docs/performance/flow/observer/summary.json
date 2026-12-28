@@ -1,0 +1,427 @@
+{
+  "purpose": "Process measurement calibration only",
+  "legacy": {
+    "tree": {
+      "transitions": [
+        {
+          "case": "root alone",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 0,
+          "liveDecreased": false,
+          "rolledUp": false,
+          "residualNs": -71708
+        },
+        {
+          "case": "live child joins",
+          "newMembers": 1,
+          "departures": 0,
+          "unseen": 0,
+          "liveDecreased": false,
+          "rolledUp": false,
+          "residualNs": 95000
+        },
+        {
+          "case": "same root and child",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 0,
+          "liveDecreased": false,
+          "rolledUp": false,
+          "residualNs": -86542
+        },
+        {
+          "case": "child exists only between reads",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 1,
+          "liveDecreased": false,
+          "rolledUp": true,
+          "residualNs": 120667
+        },
+        {
+          "case": "grandchild exits under live child",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 1,
+          "liveDecreased": false,
+          "rolledUp": true,
+          "residualNs": 95833
+        },
+        {
+          "case": "child and grandchild both disappear",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 2,
+          "liveDecreased": false,
+          "rolledUp": true,
+          "residualNs": 92375
+        },
+        {
+          "case": "preexisting child exits with history",
+          "newMembers": 0,
+          "departures": 1,
+          "unseen": 0,
+          "liveDecreased": true,
+          "rolledUp": true,
+          "residualNs": -16625
+        },
+        {
+          "case": "unchanged after exits",
+          "newMembers": 0,
+          "departures": 0,
+          "unseen": 0,
+          "liveDecreased": false,
+          "rolledUp": false,
+          "residualNs": -2667
+        }
+      ],
+      "rejectionLabelsRecordedOnly": [
+        "clock_overlap",
+        "counter_drop",
+        "missed_exit",
+        "missed_live",
+        "missing_read",
+        "missing_root",
+        "no_roll_up_at_exit",
+        "reparented",
+        "reuse",
+        "unseen_cpu_erased"
+      ]
+    },
+    "closeTab": {
+      "markedRendererRetired": false,
+      "departures": 0,
+      "cdpOnlyBetweenCuts": 0,
+      "liveDecreased": false,
+      "waitedIncreased": false,
+      "inclusiveIncreased": true,
+      "terminal": {
+        "registeredExits": 16,
+        "parentReceiptsAgree": true,
+        "coversObservedFloor": true,
+        "lastRootFallsShort": true
+      }
+    },
+    "disposeContext": {
+      "markedRendererRetired": true,
+      "departures": 3,
+      "cdpOnlyBetweenCuts": 1,
+      "liveDecreased": true,
+      "waitedIncreased": true,
+      "inclusiveIncreased": true,
+      "terminal": {
+        "registeredExits": 15,
+        "parentReceiptsAgree": true,
+        "coversObservedFloor": true,
+        "lastRootFallsShort": true
+      }
+    }
+  },
+  "transient": [
+    {
+      "start": 1,
+      "end": 30,
+      "parallel": 1,
+      "exactDualLedger": false,
+      "passed": 30,
+      "exceededFormerCut": 0,
+      "maxAbsRollupMs": 0.003042,
+      "maxAbsInclusiveMs": 0.0265
+    },
+    {
+      "start": 31,
+      "end": 50,
+      "parallel": 4,
+      "exactDualLedger": false,
+      "passed": 15,
+      "exceededFormerCut": 5,
+      "maxAbsRollupMs": 0.261333,
+      "maxAbsInclusiveMs": 0.255042
+    },
+    {
+      "start": 51,
+      "end": 70,
+      "parallel": 4,
+      "exactDualLedger": true,
+      "passed": 20,
+      "exceededFormerCut": 2,
+      "maxAbsRollupMs": 0.290542,
+      "maxAbsInclusiveMs": 0.280125
+    }
+  ],
+  "scope": {
+    "argv": {
+      "historicalTerminal": true,
+      "historicalReasons": [],
+      "enrolled": 7,
+      "forkNotices": 7,
+      "unconfirmed": 0,
+      "recordedMarks": 0,
+      "currentReasons": [
+        "incomplete detached census",
+        "unconfirmed service teardown"
+      ]
+    },
+    "missingExit": {
+      "historicalTerminal": false,
+      "historicalReasons": [
+        "unconfirmed exit"
+      ],
+      "enrolled": 15,
+      "forkNotices": 15,
+      "unconfirmed": 1,
+      "recordedMarks": 7,
+      "currentReasons": [
+        "unconfirmed exit",
+        "incomplete detached census",
+        "unconfirmed service teardown"
+      ]
+    },
+    "identicalBinariesRecorded": 3,
+    "group": {
+      "additionalGroupMembersAtCuts": 0,
+      "detachedHandlersAtBothCuts": null
+    },
+    "mapping": {
+      "additionalGroupMembersAtCuts": 0,
+      "detachedHandlersAtBothCuts": 2
+    },
+    "enrolled": {
+      "detached": 2,
+      "trackedBeforeAttachment": 1,
+      "confirmedExits": 2,
+      "mainQualified": false,
+      "strict": true,
+      "memoryQualified": true
+    }
+  },
+  "transition": {
+    "version": 1,
+    "terminalValidated": 15,
+    "byHost": {
+      "web": 9,
+      "desktop": 6
+    },
+    "overlappingWindows": 122,
+    "reconciled": 79,
+    "strict": 70,
+    "mainBefore": 68,
+    "mainAfter": 70,
+    "recovered": [
+      {
+        "capture": "A-browser-settled",
+        "phase": "full"
+      },
+      {
+        "capture": "A-browser-settled",
+        "phase": "playback"
+      }
+    ],
+    "byPhase": {
+      "cold": {
+        "windows": 15,
+        "mainBefore": 0,
+        "timingQualified": 3,
+        "reconciled": 2,
+        "strict": 0,
+        "memoryQualified": 0,
+        "mainQualified": 0
+      },
+      "mount": {
+        "windows": 15,
+        "mainBefore": 3,
+        "timingQualified": 10,
+        "reconciled": 8,
+        "strict": 3,
+        "memoryQualified": 3,
+        "mainQualified": 3
+      },
+      "batch": {
+        "windows": 2,
+        "mainBefore": 0,
+        "timingQualified": 0,
+        "reconciled": 0,
+        "strict": 0,
+        "memoryQualified": 0,
+        "mainQualified": 0
+      },
+      "live": {
+        "windows": 2,
+        "mainBefore": 2,
+        "timingQualified": 2,
+        "reconciled": 2,
+        "strict": 2,
+        "memoryQualified": 2,
+        "mainQualified": 2
+      },
+      "export1": {
+        "windows": 11,
+        "mainBefore": 5,
+        "timingQualified": 7,
+        "reconciled": 7,
+        "strict": 5,
+        "memoryQualified": 5,
+        "mainQualified": 5
+      },
+      "export2": {
+        "windows": 11,
+        "mainBefore": 7,
+        "timingQualified": 7,
+        "reconciled": 7,
+        "strict": 7,
+        "memoryQualified": 7,
+        "mainQualified": 7
+      },
+      "startup": {
+        "windows": 13,
+        "mainBefore": 13,
+        "timingQualified": 13,
+        "reconciled": 13,
+        "strict": 13,
+        "memoryQualified": 13,
+        "mainQualified": 13
+      },
+      "steady": {
+        "windows": 13,
+        "mainBefore": 13,
+        "timingQualified": 13,
+        "reconciled": 13,
+        "strict": 13,
+        "memoryQualified": 13,
+        "mainQualified": 13
+      },
+      "drain": {
+        "windows": 13,
+        "mainBefore": 0,
+        "timingQualified": 0,
+        "reconciled": 0,
+        "strict": 0,
+        "memoryQualified": 0,
+        "mainQualified": 0
+      },
+      "full": {
+        "windows": 13,
+        "mainBefore": 12,
+        "timingQualified": 13,
+        "reconciled": 13,
+        "strict": 13,
+        "memoryQualified": 13,
+        "mainQualified": 13
+      },
+      "playback": {
+        "windows": 13,
+        "mainBefore": 12,
+        "timingQualified": 13,
+        "reconciled": 13,
+        "strict": 13,
+        "memoryQualified": 13,
+        "mainQualified": 13
+      },
+      "settled": {
+        "windows": 1,
+        "mainBefore": 1,
+        "timingQualified": 1,
+        "reconciled": 1,
+        "strict": 1,
+        "memoryQualified": 1,
+        "mainQualified": 1
+      }
+    }
+  },
+  "qualification": {
+    "version": 2,
+    "terminalValidated": 26,
+    "byHost": {
+      "web": 13,
+      "desktop": 13
+    },
+    "overlappingWindows": 182,
+    "reconciled": 133,
+    "strict": 107,
+    "mainBefore": 107,
+    "mainAfter": 107,
+    "recovered": [],
+    "byPhase": {
+      "cold": {
+        "windows": 26,
+        "mainBefore": 0,
+        "timingQualified": 8,
+        "reconciled": 5,
+        "strict": 0,
+        "memoryQualified": 0,
+        "mainQualified": 0
+      },
+      "mount": {
+        "windows": 26,
+        "mainBefore": 3,
+        "timingQualified": 25,
+        "reconciled": 24,
+        "strict": 3,
+        "memoryQualified": 3,
+        "mainQualified": 3
+      },
+      "startup": {
+        "windows": 26,
+        "mainBefore": 26,
+        "timingQualified": 26,
+        "reconciled": 26,
+        "strict": 26,
+        "memoryQualified": 26,
+        "mainQualified": 26
+      },
+      "steady": {
+        "windows": 26,
+        "mainBefore": 26,
+        "timingQualified": 26,
+        "reconciled": 26,
+        "strict": 26,
+        "memoryQualified": 26,
+        "mainQualified": 26
+      },
+      "drain": {
+        "windows": 26,
+        "mainBefore": 0,
+        "timingQualified": 0,
+        "reconciled": 0,
+        "strict": 0,
+        "memoryQualified": 0,
+        "mainQualified": 0
+      },
+      "full": {
+        "windows": 26,
+        "mainBefore": 26,
+        "timingQualified": 26,
+        "reconciled": 26,
+        "strict": 26,
+        "memoryQualified": 26,
+        "mainQualified": 26
+      },
+      "playback": {
+        "windows": 26,
+        "mainBefore": 26,
+        "timingQualified": 26,
+        "reconciled": 26,
+        "strict": 26,
+        "memoryQualified": 26,
+        "mainQualified": 26
+      }
+    },
+    "drainUncertaintyPercent": [
+      1.41928,
+      2.63096
+    ]
+  },
+  "coverage": {
+    "files": 18,
+    "v8Lines": 1214,
+    "pythonLines": 377,
+    "missed": 0,
+    "uncalledPython": 0,
+    "status": 0,
+    "comparison": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+    "workingTreeBase": "622bcff337c4a3961cfdd46c9473301751502d6d",
+    "node": "v26.14.0",
+    "python": "3.9.6"
+  }
+}

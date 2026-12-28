@@ -262,6 +262,9 @@ export class Steepen {
   private w = 0;
   private readonly hx = new Float64Array(8);
   private readonly hu = new Float64Array(16);
+  // Newest sample in each history. Single-rate processing pauses the 2× filter.
+  private inputHead = 0;
+  private outputHead = 0;
   amount = 0;
   os = 2;
   private slope = 0; private yPrev = 0; private tick = 0; private kLast = -1; private kScale = 1;
@@ -299,17 +302,23 @@ export class Steepen {
   }
   process(x: number): number {
     const h = this.hx;
-    for (let i = 7; i > 0; i--) h[i] = h[i - 1]!;
-    h[0] = x;
-    if (this.os <= 1) return this.read(h[3]!, 48, this.amount);
-    // Interpolate: the sample h[3] and the point halfway to h[2].
-    const mid = 2 * (H1 * (h[3]! + h[2]!) + H3 * (h[4]! + h[1]!) + H5 * (h[5]! + h[0]));
+    const i = this.inputHead = (this.inputHead - 1) & 7;
+    h[i] = x;
+    const sample = h[(i + 3) & 7]!;
+    if (this.os <= 1) return this.read(sample, 48, this.amount);
+    // Interpolate at offsets 3 and 2½ from the newest input.
+    const mid = 2 * (H1 * (sample + h[(i + 2) & 7]!) + H3 * (h[(i + 4) & 7]! + h[(i + 1) & 7]!) + H5 * (h[(i + 5) & 7]! + x));
     const u = this.hu;
-    for (let i = 15; i > 1; i--) u[i] = u[i - 2]!;
-    u[1] = this.read(h[3]!, 96, 2 * this.amount);
-    u[0] = this.read(mid, 96, 2 * this.amount);
-    // Decimate around u[5].
-    return 0.5 * u[5]! + H1 * (u[4]! + u[6]!) + H3 * (u[2]! + u[8]!) + H5 * (u[0] + u[10]!);
+    const j = this.outputHead = (this.outputHead - 2) & 15;
+    u[j + 1] = this.read(sample, 96, 2 * this.amount);
+    u[j] = this.read(mid, 96, 2 * this.amount);
+    // Decimate around the fifth previous half-sample.
+    return 0.5 * u[(j + 5) & 15]! + H1 * (u[(j + 4) & 15]! + u[(j + 6) & 15]!)
+      + H3 * (u[(j + 2) & 15]! + u[(j + 8) & 15]!) + H5 * (u[j] + u[(j + 10) & 15]!);
   }
-  clear(): void { this.buf.fill(0); this.hx.fill(0); this.hu.fill(0); this.w = 0; this.slope = 0; this.yPrev = 0; this.tick = 0; this.kLast = -1; this.kScale = 1; }
+  clear(): void {
+    this.buf.fill(0); this.hx.fill(0); this.hu.fill(0);
+    this.inputHead = this.outputHead = this.w = 0;
+    this.slope = 0; this.yPrev = 0; this.tick = 0; this.kLast = -1; this.kScale = 1;
+  }
 }

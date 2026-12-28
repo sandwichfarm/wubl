@@ -22,3 +22,11 @@ packages/engine/src/generated/
 packages/host/src/generated/
 packages/worklet/src/generated/
 packages/nostr/src/generated/
+
+# Local guest and SDK builds
+flow-guests/target/
+
+# Local checkout of the pinned FLOW source
+/vendor/flow
+/vendor/.flow-*
+/apps/studio/public/flow-notices.txt

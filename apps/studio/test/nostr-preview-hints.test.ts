@@ -1,4 +1,6 @@
 import './nostr/no-network.ts';
+import { neventEncode } from 'nostr-tools/nip19';
+import publications from '../../../rust/verification/tests/publications.json';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyArrangement, emptyClip, emptyProject, newRegion, sampleId, type Project } from '@wubl/engine';
 import { hash, limit, NostrClient, parseEvent, treeTag, validateUnsigned, verifyPCM, type ParsedEvent } from '@wubl/nostr';
@@ -164,13 +166,14 @@ describe('public song and clip metadata', () => {
 
   it('counts shared parts once and leaves unknown totals blank on older tree listings', async () => {
     const pcm = Float32Array.of(0.5, 0, -0.5, 0);
+    const { event, files } = publications[0]!;
     const shared = { ...clip, audio: { sample: await sampleId(pcm), start: 0, frames: 2, gain: 0, bpm: base.bpm } };
     const p = { ...base, tracks: base.tracks.slice(0, 3).map((t, i) => ({
-      ...t, instrument: { id: 'm' + i, kind: i === 2 ? 'naddr1brush' : 'sampler', params: {} },
+      ...t, instrument: { id: 'm' + i, kind: i === 2 ? neventEncode({ id: event.id }) : 'sampler', params: {} },
       slots: [i === 2 ? null : shared],
     })) };
     const input = await projectInput(p, 'days', { ...sources, getSample: async () => pcm,
-      addressCopy: async () => ({ title: 'Brush', event: {}, blobs: new Map() }) });
+      addressCopy: async () => ({ title: 'Brush', event, blobs: new Map(files.map(f => [f.sha256, new Uint8Array(f.bytes)])) }) });
     const listed = await projectAssets({ ...input, songPreview: undefined });
     // The sample file is visible here, but the module count lives inside addresses.json.
     expect(await preview((await signed(listed.at(-1)!)).entry)).toMatchObject({ samples: 1, modules: undefined });

@@ -31,6 +31,20 @@ pub(crate) struct Pending {
     pub slot: Option<usize>,
     pub at: f64,
     pub timeline: bool,
+    pub fractional: bool,
+}
+
+impl Pending {
+    // Editing the grid after a launch is queued must not change its
+    // automation ownership, even if it happens to land on a whole tick.
+    pub fn new(slot: Option<usize>, at: f64, timeline: bool, quantum: f64) -> Self {
+        Self {
+            slot,
+            at,
+            timeline,
+            fractional: quantum.fract() != 0. || at.fract() != 0.,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +88,9 @@ pub(crate) struct TrackState {
     pub timeline: bool,
     pub torus: Option<World>,
     pub since: f64,
+    /// Only the current source has already played these attacks. When
+    /// the song clock moves back, keep cuts and transitions on the clock.
+    pub notes_from: f64,
     pub held: Held,
     pub checked_lane: Option<(usize, u64)>,
     pub rr: RoundRobin,
@@ -93,6 +110,7 @@ impl Default for TrackState {
             timeline: true,
             torus: None,
             since: 0.,
+            notes_from: 0.,
             held: Held::default(),
             checked_lane: None,
             rr: RoundRobin::default(),

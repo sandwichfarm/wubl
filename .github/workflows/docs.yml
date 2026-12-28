@@ -19,6 +19,8 @@ on:
       - devices/**
       - scripts/build-devices.mjs
       - rust/**
+      - flow-guests/**
+      - vendor/flow.json
       - scripts/build-rust.mjs
       - scripts/rust/**
       - .github/actions/rust-web/**

@@ -4,8 +4,12 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { guestScript, throughFrames } from './web-frame-targets.mjs';
+import { observePage, watchChildren } from './web-profile.mjs';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
+const inline = process.env.WUBL_V8_INLINE === '1';
+const processor = process.env.WUBL_V8_PROCESSOR === '1';
 const assets = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/assets\//;
 const launch = chromium.launch.bind(chromium);
 const active = new Map();
@@ -37,24 +41,41 @@ function before(target, method, callback) {
   };
 }
 
+// Console messages can originate in a guest. Reconstruct only the bounded
+// watchdog fields for this 32-track fixture. They carry no assertion credit.
+function reportWatchdog(message) {
+  if (message.type() !== 'warning') return;
+  const match = /^\[wubl\] (acid|fx-saturate) on track ([1-9]|[12]\d|3[0-2]) stopped: no audio for ([1-9]\d{0,5}) ms$/.exec(message.text());
+  if (!match) return;
+  const [, kind, track, ms] = match;
+  console.warn(`[wubl coverage] ${kind} track ${Number(track)} watchdog ${Number(ms)} ms`);
+}
+
 async function observe(page) {
   if (active.has(page)) return;
   await localOnly(page.context());
   const cdp = await page.context().newCDPSession(page);
-  const scripts = new Map();
-  cdp.on('Debugger.scriptParsed', ({ url, scriptId, hash }) => {
-    if (assets.test(url) || url === 'about:srcdoc') scripts.set(scriptId, hash);
-  });
-  await cdp.send('Profiler.enable');
-  // Keep the digests of script contexts even after a module is replaced.
-  await cdp.send('Debugger.enable');
+  // Only the four worker programs contribute counters to the processor run.
+  // Precise page coverage would disable optimization on the live Studio graph.
+  const sample = processor ? undefined : await observePage(cdp);
+  const children = [];
+  const errors = [];
+  const targets = processor ? throughFrames(cdp, errors) : cdp;
+  const snapshot = processor || process.env.WUBL_V8_REALMS === '1' ? await watchChildren(targets, children, { blobs: processor }) : undefined;
   const start = () => cdp.send('Profiler.startPreciseCoverage', { detailed: true, callCount: false });
-  await start();
-  const flush = async () => {
-    if (page.isClosed() || page.url() === 'about:blank') return;
-    const { result } = await cdp.send('Profiler.takePreciseCoverage');
-    const values = result.filter(script => scripts.has(script.scriptId))
-      .map(script => ({ ...script, hash: scripts.get(script.scriptId) }));
+  if (sample) await start();
+  const flush = async (final = false) => {
+    if (page.isClosed()) return;
+    await snapshot?.(final);
+    if (errors.length) throw new AggregateError(errors, 'Frame profiling failed');
+    if (!inline && page.url() === 'about:blank') return;
+    const values = sample ? (await sample()).filter(script => inline || assets.test(script.url) || guestScript(script)) : [];
+    for (const { realm, result } of children.splice(0)) {
+      for (const script of result) {
+        const blob = processor && realm === 'worker' && script.url.startsWith('blob:');
+        if (assets.test(script.url) || blob) values.push({ ...script, realm });
+      }
+    }
     if (values.length) {
       writeFileSync(join(directory, ++serial + '.json.gz'), gzipSync(JSON.stringify(values), { level: 1 }));
     }
@@ -62,7 +83,7 @@ async function observe(page) {
   // The protocol disables optimized code while precise counters are enabled.
   // Save all prior page and guest ranges, allow normal optimization during
   // a timed check, then profile the same still-playing rig for a full window.
-  page[Symbol.for('wubl.coverage.deferSample')] = async () => {
+  if (sample) page[Symbol.for('wubl.coverage.deferSample')] = async () => {
     await flush();
     await cdp.send('Profiler.stopPreciseCoverage');
     return async ms => {
@@ -70,15 +91,19 @@ async function observe(page) {
       await page.waitForTimeout(ms);
     };
   };
+  if (processor) {
+    page[Symbol.for('wubl.coverage.sample')] = () => flush();
+    page.on('console', reportWatchdog);
+  }
   active.set(page, flush);
   before(page, 'reload', flush);
   before(page, 'goto', flush);
-  before(page, 'close', flush);
+  before(page, 'close', () => flush(true));
   page.once('close', () => active.delete(page));
 }
 
 async function flushPages(pages) {
-  for (const page of pages) await active.get(page)?.();
+  for (const page of pages) await active.get(page)?.(true);
 }
 
 chromium.launch = async (options = {}) => {

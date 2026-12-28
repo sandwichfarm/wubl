@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { compareCatalog } from './actions/bindings.mjs';
 import { matrix } from './actions/matrix.mjs';
 import { signedInstrument } from './actions/modules.mjs';
 import { replayActions } from './actions/replay.mjs';
@@ -40,14 +41,18 @@ async function compare(platform) {
   for (const suffix of ['.json', '.md']) await rm(file(suffix), { force: true });
   const before = await record(platform, base, false);
   const after = await record(platform, candidate, !values.control);
-  assert.deepEqual(after.catalog, before.catalog, 'Tool definitions changed');
+  const extensions = values.control ? undefined : compareCatalog(before, after);
+  if (values.control) assert.deepEqual(after.catalog, before.catalog, 'Tool definitions changed');
   const approvalStillVisible = { before: before.approvalStillVisible, after: after.approvalStillVisible };
   assert.ok(!approvalStillVisible.after || approvalStillVisible.before, 'Approval card newly stale after completion');
-  const summary = { revision, platform, control: !!values.control, hits: after.hits, catalog: after.catalog,
+  const summary = { revision, platform, control: !!values.control, hits: after.hits, catalog: after.catalog, extensions,
+    referenceCatalog: before.catalog, supplemental: after.supplemental,
     builds: { before: before.builds, after: after.builds }, signedGuest: instrument.hash,
     extra: after.extra, before: before.steps, after: after.steps, approvalStillVisible };
   await writeFile(file('.json'), JSON.stringify(summary, null, 2) + '\n');
-  assert.equal(after.steps.length, before.steps.length);
+  assert.equal(after.snapshots.length, before.steps.length);
+  assert.equal(after.steps.length, before.steps.length + after.supplemental.length);
+  assert.deepEqual(after.steps.slice(before.steps.length), after.supplemental);
   for (const [i, step] of before.steps.entries()) {
     if (step.sha !== after.steps[i].sha) {
       const expected = before.snapshots[i], actual = after.snapshots[i];

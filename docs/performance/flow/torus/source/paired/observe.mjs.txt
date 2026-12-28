@@ -1,0 +1,49 @@
+// Observe counts only. Capture neither the MessagePort nor any request data.
+export function observeTorus() {
+  if (self === top) {
+    const owners = new Set()
+    const ids = new Set()
+    new MutationObserver(entries => {
+      for (const entry of entries) for (const node of entry.addedNodes) {
+        if (!(node instanceof HTMLIFrameElement) || node.title.toLowerCase() !== 'torus') continue
+        owners.add(node)
+        ids.add(node.contentWindow)
+      }
+    }).observe(document, { childList: true, subtree: true })
+    Object.defineProperty(window, '__torusOwners', { value: () => ({ frames: owners.size, windows: ids.size }) })
+    return
+  }
+  let results = 0, exposed = 0, clicks = 0, keys = 0, visible = 0
+  const post = MessagePort.prototype.postMessage
+  function sample() {
+    const event = window.event
+    if (event !== undefined) visible++
+    if (event instanceof MessageEvent || event?.target instanceof MessagePort || event?.currentTarget instanceof MessagePort) exposed++
+  }
+  MessagePort.prototype.postMessage = function(...args) {
+    const native = args[0]?.op === 4 && args[0]?.data instanceof ArrayBuffer
+    if (native) sample()
+    const value = Reflect.apply(post, this, args)
+    if (native) results++
+    return value
+  }
+  for (const type of ['click', 'keydown']) window.addEventListener(type, event => {
+    if (!event.isTrusted) return
+    if (type === 'click') clicks++
+    else keys++
+    sample()
+  }, true)
+  Object.defineProperty(window, '__guardReceipt', { value() {
+    const field = Object.getOwnPropertyDescriptor(window, 'event')
+    let inherited = false
+    for (let p = Object.getPrototypeOf(window); p; p = Object.getPrototypeOf(p)) {
+      if (Object.hasOwn(p, 'event')) inherited = true
+    }
+    const locked = !!field && Object.hasOwn(field, 'value') && field.value === undefined &&
+      !field.writable && !field.configurable && !inherited
+    const blocked = ['fetch','Worker','WebSocket','XMLHttpRequest','BroadcastChannel','SharedWorker','open']
+      .every(key => window[key] === undefined)
+    return { results, exposed, clicks, keys, visible, locked, blocked, opaque: self.origin === 'null',
+      api: typeof window.flow?.define === 'function' && Object.isFrozen(window.flow) }
+  } })
+}

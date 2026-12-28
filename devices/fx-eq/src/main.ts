@@ -1,4 +1,4 @@
-import { runDevice, type ParamSpec, type SurfaceApi } from '@wubl/device';
+import { runDevice, type ParamSpec, type SurfaceApi } from '@wubl/device/flow';
 import { BANDS, bandFilters, definition, FREQ_MAX, FREQ_MIN, GAIN_RANGE, meters } from './device.ts';
 
 /**

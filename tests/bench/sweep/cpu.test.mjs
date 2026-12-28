@@ -10,6 +10,19 @@ test('renderer CPU is the busiest individual process across a stable interval', 
     complete:true, pct:87.5, per:{browser:12.5,renderer:75}, procs:3, joined:[],left:[], maxRendererMsPerSec:500,
   });
 });
+test('empty samples and unusable counters cannot be mistaken for an idle app', () => {
+  const empty = { now:0, procs:[] };
+  assert.equal(cpuDelta(empty,{...empty,now:2000}).complete,false);
+  assert.equal(cpuDelta(a,a).complete,false);
+  const old = {now:1,procs:[proc(0,'browser',2)]};
+  for (const cpu of [1,Number.NaN]) {
+    const current = {now:2,procs:[proc(0,'browser',cpu)]};
+    assert.equal(cpuDelta(old,current).complete,false);
+  }
+  const reset = {now:2000,procs:[proc(0,'browser',1),proc(1,'renderer',1),proc(2,'renderer',8)]};
+  assert.equal(cpuDelta(a,reset).complete,false);
+  assert.equal(cpuDelta(old,{...old,now:2}).complete,true);
+});
 test('a replaced process makes a maximum renderer figure unavailable', () => {
   const b = { now:2000, procs:[proc(0,'browser',2),proc(3,'renderer',0.1),proc(1,'renderer',2.2)] };
   const sample = cpuDelta(a,b);

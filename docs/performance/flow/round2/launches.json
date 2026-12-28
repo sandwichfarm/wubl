@@ -1,0 +1,1328 @@
+{
+  "workload": "Desktop 64, 32 Acid → Saturate chains, 15 s steady, locked 40 ms, simulated driver within I only",
+  "primary": "Reconciled whole application CPU ms per useful steady audio second",
+  "scope": "Round two only. Does not replace W8 or compare with INC. Independent review is required.",
+  "plannedPairs": 4,
+  "qualifiedPairs": 0,
+  "cleanPairs": 0,
+  "complete": false,
+  "capacity": {
+    "steady": {
+      "N": 64,
+      "issues": [],
+      "unmatched": [
+        {
+          "seconds": 15,
+          "trial": 1,
+          "reason": "a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 2,
+          "reason": "b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 3,
+          "reason": "b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 4,
+          "reason": "a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        }
+      ],
+      "arms": {
+        "a": {
+          "total": 4,
+          "clean": 0,
+          "startupClean": 0,
+          "incomplete": 0,
+          "invalid": 4,
+          "dirty": 0,
+          "outside40": 4,
+          "matched": 0,
+          "matchedClean": 0,
+          "matchedDirty": 0,
+          "cleanSeconds": [],
+          "dirtySeconds": [],
+          "confirmedClean": false,
+          "repeatedlyDirty": false,
+          "observations": []
+        },
+        "b": {
+          "total": 4,
+          "clean": 0,
+          "startupClean": 0,
+          "incomplete": 0,
+          "invalid": 4,
+          "dirty": 0,
+          "outside40": 4,
+          "matched": 0,
+          "matchedClean": 0,
+          "matchedDirty": 0,
+          "cleanSeconds": [],
+          "dirtySeconds": [],
+          "confirmedClean": false,
+          "repeatedlyDirty": false,
+          "observations": []
+        }
+      }
+    },
+    "fromStart": {
+      "N": 64,
+      "issues": [],
+      "unmatched": [
+        {
+          "seconds": 15,
+          "trial": 1,
+          "reason": "a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 2,
+          "reason": "b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 3,
+          "reason": "b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        },
+        {
+          "seconds": 15,
+          "trial": 4,
+          "reason": "a: missing full tree-v1 artifact proof; a: missing or invalid layoutHash; a: missing or invalid web build hash; a: missing or invalid packaged build hash; a: missing or invalid native helper hash; a: missing executable hash; a: missing runtime sample fingerprint; a: missing track count; a: missing browser version; a: missing output driver; a: missing or invalid clock proof; a: missing or unsupported worker/profile configuration; b: missing full tree-v1 artifact proof; b: missing or invalid layoutHash; b: missing or invalid web build hash; b: missing or invalid packaged build hash; b: missing or invalid native helper hash; b: missing executable hash; b: missing runtime sample fingerprint; b: missing track count; b: missing browser version; b: missing output driver; b: missing or invalid clock proof; b: missing or unsupported worker/profile configuration; full tree-v1 artifact proof is required"
+        }
+      ],
+      "arms": {
+        "a": {
+          "total": 4,
+          "clean": 0,
+          "startupClean": 0,
+          "incomplete": 0,
+          "invalid": 4,
+          "dirty": 0,
+          "outside40": 4,
+          "matched": 0,
+          "matchedClean": 0,
+          "matchedDirty": 0,
+          "cleanSeconds": [],
+          "dirtySeconds": [],
+          "confirmedClean": false,
+          "repeatedlyDirty": false,
+          "observations": []
+        },
+        "b": {
+          "total": 4,
+          "clean": 0,
+          "startupClean": 0,
+          "incomplete": 0,
+          "invalid": 4,
+          "dirty": 0,
+          "outside40": 4,
+          "matched": 0,
+          "matchedClean": 0,
+          "matchedDirty": 0,
+          "cleanSeconds": [],
+          "dirtySeconds": [],
+          "confirmedClean": false,
+          "repeatedlyDirty": false,
+          "observations": []
+        }
+      }
+    }
+  },
+  "numerical": "not-met",
+  "qualifiedMedianCpuSavingsPct": null,
+  "census": {
+    "before": {
+      "slots": 4,
+      "recorded": 0,
+      "failed": 4,
+      "clean": 0,
+      "total": 0,
+      "main": 0,
+      "memory": 0
+    },
+    "after": {
+      "slots": 4,
+      "recorded": 0,
+      "failed": 4,
+      "clean": 0,
+      "total": 0,
+      "main": 0,
+      "memory": 0
+    }
+  },
+  "metrics": {
+    "kind": "capacity",
+    "target": "desktop",
+    "count": 64,
+    "pair": "ba",
+    "scheduled": 4,
+    "matched": 0,
+    "excluded": [
+      {
+        "trial": 1,
+        "reason": "Missing or invalid trial"
+      },
+      {
+        "trial": 2,
+        "reason": "Missing or invalid trial"
+      },
+      {
+        "trial": 3,
+        "reason": "Missing or invalid trial"
+      },
+      {
+        "trial": 4,
+        "reason": "Missing or invalid trial"
+      }
+    ],
+    "observations": [],
+    "deltas": {},
+    "regressions": [],
+    "wavMatches": null,
+    "pcmMatches": 0,
+    "cleanPlayback": false,
+    "withinUiBudget": null,
+    "completeEdits": false,
+    "cpuThresholdOnly": false,
+    "mainThresholdOnly": false,
+    "warmRateThresholdOnly": false
+  },
+  "margin": {
+    "status": "unverified",
+    "dispatch": {
+      "status": "unverified",
+      "samples": [],
+      "adverse": 0,
+      "medianTicks": null
+    },
+    "headroom": {
+      "status": "unverified",
+      "samples": [],
+      "adverse": 0,
+      "medianTicks": null
+    },
+    "observed": "unverified"
+  },
+  "pairs": [
+    {
+      "trial": 1,
+      "identityMatched": false,
+      "clean": false,
+      "qualified": false,
+      "before": "failed",
+      "after": "failed",
+      "beforeCpu": null,
+      "afterCpu": null,
+      "changeMs": null,
+      "gainPct": null
+    },
+    {
+      "trial": 2,
+      "identityMatched": false,
+      "clean": false,
+      "qualified": false,
+      "before": "failed",
+      "after": "failed",
+      "beforeCpu": null,
+      "afterCpu": null,
+      "changeMs": null,
+      "gainPct": null
+    },
+    {
+      "trial": 3,
+      "identityMatched": false,
+      "clean": false,
+      "qualified": false,
+      "before": "failed",
+      "after": "failed",
+      "beforeCpu": null,
+      "afterCpu": null,
+      "changeMs": null,
+      "gainPct": null
+    },
+    {
+      "trial": 4,
+      "identityMatched": false,
+      "clean": false,
+      "qualified": false,
+      "before": "failed",
+      "after": "failed",
+      "beforeCpu": null,
+      "afterCpu": null,
+      "changeMs": null,
+      "gainPct": null
+    }
+  ],
+  "rows": [
+    {
+      "id": "round-2-1-after",
+      "trial": 1,
+      "position": 1,
+      "variant": "after",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455243,
+      "end": 1798327455337,
+      "deadline": 1798327545243,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6552518656,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6547668992,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 21.875
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-1-before",
+      "trial": 1,
+      "position": 2,
+      "variant": "before",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455338,
+      "end": 1798327455431,
+      "deadline": 1798327545338,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6545735680,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6554910720,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 21.428571428571427
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-2-before",
+      "trial": 2,
+      "position": 1,
+      "variant": "before",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455432,
+      "end": 1798327455525,
+      "deadline": 1798327545432,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 23.96694214876033
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-2-after",
+      "trial": 2,
+      "position": 2,
+      "variant": "after",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455526,
+      "end": 1798327455626,
+      "deadline": 1798327545526,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 24.62686567164179
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-3-before",
+      "trial": 3,
+      "position": 1,
+      "variant": "before",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455627,
+      "end": 1798327455723,
+      "deadline": 1798327545627,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 28
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-3-after",
+      "trial": 3,
+      "position": 2,
+      "variant": "after",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455723,
+      "end": 1798327455819,
+      "deadline": 1798327545723,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 24.8
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-4-after",
+      "trial": 4,
+      "position": 1,
+      "variant": "after",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455820,
+      "end": 1798327455916,
+      "deadline": 1798327545820,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "busyPct": 26.923076923076923
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    },
+    {
+      "id": "round-2-4-before",
+      "trial": 4,
+      "position": 2,
+      "variant": "before",
+      "status": "failed",
+      "eligible": false,
+      "qualified": false,
+      "excluded": [
+        "unverified-evidence",
+        "missing-or-changed-effective-flags",
+        "failed",
+        "playback",
+        "delivery",
+        "startup-pcm"
+      ],
+      "begin": 1798327455917,
+      "end": 1798327456014,
+      "deadline": 1798327545917,
+      "childCode": 1,
+      "terminated": false,
+      "stopped": false,
+      "conditions": {
+        "before": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8779296875,
+            6.10595703125,
+            6.23779296875
+          ]
+        },
+        "after": {
+          "power": "ac",
+          "thermalWarnings": 0,
+          "freeBytes": 6550454272,
+          "load": [
+            4.8876953125,
+            6.08740234375,
+            6.23046875
+          ]
+        },
+        "busyPct": 26.984126984126984
+      },
+      "issueSha256": "f8dd7d13bc783451c27dd4159126c2b3b653d0727c7cc8b19e551d663027b99c",
+      "graphFailureVerified": false,
+      "buildHash": null,
+      "layoutHash": null,
+      "semanticLayoutHash": null,
+      "steady": null,
+      "fromStart": null,
+      "graphCleanFromStart": null,
+      "within40": null,
+      "precision": null,
+      "artifacts": null,
+      "counters": {
+        "mountMs": null,
+        "audioSec": null,
+        "streaming": null,
+        "expectedReplies": null,
+        "moduleSends": null,
+        "moduleReplies": null,
+        "lateModuleReplies": null,
+        "missingModuleReplies": null,
+        "overdueIncomplete": null,
+        "overdueMissingModuleReplies": null,
+        "latePcmReplies": null,
+        "duplicateModuleReplies": null,
+        "schedulerSkipped": null,
+        "skipped": null,
+        "lost": null,
+        "startupXruns": null,
+        "xruns": null,
+        "drain": null,
+        "startup": null,
+        "horizonMax": null,
+        "adaptiveQuality": null,
+        "reduced": null,
+        "silentTracks": null,
+        "peak": null,
+        "readyError": false,
+        "pageErrors": null,
+        "stages": null,
+        "stageFrames": null,
+        "failures": null,
+        "faults": null,
+        "flags": null,
+        "phases": null,
+        "inventory": null,
+        "coverageComplete": null,
+        "cleanFromStart": null,
+        "actualLeadFrames": null,
+        "consumedFrames": null,
+        "afterDrain": null,
+        "leadIn": null,
+        "boundaryDeviationFrames": null,
+        "pcm": {
+          "sha256": null,
+          "reference": null,
+          "frames": null,
+          "peak": null,
+          "clips": null,
+          "matched": null,
+          "independentChecks": null
+        },
+        "placement": {
+          "workers": null,
+          "expectedWorkers": null,
+          "eligible": null,
+          "indices": null,
+          "workerPins": null,
+          "relay": null,
+          "qualified": null
+        }
+      },
+      "process": null,
+      "values": null
+    }
+  ],
+  "orders": [
+    "ab",
+    "ba",
+    "ba",
+    "ab"
+  ],
+  "seal": "9b6843c365e85dcd56cc3f6d04694a9dfe72376f6b22485d45dc17b28fa17101",
+  "operator": "7a27e3349b7fb7171a724e43df17a49871cc0880268d11d5778cf5a354f0b247",
+  "base": {
+    "report": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1",
+    "journal": "7f258254d94f1a182895f6d7c322ba197b749e3351d47272a739f4bcf3c937c8",
+    "plan": "e042f8206abbde6d0b034c380d9fe2be5073f9923932467e63355eea81cf16eb",
+    "registration": "9f6eda6f9002b5ed7e886f0376f2f85021421263fa87c3136a7c53e054ffa5ee",
+    "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+    "before": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+    "reference": "fa3ca1efecafb8e0f45214231946558a649013c0239f7873a3a77551c1fa6c6b",
+    "layout": "d113b2675507c660a687e6afa3c98a653fc8f9f55c880520a5eae72771368325",
+    "semantic": "b027437386c23a13cf0d7bf53ed3a70908124b081eb673d686691605eb9a85f0",
+    "acid": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773",
+    "saturate": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+    "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d",
+    "firstSeal": "38ca9c3d7368804beb81c77daa7dffbc3a56182c91fb5fbb7490d057aa3844f5",
+    "firstReceipt": "983885b4b4b0cfbaa01e48f1e658c8545c8550f7505e02cf423a8bd17c0664a5"
+  },
+  "journalWithoutPids": "74197420e38c87081efe3a85921493b83bc660f228eef0747ffe7a5200873733",
+  "registration": "5941ec0c9e64748eb06dc3019a899b2d02c4b41df64283877e5938f92f67d42a",
+  "decision": "Retain the isolated guest change only with four eligible pairs, clean playback and unchanged required PCM in all four, at least three favorable whole-application CPU directions, paired median CPU savings per delivered second of at least 5%, the registered deadline margin met, regression checks and independent review. This short desktop series cannot replace W8 or prove an INC or routing advantage.",
+  "initialPlan": "37a0b7bffa5d012dd00bf3da1cdd76936496cfaa9c1d31af90dd901a9937c7c2",
+  "startUnixMs": 1798326796688,
+  "deadlineUnixMs": 1798329496688,
+  "paused": false,
+  "attempted": 8,
+  "launched": 8,
+  "before": {
+    "revision": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+    "buildHash": "3871bac0c6d63a38e4dbb168fa0862b903ac607c6c25cd096d09aec7330c901b",
+    "stage": "2269858881fc281eaeb2274e3f15f735a48e57adb8f3fc387a7cf4336974f511",
+    "desktop": {
+      "hashFormat": "tree-v1",
+      "executableHash": "28d00333679e47bb3d6cc9805d9b79d3dc2f0f8cb043b3cd6a446e09ecaecffc",
+      "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+      "runtimeSampleFormat": "sample-v1",
+      "buildHash": "3871bac0c6d63a38e4dbb168fa0862b903ac607c6c25cd096d09aec7330c901b",
+      "nativeBuildHash": "3871bac0c6d63a38e4dbb168fa0862b903ac607c6c25cd096d09aec7330c901b",
+      "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+      "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+    },
+    "helperSignature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c",
+    "runtime": {
+      "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+      "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+    },
+    "config": "7461d78176aa9af26d7885d35887decd386d14edefda8788759d8732cc5c9ca7",
+    "plainHash": "edc024dc70393cc5b3af97d7c11a0d23058a59e08fc030013cf753393e1e8983",
+    "stagedSources": "cd6f3943784d36311db5bd5e8801e4911c795efb75dd9518d3fe014235daabb4",
+    "processorPins": [
+      "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d"
+    ],
+    "workers": true,
+    "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e"
+  },
+  "after": {
+    "revision": "2f7e697d516ec7755f9422cb3e79e804c535d8aa",
+    "buildHash": "4c07664f863228ddec3d92ffec2581938817fc7a6adff2cbcc30ce6e56b5f3ed",
+    "stage": "ee5132caaff0a76d3b13ccf62e39ec94ac52ec53557fe6a08c6cd032fd87c9a4",
+    "desktop": {
+      "hashFormat": "tree-v1",
+      "executableHash": "00e9abf70a5f6196563450b33c99a91c4b809aa67952c9848007895a51f60987",
+      "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+      "runtimeSampleFormat": "sample-v1",
+      "buildHash": "4c07664f863228ddec3d92ffec2581938817fc7a6adff2cbcc30ce6e56b5f3ed",
+      "nativeBuildHash": "4c07664f863228ddec3d92ffec2581938817fc7a6adff2cbcc30ce6e56b5f3ed",
+      "desktopHostHash": "c89d596374e3d87f55631a3973a07e78b1b5eb0271e3cde4b1bc23880ba51332",
+      "helperHash": "f095c5a0f2ed193e8d5b2891c9333df31794fb0093d95e8ad1765c6f56644e1c"
+    },
+    "helperSignature": "0eb47b27cabca092e38c32b0f0f284ea1f76798f8613ba26e8ffa0a6aa3cca5c",
+    "runtime": {
+      "program": "6068f53fccf1badf53b2ba8d4d3fb1079f12fdb8ad128d6efd43a56bf3339e23",
+      "framework": "4259e8a4276d0c7a74fe7615ea5aff567d107ea63987141a451e7fa29036753c"
+    },
+    "config": "68e068e93c5686b46f308197d600bd34f7267c06d52937735aa087a1d1cb9644",
+    "plainHash": "5aab05c4ecf6e7821be4918e8fec8d87a43f355150c4eb82a47a70e5769296de",
+    "stagedSources": "cbe0c7d0acc958c172c05458a74dffe1db4820c05ba9aecfb11b2cd7039eb2fd",
+    "processorPins": [
+      "23baf871a2c2bd7a83392d331b65b1a6f883d1e35ab9fa83bf1ec5581d6b9d3e"
+    ],
+    "workers": true,
+    "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e"
+  },
+  "version": "45.7.0 / 156.0.8078.129",
+  "flags": "f3ae0adbb2ab4f4e4b1f5831fa1bee9def1a8075bee53013f00aef54302e04b8",
+  "processor": {
+    "kind": "fx-saturate",
+    "before": {
+      "pin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+      "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d"
+    },
+    "after": {
+      "pin": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9",
+      "script": "23baf871a2c2bd7a83392d331b65b1a6f883d1e35ab9fa83bf1ec5581d6b9d3e"
+    },
+    "review": "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b"
+  },
+  "regressions": [
+    "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b",
+    "d53980d00f5b5b8b894b810e73489fcd025481049132e9b578cdd39cc6b02a9e",
+    "4b880ef0b22f1245d4372f157285b2aa6ab72f3dfb1d92a0ca27ccd39005869e",
+    "4d7be2f5f07c28074ef06fd6e1a8e1015b82d3f2ba3e4c4db325ac91f5a553cd",
+    "b5a2be28e269b2d06b429f4d05c05e50fa75dad97d68b4f5609384b434cba8f5",
+    "a5567aebc7c992656d90d07b76e1e29cd682f1c9ac804ede1a0b547810200b24",
+    "d76ebacbf91689a2d17ada50e0cdfe4949579a414f93d86a4117c7a963c73a6f",
+    "f704ae762a51e91e5c6cbb0cfb20cee3be30f8ecf932061a1e8570261b089670",
+    "582b0e7bd02af8781b287499f69e8c75198d438557c5132f7f275dfa6a803383"
+  ]
+}

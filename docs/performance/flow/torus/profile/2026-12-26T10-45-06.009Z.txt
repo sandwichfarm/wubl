@@ -1,0 +1,218 @@
+NAV 2 frameStartedNavigating DB9328 http://127.0.0.1:60906/?starter undefined undefined differentDocument
+NAV 2 frameStartedLoading DB9328  undefined undefined undefined
+NAV 10 frameNavigated DB9328 http://127.0.0.1:60906/?starter 6022DA undefined undefined
+NAV 226 frameStoppedLoading DB9328  undefined undefined undefined
+NAV 470 frameAttached 307AAE  undefined undefined undefined
+NAV 470 frameRequestedNavigation 307AAE about:srcdoc undefined initialFrameNavigation undefined
+NAV 470 frameStartedNavigating 307AAE about:srcdoc undefined undefined differentDocument
+NAV 470 frameStartedLoading 307AAE  undefined undefined undefined
+CON 472 log child-init 1798281906925.7 about:blank
+NAV 472 frameAttached 745918  undefined undefined undefined
+NAV 472 frameRequestedNavigation 745918 about:srcdoc undefined initialFrameNavigation undefined
+NAV 472 frameStartedNavigating 745918 about:srcdoc undefined undefined differentDocument
+NAV 472 frameStartedLoading 745918  undefined undefined undefined
+CON 474 log child-init 1798281906927.7 about:blank
+NAV 474 frameAttached 2973EB  undefined undefined undefined
+NAV 474 frameRequestedNavigation 2973EB about:srcdoc undefined initialFrameNavigation undefined
+NAV 474 frameStartedNavigating 2973EB about:srcdoc undefined undefined differentDocument
+NAV 474 frameStartedLoading 2973EB  undefined undefined undefined
+CON 475 log child-init 1798281906929.4 about:blank
+NAV 475 frameAttached 89664A  undefined undefined undefined
+NAV 475 frameRequestedNavigation 89664A about:srcdoc undefined initialFrameNavigation undefined
+NAV 476 frameStartedNavigating 89664A about:srcdoc undefined undefined differentDocument
+NAV 476 frameStartedLoading 89664A  undefined undefined undefined
+CON 477 log child-init 1798281906931.2 about:blank
+NAV 477 frameAttached 38AD5C  undefined undefined undefined
+NAV 478 frameRequestedNavigation 38AD5C about:srcdoc undefined initialFrameNavigation undefined
+NAV 478 frameStartedNavigating 38AD5C about:srcdoc undefined undefined differentDocument
+NAV 478 frameStartedLoading 38AD5C  undefined undefined undefined
+CON 478 log child-init 1798281906932.7 about:blank
+NAV 478 frameAttached 1698A6  undefined undefined undefined
+NAV 478 frameRequestedNavigation 1698A6 about:srcdoc undefined initialFrameNavigation undefined
+NAV 478 frameStartedNavigating 1698A6 about:srcdoc undefined undefined differentDocument
+NAV 478 frameStartedLoading 1698A6  undefined undefined undefined
+CON 479 log child-init 1798281906934 about:blank
+NAV 479 frameAttached CE9B2D  undefined undefined undefined
+NAV 479 frameRequestedNavigation CE9B2D about:srcdoc undefined initialFrameNavigation undefined
+NAV 480 frameStartedNavigating CE9B2D about:srcdoc undefined undefined differentDocument
+NAV 480 frameStartedLoading CE9B2D  undefined undefined undefined
+CON 481 log child-init 1798281906935.5 about:blank
+CON 482 log child 1798281906925.7 pagehide #document false 11.900000005960464
+NAV 482 frameNavigated 307AAE about:srcdoc B2D12D undefined undefined
+CON 483 log child-init 1798281906925.9 about:srcdoc
+CON 483 log child 1798281906927.7 pagehide #document false 11.599999994039536
+NAV 483 frameNavigated 745918 about:srcdoc D28AB5 undefined undefined
+CON 485 log child-init 1798281906927.8 about:srcdoc
+CON 486 log child 1798281906929.4 pagehide #document false 12.299999982118607
+NAV 486 frameNavigated 2973EB about:srcdoc 1B3C9E undefined undefined
+CON 487 log child-init 1798281906929.5 about:srcdoc
+CON 487 log child 1798281906931.2 pagehide #document false 12.200000017881393
+NAV 488 frameNavigated 89664A about:srcdoc 972238 undefined undefined
+CON 489 log child-init 1798281906931.3 about:srcdoc
+CON 489 log child 1798281906932.7 pagehide #document false 12.400000005960464
+NAV 490 frameNavigated 38AD5C about:srcdoc 50C480 undefined undefined
+CON 490 log child-init 1798281906932.8 about:srcdoc
+CON 490 log child 1798281906934 pagehide #document false 12.5
+NAV 490 frameNavigated 1698A6 about:srcdoc 52204C undefined undefined
+CON 492 log child-init 1798281906934.1 about:srcdoc
+CON 496 log child 1798281906935.5 pagehide #document false 15.299999982118607
+NAV 496 frameNavigated CE9B2D about:srcdoc F186CB undefined undefined
+CON 496 log child-init 1798281906935.7 about:srcdoc
+CON 529 log child 1798281906925.9 DOMContentLoaded #document false 59.400000005960464
+CON 529 log child 1798281906925.9 load #document false 59.400000005960464
+CON 529 log loaded 527.5 drums undefined 67504 false
+CON 530 log child 1798281906925.9 pageshow #document false 60.5
+NAV 530 frameStoppedLoading 307AAE  undefined undefined undefined
+CON 531 log child 1798281906927.8 DOMContentLoaded #document false 58.70000001788139
+CON 531 log child 1798281906927.8 load #document false 58.70000001788139
+CON 531 log loaded 528.6999999880791 poly undefined 70202 false
+CON 531 log child 1798281906927.8 pageshow #document false 58.900000005960464
+NAV 531 frameStoppedLoading 745918  undefined undefined undefined
+CON 531 log child 1798281906929.5 DOMContentLoaded #document false 57.19999998807907
+CON 531 log child 1798281906929.5 load #document false 57.19999998807907
+CON 531 log loaded 528.8999999761581 fx-filter undefined 59585 false
+CON 531 log child 1798281906929.5 pageshow #document false 57.30000001192093
+NAV 531 frameStoppedLoading 2973EB  undefined undefined undefined
+CON 531 log child 1798281906931.3 DOMContentLoaded #document false 55.599999994039536
+CON 531 log child 1798281906931.3 load #document false 55.599999994039536
+CON 531 log loaded 529.0999999940395 poly undefined 70202 false
+CON 531 log child 1798281906931.3 pageshow #document false 55.79999998211861
+NAV 531 frameStoppedLoading 89664A  undefined undefined undefined
+CON 531 log child 1798281906932.8 DOMContentLoaded #document false 54.400000005960464
+CON 531 log child 1798281906932.8 load #document false 54.5
+CON 531 log loaded 529.3999999761581 fx-delay undefined 59457 false
+CON 532 log child 1798281906932.8 pageshow #document false 54.60000002384186
+NAV 532 frameStoppedLoading 38AD5C  undefined undefined undefined
+CON 532 log child 1798281906934.1 DOMContentLoaded #document false 53.400000005960464
+CON 532 log child 1798281906934.1 load #document false 53.400000005960464
+CON 532 log loaded 529.5999999940395 poly undefined 70202 false
+CON 532 log child 1798281906934.1 pageshow #document false 53.5
+NAV 532 frameStoppedLoading 1698A6  undefined undefined undefined
+CON 532 log child 1798281906935.7 DOMContentLoaded #document false 52.80000001192093
+CON 533 log child 1798281906935.7 load #document false 52.900000005960464
+CON 533 log loaded 530.6999999880791 fx-reverb undefined 59765 false
+CON 533 log child 1798281906935.7 pageshow #document false 53
+NAV 533 frameStoppedLoading CE9B2D  undefined undefined undefined
+NAV 657 frameAttached 765CD3  undefined undefined undefined
+NAV 661 frameRequestedNavigation 765CD3 about:srcdoc undefined initialFrameNavigation undefined
+NAV 661 frameStartedNavigating 765CD3 about:srcdoc undefined undefined differentDocument
+NAV 661 frameStartedLoading 765CD3  undefined undefined undefined
+CON 665 log child-init 1798281907113 about:blank
+CON 671 log child 1798281907113 pagehide #document false 13.699999988079071
+NAV 671 frameNavigated 765CD3 about:srcdoc C0353D undefined undefined
+CON 673 log child-init 1798281907113.9 about:srcdoc
+CON 806 log child 1798281907113.9 DOMContentLoaded #document false 147.59999999403954
+CON 806 log child 1798281907113.9 load #document false 147.7999999821186
+CON 806 log loaded 803.8999999761581 torus undefined 5683361 false
+CON 806 log child 1798281907113.9 pageshow #document false 148
+NAV 806 frameStoppedLoading 765CD3  undefined undefined undefined
+CON 841 log FAIL error Uncaught TypeError: Cannot read properties of null (reading 'op') undefined TypeError: Cannot read properties of null (reading 'op')
+    at MessagePort.postMessage (<anonymous>:11:64)
+    at ht (<anonymous>:1:10867)
+    at ug.unstable_scheduleCallback (<anonymous>:1:12294)
+    at Cd (<anonymous>:8:137247)
+    at gd (<anonymous>:8:136442)
+    
+CON 841 log port CLOSE 1798281907113.9 at MessagePort.close (<anonymous>:6:95),at r (about:srcdoc:3:26698)
+NAV 841 frameScheduledNavigation 765CD3 about:blank undefined scriptInitiated undefined
+NAV 841 frameRequestedNavigation 765CD3 about:blank undefined scriptInitiated undefined
+CON 841 log child 1798281907113.9 beforeunload #document true 183
+NAV 841 frameStartedNavigating 765CD3 about:blank undefined undefined differentDocument
+NAV 841 frameStartedLoading 765CD3  undefined undefined undefined
+ERR Cannot read properties of null (reading 'op')
+STREAM 866 torus-my4am7wys
+CON 867 log child 1798281907113.9 pagehide #document true 208.7999999821186
+NAV 868 frameNavigated 765CD3 about:blank 0B5F07 undefined undefined
+CON 870 log child-init 1798281907297 about:blank
+CON 870 log child 1798281907297 DOMContentLoaded #document false 28.900000005960464
+CON 870 log child 1798281907297 load #document false 29.099999994039536
+CON 870 log loaded 868.1999999880791 torus torus-my4am7wys 5683361 true
+CON 870 log removing torus-my4am7wys 868.3999999761581 at Element.<computed> [as remove] (<anonymous>:29:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 870 frameStoppedLoading 765CD3  undefined undefined undefined
+CON 870 log child 1798281907297 pagehide #document false 29.299999982118607
+CON 871 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 872 frameDetached 765CD3  undefined remove undefined
+NAV 1290 frameAttached A080D9  undefined undefined undefined
+NAV 1293 frameRequestedNavigation A080D9 about:srcdoc undefined initialFrameNavigation undefined
+NAV 1294 frameStartedNavigating A080D9 about:srcdoc undefined undefined differentDocument
+NAV 1294 frameStartedLoading A080D9  undefined undefined undefined
+CON 1297 log child-init 1798281907745.8 about:blank
+CON 1302 log child 1798281907745.8 pagehide #document false 12.299999982118607
+NAV 1302 frameNavigated A080D9 about:srcdoc 3A0C08 undefined undefined
+CON 1304 log child-init 1798281907746.5 about:srcdoc
+CON 1433 log child 1798281907746.5 DOMContentLoaded #document false 142.59999999403954
+CON 1433 log child 1798281907746.5 load #document false 142.69999998807907
+CON 1433 log loaded 1431.199999988079 torus undefined 5683361 false
+CON 1433 log child 1798281907746.5 pageshow #document false 143
+NAV 1434 frameStoppedLoading A080D9  undefined undefined undefined
+CON 1464 log FAIL error Uncaught TypeError: Cannot read properties of null (reading 'op') undefined TypeError: Cannot read properties of null (reading 'op')
+    at MessagePort.postMessage (<anonymous>:11:64)
+    at ht (<anonymous>:1:10867)
+    at ug.unstable_scheduleCallback (<anonymous>:1:12294)
+    at Cd (<anonymous>:8:137247)
+    at gd (<anonymous>:8:136442)
+    
+CON 1464 log port CLOSE 1798281907746.5 at MessagePort.close (<anonymous>:6:95),at r (about:srcdoc:3:26698)
+NAV 1464 frameScheduledNavigation A080D9 about:blank undefined scriptInitiated undefined
+NAV 1464 frameRequestedNavigation A080D9 about:blank undefined scriptInitiated undefined
+CON 1464 log child 1798281907746.5 beforeunload #document true 173.39999997615814
+NAV 1464 frameStartedNavigating A080D9 about:blank undefined undefined differentDocument
+NAV 1464 frameStartedLoading A080D9  undefined undefined undefined
+ERR Cannot read properties of null (reading 'op')
+CON 2580 log child 1798281907746.5 pagehide #document true 1289.7999999821186
+NAV 2584 frameNavigated A080D9 about:blank 131A50 undefined undefined
+CON 2585 log child-init 1798281907919.7 about:blank
+CON 2586 log child 1798281907919.7 DOMContentLoaded #document false 1122
+CON 2586 log child 1798281907919.7 load #document false 1122.1000000238419
+CON 2586 log loaded 2584 torus torus-my4am7wys 5683361 true
+CON 2586 log removing torus-my4am7wys 2584 at Element.<computed> [as remove] (<anonymous>:29:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 2586 frameStoppedLoading A080D9  undefined undefined undefined
+CON 2586 log child 1798281907919.7 pagehide #document false 1122.2000000178814
+CON 2586 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 2587 frameDetached A080D9  undefined remove undefined
+NAV 3003 frameAttached AD3ABB  undefined undefined undefined
+NAV 3006 frameRequestedNavigation AD3ABB about:srcdoc undefined initialFrameNavigation undefined
+NAV 3006 frameStartedNavigating AD3ABB about:srcdoc undefined undefined differentDocument
+NAV 3006 frameStartedLoading AD3ABB  undefined undefined undefined
+CON 3009 log child-init 1798281909458.8 about:blank
+CON 3014 log child 1798281909458.8 pagehide #document false 11.599999994039536
+NAV 3015 frameNavigated AD3ABB about:srcdoc 71EFC8 undefined undefined
+CON 3016 log child-init 1798281909459.4 about:srcdoc
+CON 3146 log child 1798281909459.4 DOMContentLoaded #document false 142.19999998807907
+CON 3146 log child 1798281909459.4 load #document false 142.39999997615814
+CON 3146 log loaded 3143.899999976158 torus undefined 5683361 false
+CON 3146 log child 1798281909459.4 pageshow #document false 142.5
+NAV 3146 frameStoppedLoading AD3ABB  undefined undefined undefined
+CON 3192 log FAIL error Uncaught TypeError: Cannot read properties of null (reading 'op') undefined TypeError: Cannot read properties of null (reading 'op')
+    at MessagePort.postMessage (<anonymous>:11:64)
+    at ht (<anonymous>:1:10867)
+    at ug.unstable_scheduleCallback (<anonymous>:1:12294)
+    at Cd (<anonymous>:8:137247)
+    at gd (<anonymous>:8:136442)
+    
+CON 3192 log port CLOSE 1798281909459.4 at MessagePort.close (<anonymous>:6:95),at r (about:srcdoc:3:26698)
+NAV 3192 frameScheduledNavigation AD3ABB about:blank undefined scriptInitiated undefined
+NAV 3192 frameRequestedNavigation AD3ABB about:blank undefined scriptInitiated undefined
+CON 3192 log child 1798281909459.4 beforeunload #document true 188.39999997615814
+NAV 3192 frameStartedNavigating AD3ABB about:blank undefined undefined differentDocument
+NAV 3192 frameStartedLoading AD3ABB  undefined undefined undefined
+ERR Cannot read properties of null (reading 'op')
+CON 3212 log child 1798281909459.4 pagehide #document true 208.39999997615814
+NAV 3213 frameNavigated AD3ABB about:blank B454F3 undefined undefined
+CON 3215 log child-init 1798281909647.7 about:blank
+CON 3215 log child 1798281909647.7 DOMContentLoaded #document false 23.100000023841858
+CON 3215 log child 1798281909647.7 load #document false 23.200000017881393
+CON 3215 log loaded 3213.0999999940395 torus torus-my4am7wys 5683361 true
+CON 3215 log removing torus-my4am7wys 3213.0999999940395 at Element.<computed> [as remove] (<anonymous>:29:101),at Launch.end (shared-BXzJJWOt.js:12283:15),at HTMLIFrameElement.load (shared-BXzJJWOt.js:12220:32)
+NAV 3215 frameStoppedLoading AD3ABB  undefined undefined undefined
+CON 3215 log child 1798281909647.7 pagehide #document false 23.30000001192093
+CON 3215 warning [wubl] torus on track 5 stopped: channel closed: Iframe reloaded
+NAV 3216 frameDetached AD3ABB  undefined remove undefined
+file://<journey>/tests/e2e/torus.mjs:112
+  throw Error('diagnostic terminus');
+        ^
+
+Error: diagnostic terminus
+    at file://<journey>/tests/e2e/torus.mjs:112:9
+
+Node.js v26.14.0

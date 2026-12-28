@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { waitForPlayback } from './profile.mjs';
 import { swap16 as html } from '../../e2e/fixtures/legacy-module.mjs';
 
-const kind = 'sha256:' + createHash('sha256').update(html).digest('hex');
+// The original guest faults unless it receives stereo i16b64, even behind a FLOW adapter.
+const kind = 'sha256:a0a86854d980b838e3162c6c1335b38899ef53265b48111c95c9a5677ab9c4b7';
+assert.equal('sha256:' + createHash('sha256').update(html).digest('hex'), kind);
 
 async function sampleStem(track) {
   const out = { only: new Set([track]), tap: 'post-fx' };
@@ -14,7 +16,7 @@ async function sampleStem(track) {
 
 // Both imported takes contain the same stereo recording. Match their tempos only
 // in the disposable receiver, after checking every original archive member.
-export async function legacyGuest(page, fixture) {
+export async function legacyGuest(page, fixture, ported) {
   const { track } = fixture;
   await waitForPlayback(page, fixture);
   await page.evaluate(() => window.__wubl.edit(p => ({ ...p, bpm: 120 })));
@@ -42,13 +44,17 @@ export async function legacyGuest(page, fixture) {
     }
     const digest = await crypto.subtle.digest('SHA-256', wet);
     return {
-      protocol: d.hello.protocol, offered: d.hello.encodings, encoding: s.studio.devices.get(d.instanceId).encoding,
+      authoring: d.hello.transport, protocol: d.hello.protocol,
+      offered: d.hello.encodings, encoding: s.studio.devices.get(d.instanceId).encoding,
       frames: wet.length / 2, sha256: Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join(''),
     };
   }, { kind, track, dry, wet });
   assert.equal(result.protocol, '0.1.0');
-  assert.deepEqual(result.offered, ['i16b64']);
-  assert.equal(result.encoding, 'i16b64');
+  const hostEncoding = ported ? 'f32' : 'i16b64';
+  if (ported) assert.equal(result.authoring, 'legacy');
+  assert.deepEqual(result.offered, [hostEncoding]);
+  assert.equal(result.encoding, hostEncoding);
   assert.equal(result.frames, 96_000);
-  return result;
+  const { protocol, offered, encoding, frames, sha256 } = result;
+  return { protocol, offered, encoding, frames, sha256 };
 }

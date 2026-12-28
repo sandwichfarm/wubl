@@ -1,6 +1,6 @@
-import { onServers } from './release-assets.ts';
+import { checkQueuedTarget, moduleAvailable, placePublication, templateHash } from './publication-target.ts';
+export { withServers } from './publication-target.ts';
 import type { NostrEvent, PublishResult, Review, ReviewDecision, ReviewRequest, UnsignedEvent } from '@wubl/nostr';
-import { getEventHash } from 'nostr-tools/pure';
 import { lastValueFrom, toArray, type Observable } from 'rxjs';
 import type { Asset } from './assets.ts';
 import { orderAssets } from './assets.ts';
@@ -139,14 +139,6 @@ export interface QueueState { jobs: Job[]; paused: boolean; rate?: number }
 export const finished = (s: JobStage) => s === 'published' || s === 'partial' || s === 'failed' || s === 'cancelled';
 const relayOk = (s: EntryRelayStatus) => s === 'accepted';
 const serverOk = (s: FileServerStatus) => s === 'present' || s === 'uploaded';
-const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map(t => [...t]) });
-/** An unsigned event pointed at a job's servers: a manifest or an unlisted song names them, a mix or stems moves its file URLs. */
-const placed = (t: UnsignedEvent, servers: readonly string[], unlisted: boolean) => onServers(t.kind === 35129 || unlisted ? withServers(t, servers) : t, servers);
-
-/** `template` with its `server` tags replaced by `servers` (in order, without duplicates). */
-export function withServers(template: UnsignedEvent, servers: readonly string[]): UnsignedEvent {
-  return { ...template, tags: [...template.tags.filter(t => t[0] !== 'server').map(t => [...t]), ...[...new Set(servers)].map(s => ['server', s])] };
-}
 
 /**
  * How long an upload permit lasts: long enough to send everything at 100 KB/s, so a long upload does not stop to ask
@@ -155,7 +147,7 @@ export function withServers(template: UnsignedEvent, servers: readonly string[])
 export const permitSeconds = (files: readonly { size: number }[]) =>
   Math.min(21_600, Math.max(600, Math.ceil(files.reduce((n, f) => n + f.size, 0) / 100_000)));
 
-const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest' };
+const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest', 1063: 'Wasm module' };
 
 /**
  * Publish engine. Framework-free; the UI subscribes to `QueueState`.
@@ -425,6 +417,7 @@ export class PublishQueue implements Readable<QueueState> {
   private async run(job: Job, signal: AbortSignal, prompt: boolean) {
     await this.waitWhilePaused(job, signal);
     await this.resolveTargets(job, signal);
+    for (const entry of job.entries) checkQueuedTarget(entry, job.files);
     if (!(await this.signAll(job, signal, prompt))) return;
     await this.waitWhilePaused(job, signal);
 
@@ -435,7 +428,8 @@ export class PublishQueue implements Readable<QueueState> {
 
     this.change(job, j => { j.stage = 'sending'; });
     const parts = job.entries.filter(e => e.role === 'part');
-    await Promise.all(parts.flatMap(e => this.sendEntry(job, e, signal)));
+    const ready = parts.filter(e => moduleAvailable(e, job.files));
+    await Promise.all(ready.flatMap(e => this.sendEntry(job, e, signal)));
     const blocked = job.entries.some(e => e.role === 'part' && !Object.values(e.relays).some(r => relayOk(r.status)))
       || job.files.some(f => !Object.values(f.servers).some(s => serverOk(s.status)));
     if (!blocked) for (const role of ['song', 'release'] as const) await Promise.all(job.entries.filter(e => e.role === role).flatMap(e => this.sendEntry(job, e, signal)));
@@ -443,7 +437,8 @@ export class PublishQueue implements Readable<QueueState> {
     await this.record(job);
     this.change(job, j => {
       j.stage = jobOutcome(j);
-      if (blocked) j.error = 'The song waits until every part and file reached at least one target';
+      if (ready.length !== parts.length) j.error = 'Retry the upload to the file server named in the signed module';
+      else if (blocked) j.error = 'The song waits until every part and file reached at least one target';
     });
   }
 
@@ -470,7 +465,7 @@ export class PublishQueue implements Readable<QueueState> {
         j.servers = [...targets.servers];
         // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
         // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
-        for (const e of j.entries) if (!e.signed) e.template = placed(e.template, j.servers, !!job.unlisted);
+        for (const e of j.entries) if (!e.signed) e.template = placePublication(e.template, j.servers, !!job.unlisted);
         for (const f of j.files) f.servers = Object.fromEntries([
           ...Object.entries(f.servers).filter(([s, v]) => serverOk(v.status) && !j.servers.includes(s)),
           ...j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }] as const)]);

@@ -1,0 +1,56 @@
+{
+  "round": 1,
+  "baseline": 0,
+  "target": "browser",
+  "kind": "startup",
+  "count": 64,
+  "workload": "Immediate 24 s Web editor, 64 modules, offline WAV throughput only",
+  "orders": [
+    "ba",
+    "ab",
+    "ab",
+    "ba"
+  ],
+  "startUnixMs": 1798324901540,
+  "deadlineUnixMs": 1798327601540,
+  "out": "<local>",
+  "hypothesis": "W8 wakes on a single complete row, starving offline grouping. The matched clean immediate Web editor had a 837.4 ms warm deficit to Rust NAP-FLOW. Releasing up to one 8-row span per refill should increase second complete WAV frames per product second and reduce singleton requests, without raising the 33-position limit or changing PCM, cancellation, progress or validation.",
+  "change": "On the first pressure crossing, await enough completed rows for one negotiated maximum offline span before refilling. Keep the existing event-driven row wake, 5 ms stall and cancellation polling, explicit flush and unconditional final drain.",
+  "files": [
+    "apps/studio/src/audio/studio.ts",
+    "apps/studio/test/offline-delivery.test.ts"
+  ],
+  "checks": [
+    {
+      "name": "W8 fails separate replies, candidate passes, TypeScript, stacked slop and 230 tests in 22 suites",
+      "passed": true,
+      "file": "qualification.json",
+      "sha256": "6421ef784409bdbfdcf81e5bbe49d9a8eb237202cabf3619d0b2a56c02daf15f"
+    },
+    {
+      "name": "C equal full WAV, 104960 logical blocks and maximum outstanding 33",
+      "passed": true,
+      "file": "C.json",
+      "sha256": "f00ece7a39bd9b93715c67d0fb191da57f5c38b7fd82e15813b060c2765338f4"
+    },
+    {
+      "name": "D equal full WAV, 104960 logical blocks and maximum outstanding 33",
+      "passed": true,
+      "file": "D.json",
+      "sha256": "237b8ab26925ea76c99660a91d0e5833b4855a6bfbf8bd660a3710f53349e0be"
+    },
+    {
+      "name": "I equal full WAV, 104960 logical blocks and maximum outstanding 33",
+      "passed": true,
+      "file": "I.json",
+      "sha256": "59cfba736290ee2c4c29dac604eca1cb85a3772d43c627db5b6c18c883642568"
+    },
+    {
+      "name": "candidate equal full WAV, 104960 logical blocks and maximum outstanding 33",
+      "passed": true,
+      "file": "candidate.json",
+      "sha256": "43ab1bd9b4d10c2f1f7f5205cf1acf452f74bd295b6f18f1fc6e9634cbfa3898"
+    }
+  ],
+  "decision": "Retain only with four eligible before/after WAV pairs, at least three faster directions, median paired relative second-export frame rate increase >=5%, unchanged required hashes, no new audio loss, and regression and independent review. This short editor study cannot replace any registered W8 gate."
+}

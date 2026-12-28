@@ -1,0 +1,196 @@
+{
+  "builds": [
+    {
+      "label": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "dispatch": "guarded",
+      "tree": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+      "assets": "48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09",
+      "count": 328,
+      "code": 287
+    },
+    {
+      "label": "W3",
+      "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+      "dispatch": "deferred",
+      "tree": "7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921",
+      "assets": "0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb",
+      "count": 328,
+      "code": 287
+    }
+  ],
+  "node": "v26.14.0",
+  "launch": {
+    "headless": true,
+    "args": [
+      "--mute-audio",
+      "--enable-unsafe-swiftshader"
+    ]
+  },
+  "noInit": true,
+  "fixture": "b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401",
+  "sources": {
+    "run.mjs": "98aad1726b848ece2ed13e27ae817007642cee65eee118d3cbc757dc28578dc2",
+    "owner.mjs": "936a009cffd31c34669a252a4034d4978712c0567618d648f3413411a76c26d1"
+  },
+  "cases": [
+    {
+      "label": "W4",
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "dispatch": "guarded",
+      "tree": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+      "assets": "48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09",
+      "count": 328,
+      "code": 287,
+      "errors": [],
+      "events": [
+        {
+          "event": "attach",
+          "owner": 1,
+          "url": ""
+        },
+        {
+          "event": "navigate",
+          "owner": 1,
+          "url": "about:srcdoc"
+        }
+      ],
+      "warnings": [],
+      "pass": true,
+      "step": "complete",
+      "version": "159.0.8154.6",
+      "first": {
+        "id": "torus-my4c7b4rs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "last": {
+        "id": "torus-my4c7b4rs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "opened": {
+        "id": "torus-my4c7b4rs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "document": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "frame": {
+        "blocked": true,
+        "opaque": true,
+        "flow": true,
+        "locked": true,
+        "policy": true,
+        "ready": true,
+        "width": 524.4704480131038
+      },
+      "final": {
+        "id": "torus-my4c7b4rs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "vendor": "Google Inc. (Google)",
+        "webgl": "unavailable_software"
+      },
+      "denied": 0,
+      "files": 27
+    },
+    {
+      "label": "W3",
+      "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+      "dispatch": "deferred",
+      "tree": "7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921",
+      "assets": "0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb",
+      "count": 328,
+      "code": 287,
+      "errors": [],
+      "events": [
+        {
+          "event": "attach",
+          "owner": 1,
+          "url": ""
+        },
+        {
+          "event": "navigate",
+          "owner": 1,
+          "url": "about:srcdoc"
+        }
+      ],
+      "warnings": [],
+      "pass": true,
+      "step": "complete",
+      "version": "159.0.8154.6",
+      "first": {
+        "id": "torus-my4c7fbrs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "last": {
+        "id": "torus-my4c7fbrs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "opened": {
+        "id": "torus-my4c7fbrs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "document": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "frame": {
+        "blocked": true,
+        "opaque": true,
+        "flow": true,
+        "locked": false,
+        "policy": true,
+        "ready": true,
+        "width": 524.4704480131038
+      },
+      "final": {
+        "id": "torus-my4c7fbrs",
+        "hash": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+        "status": "streaming",
+        "live": "streaming",
+        "devices": 1,
+        "attached": true,
+        "owners": 1
+      },
+      "gpu": {
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "vendor": "Google Inc. (Google)",
+        "webgl": "unavailable_software"
+      },
+      "denied": 0,
+      "files": 27
+    }
+  ]
+}

@@ -1,0 +1,234 @@
+{
+  "control-final": {
+    "arm": "C",
+    "version": "159.0.8154.6",
+    "pass": true,
+    "initialBuild": "f253cb76922bb1c44a74ffb1ae3464dfd18917083a033c0611908d1b6e1b23ef",
+    "semanticLayoutHash": "98d89fedeca5ab62c8a5b8ea5e72f36a448dd3bc67eb2043f1d631da043273f8",
+    "exportSemanticLayoutHash": "28aecf240c87968068b58b32d01391f9cde94dcff7c9587a655e1acc7a5c6641",
+    "summary": {
+      "liveRefusals": 0,
+      "liveMasterRefusals": 0,
+      "liveUpstreamStops": 0,
+      "offlineRefusals": 0,
+      "excursions": [
+        {
+          "start": 704512,
+          "masterStart": 704512,
+          "firstHotBlock": 704512,
+          "end": 705024,
+          "first": {
+            "index": 44,
+            "offset": 22,
+            "frame": 704534,
+            "channel": "L",
+            "value": 4.227916240692139,
+            "f32": "40874b17"
+          },
+          "peak": {
+            "index": 657,
+            "offset": 328,
+            "frame": 704840,
+            "channel": "R",
+            "value": 4.756643772125244,
+            "f32": "4098366d"
+          },
+          "count": 431,
+          "negative": 228,
+          "positive": 203,
+          "sidechain": null,
+          "sha": "3ec59d0a9aebd6ff7f2faf37188260e4408f7d407300edae644c1cb325932257"
+        },
+        {
+          "start": 869888,
+          "masterStart": 869888,
+          "firstHotBlock": 869888,
+          "end": 870400,
+          "first": {
+            "index": 44,
+            "offset": 22,
+            "frame": 869910,
+            "channel": "L",
+            "value": 4.227916240692139,
+            "f32": "40874b17"
+          },
+          "peak": {
+            "index": 657,
+            "offset": 328,
+            "frame": 870216,
+            "channel": "R",
+            "value": 4.756643772125244,
+            "f32": "4098366d"
+          },
+          "count": 431,
+          "negative": 228,
+          "positive": 203,
+          "sidechain": null,
+          "sha": "3ec59d0a9aebd6ff7f2faf37188260e4408f7d407300edae644c1cb325932257"
+        }
+      ]
+    },
+    "renders": [
+      {
+        "sha": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+        "bytes": 3356944,
+        "channels": 2,
+        "rate": 48000,
+        "bits": 16,
+        "peak": 4126,
+        "rms": 2330.1039919476207,
+        "samples": 1678450,
+        "clipped": 0
+      },
+      {
+        "sha": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+        "bytes": 3356944,
+        "channels": 2,
+        "rate": 48000,
+        "bits": 16,
+        "peak": 4126,
+        "rms": 2330.1039919476207,
+        "samples": 1678450,
+        "clipped": 0
+      }
+    ]
+  },
+  "frozen-final": {
+    "arm": "D",
+    "version": "159.0.8154.6",
+    "pass": false,
+    "initialBuild": "42460c9e55036a68ca54fc1994322353f9dae4f2d30093317f3bf3bdaebc5cdf",
+    "semanticLayoutHash": "98d89fedeca5ab62c8a5b8ea5e72f36a448dd3bc67eb2043f1d631da043273f8",
+    "exportSemanticLayoutHash": "28aecf240c87968068b58b32d01391f9cde94dcff7c9587a655e1acc7a5c6641",
+    "summary": {
+      "liveRefusals": 14,
+      "liveMasterRefusals": 14,
+      "liveUpstreamStops": 14,
+      "offlineRefusals": 1,
+      "excursions": [
+        {
+          "start": 766976,
+          "masterStart": 766976,
+          "firstHotBlock": 766976,
+          "end": 767488,
+          "first": {
+            "index": 44,
+            "offset": 22,
+            "frame": 766998,
+            "channel": "L",
+            "value": 4.227916240692139,
+            "f32": "40874b17"
+          },
+          "peak": {
+            "index": 657,
+            "offset": 328,
+            "frame": 767304,
+            "channel": "R",
+            "value": 4.756643772125244,
+            "f32": "4098366d"
+          },
+          "count": 431,
+          "negative": 228,
+          "positive": 203,
+          "sidechain": null,
+          "sha": "3ec59d0a9aebd6ff7f2faf37188260e4408f7d407300edae644c1cb325932257"
+        }
+      ]
+    },
+    "renders": []
+  },
+  "fixed-p1": {
+    "arm": "D",
+    "version": "159.0.8154.6",
+    "pass": true,
+    "initialBuild": "7c8df8794c80f1cd3770e2428f927a14a99aeba0b71af88b71b11d63392c528d",
+    "semanticLayoutHash": "98d89fedeca5ab62c8a5b8ea5e72f36a448dd3bc67eb2043f1d631da043273f8",
+    "exportSemanticLayoutHash": "28aecf240c87968068b58b32d01391f9cde94dcff7c9587a655e1acc7a5c6641",
+    "summary": {
+      "liveRefusals": 0,
+      "liveMasterRefusals": 0,
+      "liveUpstreamStops": 0,
+      "offlineRefusals": 0,
+      "excursions": [
+        {
+          "start": 700416,
+          "masterStart": 700416,
+          "firstHotBlock": 700416,
+          "end": 700928,
+          "first": {
+            "index": 44,
+            "offset": 22,
+            "frame": 700438,
+            "channel": "L",
+            "value": 4.227916240692139,
+            "f32": "40874b17"
+          },
+          "peak": {
+            "index": 657,
+            "offset": 328,
+            "frame": 700744,
+            "channel": "R",
+            "value": 4.756643772125244,
+            "f32": "4098366d"
+          },
+          "count": 431,
+          "negative": 228,
+          "positive": 203,
+          "sidechain": null,
+          "sha": "3ec59d0a9aebd6ff7f2faf37188260e4408f7d407300edae644c1cb325932257"
+        },
+        {
+          "start": 885760,
+          "masterStart": 885760,
+          "firstHotBlock": 885760,
+          "end": 886272,
+          "first": {
+            "index": 44,
+            "offset": 22,
+            "frame": 885782,
+            "channel": "L",
+            "value": 4.227916240692139,
+            "f32": "40874b17"
+          },
+          "peak": {
+            "index": 657,
+            "offset": 328,
+            "frame": 886088,
+            "channel": "R",
+            "value": 4.756643772125244,
+            "f32": "4098366d"
+          },
+          "count": 431,
+          "negative": 228,
+          "positive": 203,
+          "sidechain": null,
+          "sha": "3ec59d0a9aebd6ff7f2faf37188260e4408f7d407300edae644c1cb325932257"
+        }
+      ]
+    },
+    "renders": [
+      {
+        "sha": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+        "bytes": 3356944,
+        "channels": 2,
+        "rate": 48000,
+        "bits": 16,
+        "peak": 4126,
+        "rms": 2330.1039919476207,
+        "samples": 1678450,
+        "clipped": 0
+      },
+      {
+        "sha": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+        "bytes": 3356944,
+        "channels": 2,
+        "rate": 48000,
+        "bits": 16,
+        "peak": 4126,
+        "rms": 2330.1039919476207,
+        "samples": 1678450,
+        "clipped": 0
+      }
+    ]
+  }
+}

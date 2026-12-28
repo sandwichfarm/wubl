@@ -180,3 +180,49 @@ it('releases the microphone if capture initialization fails mid-arm', async () =
   await expect(backend.arm(vi.fn())).rejects.toThrow('capture unavailable');
   expect(stop).toHaveBeenCalledOnce();
 });
+
+it('stops a late microphone grant without replacing an already rearmed Web input', async () => {
+  const { backend, getUserMedia, stop, node } = microphone();
+  const first = Promise.withResolvers<{ getTracks(): { stop(): void }[] }>();
+  const abandoned = vi.fn();
+  getUserMedia.mockReturnValueOnce(first.promise);
+  const old = backend.arm(vi.fn(), 'old');
+  backend.disarm();
+  const active = vi.fn();
+  await backend.arm(active, 'current');
+  const current = node();
+  first.resolve({ getTracks: () => [{ stop: abandoned }] });
+  await old;
+  expect(abandoned).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
+  expect(node()).toBe(current);
+  const data = Float32Array.of(0.5, 0.1);
+  current.port.onmessage?.({ data: { t: 'live', data, peak: 0.5 } });
+  expect(active).toHaveBeenCalledExactlyOnceWith(data, 0.5);
+  backend.disarm();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it.each(['ready', 'failed'])('leaves the new mic connected when an old worklet is %s', async state => {
+  const { backend, addModule, stop, node } = microphone();
+  const setup = Promise.withResolvers<void>();
+  addModule.mockReturnValueOnce(setup.promise);
+  const old = backend.arm(vi.fn(), 'old');
+  await Promise.resolve();
+  expect(addModule).toHaveBeenCalledOnce();
+  backend.disarm();
+  await backend.arm(vi.fn(), 'current');
+  const current = node();
+  if (state === 'ready') {
+    setup.resolve();
+    await old;
+  } else {
+    setup.reject(Error('old capture failed'));
+    await expect(old).rejects.toThrow('old capture failed');
+  }
+  expect(stop).toHaveBeenCalledOnce();
+  expect(node()).toBe(current);
+  expect(current.port.postMessage).not.toHaveBeenCalled();
+  backend.disarm();
+  expect(stop).toHaveBeenCalledTimes(2);
+});

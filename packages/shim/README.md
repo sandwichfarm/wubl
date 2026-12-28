@@ -1,8 +1,10 @@
 # @wubl/shim
 
-A standalone NIP-5D Web host can install `window.napplet` with `installWublRuntime({ domains: ['flow'] })` before a module's script runs. The shim supports `flow`, `theme` and `resource` and drops unknown domains.
+The shim is for historical Napplet modules. The independent [FLOW host](https://flow.wubl.one/guide/host.html) injects `window.flow` for HTML and launches Wasm processors directly.
 
-The studio uses Kehto's prelude and grants only `flow`. The private local binding implements [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging. It needs no signer, relay or network access. Module authors use the injected `window.napplet.flow` API or `runDevice` from `@wubl/device`.
+A NIP-5D host for the Napplet protocol can install `window.napplet` with `installWublRuntime({ domains: ['flow'] })` before a module's script runs. The shim supports `flow`, `theme` and `resource` and drops unknown domains.
+
+For this binding, Studio uses Kehto's prelude and grants only `flow`. The private local binding implements [experimental FLOW revision 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md) and [Web payload and buffer transfer draft #166](https://github.com/napplet/naps/pull/166). The transfer proposal closed without merging. It needs no signer, relay or network access. Module authors use the injected `window.napplet.flow` API or `runDevice` from `@wubl/device`.
 
 Previously published devices can detect the inbound listener with
 `'inc' in window.napplet` or `Object.hasOwn(window.napplet, 'inc')`. The

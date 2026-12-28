@@ -22,7 +22,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-The example uses a POSIX shell. In PowerShell, set `$env:RUSTUP_TOOLCHAIN = "1.99.1"`. Use `pnpm dev` for the development server. Run `pnpm build:rust` again after editing Rust. During development, `node scripts/build-rust.mjs --only=planner` rebuilds the engine that includes the planner. Rebuild all consumers after changing shared code.
+The example uses a POSIX shell. In PowerShell, set `$env:RUSTUP_TOOLCHAIN = "1.99.1"`. The [FLOW source lock](../vendor/README.md) selects the independent host and guest SDK. Run `pnpm build:flow` after changing guest Rust or the source pin. Use `pnpm dev` for the development server. Run `pnpm build:rust` again after editing Rust. During development, `node scripts/build-rust.mjs --only=planner` rebuilds the engine that includes the planner. Rebuild all consumers after changing shared code.
 
 ## Static web build
 
@@ -56,34 +56,37 @@ The browser and native mixer preserve their previous rounding points. Each platf
 
 ### Module compatibility
 
-Modules keep the NIP-5D **Web projection**. Browser, desktop and wubl live mount each instance in an opaque sandbox. Kehto opens one `wubl.device` flow on the authenticated frame's existing private port. The studio grants only `flow`. Processing is local, works offline and has no access to the signer, relays, network or persistent storage.
+Studio, desktop and wubl live run both [standalone FLOW projections](https://flow.wubl.one/spec/). Compiling the host engine to Wasm gives the scheduler its execution environment. A compiled processor is a separate, import-free guest with its own fixed memory and execution budget. See the [guest build](../flow-guests/README.md) for Acid and Saturate.
 
-The experimental binding uses the [FLOW text at 6a8139cd](https://github.com/napplet/naps/blob/6a8139cd79629c8c0c44ac62d8e10f3d4ffd9de8/naps/NAP-FLOW.md). Binary payloads use the transfer rules in [Web proposal #166](https://github.com/napplet/naps/pull/166). Both that proposal and [FLOW #170](https://github.com/napplet/naps/pull/170) closed without merging. [Wubl #205](https://github.com/sandwichfarm/wubl/issues/205) tracks interoperability and the pinned dependencies. The [NIP-5D proposal](https://github.com/nostr-protocol/nips/pull/2303) still specifies JSON objects for the whole envelope. The sandbox and registration work with this binding, but binary conformance requires a change to the wire specification.
+| Input | Binding | Where it runs |
+| --- | --- | --- |
+| New built-in slot | Standalone FLOW with a selected artifact pin | Reviewed HTML in an opaque sandbox, or an explicitly selected Wasm guest in a supervised worker |
+| Standalone HTML source or signed Web manifest with `T=flow` | `window.flow` | One HTML document with inert controls and restricted JavaScript running under separate memory and execution limits |
+| Compiled guest or signed kind 1063 file with `flow=wasm/1` | FLOW ABI | A worker validates the guest and meters external programs before execution. A visual surface is optional. |
+| Web publication without a selector or with `T=napplet`, including a saved copy | Original Napplet callbacks | A [supervised frame](../packages/host/src/legacy-supervision.ts) installs the [inbound adapter](../packages/sdk/README.md#updating-custom-source) before parsing the document. One private native FLOW session carries the audio. |
 
-At 48,000 ticks per second each tick names one stereo frame. A flow permits up to 256 outstanding pulls. A pull carries a `render` for exactly its start and length. Only one `block` can satisfy the pull ID and interval. Other messages use signals. Typed arrays retain their precision. The binding clones by default and can transfer exclusively owned buffers. Devices can still negotiate the legacy `i16b64` block encoding.
+The uppercase selector follows the [proposed NIP-5D split](https://github.com/dskvr/nips/pull/32). Ambiguous or unsupported bindings fail before launch. The host verifies signed bytes and resolves the protocol independently of any guest hint. Only a separate, immutable application pin authorizes direct execution. A musician can [audition an upgrade](module-workbench.md) without rewriting a signed artifact or changing the rest of the project.
 
-Bundled devices use FLOW directly. For older modules, a [guest-side adapter](../packages/sdk/README.md#updating-custom-source) translates the existing API to the same binding and stamps the outgoing `hello` with `transport: "legacy"`. Direct devices report `transport: "flow"`. The [migration hint](../site/dev/agents/runtime-modules.md#helping-with-an-upgrade) is advisory. It never authorizes access or silently changes a module. The host still distinguishes bundled modules, local Workbench sources and signed publications, preserving the original HTML and hashes.
+In [`wubl.audio/1`](../site/dev/protocol/standalone.md) each tick names one stereo frame. A work request specifies a start and a length. Its single result must have the same generation, ID and interval. Signals carry controls. Acknowledged chunks carry samples. Stereo Float32 planes use binary data throughout. The host owns the graph, file and network access, signing and permissions.
 
-Old blocks have no request ID. The adapter keeps one unanswered render per start and length. It holds a conflicting repeat and later inputs in order, even after cancellation, until a valid old answer arrives. If that answer never arrives, the caller can cancel or restart the device. It retains up to 256 cancelled clocks and 256 waiting inputs with a 256 MiB budget that counts whole backing stores. Exceeding either limit closes the flow. A configuration change rejects any undelivered renders before resetting the processor.
+A saved project keeps its original protocol, projection and bytes. [Archive lookup](../packages/host/src/history-store.ts) checks pinned built-ins, including standalone documents that use the packed carrier. Older name-only selections keep their pre-FLOW versions. Kehto Rust verifies signed publications. For a historical Web publication, [the host](../packages/host/src/legacy-publication.ts) binds the decoded entry point to the verified event and original blobs. Reopening or editing a document cannot grant additional permissions.
 
-Kehto Web and Kehto Rust are host libraries. Compiling host code to Wasm leaves the module format unchanged. A future **WASM projection** can use its own execution adapter at the module boundary. That work depends on its separate specification.
-
-See the [direct comparison of both FLOW hosts](performance/rust/flow-hosts.md) for the current placement. The [earlier router trials](../tests/bench/router/README.md) measured the former INC path.
+Historical NAP-FLOW and inbound INC callbacks can answer after returning. Only the [guest adapter](../packages/device/src/legacy-binding.ts) holds the endpoint and one pending Work request. It converts any `i16b64` inside the sandbox. See the [historical dependency pins](../scripts/flow/README.md) and [Wubl #205](https://github.com/sandwichfarm/wubl/issues/205) for earlier interoperability constraints. The [#196 host comparison](performance/rust/flow-hosts.md) measured the former NAP-FLOW host. The [INC trials](../tests/bench/router/README.md) measured its predecessor.
 
 The host and studio both consult the deadline policy exposed by `@wubl/engine/lifecycle`. The host also uses `@wubl/engine/slot` for stateless insert math. Neither import exposes the project or the editor to a guest.
 
 ### Worker placement
 
-The default keeps Kehto and the render chain on the Studio thread. The other placements remain opt-in. FLOW binds each processor when Kehto authenticates the frame, so these routes need no INC endpoint lookup.
+The default places the host runtime and render chain on the Studio thread. The table shows how the optional Kehto runtime bridge and sink change placement. Only the combined worker also moves eligible FLOW sessions off the page. Restricted documents stay page-owned when their display needs synchronous acceptance by Studio. Report-bearing devices are excluded from remote chains that cannot prove that acceptance. Supervised Wasm, restricted HTML and the bounded [reviewed JavaScript processor trial](01-architecture.md#which-bytes-can-run) use separate execution decisions.
 
-| Web query | Kehto runtime | Render chain |
+| Web query | Host runtime | Render chain |
 | --- | --- | --- |
 | None | Studio | Studio |
 | `?sink=worker` | Studio | Independent worker |
 | `?kehto=worker` | Runtime worker | Studio |
 | `?kehto=worker&sink=worker` | Runtime worker | Same worker as the runtime |
 
-Desktop uses `WUBL_RUNTIME_WORKER=1` and `WUBL_SINK_WORKER=1`. The two private host links carry device and render controls. Guests see only the original authenticated port. When the browser denies construction of the combined worker, the Studio can keep the independent sink and run Kehto on the Studio thread.
+Desktop uses `WUBL_RUNTIME_WORKER=1` and `WUBL_SINK_WORKER=1`. In the [combined worker](../packages/host/src/runtime-sink-worker.ts), `wubl-device-control` carries device operations and `wubl-sink-control` carries render controls. Authored scripts receive neither port. If the combined worker cannot start, [the host](../packages/host/src/index.ts) can keep the independent sink and fall back to a page-owned session.
 
 The [browser coverage run](../scripts/coverage/web-profile.mjs) checks the reported placement, demand for sink blocks, virtual input and the complete exported WAV for every row. It also blocks worker construction and interrupts each control port transfer in turn. A failed transfer must release the partially started runtime immediately so that an independent worker or the Studio thread can bind all devices. The [startup probe](../tests/e2e/worker-start.mjs) delays Wasm while the worker is receiving its first messages.
 
@@ -100,13 +103,13 @@ Before a social operation, the desktop host asks Chromium for the proxy route fo
 | Library | Tracked change | Where it runs |
 | --- | --- | --- |
 | [Kehto Rust](https://github.com/kehto/rust/pull/4) | Opt in to Web-compatible text decoding and manifest validation. [Pinned revision](https://github.com/kehto/rust/commit/ded314923be69dfe4e81d88dde29e83c578ff725) | Native verifier and lazy browser worker |
-| [Kehto Web](https://github.com/kehto/web/pull/576) | Open and retire flows for authenticated frames, including [worker registration teardown](https://github.com/kehto/web/pull/578) and [frame ownership checks](https://github.com/kehto/web/pull/580) | Browser, desktop and wubl live |
-| [napplet Web](https://github.com/napplet/web/pull/391) | FLOW processor API, single-recipient transfers and [bounded shutdown](../packages/shim/README.md) | Kehto prelude and standalone shim |
-| [Kehto Rust FLOW](https://github.com/kehto/rust/pull/7) | Rust scheduler, native host and browser example | Separate prototype. The Studio uses the Web host for iframe processing. |
+| [Kehto Web](https://github.com/kehto/web/pull/576) | Historical flow open and retirement, including [worker registration teardown](https://github.com/kehto/web/pull/578) and [frame ownership checks](https://github.com/kehto/web/pull/580) | Current Studio uses sandbox helpers and the runtime bridge. Standalone FLOW owns all audio sessions. |
+| [napplet Web](https://github.com/napplet/web/pull/391) | Historical NAP-FLOW processor API, single-recipient transfers and [bounded shutdown](../packages/shim/README.md) | Historical Kehto prelude and the standalone shim |
+| [Kehto Rust FLOW](https://github.com/kehto/rust/pull/7) | Rust scheduler, native host and browser example | Separate prototype for the historical protocol. |
 | [Rustic Applesauce](https://github.com/hzrd149/rustic-applesauce/commit/6c7bc2e12895e329dfc52bc705b56fc6570ffd56) | [Bounded delivery](https://github.com/hzrd149/rustic-applesauce/pull/13) and [caller-supplied WebSocket streams](https://github.com/hzrd149/rustic-applesauce/pull/12) at a combined revision | Desktop and live social relay service |
 | [Kehto Rust typed channel values](https://github.com/kehto/rust/pull/5) | Host-routed structured values, including shared typed views and large samples | Comparative benchmark only |
 
-[Rebuild the guest and host pins](../scripts/flow/README.md) from clean upstream checkouts. When updating a pin, rerun its integration and parity tests. Retire local patches when the locked releases include the changes. Keep the device SDK and negotiated wire format independent from the host build.
+[Rebuild the historical guest and host pins](../scripts/flow/README.md) from clean upstream checkouts. When updating a pin, rerun its integration and parity tests. Retire local patches when the locked releases include the changes. Keep the device SDK and negotiated wire format independent from the host build.
 
 ## Verification
 
@@ -116,6 +119,7 @@ Run the following from the repository root after installing the build tools.
 pnpm build
 pnpm type-check
 pnpm test:rust
+pnpm test:flow
 pnpm test
 pnpm test:parity
 pnpm exec playwright install chromium firefox webkit
@@ -128,6 +132,8 @@ pnpm test:e2e
 `pnpm test:rust` runs the [mixer precision](../rust/mixer/tests/mix.rs) and [planner parameter](../rust/planner/tests/parameters.rs) cases on both native and wasm32. These tests exercise public Rust calls directly. The coverage report lists their profiles separately from the studio and worklet measurements.
 
 The static checks exercise both deployment roots, disconnected playback, editing, saving, reloading and WAV export. The worker check delays Wasm responses and submits two jobs immediately, then another after startup. For isolated browser journeys, `node scripts/studio-journeys.mjs --skip-network` omits the public relay lookup in acceptance. CI installs `nak` 0.17.2 for the local remote-signer exercise.
+
+The original port’s measurements are historical controls. For the integration, see [FLOW coverage](../scripts/coverage/flow.md) and the [matched application comparisons](../tests/bench/standalone/README.md).
 
 | Further checks | Instructions |
 | --- | --- |
@@ -142,7 +148,7 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
 | Upgrade, downgrade and file exchange on copies of old profiles | [Profile parity](../tests/parity/upgrade.md) |
 | Rust coverage by target | [Native and Wasm instrumentation](../scripts/coverage/rust.md) |
-| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --extended-journeys --require-full --base=origin/main`. See `test-results/coverage/extended`. |
+| Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --extended-journeys --require-full --base=origin/feat/rust-port`. See `test-results/coverage/extended`. |
 | Shorter coverage check | Use `--journeys` in place of `--extended-journeys` and omit `--require-full` to collect a partial report under `test-results/coverage/journeys`. |
 | Algorithm timings and regression cases | [Rust engine](performance/rust-kernels.md) and [community queries](performance/rust-community.md) |
 | Audio pressure and deadlines | [Matched performance sweeps](../tests/bench/sweep/README.md) |

@@ -85,16 +85,24 @@ function installAudioHandlers({ contents, url, trusted }) {
     audio.output(device);
   });
   ipcMain.handle('audio:unmute',e => { if (!trusted(e) || !audio) throw new Error('Invalid audio session'); audio.unmute(); });
+  let inputRequest = 0;
   ipcMain.handle('audio:input',async(e,arm,device = null) => {
     if (!trusted(e) || !audio || typeof arm !== 'boolean' || !deviceId(device)) throw new Error('Invalid input request');
     const session = audio;
+    const request = ++inputRequest;
+    // A disarm or a new selection revokes both outstanding permission prompts.
+    const checkCurrent = () => {
+      if (request !== inputRequest) throw new Error('Input request superseded');
+      if (session !== audio || !trusted(e)) throw new Error('Session closed');
+    };
     if (arm) {
       const choice = await dialog.showMessageBox(win,{message:'Use the microphone for recording takes and live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
+      checkCurrent();
       if (choice.response !== 1) throw new Error('Microphone access declined');
       if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone')))
         throw new Error('Microphone permission denied');
     }
-    if (session !== audio || !trusted(e)) throw new Error('Session closed');
+    checkCurrent();
     await session.input(arm,device);
   });
 }

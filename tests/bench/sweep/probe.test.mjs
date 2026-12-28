@@ -6,13 +6,16 @@ test('counts repeated replies after a stage advances and after the block complet
   const previousWindow=globalThis.window;
   const sessions=[0,1].map(slot=>({info:{instanceId:String(slot),track:0,slot,status:'streaming'}}));
   const job={stage:0};
+  const checked=new Float32Array(1024);
+  const forwarded=[];
   const st={scheduler:{next:()=>({playing:true,t0:512,notes:[[]]})},jobs:new Map([['0:512',job]]),
     audio:{native:false},ctx:{currentTime:0},xruns:0,lostBlocks:0,audibleFrame:0,
-    sendRender(){},onBlock(){job.stage++;},onAudio(){}};
+    sendRender(){},onBlock(_s,_m,pcm){forwarded.push(pcm); job.stage++;},onAudio(){}};
   globalThis.window={__wubl:{studio:st,devices:sessions.map(s=>({instanceId:s.info.instanceId})),project:{tracks:[{}]}}};
   try {
     installProbe(1); st.scheduler.next();
-    st.sendRender(sessions[0],{t0:512}); st.onBlock(sessions[0],{t0:512,frames:512});
+    st.sendRender(sessions[0],{t0:512}); st.onBlock(sessions[0],{t0:512,frames:512},checked);
+    assert.equal(forwarded[0],checked);
     st.onBlock(sessions[0],{t0:512,frames:512});
     job.stage=1; st.sendRender(sessions[1],{t0:512}); st.onBlock(sessions[1],{t0:512,frames:512});
     st.onBlock(sessions[0],{t0:512,frames:512});

@@ -9,7 +9,7 @@ export type HostWorkerMessage =
   | DeviceMessage
   | { t: 'mixer'; port: MessagePort; transfer: boolean }
   | { t: 'chain'; id: number; stages: Stage[]; block: ChainBlock }
-  | { t: 'result'; id: number; channel: string; payload: unknown }
+  | { t: 'result'; id: number; channel: string; payload: unknown; validated?: true }
   | { t: 'failure'; id: number; channel: string; error: string }
   | { t: 'retire'; channel: string }
   | { t: 'cancel'; track?: number }

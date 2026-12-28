@@ -129,12 +129,12 @@ it.each([true, false])('validates and drains workbench reports once (capability 
   expect(port.close).toHaveBeenCalledOnce();
 });
 
-async function startWorkbench() {
+async function startWorkbench(hello = instrument) {
   const { studio } = rig();
   const port = channel('workbench', hash);
   vi.spyOn(studio.host, 'mount').mockResolvedValue(port.handle);
   const listen = port.handle.onMessage;
-  port.handle.onMessage = cb => { listen(cb); port.reply(instrument); };
+  port.handle.onMessage = cb => { listen(cb); port.reply(hello); };
   port.respond(() => undefined);
   const driver = await studio.benchDriver(source);
   await driver.reset();
@@ -143,6 +143,31 @@ async function startWorkbench() {
   });
   return { driver, port, answer };
 }
+
+it.each(['f32', 'i16b64'] as const)('protects the reusable workbench stimulus with a single %s conversion or snapshot', async enc => {
+  const { driver, port, answer } = await startWorkbench({ ...instrument, role: 'effect', encodings: [enc] });
+  try {
+    const input = Float32Array.of(0.25, -0.25);
+    const copy = vi.spyOn(input, 'slice');
+    const output = driver.render(0, 1, [], input);
+    const [message, grant] = port.send.mock.lastCall!;
+    const stimulus = (message as { input: unknown }).input;
+    if (enc === 'f32') {
+      expect(grant).toBe(true);
+      expect(copy).toHaveBeenCalledOnce();
+      if (!(stimulus instanceof Float32Array)) throw Error('missing stimulus');
+      structuredClone(stimulus, { transfer: [stimulus.buffer] });
+      expect(stimulus.byteLength).toBe(0);
+    } else {
+      expect(grant).toBeUndefined();
+      expect(copy).not.toHaveBeenCalled();
+      expect(typeof stimulus).toBe('string');
+    }
+    expect([...input]).toEqual([0.25, -0.25]);
+    answer(0.25);
+    await output;
+  } finally { driver.close(); }
+});
 
 it('discards a timed-out block already on its way from the worker during reset', async () => {
   const { driver, port, answer } = await startWorkbench();

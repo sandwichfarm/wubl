@@ -1,49 +1,60 @@
 // An inline NIP-5D script has no asset URL. Match the exact bytes V8 saw
 // to the published Web payload, then independently verify its esbuild map.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'esbuild';
-import { normalizePath } from 'vite';
-import { buildModule } from '../../packages/cli/src/build.ts';
-import { sourceCoverage } from './web-map.mjs';
+import { buildModule, bundleOptions } from '../../packages/cli/src/build.ts';
+import { builtins } from '../device-registry.ts';
+import { diagnosticRegistry } from './web-policy.mjs';
+import { sourceCoverage, verifyEmbeddedMap } from './web-map.mjs';
+import { digest } from './source-identity.mjs';
 
-export const digest = code => createHash('sha256').update(code).digest('hex');
+export { digest };
+
+// Report only build-time identities. Both projections can share a device id
+// while the bound bytes (and thus the two approved digests) are different.
+export function verifyRegistries({ devices, pins, wasm, wasmPins, root }) {
+  const keys = entries => Object.keys(entries).sort();
+  assert.deepEqual(devices.map(d => d.id).sort(), [...builtins].sort(), 'Unexpected bundled devices');
+  assert.deepEqual(keys(pins), [...builtins].sort(), 'Missing or unexpected iframe pins');
+  assert.deepEqual(keys(wasm), keys(wasmPins), 'Inconsistent Wasm registries');
+  assert.deepEqual(keys(wasm), ['acid', 'fx-saturate'], 'Missing compiled guests');
+  for (const { id, protocol, projection, html, hash } of devices) {
+    assert.equal(protocol, 'flow', id);
+    assert.equal(projection, 'iframe', id);
+    assert.equal(hash, digest(html), 'Stale iframe bytes for ' + id);
+    assert.equal(pins[id], hash, 'Stale iframe pin for ' + id);
+    const release = readFileSync(join(root, 'devices', id, 'dist/device.html'));
+    assert.equal(digest(release), hash, 'Stale iframe artifact for ' + id);
+  }
+  for (const [id, guest] of Object.entries(wasm)) {
+    assert(WebAssembly.validate(guest.wasm), 'Invalid Wasm for ' + id);
+    assert.equal(guest.hash, digest(guest.wasm), 'Stale Wasm bytes for ' + id);
+    assert.equal(wasmPins[id], guest.hash, 'Stale Wasm pin for ' + id);
+    const release = readFileSync(join(root, 'flow-guests/dist', id + '.wasm'));
+    assert.equal(digest(release), guest.hash, 'Stale Wasm artifact for ' + id);
+  }
+  return { iframe: pins, wasm: wasmPins };
+}
 
 // A minifier can map a comma expression to only its first source line. A second
 // run keeps the statements separate. Supply the registry in memory, leaving
 // every generated release file and the original guest measurement untouched.
 export async function unminifiedGuests(root, released) {
   const devices = [];
-  for (const { id, hash } of released) {
+  for (const { id, hash, protocol, projection } of released) {
     const device = await buildModule(join(root, 'devices', id), { id, minify: false });
     assert.notEqual(device.hash, hash, 'Unexpected identical release and diagnostic bytes for ' + id);
-    devices.push(device);
+    devices.push({ ...device, protocol, projection });
   }
-  const registry = normalizePath(join(root, 'apps/studio/src/generated/devices.ts'));
-  const plugin = {
-    name: 'unminified-guests', enforce: 'pre',
-    load(id) {
-      if (normalizePath(id) === registry) return 'export const BUNDLED_DEVICES = ' + JSON.stringify(devices) + ';';
-    },
-  };
-  return { devices, plugin };
+  return diagnosticRegistry(root, devices);
 }
 
 async function scriptMap(root, device, minify) {
   const dir = join(root, 'devices', device.id);
-  const plugin = join(dir, 'build.mjs');
-  const { outputFiles } = await build({
-    // esbuild prints source filenames relative to its working directory
-    // in the unminified IIFE. Use the same paths and cwd as buildModule.
-    entryPoints: [join(dir, 'src/main.ts')], outdir: join(dir, 'dist'), write: false,
-    bundle: true, format: 'iife', minify, target: 'es2022', legalComments: 'none',
-    sourcemap: 'external', loader: { '.woff': 'dataurl', '.woff2': 'dataurl' },
-    plugins: existsSync(plugin) ? [(await import(pathToFileURL(plugin))).default] : [],
-  });
+  const { outputFiles } = await build({ ...await bundleOptions(dir, minify), sourcemap: 'external' });
   const script = outputFiles.find(file => file.path.endsWith('.js'));
   const sourceMap = JSON.parse(outputFiles.find(file => file.path.endsWith('.js.map')).text);
   const embedded = device.html.match(/<script>([\s\S]*)<\/script>/)?.[1];
@@ -54,6 +65,7 @@ async function scriptMap(root, device, minify) {
 }
 
 async function mergeGuest(map, { root, sources, id }, { path, code, sourceMap, profile }) {
+  verifyEmbeddedMap({ root, sources }, { path, sourceMap });
   const data = await sourceCoverage(path, profile ? [profile] : [], sourceMap, code);
   const mapped = Object.entries(data).filter(([file]) => sources.has(file));
   const deviceRoot = join(root, 'devices', id, 'src') + sep;

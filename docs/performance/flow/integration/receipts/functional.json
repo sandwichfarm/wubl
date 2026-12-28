@@ -1,0 +1,4837 @@
+{
+  "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+  "checks": {
+    "quarantine": {
+      "at": "2026-12-28T15:12:37Z",
+      "end": "2026-12-28T15:12:52Z",
+      "log": "06a25cb89de780f28c5c7dfaa87edd71b349aee03536c17c1b9f44801f69eb99"
+    },
+    "unicode-browser": {
+      "at": "2026-12-28T15:12:56Z",
+      "end": "2026-12-28T15:13:00Z",
+      "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "supervision": {
+      "at": "2026-12-28T15:13:00Z",
+      "end": "2026-12-28T15:13:07Z",
+      "log": "0ab37ddb2d969c7df6bfb9cfcf64b31d84418ee4da544bc83f254d5bfcdbfb08"
+    },
+    "editor-lifecycle": {
+      "at": "2026-12-28T15:13:07Z",
+      "end": "2026-12-28T15:13:11Z",
+      "log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "catalog": {
+      "at": "2026-12-28T15:13:11Z",
+      "end": "2026-12-28T15:13:27Z",
+      "log": "e42e53f46ff69f64a4b6b7ff75659b469ed39f2e42930eecf42c33bd1e77d1e3"
+    },
+    "packed": {
+      "at": "2026-12-28T15:13:27Z",
+      "end": "2026-12-28T15:13:44Z",
+      "log": "6a91061a248144b7b054831d3ca4f1addde6f62699d043fb4191e27fe6861e0f"
+    },
+    "torus-lifetime": {
+      "at": "2026-12-28T15:13:44Z",
+      "end": "2026-12-28T15:13:50Z",
+      "log": "5c24f20e4eed0c4dd85e544c37133e5c642139440916e6b3bca759a88e581842"
+    },
+    "racks": {
+      "at": "2026-12-28T15:13:50Z",
+      "end": "2026-12-28T15:14:16Z",
+      "log": "4f4ff3ceb14a1fe6cc0eb46e8ec660279ff87574dd91b1685606ed54614bc70e"
+    },
+    "summary": {
+      "at": "2026-12-28T15:14:16Z",
+      "end": "2026-12-28T15:14:16Z",
+      "log": "40e22607da6680d8dd420d692ec9cb2fdee0ee86dfe3c154b6afa80cfcaf5631"
+    },
+    "replay": {
+      "at": "2026-12-28T15:14:16Z",
+      "end": "2026-12-28T15:14:16Z",
+      "log": "40e22607da6680d8dd420d692ec9cb2fdee0ee86dfe3c154b6afa80cfcaf5631"
+    },
+    "distribution": {
+      "at": "2026-12-28T15:12:52Z",
+      "end": "2026-12-28T15:12:56Z",
+      "log": "71b381ac26836e46359b674ccce055eed6f00ce68496e414a9291b78b72b6f5c"
+    },
+    "supplementalLateSamples": {
+      "at": "2026-12-28T15:12:52Z",
+      "end": "2026-12-28T15:12:52Z",
+      "log": "2b8861357c72db17693ea86ca415936c889e0475a17e689808b5a074b8b85295",
+      "testSha256": "195e1c422db3ef8cb8aeac059f86d4f7c64ac25feca0a56860fe1e2ae04d35e7"
+    }
+  },
+  "quarantine": {
+    "time": "2026-12-28T13:46:48.479471+00:00",
+    "head": "c8721a9317e8cf33f734d8691b051e964f1b047d",
+    "tree": "5341a97882bbbbb2b3f7d9439f7d426227ee7b4a",
+    "testPath": "tests/e2e/agent.mjs",
+    "parent": "b6a1fc64823a21bfc2bde79bfd9ca637eebf5190",
+    "parentTestSha256": "7c24a1fdf79855d4d18e8874bb3484bebb47f1d4b52fc939193abb87afb5f7db",
+    "testSha256": "536b7d9bd264018d0b5e705ec1c18eda871bdbbad1c7654cb873089ab08dd1c1",
+    "description": "Only the assertion for the refusal reason changed. Source before the changed check and after it is byte identical. The archived run is a recorded failure. The isolated rerun used the revised test before the commit and is development evidence.",
+    "archivedFailedSuite": {
+      "sha256": "aebf0a1dff6dbcd07209e3561086fa375399af4695c10cc4d1902e285ebbb768",
+      "pass": 78,
+      "fail": 1,
+      "quarantinePeak": 0.109,
+      "trackPeak": 0.078,
+      "closure": "FAIL  broken module refused in quarantine, reason sent back  (closed: Invalid wubl audio sample value)"
+    },
+    "targetedDevelopmentRerun": {
+      "sha256": "b940fbec5e5945b6e3569f64e583cd67a782d9bf258b4dbc6680645cc8406092",
+      "pass": 79,
+      "fail": 0,
+      "quarantinePeak": 0.109,
+      "trackPeak": 0.08,
+      "closure": "PASS  quarantine reports the FLOW refusal for nonfinite output  (closed: Invalid wubl audio sample value)"
+    },
+    "numberedCommitRerun": {
+      "sha256": "06a25cb89de780f28c5c7dfaa87edd71b349aee03536c17c1b9f44801f69eb99",
+      "passed": 79,
+      "closure": "quarantine reports the FLOW refusal for nonfinite output  (closed: Invalid wubl audio sample value)",
+      "head": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c"
+    }
+  },
+  "editor": {
+    "scope": "Muted editor lifecycle, Starter. No benchmark or elapsed timing. Same DOM access checks as tests/e2e/performance.mjs.",
+    "build": "frozen",
+    "regressionFunctionSha256": "bce8bbabcbb42287175d50364eaa3b219a035840d7d85027136bbc6c5174420e",
+    "chromium": {
+      "errors": [],
+      "checks": [
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained MIX editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained ARRANGE editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        }
+      ],
+      "version": "159.0.8154.6",
+      "muted": true,
+      "strips": 8,
+      "inactive": true,
+      "ok": true
+    },
+    "firefox": {
+      "errors": [],
+      "checks": [
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained MIX editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained ARRANGE editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        }
+      ],
+      "version": "159.0",
+      "muted": true,
+      "strips": 8,
+      "inactive": true,
+      "ok": true
+    },
+    "webkit": {
+      "errors": [],
+      "checks": [
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained MIX editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "switch to ARRANGE captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        },
+        {
+          "name": "the retained ARRANGE editor restores both scroll axes after a pending scroll",
+          "ok": true,
+          "detail": "{\"left\":53,\"top\":39,\"visible\":true}"
+        },
+        {
+          "name": "switch to MIX captures scroll before replacing the sidebar",
+          "ok": true,
+          "detail": "{\"captured\":true,\"replaced\":true}"
+        }
+      ],
+      "version": "27.2",
+      "muted": true,
+      "strips": 8,
+      "inactive": true,
+      "ok": true
+    }
+  },
+  "unicode": {
+    "started": "2026-12-28T15:12:56.819Z",
+    "frozen": true,
+    "before": {
+      "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "clean": true,
+      "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+      "pin": "09d139f5f88992b489c5cd81d57917817d850266",
+      "engineSha256": "9d66c5942bc4484185f384d7a3be308d1c15769f4f1c1263f6aad7ae8025a748",
+      "bootstrapSha256": "1403375ad67e30d4b18c46d0c150cd4feec9dff2e3cb4e9d238d84111c2679e7"
+    },
+    "scripts": {
+      "check.mjs": "f2c5935ddec2861aa55708eb93e54dd5db8e3488194d00f622980da9ff0ea700",
+      "guest.ts": "8f79c3562e13f80434c5b9909e06b3344017f9ab22d220bd6281c9e4327c6640",
+      "host.mjs": "43449a1226ae5242f3275033508ff0f79249e89c5a19de8c93ddd981e3e2e66d"
+    },
+    "cases": [
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "native": true,
+        "carrier": "native",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      },
+      {
+        "engine": "chromium",
+        "version": "159.0.8154.6",
+        "native": false,
+        "carrier": "packed",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "native": true,
+        "carrier": "native",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      },
+      {
+        "engine": "firefox",
+        "version": "159.0",
+        "native": false,
+        "carrier": "packed",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "native": true,
+        "carrier": "native",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      },
+      {
+        "engine": "webkit",
+        "version": "27.2",
+        "native": false,
+        "carrier": "packed",
+        "units": 131072,
+        "utf16leSha256": "017a2a9d7edd12afbc5a157ca4a83a23bf3ed0755e0bb61756f65741968ea3ef",
+        "oversizeRejected": true,
+        "restored": true,
+        "frames": 512,
+        "channels": 2,
+        "value": 0.125,
+        "uploadsReleased": true,
+        "passed": true
+      }
+    ],
+    "guestSha256": "f1a61b0675629e9190d1a9be9786dae49efa20dcbae8ae26ed4ea95ded449d9c",
+    "hostSha256": "ea74e4284988dd3093869ae53ec9b8fa13824aabc828deab8715b5b91c045b0f",
+    "after": {
+      "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+      "clean": true,
+      "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+      "pin": "09d139f5f88992b489c5cd81d57917817d850266",
+      "engineSha256": "9d66c5942bc4484185f384d7a3be308d1c15769f4f1c1263f6aad7ae8025a748",
+      "bootstrapSha256": "1403375ad67e30d4b18c46d0c150cd4feec9dff2e3cb4e9d238d84111c2679e7"
+    },
+    "passed": true,
+    "ended": "2026-12-28T15:13:00.686Z"
+  },
+  "supervision": {
+    "harness": {
+      "date": "2026-12-28T15:13:00.998Z",
+      "prelude": "8178be7f79769d0a20357abe0245f9153ed9958c71fa8f69e91bb11085e19a75",
+      "probe": "eaed1ec0962cba6020a86d008fef054149bb78bc4ec1568ef00bf7a7cc75ff89",
+      "count": 51
+    },
+    "records": [
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "handwritten",
+        "hash": "5c209e06cdbba476e1761d0ed5125ab5840ef95aa8a2dd6f375b2bdbab2ea02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "legacy",
+          "finite": true,
+          "peak": 0.11999999731779099
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "acid",
+        "hash": "2f3423a2cd098e2946717da5546950908b3e8aede22e69b5fe8003d7b20efe1c",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.4669831693172455
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "bow",
+        "hash": "83fd893229e6d396b2582b24ac65101db4439f0b6e508641e5830c6b05b09153",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.06883140653371811
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "brass",
+        "hash": "06a8585db2d5a9a3d47aa79d83d79760792c700b6b2640ec5fd6c37db3b2d02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.008289375342428684
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "breath",
+        "hash": "305e8c02dceada844060d5146c14e6335d68744bdc3e224db5a74851e1a7049d",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.02608022466301918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "drums",
+        "hash": "1c033a4afbec3431efa2c31c10fc5d4854edf8bb939d7afc866fcbe3e9051947",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "dust",
+        "hash": "6aa6e9436bddf9b53a87fb98568bdea5e9b8260b9ebb16824ffd1a111b209aa8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.0003319880925118923
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-comp",
+        "hash": "81f053d92dee8413e24c4531d204c1bf46677201b9ad3f98000173927e59d7c9",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12498383969068527
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-convolve",
+        "hash": "f4c3c6ba6dbf22d3cdfa16baf7fb804b7f4d37ad4f7063dadcfa96d1f6c9ef5a",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08749999850988388
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-delay",
+        "hash": "3b9baf093ee4825f98478144bbb860ee25a76f020415512a3d183b2ae9695daa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-eq",
+        "hash": "2f6b45c71bbeeadfbc9d4fe29166c6b8cfcabe15240ebaf6f19a5ddafa41bc8f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-filter",
+        "hash": "2607c96727beb1e6a467a2d4a1bab4882e074916e55dcbdb0f8157db59b500ce",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18024934828281403
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-imager",
+        "hash": "e221cc15bb29d0c68553c78ef5099e874122827301998111e88d9a8009728324",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-limit",
+        "hash": "39d50db239fe665c807a1152a5e29a33e14cb69f23b0caa707fec2a56c2e1fc5",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-reverb",
+        "hash": "fadb2961d6784a9cfeeedc1fcc5523d99173aa9c040ff26aba8db4aa2246f758",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-saturate",
+        "hash": "44290c268289fa2311da0e569a2b7447135ef43cfc5122c4473d2914dcc46c84",
+        "forward": true,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17232227325439453
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-squash",
+        "hash": "2e09a5342b96c163196f924463cc01b3a5b0ae6fc4dc3e58f948c903c7fac513",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5557535886764526
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-tape",
+        "hash": "bcd0dd2a5ab991867a6dbb3b1dff4b80b904a733b614293f6f6600c558a992fa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.175953209400177
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "fx-transient",
+        "hash": "fbda02865d0f8d5476d9e68b23a8c70389e99e5205eeb112affec5e1a50f4522",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "gut",
+        "hash": "bb9dca54969056ea642f9ac49ad8358500cc11d1dcc28628525a847bd79e9768",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.8575731515884399
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "keys",
+        "hash": "7c6478820e58ab0892c9ee5c01c77715636f1f8b871ff5a7110b42c7f6b6a6b4",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.40748193860054016
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-amp",
+        "hash": "90f8366e9302b708adab654afd55e78a0bbeffd1eb941b041e912b0df04efbf0",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.23769885301589966
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-cluster",
+        "hash": "9dc01f315c10e7fcfe4bb123bafce1975866fb6cc11252a3f46fd79901046b65",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13530905544757843
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-cwo",
+        "hash": "12f968caa354041bcd1d4af5bc76e3ff1ed5c1b8db42a3468ac8f89a531d0640",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-dbox",
+        "hash": "fe3bc42dac5a7b4aa492e986b0d5fe7d1513627d9319a30110de6de4d007d2cb",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-delay",
+        "hash": "e0008fd48ce0eb58d8b6344856ef32619aa85898a17787c9d4d30bd4f3e60d83",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-digital",
+        "hash": "c651a16686286e8a92950ab1029fc70cd0c27852f820aac91f9fded8a9c25bb8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.1630811244249344
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-dimension",
+        "hash": "51058b742422cfceaea4c617963d6eb46b8d39d051d8d5d79f2fe63695ec1531",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13443920016288757
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-dna",
+        "hash": "68471cca91f13c21ef0160f674a604e15d0d214f0367f6dff5332e2034cf01d1",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.19155678153038025
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-drwave",
+        "hash": "c78c37b53d5f690adb0be662f967a925a1ed80c82cafc29592cc7f19f84ca2a3",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.14657120406627655
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-dsynth",
+        "hash": "44789a747db817601b8d51c012dcc55a405bf8065abbac8ba2c1ce5eb30de997",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12007411569356918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-fazer",
+        "hash": "b443700d375d56344993a2dace1f4bff380c4fc9ebc64e37a14b18d7ef39ef9f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.15480093657970428
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-fm",
+        "hash": "f708c87464fdbde1b98ef9a3dd33cf84e289621ee66aa05388019a433f616796",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13862083852291107
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-grid",
+        "hash": "ad10f7a51e6d63536dff5dca9c1424ccd328640ae702d5f876978d6eaaf29c7f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.11989695578813553
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-mother",
+        "hash": "f3ef0940b94c936d8450b97be8039d07360c4bf90ed8e881a4479b19215ededf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08080808073282242
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-nitro",
+        "hash": "80a2a5e52ec8133df4de48406cebd7bc4962eed2e4358706f82f3ec16cccf6b8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13241291046142578
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-phase",
+        "hash": "03ca1207de9ef995730b60b114abf9b700235a63f7c399e9321fbcf48967fcbd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18415088951587677
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-phone",
+        "hash": "3aa797ba8512925815d6d3f7e8901f5a914415610f3b93c489a853c95036560f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08352489024400711
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-pulse",
+        "hash": "78783e073f545d44f1bb86483bf1103e44ec4ddaff9803bd17c57dec8e195bcf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17054839432239532
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-punch",
+        "hash": "edc111a61cedbaf20eaed78fe4e4b1e8ecc137da043b44181182f4e532c2a45e",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2851116955280304
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-spring",
+        "hash": "3bf93bd3b29f103758b8de0d27dc8776dd1aa2fd462ca730e10a7d3126561f3b",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-string",
+        "hash": "48e493e3e15cdcab011b44f6395e3c3a05649896878f5b90237903263c75ee16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.24246841669082642
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-terminal",
+        "hash": "f2dddec4b734d564ae422723dde57f87a1921429610a97fdb89513d3dff3b159",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-vocoder",
+        "hash": "ca44e34aca4d92482c96a565cd2972cf9d00631908f27d8371936292865b0a33",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.024710210040211678
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "op1-voltage",
+        "hash": "8c7256e316a814ac754ccbf7b4d638899654f81b4d28f7fdd9904cdd2a878ba8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12020783871412277
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "piano",
+        "hash": "2538ad92a0baafe6f76f9fe2bae7b9ae7169f0583f021607bc746d88a1dd1afd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2222895473241806
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "poly",
+        "hash": "cd68fff4d4ae0fdaa28984a3519ff098c72f52b74771ef9d891a7250e8acafc8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2021503448486328
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "prism",
+        "hash": "45d0385385a92ab65f3471fcf68b90cb64dbbce78e69e7b89ec14465f86d7189",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.43842196464538574
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "sampler",
+        "hash": "13fb56ff8a4c1ba7e43bf6d8013a15c515b30026f0284607117ae714cb888760",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5045067667961121
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "skin",
+        "hash": "7bef10de82039fe6d18fb549ba06b0e8e426e1b5f5616fea5e1a953ff289f209",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.7803484201431274
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "id": "torus",
+        "hash": "00f9a8d22c074bae5cdecd5f4988458730a1c7eead9588c0b52a462ee9cdad16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.013623743318021297
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "handwritten",
+        "hash": "5c209e06cdbba476e1761d0ed5125ab5840ef95aa8a2dd6f375b2bdbab2ea02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "legacy",
+          "finite": true,
+          "peak": 0.11999999731779099
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "acid",
+        "hash": "2f3423a2cd098e2946717da5546950908b3e8aede22e69b5fe8003d7b20efe1c",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.4669831693172455
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "bow",
+        "hash": "83fd893229e6d396b2582b24ac65101db4439f0b6e508641e5830c6b05b09153",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.06883140653371811
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "brass",
+        "hash": "06a8585db2d5a9a3d47aa79d83d79760792c700b6b2640ec5fd6c37db3b2d02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.008289375342428684
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "breath",
+        "hash": "305e8c02dceada844060d5146c14e6335d68744bdc3e224db5a74851e1a7049d",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.02608022466301918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "drums",
+        "hash": "1c033a4afbec3431efa2c31c10fc5d4854edf8bb939d7afc866fcbe3e9051947",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "dust",
+        "hash": "6aa6e9436bddf9b53a87fb98568bdea5e9b8260b9ebb16824ffd1a111b209aa8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.0003319880925118923
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-comp",
+        "hash": "81f053d92dee8413e24c4531d204c1bf46677201b9ad3f98000173927e59d7c9",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12498383969068527
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-convolve",
+        "hash": "f4c3c6ba6dbf22d3cdfa16baf7fb804b7f4d37ad4f7063dadcfa96d1f6c9ef5a",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08749999850988388
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-delay",
+        "hash": "3b9baf093ee4825f98478144bbb860ee25a76f020415512a3d183b2ae9695daa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-eq",
+        "hash": "2f6b45c71bbeeadfbc9d4fe29166c6b8cfcabe15240ebaf6f19a5ddafa41bc8f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-filter",
+        "hash": "2607c96727beb1e6a467a2d4a1bab4882e074916e55dcbdb0f8157db59b500ce",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18024934828281403
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-imager",
+        "hash": "e221cc15bb29d0c68553c78ef5099e874122827301998111e88d9a8009728324",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-limit",
+        "hash": "39d50db239fe665c807a1152a5e29a33e14cb69f23b0caa707fec2a56c2e1fc5",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-reverb",
+        "hash": "fadb2961d6784a9cfeeedc1fcc5523d99173aa9c040ff26aba8db4aa2246f758",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-saturate",
+        "hash": "44290c268289fa2311da0e569a2b7447135ef43cfc5122c4473d2914dcc46c84",
+        "forward": true,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17232227325439453
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-squash",
+        "hash": "2e09a5342b96c163196f924463cc01b3a5b0ae6fc4dc3e58f948c903c7fac513",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5557535886764526
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-tape",
+        "hash": "bcd0dd2a5ab991867a6dbb3b1dff4b80b904a733b614293f6f6600c558a992fa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.175953209400177
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "fx-transient",
+        "hash": "fbda02865d0f8d5476d9e68b23a8c70389e99e5205eeb112affec5e1a50f4522",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "gut",
+        "hash": "bb9dca54969056ea642f9ac49ad8358500cc11d1dcc28628525a847bd79e9768",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.8575731515884399
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "keys",
+        "hash": "7c6478820e58ab0892c9ee5c01c77715636f1f8b871ff5a7110b42c7f6b6a6b4",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.40748193860054016
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-amp",
+        "hash": "90f8366e9302b708adab654afd55e78a0bbeffd1eb941b041e912b0df04efbf0",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.23769885301589966
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-cluster",
+        "hash": "9dc01f315c10e7fcfe4bb123bafce1975866fb6cc11252a3f46fd79901046b65",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13530905544757843
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-cwo",
+        "hash": "12f968caa354041bcd1d4af5bc76e3ff1ed5c1b8db42a3468ac8f89a531d0640",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-dbox",
+        "hash": "fe3bc42dac5a7b4aa492e986b0d5fe7d1513627d9319a30110de6de4d007d2cb",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-delay",
+        "hash": "e0008fd48ce0eb58d8b6344856ef32619aa85898a17787c9d4d30bd4f3e60d83",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-digital",
+        "hash": "c651a16686286e8a92950ab1029fc70cd0c27852f820aac91f9fded8a9c25bb8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.1630811244249344
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-dimension",
+        "hash": "51058b742422cfceaea4c617963d6eb46b8d39d051d8d5d79f2fe63695ec1531",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13443920016288757
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-dna",
+        "hash": "68471cca91f13c21ef0160f674a604e15d0d214f0367f6dff5332e2034cf01d1",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.19155678153038025
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-drwave",
+        "hash": "c78c37b53d5f690adb0be662f967a925a1ed80c82cafc29592cc7f19f84ca2a3",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.14657120406627655
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-dsynth",
+        "hash": "44789a747db817601b8d51c012dcc55a405bf8065abbac8ba2c1ce5eb30de997",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12007411569356918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-fazer",
+        "hash": "b443700d375d56344993a2dace1f4bff380c4fc9ebc64e37a14b18d7ef39ef9f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.15480093657970428
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-fm",
+        "hash": "f708c87464fdbde1b98ef9a3dd33cf84e289621ee66aa05388019a433f616796",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13862083852291107
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-grid",
+        "hash": "ad10f7a51e6d63536dff5dca9c1424ccd328640ae702d5f876978d6eaaf29c7f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.11989695578813553
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-mother",
+        "hash": "f3ef0940b94c936d8450b97be8039d07360c4bf90ed8e881a4479b19215ededf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08080808073282242
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-nitro",
+        "hash": "80a2a5e52ec8133df4de48406cebd7bc4962eed2e4358706f82f3ec16cccf6b8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13241291046142578
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-phase",
+        "hash": "03ca1207de9ef995730b60b114abf9b700235a63f7c399e9321fbcf48967fcbd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18415088951587677
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-phone",
+        "hash": "3aa797ba8512925815d6d3f7e8901f5a914415610f3b93c489a853c95036560f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08352489024400711
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-pulse",
+        "hash": "78783e073f545d44f1bb86483bf1103e44ec4ddaff9803bd17c57dec8e195bcf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17054839432239532
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-punch",
+        "hash": "edc111a61cedbaf20eaed78fe4e4b1e8ecc137da043b44181182f4e532c2a45e",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2851116955280304
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-spring",
+        "hash": "3bf93bd3b29f103758b8de0d27dc8776dd1aa2fd462ca730e10a7d3126561f3b",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-string",
+        "hash": "48e493e3e15cdcab011b44f6395e3c3a05649896878f5b90237903263c75ee16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.24246841669082642
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-terminal",
+        "hash": "f2dddec4b734d564ae422723dde57f87a1921429610a97fdb89513d3dff3b159",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-vocoder",
+        "hash": "ca44e34aca4d92482c96a565cd2972cf9d00631908f27d8371936292865b0a33",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.024710210040211678
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "op1-voltage",
+        "hash": "8c7256e316a814ac754ccbf7b4d638899654f81b4d28f7fdd9904cdd2a878ba8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12020783871412277
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "piano",
+        "hash": "2538ad92a0baafe6f76f9fe2bae7b9ae7169f0583f021607bc746d88a1dd1afd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2222895473241806
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "poly",
+        "hash": "cd68fff4d4ae0fdaa28984a3519ff098c72f52b74771ef9d891a7250e8acafc8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2021503448486328
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "prism",
+        "hash": "45d0385385a92ab65f3471fcf68b90cb64dbbce78e69e7b89ec14465f86d7189",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.43842196464538574
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "sampler",
+        "hash": "13fb56ff8a4c1ba7e43bf6d8013a15c515b30026f0284607117ae714cb888760",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5045067667961121
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "skin",
+        "hash": "7bef10de82039fe6d18fb549ba06b0e8e426e1b5f5616fea5e1a953ff289f209",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.7803484201431274
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "firefox",
+        "version": "159.0",
+        "id": "torus",
+        "hash": "00f9a8d22c074bae5cdecd5f4988458730a1c7eead9588c0b52a462ee9cdad16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.013623743318021297
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "handwritten",
+        "hash": "5c209e06cdbba476e1761d0ed5125ab5840ef95aa8a2dd6f375b2bdbab2ea02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "legacy",
+          "finite": true,
+          "peak": 0.11999999731779099
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "acid",
+        "hash": "2f3423a2cd098e2946717da5546950908b3e8aede22e69b5fe8003d7b20efe1c",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.4669831693172455
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "bow",
+        "hash": "83fd893229e6d396b2582b24ac65101db4439f0b6e508641e5830c6b05b09153",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.06883140653371811
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "brass",
+        "hash": "06a8585db2d5a9a3d47aa79d83d79760792c700b6b2640ec5fd6c37db3b2d02f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.008289375342428684
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "breath",
+        "hash": "305e8c02dceada844060d5146c14e6335d68744bdc3e224db5a74851e1a7049d",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.02608022466301918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "drums",
+        "hash": "1c033a4afbec3431efa2c31c10fc5d4854edf8bb939d7afc866fcbe3e9051947",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "dust",
+        "hash": "6aa6e9436bddf9b53a87fb98568bdea5e9b8260b9ebb16824ffd1a111b209aa8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.0003319880925118923
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-comp",
+        "hash": "81f053d92dee8413e24c4531d204c1bf46677201b9ad3f98000173927e59d7c9",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12498383969068527
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-convolve",
+        "hash": "f4c3c6ba6dbf22d3cdfa16baf7fb804b7f4d37ad4f7063dadcfa96d1f6c9ef5a",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08749999850988388
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-delay",
+        "hash": "3b9baf093ee4825f98478144bbb860ee25a76f020415512a3d183b2ae9695daa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-eq",
+        "hash": "2f6b45c71bbeeadfbc9d4fe29166c6b8cfcabe15240ebaf6f19a5ddafa41bc8f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-filter",
+        "hash": "2607c96727beb1e6a467a2d4a1bab4882e074916e55dcbdb0f8157db59b500ce",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18024934828281403
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-imager",
+        "hash": "e221cc15bb29d0c68553c78ef5099e874122827301998111e88d9a8009728324",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-limit",
+        "hash": "39d50db239fe665c807a1152a5e29a33e14cb69f23b0caa707fec2a56c2e1fc5",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-reverb",
+        "hash": "fadb2961d6784a9cfeeedc1fcc5523d99173aa9c040ff26aba8db4aa2246f758",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.09375
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-saturate",
+        "hash": "44290c268289fa2311da0e569a2b7447135ef43cfc5122c4473d2914dcc46c84",
+        "forward": true,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17232227325439453
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-squash",
+        "hash": "2e09a5342b96c163196f924463cc01b3a5b0ae6fc4dc3e58f948c903c7fac513",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5557535886764526
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-tape",
+        "hash": "bcd0dd2a5ab991867a6dbb3b1dff4b80b904a733b614293f6f6600c558a992fa",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.175953209400177
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "fx-transient",
+        "hash": "fbda02865d0f8d5476d9e68b23a8c70389e99e5205eeb112affec5e1a50f4522",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "gut",
+        "hash": "bb9dca54969056ea642f9ac49ad8358500cc11d1dcc28628525a847bd79e9768",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.8575731515884399
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "keys",
+        "hash": "7c6478820e58ab0892c9ee5c01c77715636f1f8b871ff5a7110b42c7f6b6a6b4",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.40748193860054016
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-amp",
+        "hash": "90f8366e9302b708adab654afd55e78a0bbeffd1eb941b041e912b0df04efbf0",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.23769885301589966
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-cluster",
+        "hash": "9dc01f315c10e7fcfe4bb123bafce1975866fb6cc11252a3f46fd79901046b65",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13530905544757843
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-cwo",
+        "hash": "12f968caa354041bcd1d4af5bc76e3ff1ed5c1b8db42a3468ac8f89a531d0640",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-dbox",
+        "hash": "fe3bc42dac5a7b4aa492e986b0d5fe7d1513627d9319a30110de6de4d007d2cb",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-delay",
+        "hash": "e0008fd48ce0eb58d8b6344856ef32619aa85898a17787c9d4d30bd4f3e60d83",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-digital",
+        "hash": "c651a16686286e8a92950ab1029fc70cd0c27852f820aac91f9fded8a9c25bb8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.1630811244249344
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-dimension",
+        "hash": "51058b742422cfceaea4c617963d6eb46b8d39d051d8d5d79f2fe63695ec1531",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13443920016288757
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-dna",
+        "hash": "68471cca91f13c21ef0160f674a604e15d0d214f0367f6dff5332e2034cf01d1",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.19155678153038025
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-drwave",
+        "hash": "c78c37b53d5f690adb0be662f967a925a1ed80c82cafc29592cc7f19f84ca2a3",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.14657120406627655
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-dsynth",
+        "hash": "44789a747db817601b8d51c012dcc55a405bf8065abbac8ba2c1ce5eb30de997",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12007411569356918
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-fazer",
+        "hash": "b443700d375d56344993a2dace1f4bff380c4fc9ebc64e37a14b18d7ef39ef9f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.15480093657970428
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-fm",
+        "hash": "f708c87464fdbde1b98ef9a3dd33cf84e289621ee66aa05388019a433f616796",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13862083852291107
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-grid",
+        "hash": "ad10f7a51e6d63536dff5dca9c1424ccd328640ae702d5f876978d6eaaf29c7f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.11989695578813553
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-mother",
+        "hash": "f3ef0940b94c936d8450b97be8039d07360c4bf90ed8e881a4479b19215ededf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08080808073282242
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-nitro",
+        "hash": "80a2a5e52ec8133df4de48406cebd7bc4962eed2e4358706f82f3ec16cccf6b8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.13241291046142578
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-phase",
+        "hash": "03ca1207de9ef995730b60b114abf9b700235a63f7c399e9321fbcf48967fcbd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.18415088951587677
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-phone",
+        "hash": "3aa797ba8512925815d6d3f7e8901f5a914415610f3b93c489a853c95036560f",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.08352489024400711
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-pulse",
+        "hash": "78783e073f545d44f1bb86483bf1103e44ec4ddaff9803bd17c57dec8e195bcf",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.17054839432239532
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-punch",
+        "hash": "edc111a61cedbaf20eaed78fe4e4b1e8ecc137da043b44181182f4e532c2a45e",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2851116955280304
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-spring",
+        "hash": "3bf93bd3b29f103758b8de0d27dc8776dd1aa2fd462ca730e10a7d3126561f3b",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.07449495047330856
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-string",
+        "hash": "48e493e3e15cdcab011b44f6395e3c3a05649896878f5b90237903263c75ee16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.24246841669082642
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-terminal",
+        "hash": "f2dddec4b734d564ae422723dde57f87a1921429610a97fdb89513d3dff3b159",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "effect",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.125
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-vocoder",
+        "hash": "ca44e34aca4d92482c96a565cd2972cf9d00631908f27d8371936292865b0a33",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.024710210040211678
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "op1-voltage",
+        "hash": "8c7256e316a814ac754ccbf7b4d638899654f81b4d28f7fdd9904cdd2a878ba8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.12020783871412277
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "piano",
+        "hash": "2538ad92a0baafe6f76f9fe2bae7b9ae7169f0583f021607bc746d88a1dd1afd",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2222895473241806
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "poly",
+        "hash": "cd68fff4d4ae0fdaa28984a3519ff098c72f52b74771ef9d891a7250e8acafc8",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.2021503448486328
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "prism",
+        "hash": "45d0385385a92ab65f3471fcf68b90cb64dbbce78e69e7b89ec14465f86d7189",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.43842196464538574
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "sampler",
+        "hash": "13fb56ff8a4c1ba7e43bf6d8013a15c515b30026f0284607117ae714cb888760",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.5045067667961121
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "skin",
+        "hash": "7bef10de82039fe6d18fb549ba06b0e8e426e1b5f5616fea5e1a953ff289f209",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.7803484201431274
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "id": "torus",
+        "hash": "00f9a8d22c074bae5cdecd5f4988458730a1c7eead9588c0b52a462ee9cdad16",
+        "forward": false,
+        "result": {
+          "frames": 512,
+          "t0": 0,
+          "role": "instrument",
+          "transport": "flow",
+          "finite": true,
+          "peak": 0.013623743318021297
+        },
+        "guard": {
+          "present": [],
+          "accepted": [],
+          "keys": [
+            "flow"
+          ],
+          "callbacks": [
+            "onOpened"
+          ],
+          "frozen": true,
+          "referrer": "",
+          "origin": "null"
+        },
+        "afterRevocation": 0
+      }
+    ]
+  }
+}

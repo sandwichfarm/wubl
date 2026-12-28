@@ -142,6 +142,28 @@ async function checkProbeGestures(page) {
   assert.deepEqual(await probes(), [source, { ...copy, instrument: 'pulse' }]);
 }
 
+async function checkStaticPresets(page) {
+  // The preset preview should retain both voices and their labels even when
+  // the browser cannot compile the physics module.
+  await page.getByTestId('preset-current').click();
+  const catalog = page.getByTestId('presets-catalog');
+  await catalog.getByTestId('preset-tier-all').waitFor();
+  assert(await catalog.locator('.preset-dot').count() > 0);
+  assert(await catalog.locator('.preset-tag').count() > 0);
+  await page.getByTestId('save-preset-open').click();
+  await page.getByTestId('save-preset-name').fill('Two static voices');
+  await page.getByTestId('save-preset-submit').click();
+  const saved = page.locator('.custom-preset-main', { hasText: 'Two static voices' });
+  await saved.waitFor();
+  assert.equal(await saved.locator('.preset-dot').count(), 2);
+  assert(await saved.locator('.preset-tag').count() > 0);
+  await page.getByTestId('info-tab-advanced').click();
+  const tuning = page.getByTestId('tuning-slider');
+  const before = Number(await tuning.inputValue());
+  await page.getByTestId('tuning-nudge-p1').click();
+  assert.equal(Number(await tuning.inputValue()), before + 1);
+}
+
 async function checkStaticStage(page) {
   // CSP may permit the component script but deny compilation of its embedded
   // physics module. The instrument should still place shapes and play notes.
@@ -159,6 +181,7 @@ async function checkStaticStage(page) {
   assert.deepEqual(after, before);
   assert.equal(await page.evaluate(() => window.__torus.probeScreen().length), 1);
   await checkProbeGestures(page);
+  await checkStaticPresets(page);
   await page.evaluate(() => window.surface.unmount());
 }
 

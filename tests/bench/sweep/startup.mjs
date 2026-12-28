@@ -119,11 +119,11 @@ export function installStartup() {
     try { return originals.sendRender.call(this,session,render); }
     catch(e) { pending.delete(id(session,render.t0)); throw e; }
   }
-  function wrappedBlock(session,m) {
+  function wrappedBlock(session,m,checked) {
     const t=now(), key=id(session,m.t0), at=pending.get(key);
     const job=st.jobs?.get(st.governor ? m.t0*rings+session.info.track : session.info.track+':'+m.t0);
     const valid=job && job.stage===session.info.slot && Number(m.frames)===512;
-    const result=originals.onBlock.call(this,session,m);
+    const result=originals.onBlock.call(this,session,m,checked);
     if (valid && at !== undefined && session.info.status !== 'stopped') {
       pending.delete(key); recordReply({session,t0:m.t0,ms:typeof m.ms==='number'?m.ms:NaN,at:t,source:'individual',roundTrip:t-at});
     }

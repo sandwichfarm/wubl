@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +9,15 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { transform } from 'esbuild';
-import { componentCoverage, digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
+import { componentCoverage, digest, guestCoverage, unminifiedGuests, verifyRegistries } from '../../scripts/coverage/web-guests.mjs';
 import { mergeSnapshots, torusArtifact } from '../../scripts/coverage/web-journeys.mjs';
+import { sourceIdentity, verifyIdentity, verifyRevision } from '../../scripts/coverage/source-identity.mjs';
+import { builtins } from '../../scripts/device-registry.ts';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
+import { pageCallbackCoverage } from '../../scripts/coverage/web-flow.mjs';
+import { watchChildren } from '../../scripts/coverage/web-profile.mjs';
+import { instrumentTemplate, readCounters, verifyTemplate } from '../../scripts/coverage/web-instrument.mjs';
+import { changedFiles } from '../../scripts/coverage/changed-files.mjs';
 import { changedLines, inventory, markdown, summary, uncoveredLines } from '../../scripts/coverage/web-report.mjs';
 
 function fixture(t) {
@@ -26,6 +33,28 @@ test('line accounting includes additions but never deletion-only hunks', () => {
   assert.deepEqual([...changedLines(diff)], [2, 6, 7, 8]);
 });
 
+test('QuickJS keeps exact template locations and rejects stale or incomplete records', () => {
+  const file = 'packages/host/src/flow-instrument.ts';
+  const text = readFileSync(file, 'utf8');
+  const template = instrumentTemplate(text);
+  const { identity, record, hash } = template;
+  assert.equal(record.path, file);
+  const first = record.statementMap[0].start;
+  assert.equal(text.split('\n')[first.line - 1].slice(first.column), 'key = -1');
+  assert.throws(() => instrumentTemplate(text.replace('key = -1', 'key = 1')), /exact template/);
+  assert.throws(() => verifyTemplate(process.cwd(), { ...identity, source: digest('old') }), /instrument bytes/);
+  const observed = { ...structuredClone(record), hash };
+  assert.deepEqual(readCounters(template, observed), record);
+  assert.throws(() => readCounters(template, { ...observed, hash: 'old' }), /coverage record/);
+  assert.throws(() => readCounters(template, { ...observed, statementMap: {} }), /Changed QuickJS/);
+  assert.throws(() => readCounters(template, { ...observed, f: {} }), /Missing or unexpected/);
+  observed.s[0] = -1;
+  assert.throws(() => readCounters(template, observed), /Invalid counter/);
+  observed.s[0] = 0;
+  observed.b[0].pop();
+  assert.throws(() => readCounters(template, observed), /Missing or unexpected/);
+});
+
 test('the inventory handles modified and untracked code, generated bindings and removed files', t => {
   const { root } = fixture(t);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
@@ -39,11 +68,16 @@ test('the inventory handles modified and untracked code, generated bindings and 
   git('add', 'packages');
   const head = git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit-tree', git('write-tree'), '-m', 'base');
   git('update-ref', 'HEAD', head);
+  const original = sourceIdentity(root, [live]);
+  const removed = sourceIdentity(root, [join(folder, 'removed.ts')]);
   writeFileSync(live, 'export const updated = 123;\n');
   writeFileSync(join(folder, 'generated/module.js'), 'export const generated = true;\n');
   const added = join(folder, 'screen.svelte');
   writeFileSync(added, '<p>new component</p>\n');
   rmSync(join(folder, 'removed.ts'));
+  verifyRevision(root, head, [original, removed]);
+  assert.throws(() => verifyRevision(root, head, [removed, sourceIdentity(root, [live])]), /Source differs/);
+  assert.throws(() => verifyRevision(root, head, [sourceIdentity(root, [added])]), /Source missing/);
   const result = inventory(root, 'HEAD');
   assert.equal(result.base, head);
   assert.deepEqual(result.sources, new Set([live, added]));
@@ -55,6 +89,53 @@ function range(url, code, count) {
   const ranges = [{ startOffset: 0, endOffset: code.length, count }];
   return { scriptId: '42', url, functions: [{ functionName: '', isBlockCoverage: true, ranges }] };
 }
+
+async function workerEvents() {
+  const cdp = new EventEmitter(), profiles = [];
+  function send(sessionId, message) {
+    cdp.emit('Target.receivedMessageFromTarget', { sessionId, message: JSON.stringify(message) });
+  }
+  cdp.send = async (method, request) => {
+    if (method === 'Target.sendMessageToTarget') send(request.sessionId, { id: JSON.parse(request.message).id });
+  };
+  const finish = await watchChildren(cdp, profiles);
+  const [attach] = cdp.listeners('Target.attachedToTarget');
+  for (const sessionId of ['first', 'second']) await attach({ sessionId, targetInfo: { type: 'worker' } });
+  const url = 'http://127.0.0.1:8000/assets/worker.js';
+  return {
+    profiles, finish,
+    parse: (id, hash) => send(id, { method: 'Debugger.scriptParsed', params: { scriptId: '42', url, hash } }),
+    sample: (id, count) => send(id, { result: { result: [range(url, 'render()', count)] } }),
+    detach: sessionId => cdp.emit('Target.detachedFromTarget', { sessionId }),
+  };
+}
+
+test('a late script digest authenticates every queued delta only in its original worker', async () => {
+  const { profiles, finish, parse, sample } = await workerEvents();
+  sample('first', 1);
+  sample('first', 2);
+  parse('second', digest('other()'));
+  sample('second', 3);
+  await finish(false);
+  assert.equal(profiles.length, 1);
+  parse('first', digest('render()'));
+  await finish();
+  const hits = profiles.flatMap(profile => profile.result.map(item => [item.hash, item.functions[0].ranges[0].count]));
+  assert.deepEqual(hits, [[digest('other()'), 3], [digest('render()'), 1], [digest('render()'), 2]]);
+});
+
+test('an unresolved worker identity fails on detach or at the last snapshot', async () => {
+  for (const removed of [true, false]) {
+    const { profiles, finish, detach, sample } = await workerEvents();
+    sample('first', 1);
+    if (removed) detach('first');
+    await assert.rejects(finish(), error => {
+      assert.match(error.errors[0].message, /Missing digest for worker script 42/);
+      return true;
+    });
+    assert.deepEqual(profiles, []);
+  }
+});
 
 test('Node uses the original TypeScript lines for called and uncalled CLI paths', async t => {
   const { root, directory } = fixture(t);
@@ -74,6 +155,27 @@ test('Node uses the original TypeScript lines for called and uncalled CLI paths'
   assert.ok(lines[3] > 0);
   assert.equal(lines[4], 0);
   assert.ok(lines[6] > 0);
+});
+
+test('anonymous browser callbacks contribute only their own original lines', async t => {
+  const { root } = fixture(t);
+  const path = join(root, 'page.ts');
+  const callback = 'value => {\n    return value * 2;\n  }';
+  writeFileSync(path, [
+    'const origin: string = "Å";',
+    'function run(page) {',
+    '  return page.evaluate(' + callback + ', 10);',
+    '}',
+  ].join('\n'));
+  const sample = { ...range('', callback, 1), hash: digest(callback) };
+  const result = await pageCallbackCoverage(path, [sample]);
+  const hits = result.fileCoverageFor(path).getLineCoverage();
+  assert.ok(hits[4] > 0);
+  assert.equal(hits[1], undefined);
+  assert.equal(hits[2], undefined);
+  await assert.rejects(pageCallbackCoverage(path, [{ ...sample, hash: digest(callback + ' ') }]), /Unobserved/);
+  sample.functions[0].ranges[0].endOffset++;
+  await assert.rejects(pageCallbackCoverage(path, [sample]), /outside observed script/);
 });
 
 test('unimported host code counts as zero, missing sources are disclosed', async t => {
@@ -165,6 +267,43 @@ test('rejects source maps from a different revision', async t => {
   await assert.rejects(browserCoverage({ ...data, profiles: [] }), /Stale source map/);
 });
 
+test('a different worker bundle cannot reuse the same URL or page counters', async t => {
+  const data = fixture(t);
+  const code = await emit(data, 'worker');
+  const sample = range('http://127.0.0.1/worker.js', code, 1);
+  const profiles = [{ realm: 'worker', result: [{ ...sample, hash: digest(code + ' ') }] }];
+  await assert.rejects(browserCoverage({ ...data, profiles }), /differs.*worker/);
+  profiles[0].result[0].hash = digest(code);
+  const { page, worker } = await browserCoverage({ ...data, profiles });
+  assert.equal(page.getCoverageSummary().lines.covered, 0);
+  assert.equal(worker.getCoverageSummary().lines.covered, 1);
+});
+
+test('source fingerprints detect inserted files and edits between target runs', async t => {
+  const data = fixture(t);
+  const file = join(data.root, 'module.ts');
+  writeFileSync(file, 'type Id = number;\nconst id: Id = 42;\n');
+  data.sources.add(file);
+  data.changes.set(file, 'new');
+  data.identity = sourceIdentity(data.root, data.sources);
+  const node = await nodeCoverage(data.directory, data.sources);
+  const report = summary(data, { node });
+  assert.deepEqual(report.files['module.ts'].unmappedChanges, [1]);
+  assert.deepEqual(report.files['module.ts'].missedChanged, [2]);
+  const table = changedFiles(report);
+  assert.ok(table.includes('| new | 0/1 | 0/1 | 2 | 1 |'));
+  assert(!table.includes(data.root));
+  assert.equal(report.identity.files['module.ts'].lineCount, 2);
+  verifyIdentity(data.identity, data.root, data.sources);
+  await emit(data, 'extra');
+  assert.throws(() => verifyIdentity(data.identity, data.root, data.sources), /extra\.ts/);
+  data.identity = sourceIdentity(data.root, data.sources);
+  writeFileSync(file, 'type Id = number;\nconst id: Id = 43;\n');
+  assert.throws(() => verifyIdentity(data.identity, data.root, data.sources), /module\.ts/);
+  data.sources.delete(file);
+  assert.throws(() => verifyIdentity(data.identity, data.root, data.sources), /module\.ts/);
+});
+
 test('homepage maps use the homepage root even for paths shared with the studio', async t => {
   const data = fixture(t);
   const code = 'export const volume = 0.75;\n';
@@ -212,6 +351,8 @@ test('only identical journey scripts share counters across preview ports', t => 
 test('a component trace must execute the named device using its own source map', async t => {
   const { root, directory, sources } = fixture(t);
   const source = join(root, 'devices/tone/src/panel.ts');
+  mkdirSync(join(root, 'devices/tone/src'), { recursive: true });
+  writeFileSync(source, 'export const display = true;');
   sources.add(source);
   const js = await transform('export const display = true;', {
     loader: 'ts', sourcefile: '../devices/tone/src/panel.ts', sourcemap: 'external',
@@ -224,6 +365,8 @@ test('a component trace must execute the named device using its own source map',
   assert.equal(result.getCoverageSummary().lines.covered, 1);
   await assert.rejects(componentCoverage({ ...options, id: 'other' }, trace), /Missing source map/);
   await assert.rejects(componentCoverage(options, { ...trace, profile: null }), /No executed component code/);
+  delete trace.sourceMap.sourcesContent;
+  await assert.rejects(componentCoverage(options, trace), /Stale source map/);
 });
 
 test('unmounted guest source remains in the denominator and stale inline bytes fail', async t => {
@@ -269,20 +412,59 @@ test('diagnostic guests map their own exact samples and leave the release regist
   writeFileSync(registry, 'release');
   writeFileSync(join(dir, 'package.json'), '{}');
   const file = join(dir, 'src/main.ts');
-  writeFileSync(file, 'globalThis.sounding = 1;\nglobalThis.playing = 2;\n');
+  const source = 'const startingValue = 1;\nglobalThis.sounding = startingValue;\nglobalThis.playing = 2;\n';
+  writeFileSync(file, source);
   sources.add(file);
-  const release = '(()=>{globalThis.sounding=1,globalThis.playing=2;})();\n';
-  const { devices, plugin } = await unminifiedGuests(root, [{ id: 'tone', hash: digest(release) }]);
+  const { code: release } = await transform(source, { loader: 'ts', format: 'iife', minify: true });
+  const binding = { protocol: 'flow', projection: 'iframe' };
+  const { devices, plugin } = await unminifiedGuests(root, [{ ...binding, id: 'tone', hash: digest(release) }]);
+  assert.equal(devices[0].protocol, binding.protocol);
+  assert.equal(devices[0].projection, binding.projection);
   assert.equal(plugin.load(file), undefined);
   assert.equal(plugin.load(registry), 'export const BUNDLED_DEVICES = ' + JSON.stringify(devices) + ';');
+  const pins = plugin.load(join(root, 'apps/studio/src/generated/device-pins.ts'));
+  assert(pins.includes(devices[0].hash));
+  assert(!pins.includes(digest(release)));
+  assert.equal(plugin.load(join(root, 'apps/studio/src/generated/wasm-devices.ts')), undefined);
   assert.equal(readFileSync(registry, 'utf8'), 'release');
   const profiles = new Map([[digest(release), range('about:srcdoc', release, 1)]]);
   const input = { root, sources, devices, profiles, minify: false };
   assert.deepEqual((await guestCoverage(input)).unmeasured, ['tone']);
   const code = devices[0].html.match(/<script>([\s\S]*)<\/script>/)[1];
+  assert.notEqual(code, release);
   profiles.set(digest(code), range('about:srcdoc', code, 1));
   const observed = await guestCoverage(input);
   assert.deepEqual(observed.measured, ['tone']);
-  assert.equal(observed.map.getCoverageSummary().lines.covered, 2);
+  assert.equal(observed.map.getCoverageSummary().lines.covered, 3);
   await assert.rejects(guestCoverage({ ...input, minify: true }), /changed device bytes/);
+});
+
+test('independent pin sets and released bytes must match for both projections', t => {
+  const { root } = fixture(t);
+  const pins = {};
+  const devices = builtins.map(id => {
+    const dir = join(root, 'devices', id, 'dist');
+    const html = '<title>' + id + '</title>';
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'device.html'), html);
+    const hash = digest(html);
+    pins[id] = hash;
+    return { id, hash, html, protocol: 'flow', projection: 'iframe' };
+  });
+  const wasm = {}, wasmPins = {};
+  const dist = join(root, 'flow-guests/dist');
+  mkdirSync(dist, { recursive: true });
+  for (const id of ['acid', 'fx-saturate']) {
+    const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+    writeFileSync(join(dist, id + '.wasm'), bytes);
+    wasmPins[id] = digest(bytes);
+    wasm[id] = { hash: wasmPins[id], wasm: bytes };
+  }
+  const project = { root, devices, pins, wasm, wasmPins };
+  assert.deepEqual(verifyRegistries(project), { iframe: pins, wasm: wasmPins });
+  assert.throws(() => verifyRegistries({ ...project, devices: devices.slice(1) }), /bundled devices/);
+  assert.throws(() => verifyRegistries({ ...project, pins: { ...pins, acid: wasmPins.acid } }), /iframe pin/);
+  assert.throws(() => verifyRegistries({ ...project, wasmPins: { ...wasmPins, acid: pins.acid } }), /Wasm pin/);
+  writeFileSync(join(dist, 'acid.wasm'), 'changed');
+  assert.throws(() => verifyRegistries(project), /Wasm artifact/);
 });

@@ -1,9 +1,26 @@
 use wubl_mixer::{MASTER_RING, RING_RETURNS, RING_TRACKS, RINGS};
-use wubl_routing::{BusGraph, GroupTree};
+use wubl_routing::{BusGraph, GroupTree, Layout};
 
 const UNITY: [f32; RINGS * 2] = [1.; RINGS * 2];
 const SENDS: usize = RING_TRACKS * RING_RETURNS;
 const AUX: usize = RING_TRACKS;
+
+#[test]
+fn cloned_groups_keep_each_valid_consumer_once_in_dependency_order() {
+    let mut groups = vec![2; 300];
+    groups.extend([u8::MAX, AUX as u8, 1, MASTER_RING as u8]);
+    let layout = Layout::new(&[2, -1, 1], &[0, 1, 0], &groups, &[], false);
+    assert_eq!(layout.groups(), [2, 1]);
+    let mut graph = BusGraph::new();
+    let id = graph.begin(0., 1, &[0], &layout);
+    assert!(graph.schedule(id, &UNITY, &[], &[], &[]).is_none());
+    let input = graph.done(0, 0., Some(&[3., -2.])).unwrap();
+    assert_eq!(graph.bus(), 2);
+    assert_eq!(graph.done(2, 0., Some(&input)).unwrap(), [3., -2.]);
+    assert_eq!(graph.bus(), 1);
+    assert!(graph.done(1, 0., None).is_none());
+    assert_eq!(graph.size(), 0);
+}
 
 #[test]
 fn ordered_f32_accumulation_ignores_reply_order_duplicates_and_irrelevant_rings() {
@@ -127,6 +144,23 @@ fn a_new_block_at_the_same_clock_replaces_the_pending_generation() {
     let later = g.begin(1., 1, &[0], &layout);
     assert!(g.schedule(later, &UNITY, &[], &[], &[]).is_none());
     assert_eq!(g.done(0, 1., None).unwrap(), [0., 0.]);
+}
+
+#[test]
+fn removing_compensation_forgets_history_before_a_seek_to_the_same_frame() {
+    let layout = GroupTree::new(&[1, -1], &[0, 1]).plan(&[0; RINGS], &[], &[], false);
+    let mut graph = BusGraph::new();
+    for (time, delayed, value) in [(0., true, 0.), (1., false, 4.), (1., true, 0.)] {
+        let id = graph.begin(time, 1, &[0], &layout);
+        if delayed {
+            graph.align(id, &[], &[1; RINGS], &[]);
+        }
+        assert!(graph.schedule(id, &UNITY, &[], &[], &[]).is_none());
+        let bus = graph.done(0, time, Some(&[4., -2.])).unwrap();
+        assert_eq!(bus, [value, -value / 2.]);
+        assert!(graph.done(1, time, None).is_none());
+        assert_eq!(graph.size(), 0);
+    }
 }
 
 #[test]

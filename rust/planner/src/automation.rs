@@ -59,15 +59,25 @@ impl Curve {
         }
     }
 
-    fn sample(&self, piece: Piece, mut emit: impl FnMut(f64, f64)) {
-        let mut tick = piece.song;
+    fn sample(&self, piece: Piece, at_start: bool, mut emit: impl FnMut(f64, f64)) {
+        // The short interval before the first transport grid sample can
+        // contain a real breakpoint. Seek just before it, then use the
+        // forward map to decide which side of the physical edge owns it.
+        let mut tick = if at_start {
+            piece.song
+        } else {
+            piece.song.floor() - 1.
+        };
         let mut index = self.after(tick);
+        if at_start {
+            emit(piece.from, self.before(index, tick));
+        }
         let mut grid = ((tick / STEP).floor() + 1.) * STEP;
-        while tick < piece.end() {
-            emit(piece.from + tick - piece.song, self.before(index, tick));
+        loop {
             let point = self.0.get(index).map_or(f64::INFINITY, |p| p.tick);
             let next = grid.min(point);
-            if next <= tick {
+            let at = piece.transport(next);
+            if next <= tick || at >= piece.to {
                 break;
             }
             tick = next;
@@ -76,6 +86,9 @@ impl Curve {
             }
             if tick == point {
                 index += 1;
+            }
+            if at >= piece.from {
+                emit(at, self.before(index, tick));
             }
         }
     }
@@ -93,10 +106,31 @@ enum Owner {
     Unbound,
 }
 
+#[derive(Clone, Copy)]
+enum Playback {
+    Silent,
+    Full,
+    Until(f64),
+    From(f64),
+}
+
+impl Playback {
+    fn restrict(self, piece: &mut Piece) -> bool {
+        match self {
+            Self::Until(at) => piece.to = piece.to.min(at),
+            Self::From(at) if at >= piece.to => return false,
+            Self::From(at) if at > piece.from => piece.start_at(at),
+            _ => {}
+        }
+        piece.from < piece.to
+    }
+}
+
 struct Lane {
     target: Target,
     strip: Id,
     owner: Owner,
+    playback: Playback,
     curve: Curve,
     previous: Option<usize>,
 }
@@ -118,11 +152,29 @@ impl Lane {
         };
     }
 
-    fn active(&self, tracks: &States) -> bool {
-        match self.owner {
-            Owner::Track(i) => tracks[i].timeline,
-            Owner::Return => true,
-            Owner::Unbound => false,
+    fn playback(&self, tracks: &States, to: f64) -> Playback {
+        let state = match self.owner {
+            Owner::Track(i) => &tracks[i],
+            Owner::Return => return Playback::Full,
+            Owner::Unbound => return Playback::Silent,
+        };
+        let mut active = state.timeline;
+        if let Some(q) = state.queued.filter(|q| q.at < to) {
+            // The original whole-tick scheduler applies a queued change
+            // to automation for the whole window. Preserve that sound.
+            if active != q.timeline && q.fractional {
+                return if active {
+                    Playback::Until(q.at)
+                } else {
+                    Playback::From(q.at)
+                };
+            }
+            active = q.timeline;
+        }
+        if active {
+            Playback::Full
+        } else {
+            Playback::Silent
         }
     }
 }
@@ -190,7 +242,7 @@ pub(crate) struct Automation {
 
 pub(crate) struct Interval<'a> {
     pub pieces: &'a [Piece],
-    pub tracks: &'a States,
+    pub grid: bool,
     pub segment: TempoSegment,
     pub rate: f64,
 }
@@ -222,6 +274,7 @@ impl Automation {
                     target,
                     strip,
                     owner: Owner::Unbound,
+                    playback: Playback::Silent,
                     curve: Curve::new(&tail[..count]),
                     previous: None,
                 });
@@ -274,15 +327,29 @@ impl Automation {
         }
     }
 
+    // Track rendering consumes queued launches. Take ownership bounds
+    // first so an edit inside the block cannot rewrite its earlier samples.
+    pub fn prepare(&mut self, tracks: &States, to: f64) {
+        for lane in &mut self.lanes {
+            lane.playback = lane.playback(tracks, to);
+        }
+    }
+
     pub fn render(&mut self, window: Interval<'_>, out: &mut Channels) {
         for lane in &mut self.lanes {
-            if lane.curve.0.is_empty() || !lane.active(window.tracks) {
+            if lane.curve.0.is_empty() || matches!(lane.playback, Playback::Silent) {
                 continue;
             }
-            for &piece in window.pieces {
+            for mut piece in window.pieces.iter().copied() {
+                if !lane.playback.restrict(&mut piece) {
+                    continue;
+                }
                 let target = lane.target;
                 let mut previous = lane.previous;
-                lane.curve.sample(piece, |tick, value| {
+                let at_start = window.grid
+                    || piece.from == piece.origin.0
+                    || matches!(lane.playback, Playback::From(at) if at == piece.from);
+                lane.curve.sample(piece, at_start, |tick, value| {
                     let i = *previous.get_or_insert_with(|| slot(&mut self.last, target));
                     if self.last[i].1 != value {
                         self.last[i].1 = value;

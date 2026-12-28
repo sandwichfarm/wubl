@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildModule, writeModule } from '../src/build.ts';
 import { ensureConfig, untagged, withWublTopic } from '../src/deploy.ts';
 import { slug } from '../src/make.ts';
 import { renderSkills, SKILL_COMMANDS, UPSTREAM_INCLUDED } from '../src/skills.ts';
@@ -63,4 +64,29 @@ describe('wubl make / skills', () => {
     expect(own).toEqual(['skills', 'add', 'sandwichfarm/wubl', '-y']);
     expect(upstream).toEqual(['skills', 'add', 'napplet/web', ...UPSTREAM_INCLUDED.flatMap((s) => ['-s', s.name]), '-y']);
   });
+});
+
+it.each(['@wubl', '@wubl.one'])('selects one runtime at build time for %s projects', async scope => {
+  const dir = mkdtempSync(join(tmpdir(), 'wubl-module-'));
+  try {
+    const dependency = join(dir, 'node_modules', scope, 'device');
+    mkdirSync(dependency, { recursive: true });
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'package.json'), '{}');
+    writeFileSync(join(dir, 'src/main.ts'), "import { run } from '" + scope + "/device/flow'; run()");
+    writeFileSync(join(dependency, 'package.json'), JSON.stringify({ exports: { '.': './legacy.js', './flow': './flow.js' } }));
+    writeFileSync(join(dependency, 'legacy.js'), 'export function run() { window.napplet.flow.onOpened() }');
+    writeFileSync(join(dependency, 'flow.js'), 'export function run() { window.flow.define() }');
+    const direct = await buildModule(dir);
+    const path = writeModule(dir, direct);
+    const historical = await buildModule(dir, { historical: true });
+    expect(readFileSync(path, 'utf8')).toBe(direct.html);
+    expect(direct.html).toContain('window.flow.define');
+    expect(direct.html).not.toContain('napplet');
+    expect(historical.html).toContain('window.napplet.flow');
+    expect(historical.html).not.toContain('window.flow.define');
+    expect(historical.hash).not.toEqual(direct.hash);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

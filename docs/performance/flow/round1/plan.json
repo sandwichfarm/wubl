@@ -1,0 +1,25 @@
+{
+  "round": 1,
+  "baseline": 0,
+  "target": "browser",
+  "kind": "startup",
+  "count": 64,
+  "workload": "Immediate 24 s Web editor, 64 modules, offline WAV throughput only",
+  "orders": [
+    "ba",
+    "ab",
+    "ab",
+    "ba"
+  ],
+  "startUnixMs": 1798324901540,
+  "deadlineUnixMs": 1798327601540,
+  "out": "<local>",
+  "hypothesis": "W8 wakes on a single complete row, starving offline grouping. The matched clean immediate Web editor had a 837.4 ms warm deficit to Rust NAP-FLOW. Releasing up to one 8-row span per refill should increase second complete WAV frames per product second and reduce singleton requests, without raising the 33-position limit or changing PCM, cancellation, progress or validation.",
+  "change": "On the first pressure crossing, await enough completed rows for one negotiated maximum offline span before refilling. Keep the existing event-driven row wake, 5 ms stall and cancellation polling, explicit flush and unconditional final drain.",
+  "files": [
+    "apps/studio/src/audio/studio.ts",
+    "apps/studio/test/offline-delivery.test.ts"
+  ],
+  "checks": [],
+  "decision": "Retain only with four eligible before/after WAV pairs, at least three faster directions, median paired relative second-export frame rate increase >=5%, unchanged required hashes, no new audio loss, and regression and independent review. This short editor study cannot replace any registered W8 gate."
+}

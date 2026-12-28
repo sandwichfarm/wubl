@@ -1,0 +1,48 @@
+# R1 offline readback by the instrument author
+
+**The observed Web WAV result meets the numerical retention rule.** All four eligible pairs improved. The paired median second-export rate increased **56.60%** at equal output length. The corresponding paired median elapsed reduction was **36.14%**. The first export and both process brackets corroborate the direction. **Peak RSS rose in every first and every second export.** Preserve this trade-off, W8's unsuccessful application verdict, the unverified application startup and every UI overrun. Require the separate code and regression reviews before deciding to retain the edit. These data cover one Web editor workload, with no direct evidence of changes to native performance, input, launch time, capacity, routing, other projects or the W8 300 s gate.
+
+I independently recalculated the following from the supplied local receipts with a separate Python reader. I wrote the private measurement adapter, so this is a separate arithmetic and archive check by the same instrument author. It does not replace an independent code reviewer. No checkout, application, build, browser or measurement was used during this review.
+
+## Treatment and denominator
+
+- W8 `acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4` versus `b5cc1af4ec6341ad7f51b3a151f5e18c24f3d7b0`. The journal's full before manifest equals the registered W8 archive. The A–D control manifests, harness, runtime and admission policy match between treatments. The stage evidence agrees on the FLOW vendor and normalized host runtime. Recorded plain and measured method-body digests agree within each treatment. The outer digest is unchanged after normalizing the approved one-symbol import on line 35. The recorded file inventory differs only at `studio.ts` and `offline-delivery.test.ts`. I checked the recorded evidence without independently rebuilding the source or rerunning qualification tests.
+- The private registration binds four eligible pairs, at least three favorable directions, at least 5% paired median warm rate gain, required hash parity, no new audio loss, regression checks and independent review. The plan inside the operator archive retains the private source's SHA-256 but omits the text in `decision`. Reproduce the exact decision in the public narrative or a separate redacted registration note. Do not silently add an overall-release verdict to the summary.
+- The registration window began 2026-12-26 22:41:41.540 UTC. Its 45-minute limit ended 23:26:41.540. The first attempt began 22:47:47.168 and the last ended 22:52:32.979. Overall charged time through collection was 651.439 s, including 365.628 s before the first attempt. The eight sessions occupied 285.811 s from first start to final completion. They lasted 34.085–37.432 s apiece, each under its 120 s limit. The actual sequence was `ba ab ab ba` with `b` before and `a` after. All eight distinct child launches exited normally without retries, overlap, missing slots, AC loss or observed thermal warnings.
+- The raw recipe equals W8 Web I immediate editing apart from trial number. Chromium 159.0.8154.6, effective flags, 24 s adaptive editing, 64 streaming devices, 48 kHz stereo, score and export layout, per-slot pin, mounted artifact and graph placement match the archived I reference. The score had one eligible insert and zero worker placements. Each session produced two complete, unclipped 839,225-frame stereo PCM16 WAVs. All 16 WAV and PCM digests equal the prior reference. Equal output is established from recorded hashes, lengths and waveform checks. Audio bytes are not retained for a new independent digest.
+- The 24 application checks passed in each session. All 768 requested pane switches were visible. Every first MIX switch exceeded 8 ms, with 9.8–10.5 ms observed. The application startup field is null in every session with 145–146 masked clocks. The independent graph recorded clean starts in all eight, and all phase stage counts balanced with no observed missing, degraded or late audio. Steady consumption was 1,152,256 frames each. Adaptive timing still varied. Scheduled rows ranged from 2,249 to 2,251 and two sessions ended at 30 ms, one per treatment. The other six ended at 40 ms. The two W8-before sessions at trials 1 and 4 also retained 32 and 29 post-drain admissions. The original controller counts are preserved. Do not infer frame-identical live histories, a fully unmasked start, or a zero-cancellation product. Each measured offline output is independently fixed.
+
+## Paired equal-frame results
+
+First is the first export after editing. Warm is the second. Product time ends when the WAV is returned. The verification scan, PCM digest and independently measured process windows remain separate. Calculate each rate change as `100 × (before time / after time − 1)` and take the median across the four paired rates.
+
+| Pair | Order | First before → after ms | First rate | Warm before → after ms | Warm rate | Warm elapsed delta ms |
+| --- | --- | --- | ---: | --- | ---: | ---: |
+| 1 | ba | 4332.3 → 2883.3 | +50.25% | 4315.0 → 2745.3 | +57.18% | −1569.7 |
+| 2 | ab | 4419.0 → 2832.9 | +55.99% | 4361.2 → 2740.5 | +59.14% | −1620.7 |
+| 3 | ab | 4381.1 → 2866.9 | +52.82% | 4284.4 → 2746.0 | +56.02% | −1538.4 |
+| 4 | ba | 4487.2 → 2834.4 | +58.31% | 4260.7 → 2757.9 | +54.49% | −1502.8 |
+| Paired median | | −1550.15 ms | +54.40% | | +56.60% | −1554.05 |
+
+## Resource trade-off
+
+All 16 export windows qualified for timing, reconciliation, strict CPU, main and memory. I reconstructed native read midpoints, driver brackets, Chromium clock and main-thread deltas, per-process tick differences with the recorded native timebase and all sampled physical and RSS peaks from the full and delta snapshots. The native brackets exceeded product return by 9.22–12.08 ms. Absolute native versus driver disagreement was at most 1.16 ms, and versus Chromium ticks at most 3.07 ms. Every terminal receipt confirmed exit and release. Resource percentages below are medians of individual paired relative changes. These windows include checks and measurement work beyond WAV return. They are separate from steady playback.
+
+| Export window metric | First paired change | Second paired change | Lower after, first / second |
+| --- | ---: | ---: | ---: |
+| Whole process-tree CPU | −3921.67 ms (−42.10%) | −3920.41 ms (−45.33%) | 4/4 and 4/4 |
+| Editor renderer main CPU | −1269.05 ms (−54.86%) | −1281.45 ms (−55.97%) | 4/4 and 4/4 |
+| Sampled peak physical footprint | +27.54 MiB (+1.78%) | +52.80 MiB (+3.43%) | 1/4 and 1/4 |
+| Sampled peak RSS | +13.96 MiB (+0.72%) | +76.34 MiB (+3.91%) | 0/4 and 0/4 |
+
+The second export began with higher RSS in all four after sessions. The paired median opening difference was +14.05 MiB. Subtracting each opening RSS from its own sampled peak still leaves a larger increase in all four pairs, median +44.72 MiB. Different phase histories, GC and sample alignment can affect this measurement. It does not establish a leak, retained ownership or a specific allocation cause. The elapsed effects do not identify which internal layer accounted for each millisecond. The separate grouping probe may support that explanation, but the paired recordings alone cannot.
+
+## Earlier INC context
+
+The three earlier W8 A sessions used the same immediate Web editor, Chromium flags and version, semantic and export layouts, full waveform identities, 24 application checks, terminal releases and qualified timed export brackets. The independent graph confirmed clean starts and the application startup field remained masked. Historical A had first WAV returns of 4256.0–4276.7 ms and warm returns of 4178.2–4205.8 ms. R1 after had first 2832.9–2883.3 and warm 2740.5–2757.9 ms. These are descriptive ranges only. No A build was interleaved into R1, and no new A pair exists. The identical W8 I build had warm returns of 4201.6–4212.1 ms in the earlier cohort and 4260.7–4361.2 ms in R1 before. These non-overlapping same-build ranges illustrate the risk of a cross-cohort estimate. W8 I minus C warm differences were 810.8, 837.4 and 887.4 ms, verifying the preregistered 837.4 ms median premise.
+
+## Public readback
+
+The recording seal is `38ca9c3d7368804beb81c77daa7dffbc3a56182c91fb5fbb7490d057aa3844f5`. Independent hashes of the compact plan, treatments and seal envelope match. The private source registration hash is `d30768d3ec25694885626b0efd20cc910ee83ccb2353091f1b541443f5811b5f`. The release receipt names 43 payload files with 5,511,827 bytes after redaction. All 43 private and public hashes and lengths match, and the collector digest matches `export.mjs`. Of these, 34 are byte-identical. Each of the eight raw JSONL files differs exactly by its one local dist path substitution. The remaining file is the journal. I recreated it from private data by replacing each child PID with the nonnumeric label and refreshing both raw hash references. It equals the released journal. The 44th delivered file is the receipt itself.
+
+Private summary, private replay and the trials summary are byte-identical. Replacing the journal hash, eight raw ledger hashes and eight receipt-map hashes in the private summary exactly reproduces the released result. No additional changes in values, gates, identities, missing fields or ordering were found. No local absolute user paths, file URLs or email addresses matched the scan of these payloads and the public replay. Recorded hardware class, times and opaque identifiers remain deliberate metadata. This comparison covers `export-1` and `releases-1.json` only. Later packaging needs a separate check. The public replay SHA-256 is `6bf62397f0cc8dc157debabf240eabf3e71bcc8bb917578d8ac055625b10e846`.

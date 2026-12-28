@@ -1,0 +1,63 @@
+{
+  "b6a1fc64": {
+    "zip": "8b0f0a8e2467fb01b7cf56baf0eab8174449a20b4d085f95ca3d727677cccddd",
+    "web": "c5c7e347454a20e00a9ed425ca0a9024ac633a176fb8e88d8f555686aa607dfb",
+    "app": "a3a59947d680ffcded77458d6aa244b930857e2956746a5761bd91dc2fd78f61",
+    "binaries": {
+      "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+      "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+      "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+    },
+    "members": 2357,
+    "sourceMemberDigest": "cb46571ccb4acb1bdc6162babca604b28b8038404f43af0163a12bc3f0335005"
+  },
+  "c8721a93": {
+    "zip": "cab4c152fa0d4fe428e16e80faee070c27129b2d8bd8a1debd7c2a1062cac54f",
+    "web": "c5c7e347454a20e00a9ed425ca0a9024ac633a176fb8e88d8f555686aa607dfb",
+    "app": "a3a59947d680ffcded77458d6aa244b930857e2956746a5761bd91dc2fd78f61",
+    "binaries": {
+      "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+      "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+      "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+    },
+    "members": 2357,
+    "sourceMemberDigest": "cb46571ccb4acb1bdc6162babca604b28b8038404f43af0163a12bc3f0335005"
+  },
+  "0b74df8f": {
+    "zip": "079ff9274f7830321aa181f7a50fb86532224e245b1662db8ad70be9478f6d17",
+    "web": "c5c7e347454a20e00a9ed425ca0a9024ac633a176fb8e88d8f555686aa607dfb",
+    "app": "a3a59947d680ffcded77458d6aa244b930857e2956746a5761bd91dc2fd78f61",
+    "binaries": {
+      "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+      "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+      "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+    },
+    "members": 2357,
+    "sourceMemberDigest": "cb46571ccb4acb1bdc6162babca604b28b8038404f43af0163a12bc3f0335005"
+  },
+  "7c024f1e": {
+    "zip": "5ee201e529128679cbdac236e1d90a84a06554f4a10cfde9bec30f1468bb0b5a",
+    "web": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+    "app": "b9fa94fd7e5948f36fe9887b0dfa6d16fe6216c685a0bd07589dcf0f265853fd",
+    "binaries": {
+      "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+      "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+      "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+    },
+    "members": 2357,
+    "sourceMemberDigest": "65c7bdb564ccacef85d1860948c1e1fdd88bfb688ad87b02ee49ef17e0e9d7db"
+  },
+  "5c79ae02": {
+    "zip": "c6729a5fad1829e1cb4e277ab1349b7e388d2fb70d07f00e66247d1702e9a9c5",
+    "web": "dd3235883aa1484ccc82bc166596fb4aa3147f052b0487c89bf355a8d7394dbb",
+    "app": "b9fa94fd7e5948f36fe9887b0dfa6d16fe6216c685a0bd07589dcf0f265853fd",
+    "binaries": {
+      "helper": "b0a5e7807066a652ec2188b9120732f56db9f3dd9a539c6af75a839b37bcdc67",
+      "relay": "bea70c74d28a103258a38eaef47b6b8b2ae3a724521ef8646801cbcd83e1a8fb",
+      "verifier": "557e8878ed5f19bfafa91109dabb18ee00da172615b5690fbdefe3c47ab3396a"
+    },
+    "members": 2357,
+    "sourceMemberDigest": "65c7bdb564ccacef85d1860948c1e1fdd88bfb688ad87b02ee49ef17e0e9d7db"
+  },
+  "algorithm": "Sorted JSON in UTF-8 mapping each exact member path to SHA-256, ASCII escapes and no extra whitespace. All ZIPs have one entry per name. The first three packages match by member. The last two also match each other by member. The Web asset digests differ between groups."
+}

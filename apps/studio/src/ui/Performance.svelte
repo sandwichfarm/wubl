@@ -65,8 +65,8 @@
         <div><dt>XRUNs</dt><dd>{store.xruns}</dd></div>
         {#if active && report.liveSidechain}
           {@const input = report.liveSidechain}
-          <div title="Underflows and overflows since arming the live input. Automatic lead increases wait for the live sidechain to disconnect unless playback starves.">
-            <dt>Input gaps</dt><dd>{input === 'pending' ? 'arming' : input.underflows + input.overflows}</dd>
+          <div title="Counts underflows, overflows and capture realignments since arming. A single stall can cause multiple events. Automatic lead increases wait for the live sidechain to disconnect unless playback starves.">
+            <dt>Input gaps</dt><dd>{input === 'pending' ? 'arming' : input.underflows + input.overflows + (input.resyncs ?? 0)}</dd>
           </div>
         {/if}
         <div title="Estimated time from a live key press through render-ahead and the output device."><dt>Scheduled</dt><dd>{active ? store.liveMs + ' ms' : '—'}</dd></div>

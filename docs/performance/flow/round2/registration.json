@@ -1,0 +1,97 @@
+{
+  "round": 2,
+  "baseline": 0,
+  "target": "desktop",
+  "kind": "capacity",
+  "count": 64,
+  "workload": "Desktop 64, 32 Acid → Saturate chains, 15 s steady, locked 40 ms, simulated driver within I only",
+  "orders": [
+    "ab",
+    "ba",
+    "ba",
+    "ab"
+  ],
+  "startUnixMs": 1798326796688,
+  "deadlineUnixMs": 1798329496688,
+  "out": "<local>",
+  "hypothesis": "At 64, Studio's iframe renderer main used 79–88% of a core on desktop. At 96 it saturated and delivered no complete steady frames. Acid drives Saturate with equal left and right input histories. Skipping the duplicate oversampler work while they remain identical should reduce whole-application CPU per delivered audio second at 64. This is a guest DSP experiment, separate from the transport comparison.",
+  "change": "Only in Saturate, compute the wet oversampler once while both input histories since creation or panic are exactly equal. On first divergence transfer filter history and cursors to preallocated private right state before consuming either sample. Run both channels thereafter until panic. Preserve independent dry, tone, DC and ramp processing, gate logic, placement, driver and clock. No compiled guest substitution.",
+  "files": [
+    "devices/fx-saturate/src/device.ts",
+    "devices/fx-saturate/test/channel-history.test.ts",
+    "packages/device/src/dsp-more.ts"
+  ],
+  "checks": [
+    {
+      "name": "Independent DSP and equivalence review",
+      "file": "dsp-review.md",
+      "passed": true,
+      "sha256": "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b"
+    },
+    {
+      "name": "Three-browser exact placement, paired samples and denials",
+      "file": "real-processor.jsonl",
+      "passed": true,
+      "sha256": "d53980d00f5b5b8b894b810e73489fcd025481049132e9b578cdd39cc6b02a9e"
+    },
+    {
+      "name": "All 53 generated identities rebuilt and checked",
+      "file": "profile.json",
+      "passed": true,
+      "sha256": "4b880ef0b22f1245d4372f157285b2aa6ab72f3dfb1d92a0ca27ccd39005869e"
+    },
+    {
+      "name": "Only one document and matching script changed",
+      "file": "inventory.json",
+      "passed": true,
+      "sha256": "4d7be2f5f07c28074ef06fd6e1a8e1015b82d3f2ba3e4c4db325ac91f5a553cd"
+    },
+    {
+      "name": "Six browser bases with all four projection orders",
+      "file": "graphs.log",
+      "passed": true,
+      "sha256": "b5a2be28e269b2d06b429f4d05c05e50fa75dad97d68b4f5609384b434cba8f5"
+    },
+    {
+      "name": "Packaged native simulation on four routes",
+      "file": "desktop.json",
+      "passed": true,
+      "sha256": "a5567aebc7c992656d90d07b76e1e29cd682f1c9ac804ede1a0b547810200b24"
+    },
+    {
+      "name": "Exact old and new PCM at six rates across 972 cases",
+      "file": "parity.json",
+      "passed": true,
+      "sha256": "d76ebacbf91689a2d17ada50e0cdfe4949579a414f93d86a4117c7a963c73a6f"
+    },
+    {
+      "name": "Regression suite and 133 executable guest lines",
+      "file": "qualification.json",
+      "passed": true,
+      "sha256": "f704ae762a51e91e5c6cbb0cfb20cee3be30f8ecf932061a1e8570261b089670"
+    },
+    {
+      "name": "Full V8 statement maps for Saturate",
+      "file": "coverage.json",
+      "passed": true,
+      "sha256": "582b0e7bd02af8781b287499f69e8c75198d438557c5132f7f275dfa6a803383"
+    }
+  ],
+  "evidence": {
+    "path": "report.json",
+    "sha256": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1"
+  },
+  "processor": {
+    "kind": "fx-saturate",
+    "before": {
+      "pin": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0",
+      "script": "0c5010b79daccd1d47881555e6064bf3d587c4975d0090fc754ff5ee5f80a13d"
+    },
+    "after": {
+      "pin": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9",
+      "script": "23baf871a2c2bd7a83392d331b65b1a6f883d1e35ab9fa83bf1ec5581d6b9d3e"
+    },
+    "review": "b30642212b3deb3b6636d61ae7a83aa01e59c3cd9156d0e755dc175d647b361b"
+  },
+  "decision": "Retain the isolated guest change only with four eligible pairs, clean playback and unchanged required PCM in all four, at least three favorable whole-application CPU directions, paired median CPU savings per delivered second of at least 5%, the registered deadline margin met, regression checks and independent review. This short desktop series cannot replace W8 or prove an INC or routing advantage."
+}

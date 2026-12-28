@@ -1,0 +1,84 @@
+{
+  "build": "24G84",
+  "census": {
+    "A": {
+      "application": 0,
+      "handler": 0
+    },
+    "B": {
+      "application": 0,
+      "handler": 0
+    },
+    "C": {
+      "application": 0,
+      "handler": 0
+    },
+    "D": {
+      "application": 0,
+      "handler": 0
+    },
+    "I": {
+      "application": 0,
+      "handler": 0
+    },
+    "browser": {
+      "application": 0,
+      "handler": 0
+    }
+  },
+  "end": "2026-12-26T23:24:17.034+00:00",
+  "loadAverages": [
+    4.8876953125,
+    6.08740234375,
+    6.23046875
+  ],
+  "macOS": "15.6",
+  "machine": {
+    "hw.logicalcpu": "16",
+    "hw.memsize": "51539607552",
+    "hw.model": "Mac16,5",
+    "hw.perflevel0.physicalcpu": "12",
+    "hw.perflevel1.physicalcpu": "4",
+    "hw.physicalcpu": "16",
+    "kern.memorystatus_vm_pressure_level": "1",
+    "machdep.cpu.brand_string": "Apple M4 Max",
+    "vm.swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)"
+  },
+  "power": {
+    "ac": true,
+    "percent": 100
+  },
+  "rev": "2f7e697d516ec7755f9422cb3e79e804c535d8aa",
+  "start": "2026-12-26T23:24:16.067+00:00",
+  "thermalLog": [
+    "Note: No thermal warning level has been recorded",
+    "Note: No performance warning level has been recorded",
+    "Note: No CPU power status has been recorded"
+  ],
+  "virtualMemory": {
+    "\"Translation faults\"": 8342045979,
+    "Anonymous pages": 1250286,
+    "Compressions": 2909941,
+    "Decompressions": 1594406,
+    "File-backed pages": 950976,
+    "Pageins": 86495838,
+    "Pageouts": 52596,
+    "Pages active": 1006765,
+    "Pages copy-on-write": 981558217,
+    "Pages free": 352099,
+    "Pages inactive": 1066121,
+    "Pages occupied by compressor": 268177,
+    "Pages purgeable": 40621,
+    "Pages purged": 8229907,
+    "Pages reactivated": 5312118,
+    "Pages speculative": 128376,
+    "Pages stored in compressor": 600707,
+    "Pages throttled": 0,
+    "Pages wired down": 263536,
+    "Pages zero filled": 3475322845,
+    "Swapins": 0,
+    "Swapouts": 0,
+    "pageBytes": 16384
+  },
+  "volumeFreeBytes": 3315851264
+}

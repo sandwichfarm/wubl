@@ -36,7 +36,7 @@ Tracks, chain slots (0 is the instrument, 1–2 the effects), clip slots and sce
 | `args.ts` | — | `AgentTool`, `ToolError` and the input checkers (`intIn`, `numIn`, `str`, `oneOf`, `track0`, `slot0`, `barTicks`, …) |
 | `routing.ts` | — | chain arguments (`CHAIN_ARG`, `chain0`), sends and return strips (`parseSends`, `setStrip`), and how `get_session` reports them |
 
-Each entry is an `AgentTool` (`args.ts`): `name`, `description`, `inputSchema`, `run(store, input)`, and two optional flags. `readOnly` marks a tool that only reads. `consequential` marks a tool that runs code the studio did not ship; only `create_module` and `load_module` set it (see [Modules written at runtime](/agents/runtime-modules)). The [reference](/reference/agent-tools) lists both flags per tool.
+Each `AgentTool` in `args.ts` has a name, description, input schema and `run(store, input)` method. The optional `readOnly` flag marks a tool that only reads. Tools that can run guest code, including [Workbench drafts](/agents/runtime-modules), carry `consequential`. The [reference](/reference/agent-tools) lists both flags per tool.
 
 Many tools take an `action` (`clip` with `create`, `delete`, `duplicate`, …); the reference has each schema. Which tool and action matches each thing a person can do is in [Human and agent parity](/agents/parity).
 
@@ -65,14 +65,14 @@ In the studio: the sidebar's **AGENT** view → **MODEL**: pick a provider, past
 
 The defaults come from `PROVIDERS` in `providers.ts`; the ↻ button lists the provider's own models (`GET /models`). Claude runs the Messages API tool loop in `AgentSession.send`; every other provider shares one chat-completions tool loop. Either loop stops after 40 turns per message. The system prompt is `SYSTEM_PROMPT` in `apps/studio/src/agent/prompt.ts`.
 
-The built-in agent calls `runTool` directly and does not ask before `create_module` or `load_module`; those still go through the quarantine.
+The built-in agent calls `runTool` directly. Studio checks new modules in quarantine. Saving a FLOW fork and switching a slot to that fork each require a confirmation from the musician.
 
 ## WebMCP (browser, experimental)
 
 **CONNECT AN AGENT → WEBMCP ON** calls `setWebMcp` (`webmcp.ts`), which registers every tool with the page's model context: `document.modelContext.registerTool`, or `navigator.modelContext` in Chrome before 152. The choice is kept in `localStorage` as `wubl.webmcp`.
 
 - Each tool is registered with its name prefixed `wubl_`, its description and its input schema.
-- Annotations: `readOnlyHint` for the read-only tools, `consequentialHint` for `create_module` and `load_module`, so a browser that supports it asks the user before they run.
+- WebMCP receives `readOnlyHint` for read-only tools and `consequentialHint` for tools that can run guest code. The browser may prompt before execution.
 - `execute` returns the tool's result as a JSON string, or `{ "error": … }`.
 - Turning it off aborts every registration through one `AbortController`.
 

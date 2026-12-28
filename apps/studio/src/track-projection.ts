@@ -1,13 +1,13 @@
-import { MAX_TRACKS, type Track } from '@wubl/engine';
+import { MAX_TRACKS, type DeviceRef, type Track } from '@wubl/engine';
 import { trackIsEmpty } from './edit.ts';
 import type { Store } from './state.svelte.ts';
 
-/** Duplication preserves a freeze, bypass flags, and each live module's kind. */
-function liveKinds(track: Track): string[] {
+/** Duplication preserves a freeze, bypass flags and each live module's implementation. */
+function liveModules(track: Track): DeviceRef[] {
   if (track.frozen) return [];
-  const kinds = track.effects.filter(fx => !fx.bypass).map(fx => fx.kind);
-  if (track.instrument) kinds.unshift(track.instrument.kind);
-  return kinds;
+  const modules = track.effects.filter(fx => !fx.bypass);
+  if (track.instrument) modules.unshift(track.instrument);
+  return modules;
 }
 
 /** Add only the incremental cost of each module to one shared live snapshot. */
@@ -16,22 +16,22 @@ export function duplicateProjection(store: Store, index: number) {
   const { active, calibration, load } = studio.performanceReport;
   const available = project.tracks.length < MAX_TRACKS ||
     project.tracks.some((_, i) => i !== index && trackIsEmpty(project, i));
-  const kinds = liveKinds(project.tracks[index]!);
-  const base = { track: index + 1, active, calibration, available, modules: kinds.length };
+  const modules = liveModules(project.tracks[index]!);
+  const base = { track: index + 1, active, calibration, available, modules: modules.length };
   const unknown = { ...base, projected_load: null, projection_basis: null };
   if (!available || !active || calibration !== 'ready' || !Number.isFinite(load) || load < 0) return unknown;
   let total = load;
   let reference = false;
-  for (const kind of kinds) {
-    const basis = studio.projectedLoadBasis(kind);
+  for (const { kind, pin } of modules) {
+    const basis = studio.projectedLoadBasis(kind, pin ?? null);
     if (!basis) return unknown;
     if (basis === 'poly-reference') reference = true;
-    const cost = studio.projectedLoad(kind) - load;
+    const cost = studio.projectedLoad(kind, pin ?? null) - load;
     if (!Number.isFinite(cost) || cost < 0) return unknown;
     total += cost;
   }
   return { ...base, projected_load: total,
-    projection_basis: kinds.length === 0 ? 'no-live-modules' : reference ? 'poly-reference' : 'measured-kind' };
+    projection_basis: modules.length === 0 ? 'no-live-modules' : reference ? 'poly-reference' : 'measured-kind' };
 }
 
 export function duplicateHint(store: Store, index: number): string {

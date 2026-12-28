@@ -11,13 +11,32 @@
   let cur = $state(-1);
 
   const m = $derived(store.ctxMenu);
-  const actionable = (it: MenuEntry) => 'run' in it && !!it.run && !it.disabled;
+  const actionable = (it: MenuEntry) => 'row' in it ? it.row.length > 0 : 'run' in it && !!it.run && !it.disabled;
   const close = () => { store.ctxMenu = null; };
   function run(it: MenuEntry) {
     if (!('label' in it) || !('run' in it) || !it.run || it.disabled) return;
     if (it.live && store.renderBlocks()) return;
     close();
     it.run();
+  }
+
+  // Up and down visit each row once. Left and right move inside it without committing.
+  function focusItem(i: number) {
+    const target = el?.querySelector<HTMLElement>(`[data-menu-index="${i}"]`);
+    const checked = target?.querySelector<HTMLButtonElement>('button[aria-checked="true"]');
+    (checked ?? target?.querySelector('button') ?? target)?.focus();
+  }
+
+  function rowKey(e: KeyboardEvent) {
+    const choices = Array.from(el?.querySelectorAll<HTMLButtonElement>(`[data-menu-index="${cur}"] button`) ?? []);
+    const index = choices.findIndex(button => button === document.activeElement);
+    if (index < 0) return false;
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!step && e.key !== 'Enter' && e.key !== ' ') return false;
+    e.preventDefault(); e.stopPropagation();
+    if (step) choices[(index + step + choices.length) % choices.length]!.focus();
+    else choices[index]!.click();
+    return true;
   }
 
   // Place it at the pointer, flipped to stay on screen.
@@ -47,6 +66,7 @@
     const key = (e: KeyboardEvent) => {
       const items = menu.items;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (rowKey(e)) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); e.stopPropagation();
         const d = e.key === 'ArrowDown' ? 1 : -1;
@@ -54,7 +74,7 @@
           const i = (((cur < 0 && d < 0 ? 0 : cur) + d * k) % items.length + items.length) % items.length;
           if (actionable(items[i]!)) {
             cur = i;
-            el?.querySelector<HTMLButtonElement>(`[data-menu-index="${i}"]`)?.focus();
+            focusItem(i);
             break;
           }
         }
@@ -87,7 +107,7 @@
       {#if 'sep' in it}
         <div class="s" role="separator"></div>
       {:else if 'row' in it}
-        <div class="row" role="group" aria-label={it.label}>
+        <div class="row" role="group" aria-label={it.label} data-menu-index={i}>
           <span class="rl">{it.label}</span>
           <span class="chs">
             {#each it.row as c (c.label)}
@@ -124,4 +144,5 @@
   .chs button.on { background: var(--text); color: var(--ground); }
   .chs button.sw { min-width: 16px; width: 16px; padding: 0; background: var(--sw); border-color: transparent; }
   .chs button.sw.on { outline: 2px solid var(--text); outline-offset: 1px; }
+  .chs button:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
 </style>

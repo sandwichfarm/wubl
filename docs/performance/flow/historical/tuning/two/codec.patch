@@ -1,0 +1,111 @@
+diff --git a/web/src/cbor.ts b/web/src/cbor.ts
+index 0a96040..d9d4444 100644
+--- a/web/src/cbor.ts
++++ b/web/src/cbor.ts
+@@ -72,6 +72,20 @@ function plainMap(object: object): boolean {
+     && Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object)
+ }
+
++// Short ASCII keys have a one-byte CBOR header. Their code units already
++// equal the UTF-8 bytes, including for canonical ordering within a length.
++function shortKeys(names: (string | symbol)[]): names is string[] {
++  for (const key of names) {
++    checkKey(key)
++    if (key.length >= 24 || /[^\x00-\x7f]/.test(key)) return false
++  }
++  return true
++}
++
++function compareKeys(a: string, b: string): number {
++  return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
++}
++
+ class Writer extends Budget {
+   bytes = new Uint8Array(128)
+   view = new DataView(this.bytes.buffer)
+@@ -130,10 +144,25 @@ class Writer extends Budget {
+     for (let i = 0; i < length; i++) this.write(ownData(array, String(i)), depth + 1)
+   }
+
++  shortMap(object: object, names: string[], depth: number): void {
++    names.sort(compareKeys)
++    this.header(5, names.length)
++    for (const key of names) {
++      this.item(depth + 1)
++      this.keyBytes += key.length
++      check(this.keyBytes <= MAX_METADATA_BYTES, 'key bytes')
++      const pos = this.reserve(1 + key.length)
++      this.bytes[pos] = 0x60 + key.length
++      for (let i = 0; i < key.length; i++) this.bytes[pos + 1 + i] = key.charCodeAt(i)
++      this.write(ownData(object, key), depth + 1)
++    }
++  }
++
+   map(object: object, depth: number): void {
+     check(plainMap(object), 'expected plain map')
+     const names = Reflect.ownKeys(object)
+     this.requireItems(names.length * 2)
++    if (shortKeys(names)) return this.shortMap(object, names, depth)
+     const entries = names.map(key => {
+       checkKey(key)
+       const bytes = textBytes(key)
+@@ -218,13 +247,31 @@ class Reader extends Budget {
+     return array
+   }
+
++  key(depth: number): string {
++    this.item(depth)
++    const first = this.view.getUint8(this.take(1))
++    check(first >>> 5 === 3, 'map key')
++    const length = this.argument(first & 31)
++    const start = this.take(length)
++    if (length < 24) {
++      let text = ''
++      for (let i = start; i < this.position; i++) {
++        const unit = this.bytes[i]!
++        if (unit >= 128) return readText(this.bytes.subarray(start, this.position))
++        text += String.fromCharCode(unit)
++      }
++      return text
++    }
++    return readText(this.bytes.subarray(start, this.position))
++  }
++
+   map(length: number, depth: number): Record<string, unknown> {
+     this.requireItems(length * 2)
+     const map: Record<string, unknown> = Object.create(null)
+     let previous: Uint8Array | undefined
+     for (let i = 0; i < length; i++) {
+       const start = this.position
+-      const key = this.read(depth + 1)
++      const key = this.key(depth + 1)
+       checkKey(key)
+       // Canonical text headers preserve length-first ordering of their UTF-8 payloads.
+       const current = this.bytes.subarray(start, this.position)
+diff --git a/web/test/cbor.test.ts b/web/test/cbor.test.ts
+index a7a3d97..819f051 100644
+--- a/web/test/cbor.test.ts
++++ b/web/test/cbor.test.ts
+@@ -49,6 +49,22 @@ test('CBOR preserves Unicode and compares keys by UTF-8 bytes across header widt
+   }
+ })
+
++test('short map keys retain canonical ordering, UTF-8 fallback and exact boundaries', () => {
++  const keys = ['x'.repeat(23), 'meta', 'b', 'a', '\x7fA', 'a\0', '\x7f', '\0', '']
++  const item = Object.fromEntries(keys.map(key => [key, false]))
++  const expected = Uint8Array.of(0xa9, ...['', '\0', 'a', 'b', '\x7f', 'a\0', '\x7fA', 'meta', keys[0]]
++    .flatMap(key => [0x60 + key.length, ...new TextEncoder().encode(key), 0xf4]))
++  assert.deepEqual(encodeValue(item), expected)
++  assert.deepEqual(structuredClone(decodeValue(expected)), item)
++  for (const key of ['aaé', 'x'.repeat(24), 'x'.repeat(21) + '𐀀']) {
++    const mixed = { ...item, [key]: 1 }
++    assert.deepEqual(structuredClone(decodeValue(encodeValue(mixed))), mixed)
++  }
++  for (const key of [[0x62, 97, 255], [0x62, 97], [0x78, 1, 97], [0x60, 0xf4, 0x60]]) {
++    assert.throws(() => decodeValue(Uint8Array.of(key.length > 3 ? 0xa2 : 0xa1, ...key, 0xf4)))
++  }
++})
++
+ test('CBOR treats own data keys as inert and rejects accessors without invoking them', () => {
+   const allowed = Object.assign(Object.create(null), { toString: 'value', hasOwnProperty: false })
+   assert.deepEqual(decodeValue(encodeValue(allowed)), allowed)

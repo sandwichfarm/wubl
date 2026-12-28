@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { dirname, join, extname, resolve } from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const q = process.cwd();
+const { chromium } = createRequire(join(q, 'package.json'))('playwright');
+const studio = resolve(process.env.WUBL_W3_COVERAGE_DIST);
+const fixture = readFileSync(join(q, 'tests/e2e/torus.mjs'), 'utf8');
+const audio = fixture.slice(fixture.indexOf('() => {',fixture.indexOf('page.addInitScript')), fixture.indexOf('\n  });\n  await page.goto')+4);
+assert.ok(audio.startsWith('() => {') && audio.endsWith('}') && audio.includes('createPeriodicWave'));
+const digest = value => createHash('sha256').update(value).digest('hex');
+const paths = readdirSync(studio, { recursive: true }).filter(x => /\.(js|css|html|wasm)$/.test(x)).sort();
+const assets = digest(JSON.stringify(paths.map(path => [path, digest(readFileSync(join(studio, path)))])));
+assert.equal(assets, '8fa97f130be352b8d366a39aed4e975821acdc5113046afc3c1bd03a8fbbb206');
+const mimetypes = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.wasm':'application/wasm','.woff2':'font/woff2'};
+const server = createServer((req,res)=>{
+  const path = new URL(req.url,'http://127.0.0.1/').pathname.slice(1) || 'index.html';
+  const file = resolve(studio,path);
+  if (!file.startsWith(studio+'/') || !mimetypes[extname(file)]) return res.writeHead(404).end();
+  try { const bytes=readFileSync(file); res.writeHead(200,{'content-type':mimetypes[extname(file)],'Content-Length':bytes.length});res.end(bytes); }
+  catch {res.writeHead(404).end();}
+});
+server.listen(0,'127.0.0.1');
+await once(server,'listening');
+const origin = 'http://127.0.0.1:'+server.address().port+'/';
+const log = (event,data) => console.log(JSON.stringify({event,...data}));
+async function probe(mode){
+  const gpu = mode.includes('metal') ? ['--enable-gpu','--use-angle=metal'] : mode.includes('default') ? [] : ['--enable-unsafe-swiftshader'];
+  const browser = await chromium.launch({headless:true,args:['--mute-audio',...gpu]});
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  page.setDefaultTimeout(9000);
+  const started=Date.now();
+  const frames = new Map();
+  const nav = [];
+  const record = (event, f) => {
+    if(!frames.has(f)) frames.set(f,frames.size+1);
+    nav.push({event,no:frames.get(f),url:f.url().slice(0,32),t:Date.now()-started});
+  };
+  page.on('frameattached',f=>record('attach',f));
+  page.on('framenavigated',f=>record('nav',f));
+  page.on('framedetached',f=>record('detach',f));
+  page.on('pageerror', e=>log('error',{mode,err:e.message.slice(0,256)}));
+  page.on('console',msg=>{if(/wubl|reloaded|stopped|tracehost/.test(msg.text())) log('console',{mode,t:Date.now()-started,text:msg.text().slice(0,500)});});
+  log('meta',{origin,mode,chromium:browser.version(),assets,audio:digest(audio),gpu});
+  if(mode.startsWith('init')) await page.addInitScript({content:'('+audio+')()'});
+  if(mode.startsWith('observe')) await page.addInitScript(()=>{
+    if (window===window.top) return;
+    for(const key of ['error','unhandledrejection','messageerror','securitypolicyviolation'])window.addEventListener(key,ev=>console.log('tracehost',ev.type,ev.message,ev.target?.tagName,ev.error?.stack,ev.reason?.stack,ev.reason,ev.violatedDirective),true);
+  });
+  if(mode.startsWith('noop')) await page.addInitScript(()=>{});
+  try {
+    await page.goto(origin+'?starter');
+    await page.mouse.click(700,450);
+    await page.waitForFunction(()=>window.__wubl?.devices.length>=7&&window.__wubl.devices.every(d=>d.status==='streaming'));
+    await page.evaluate(()=>{
+      const s=window.__wubl;
+      if(s.playing)s.togglePlay();
+      s.track=4;s.deviceSlot=0;
+      s.setLayout(l=>({...l,bottom:{open:true,view:'chain',max:false}}));
+    });
+    if(mode.includes('trace')) await page.evaluate(()=>{
+      const ids=new Map();
+      function note(type,f){
+        if(!ids.has(f))ids.set(f,ids.size+1);
+        console.log('tracehost',type,ids.get(f),f.dataset.instance,f.title,f.isConnected,performance.now());
+      }
+      window.addEventListener('load',ev=>{ if(ev.target instanceof HTMLIFrameElement)note('load',ev.target); },true);
+      new MutationObserver(list=>{
+        for(const m of list){
+          for(const node of m.addedNodes)if(node instanceof HTMLIFrameElement)note('add',node);
+          for(const node of m.removedNodes)if(node instanceof HTMLIFrameElement)note('remove',node);
+        }
+      }).observe(document.body,{subtree:true,childList:true});
+    });
+    nav.length=0;
+    await page.locator('button[title^="Add torus to "]').click();
+    await page.waitForFunction(()=>window.__wubl.devices.some(d=>d.kind==='torus' && ['streaming','stopped'].includes(d.status)));
+    const sample=()=>page.evaluate(()=>{
+      const s=window.__wubl;
+      const d=s.devices.find(d=>d.kind==='torus');
+      const el=d&&s.studio.frameOf(d.instanceId);
+      return {id:d?.instanceId,status:d?.status,hash:d?.pin?.hash,current:el?.isConnected,visible:!!el?.contentWindow,title:el?.title,connected:document.querySelectorAll('iframe[data-instance^="torus-"]').length};
+    });
+    const first=await sample();
+    await sleep(4000);
+    const last=await sample();
+    log('outcome',{mode,first,last,nav});
+    if(last.status==='streaming'){
+      await page.locator('[data-card-ui="'+last.id+'"]').click();
+      await sleep(450);
+      log('opened',{mode,displayed:await sample(),nav});
+    }
+  const cdp = await browser.newBrowserCDPSession();
+    const info = await cdp.send('SystemInfo.getInfo');
+    log('gpu',{mode,renderer:info.gpu.auxAttributes?.glRenderer,vendor:info.gpu.auxAttributes?.glVendor,feature:info.gpu.featureStatus.webgl,devices:info.gpu.devices.map(d=>d.deviceString)});
+    await cdp.detach();
+  } catch(e){log('failure',{mode,err:String(e),nav});process.exitCode=1;}
+  finally {await browser.close();}
+}
+try{for(const mode of process.argv.slice(2))await probe(mode);}
+finally{server.close();}
+

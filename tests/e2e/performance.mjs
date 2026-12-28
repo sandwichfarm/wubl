@@ -99,6 +99,76 @@ async function agentOn(page) {
   await page.waitForFunction(() => window.__mc.tools.has('wubl_playback_performance'), null, { timeout: 10000 });
 }
 
+// The previous sidebar must still be in the DOM when the outgoing editor
+// reads a pending scroll. A read after its removal forces intermediate layout.
+async function switchEditor(page, preset) {
+  const snapshot = await page.evaluate(async name => {
+    const sidebar = document.querySelector('.work').firstElementChild;
+    const scroller = document.querySelector(name === 'MIX' ? '.tlwrap:not([hidden]) .tl' : '.centrehost .mix:not([hidden])');
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft');
+    let captured = false;
+    Object.defineProperty(scroller, 'scrollLeft', {
+      ...native,
+      get() {
+        captured = sidebar.isConnected && !this.closest('[hidden]');
+        return native.get.call(this);
+      },
+    });
+    try {
+      window.__wubl.usePreset(name);
+      await Promise.resolve();
+      return { captured, replaced:!sidebar.isConnected };
+    } finally { delete scroller.scrollLeft; }
+  }, preset);
+  check(`switch to ${preset} captures scroll before replacing the sidebar`,
+    snapshot.captured && snapshot.replaced, JSON.stringify(snapshot));
+}
+
+async function retainedScroll(page, scroller, view) {
+  // Fit a scrollable viewport even on a short project. Hide the editor
+  // before a pending scroll event or frame can fire.
+  await scroller.evaluate((node, name) => {
+    node.style.maxWidth = '350px';
+    node.style.maxHeight = '200px';
+    node.scrollLeft = 53;
+    node.scrollTop = 39;
+    window.__wubl.usePreset(name === 'MIX' ? 'ARRANGE' : 'MIX');
+  }, view);
+  await switchEditor(page, view);
+  const position = await scroller.evaluate(node => {
+    const visible = node.isConnected && !node.closest('[inert]') && node.offsetWidth > 0;
+    const result = { left:node.scrollLeft, top:node.scrollTop, visible };
+    node.style.removeProperty('max-width');
+    node.style.removeProperty('max-height');
+    return result;
+  });
+  check(`the retained ${view} editor restores both scroll axes after a pending scroll`,
+    position.visible && position.left === 53 && position.top === 39, JSON.stringify(position));
+}
+
+async function editorRoundTrip(page, mixer) {
+  await retainedScroll(page, mixer, 'MIX');
+  await switchEditor(page, 'ARRANGE');
+  const timeline = await page.locator('.tlwrap:visible .tl').first().elementHandle();
+  // Keep the selected lane visible so reveal-on-selection and playhead
+  // follow do not intentionally move the restored viewport.
+  const before = await page.evaluate(() => {
+    const s = window.__wubl;
+    const previous = { track:s.track, bus:s.bus, zoom:{ ...s.timelineZoom } };
+    s.track = 2;
+    Object.assign(s.timelineZoom, { follow:false, trackH:40 });
+    return previous;
+  });
+  await retainedScroll(page, timeline, 'ARRANGE');
+  await page.evaluate(({ track, bus, zoom }) => {
+    const s = window.__wubl;
+    s.track = track;
+    s.bus = bus;
+    Object.assign(s.timelineZoom, zoom);
+  }, before);
+  await switchEditor(page, 'MIX');
+}
+
 try {
   browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -171,7 +241,9 @@ try {
 
   // A retained mixer cannot keep a fader drag, keyboard focus or stale data.
   const layout = await ev(() => window.__wubl.layout);
-  await ev(() => window.__wubl.usePreset('MIX'));
+  await ev(() => window.__wubl.usePreset('ARRANGE'));
+  await page.locator('.tlwrap:visible').first().waitFor();
+  await switchEditor(page, 'MIX');
   const mixer = page.locator('.mix').first();
   const fader = mixer.locator('[data-midi-target="volume:0"]').first();
   await fader.scrollIntoViewIfNeeded();
@@ -181,7 +253,7 @@ try {
   const originalMixer = await mixer.elementHandle();
   await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
   await page.mouse.down();
-  await ev(() => window.__wubl.usePreset('ARRANGE'));
+  await switchEditor(page, 'ARRANGE');
   await page.locator('.tlwrap:visible').first().waitFor();
   const moved = await ev(() => window.__wubl.project.tracks[0].volume);
   await page.mouse.move(box.x + box.width/2, box.y + 2);
@@ -199,10 +271,11 @@ try {
   check('a hidden fader detaches after its first edit',detached!==null &&
     await fader.getAttribute('aria-valuenow') === detached &&
     await ev(() => window.__wubl.project.tracks[0].volume)===-14);
-  await ev(() => window.__wubl.usePreset('MIX'));
+  await switchEditor(page, 'MIX');
   await fader.waitFor({state:'visible'});
   check('returning to MIX reuses the panel with current data',await originalMixer.evaluate(node=>node.isConnected && !node.inert) &&
     Number(await fader.getAttribute('aria-valuenow'))===-14);
+  await editorRoundTrip(page, originalMixer);
   await ev(({volume,layout})=>{
     const s=window.__wubl;
     s.editTrack(0, track=>({...track,volume}));

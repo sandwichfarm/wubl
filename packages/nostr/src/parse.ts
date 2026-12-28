@@ -2,7 +2,8 @@ import { isReplaceable } from 'applesauce-core/helpers';
 import { isUnlisted } from './files.ts';
 import { readDirectory, readGit, readTorrent } from './directory.ts';
 import { readItem } from './items.ts';
-import { readAvailability, readManifest, readRelease } from './releases.ts';
+import { modulePublicationKinds, readManifest } from './module-publication.ts';
+import { readAvailability, readRelease } from './releases.ts';
 import { readPreferences } from './preferences.ts';
 import { readSocial } from './social.ts';
 import {
@@ -12,8 +13,8 @@ import {
 
 function decode(e: UnsignedEvent, writing: boolean) {
   if (e.kind >= kinds.module && e.kind <= kinds.asset) return readItem(e, writing);
+  if (modulePublicationKinds.includes(e.kind)) return readManifest(e);
   switch (e.kind) {
-    case kinds.manifest: return readManifest(e);
     case kinds.track: case kinds.album: return readRelease(e, writing);
     case kinds.availability: return readAvailability(e);
     case kinds.torrent: return readTorrent(e);

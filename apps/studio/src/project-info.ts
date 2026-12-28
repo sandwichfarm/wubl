@@ -63,7 +63,7 @@ export function duration(seconds: number | null): string {
 
 /** A module kind for people: an address's last part, a module written here as "studio module". */
 export function moduleName(kind: string): string {
-  if (kind.startsWith('sha256:')) return 'studio module';
+  if (/^(sha256|flow|wasm):/.test(kind)) return 'studio module';
   const tail = kind.split(/[/:]/).filter(Boolean).pop() ?? kind;
   return tail.length > 18 ? `${tail.slice(0, 17)}…` : tail;
 }

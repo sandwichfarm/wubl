@@ -16,6 +16,7 @@
     "./sigport": "./src/sigport.ts",
     "./native": "./src/native.ts",
     "./web": "./src/web.ts",
+    "./web-selector": "./src/web-selector.ts",
     "./hashtree": "./src/hashtree.ts"
   },
   "dependencies": {

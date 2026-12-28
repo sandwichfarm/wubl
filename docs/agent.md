@@ -149,18 +149,21 @@ Every conversation is saved in IndexedDB `wubl-agent`. Each one has a small `met
 
 ## Modules written at runtime
 
-The agent writes plain JavaScript against the device SDK, which the studio exposes as the global `wubl`. The SDK
-is prebuilt to `generated/device-runtime.ts` by `scripts/build-devices.mjs`, from `packages/device/src/global.ts`.
-The studio wraps that script into a single-file module and checks it in quarantine. On top of LOAD's checks
-(handshake, configure, one silent block, exactly one reply), the module is also **played**: an instrument gets a
-held note, an effect gets a 220 Hz tone. Its output must stay finite and under 4. The result goes back to the agent:
-the reason if the module was refused, or the peak level if it was placed. A refused module never touches a track.
+Give `create_module` a name, `format: "flow"`, the complete [FLOW](https://flow.wubl.one/) HTML document in
+`code` and an optional track. The tool includes a working instrument you can also edit in **BENCH › + FLOW**.
+`test_module`, `analyse_module`, `profile_module` and `compare_modules` accept drafts in the same format.
+`load_module` accepts a complete FLOW document in `html` or a signed address in `address`.
 
-A module that passes is **content addressed**: the project refers to it as `sha256:<hex of its HTML>`, and its bytes
-live in IndexedDB `wubl-modules` in this profile. It is listed in the browser with ✦ and comes back after a reload.
-A project file that uses one plays on another machine only once the same bytes are there too. Until then the module
-shows as stopped ("module bytes are not on this machine"). `load_module` also accepts a complete module HTML (or an
-address) from any connected agent.
+Studio checks new documents in quarantine and plays a held note or a 220 Hz tone. Output must be finite and
+peak at or below 4. On success the agent receives the peak level and the local ID `flow:<sha256 of the HTML>`.
+The original source stays available through `get_module_source`. A `.wubl.zip` carries the installed module
+with the project for offline use in another profile.
+
+Existing JavaScript modules use the global `wubl` SDK and a `sha256:` ID. Omitting `format` on creation keeps
+this path for older clients. `get_session` and `describe_module` can flag historical bindings, including direct
+guests that already report `transport: "flow"`. Check for editable source first. A [Workbench fork](module-workbench.md#fork-a-historical-module)
+needs a complete rewrite and the musician's approval. Switching one slot requires a separate comparison and
+approval. The signed original stays intact.
 
 ## Connecting an outside agent
 

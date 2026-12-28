@@ -90,11 +90,13 @@ An instrument MUST still be exactly silent before any note even while a sidechai
 
 ## Surfaces
 
-A surface is the module's own interface, drawn in its own frame. Declare its size in the definition and pass `surface` to `runDevice`:
+The shell draws ordinary parameters and pages for all modules. [Restricted HTML](/protocol/standalone#write-a-gain-effect) can also declare controls in an inert template. [Compiled modules](/protocol/standalone#compiled-surfaces-and-motion) submit bounded drawing commands to the host. For Wasm Acid, drag horizontally for cutoff and vertically for resonance, or use the arrow keys and hold Shift for finer edits.
+
+An application-pinned HTML module can draw its own surface inside its frame. The following example comes from the direct Acid build.
 
 ```ts
 // simplified from devices/acid/src/main.ts (which also maps vertical drag to reso)
-import { paramFromUnit, runDevice, unitFromParam } from '@wubl/device';
+import { paramFromUnit, runDevice, unitFromParam } from '@wubl/device/flow';
 import { definition } from './device.ts';
 
 const CUT = definition.params.find((p) => p.id === 'cutoff')!;

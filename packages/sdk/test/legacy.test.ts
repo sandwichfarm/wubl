@@ -496,3 +496,15 @@ it.each(['messages', 'bytes'])('retires the channel when held %s exceed the queu
   send(limit === 'messages' ? null : view);
   expect(handle.close).toHaveBeenCalledOnce();
 });
+
+it('rejects oversized base64 before decoding and leaves the matching clock available', () => {
+  const { handle, channel, onViolation, pull: render } = initial();
+  channel.on(() => undefined);
+  render(pull);
+  const block = blockFor(pull);
+  channel.emit({ ...block, pcm: 'AAAA'.repeat(1024) });
+  expect(onViolation).toHaveBeenCalledExactlyOnceWith('Invalid device block');
+  expect(handle.reply).not.toHaveBeenCalled();
+  channel.emit(block);
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith(pull.id, block);
+});

@@ -1,0 +1,212 @@
+{
+  "version": "45.7.0 / 156.0.8078.129",
+  "driver": "simulated",
+  "native": true,
+  "error": "",
+  "viewport": [
+    1440,
+    900
+  ],
+  "routes": [
+    {
+      "route": [
+        "iframe",
+        "iframe"
+      ],
+      "callbacks": 40,
+      "observed": {
+        "playing": true,
+        "frames": 4608,
+        "callbacks": 40,
+        "master": 0.632888913154602,
+        "blocks": [
+          9,
+          9,
+          9
+        ],
+        "xruns": 0,
+        "error": ""
+      },
+      "pcm": {
+        "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+        "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+        "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+        "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+      },
+      "timing": {
+        "firstFrame": 600,
+        "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+      }
+    },
+    {
+      "route": [
+        "iframe",
+        "wasm"
+      ],
+      "callbacks": 40,
+      "observed": {
+        "playing": true,
+        "frames": 4608,
+        "callbacks": 40,
+        "master": 0.6333343982696533,
+        "blocks": [
+          8,
+          9,
+          9
+        ],
+        "xruns": 0,
+        "error": ""
+      },
+      "pcm": {
+        "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+        "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+        "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+        "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+      },
+      "timing": {
+        "firstFrame": 600,
+        "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+      }
+    },
+    {
+      "route": [
+        "wasm",
+        "wasm"
+      ],
+      "callbacks": 40,
+      "observed": {
+        "playing": true,
+        "frames": 5120,
+        "callbacks": 40,
+        "master": 0.632888913154602,
+        "blocks": [
+          9,
+          9,
+          9
+        ],
+        "xruns": 0,
+        "error": ""
+      },
+      "pcm": {
+        "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+        "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+        "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+        "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+      },
+      "timing": {
+        "firstFrame": 600,
+        "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+      }
+    },
+    {
+      "route": [
+        "wasm",
+        "iframe"
+      ],
+      "callbacks": 40,
+      "observed": {
+        "playing": true,
+        "frames": 5120,
+        "callbacks": 40,
+        "master": 0.6333343982696533,
+        "blocks": [
+          9,
+          9,
+          9
+        ],
+        "xruns": 0,
+        "error": ""
+      },
+      "pcm": {
+        "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+        "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+        "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+        "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+      },
+      "timing": {
+        "firstFrame": 600,
+        "wav": "49a67d0d192b5235ccfeb03d5f651e7a7de788fd1bfaa06a2ef54a840932d27a"
+      }
+    }
+  ],
+  "mixed": [
+    {
+      "id": "acid-my51nanx3v",
+      "kind": "acid",
+      "stored": {
+        "protocol": "flow",
+        "projection": "wasm",
+        "hash": "b87c10ec4c927ea140633410289bda86b37993c2fe83ef469c2152cbbf0b7749"
+      },
+      "running": {
+        "protocol": "flow",
+        "projection": "wasm",
+        "hash": "b87c10ec4c927ea140633410289bda86b37993c2fe83ef469c2152cbbf0b7749"
+      }
+    },
+    {
+      "id": "fx-saturate-my51nanx3w",
+      "kind": "fx-saturate",
+      "stored": {
+        "protocol": "flow",
+        "projection": "iframe",
+        "hash": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9"
+      },
+      "running": {
+        "protocol": "flow",
+        "projection": "iframe",
+        "hash": "410ba555422c3ce57ecb9700514e9155c6dc328a14c292d74b1148b519ef13b9"
+      }
+    },
+    {
+      "id": "acid-my51nany3y",
+      "kind": "acid",
+      "stored": {
+        "protocol": "flow",
+        "projection": "iframe",
+        "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773"
+      },
+      "running": {
+        "protocol": "flow",
+        "projection": "iframe",
+        "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773"
+      }
+    },
+    {
+      "id": "fx-saturate-my51nany3z",
+      "kind": "fx-saturate",
+      "stored": {
+        "protocol": "flow",
+        "projection": "wasm",
+        "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359"
+      },
+      "running": {
+        "protocol": "flow",
+        "projection": "wasm",
+        "hash": "e552b04404381c516c22eee883e5eb5242bb4e9e1d3cb16b5329a62364724359"
+      }
+    }
+  ],
+  "reopened": {
+    "callbacks": 1136,
+    "advanced": [
+      282,
+      282,
+      282,
+      282
+    ],
+    "playing": true,
+    "missingFrames": 0,
+    "signal": {
+      "rate": 48000,
+      "starts_ms": [
+        25,
+        525,
+        1025,
+        1525
+      ],
+      "left_drop_db": 18,
+      "right_rise_db": 18
+    }
+  }
+}

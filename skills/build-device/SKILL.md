@@ -1,16 +1,21 @@
 ---
 name: build-wubl-device
-description: Build an instrument or effect "device" for wubl, the music workstation where every device is a sandboxed NIP-5D napplet using NAP-FLOW. Use when asked to make a synth, drum machine, effect, or any sound-making plugin for wubl, or to port DSP into a wubl device.
+description: Build a wubl instrument or effect with deterministic DSP, timed controls and the device SDK. Choose the correct standalone FLOW or historical Napplet workflow.
 ---
 
 # Build a wubl device
 
 (In the studio's UI a device is called a **module**. The code and protocol say *device*, and so does this guide.)
 
-A wubl device is a **napplet**: a single HTML file that runs in a sandboxed
-frame (`sandbox="allow-scripts"`, no network, no workers, no AudioWorklet). It
-has no AudioContext of its own. The shell owns the clock and the mixer. The
-device's only job is: **when asked, render the next block of audio.**
+For standalone HTML, follow the [single-file guide](https://docs.wubl.one/dev/start/first-module).
+Use `window.flow.define` with `wubl.audio/1` and `wubl check --flow <file>`.
+The restricted document has no global SDK. Wasm uses the same profile.
+Application-pinned built-ins use `@wubl/device/flow`, a direct entry reserved
+for the reviewed registry. Never add a user’s module to that registry.
+
+The TypeScript template below builds a historical Napplet Web document. It
+runs in a sandboxed frame with no network or private audio clock. The shell
+requests each block of audio and owns the mixer.
 
 The shell adapts to the device, not the other way round. The device declares
 its parameters and pages, and the shell draws the encoders, pages, keyboard,
@@ -78,8 +83,7 @@ The `wubl` CLI (`packages/cli`, see the **wubl-module** skill) wraps these steps
    - The studio scales your frame to fit its pane, so use pointer movement relative to the drag start, not absolute pixels.
    - To show the processor's state (meters, gain reduction), export a plain object from `device.ts` that `render` writes and the surface reads; both run in the same frame. It must never affect the audio.
    - Where it shows: the studio places your one frame in the best spot on screen. The user can open it in its own floating window (⧉ on the module's chain card, or FIND → "Open … in a window"), which they can move, resize and close like a plugin window; show it inside the chain card in place of the encoders (UI on the card); or show it in the SURFACE view of a pane. Your declared `w × h` is scaled to fit each spot, so lay it out for that size.
-6. **Build**: `node scripts/build-devices.mjs`. This bundles `devices/<id>/src/main.ts` into `devices/<id>/dist/device.html` and writes the registry at `apps/studio/src/generated/devices.ts`. Both are gitignored build output, so commit only `devices/<id>/src` and `test`, the `package.json`, and the lockfile. Then `pnpm dev`, and the device appears among the studio's bundled modules.
-   - **Headless check** (no window needed): `pnpm build && node tests/e2e/run.mjs` runs the shipped devices end to end. To check yours, put it on a track in a test project and assert `status === 'streaming'` through `window.__wubl.devices`.
+6. **Build and check** with `pnpm wubl check <id>`. This produces `devices/<id>/dist/device.html` and runs both historical passes. Commit only source, tests, package metadata and the lockfile. Studio’s reviewed registry excludes local scaffolds. Load a previously published address through **LOAD** to test quarantine.
 
 ## Rules that keep the shell trustworthy
 
@@ -104,5 +108,5 @@ The `wubl` CLI (`packages/cli`, see the **wubl-module** skill) wraps these steps
 - [ ] `checkDevice(definition)` passes (hello, exact onsets, silence, panic, bounded, deterministic, budget; with `noteFx` declared, also fx accepted and deterministic; with `sidechain`, also bounded and deterministic with and without one, silent before a note, panic, and a malformed sidechain ignored)
 - [ ] Every param has a musical range and a default that sounds good on load
 - [ ] Pages read well on four encoders; names ≤ 8 chars
-- [ ] `node scripts/build-devices.mjs` lists the device
-- [ ] In the studio, it loads, shows **STREAMING**, and responds to Q W E R (headless: see step 6)
+- [ ] The chosen binding passes `wubl check` against the exact artifact
+- [ ] For a Studio integration, the module reaches **STREAMING** and responds to Q W E R

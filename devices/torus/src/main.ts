@@ -1,4 +1,4 @@
-import { runDevice } from '@wubl/device';
+import { runDevice } from '@wubl/device/flow';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/outfit/latin-400.css';
@@ -12,6 +12,11 @@ import { definition, session } from './device.ts';
 
 runDevice(definition, {
   prepare: CavityWorld.prepare(),
+  fullscreen(input) {
+    session.fullscreen = input;
+    session.receiveFullscreen?.(input);
+  },
+  motion: (input) => session.receiveMotion?.(input),
   capture: () => session.capture?.() ?? (session.player?.active ? session.player.snapshot() : null),
   surface(root, api) {
     root.id = 'root';

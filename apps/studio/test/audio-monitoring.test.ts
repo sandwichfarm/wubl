@@ -56,8 +56,37 @@ describe('device calibration and bounded load history', () => {
     // poly pass needs two batches of eight. Each short pass needs one.
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now += 70);
+    const clone = vi.spyOn(globalThis, 'structuredClone');
     scope.onmessage!({ data: { sampleRate: SAMPLE_RATE, frames: BLOCK } });
     expect(scope.postMessage).toHaveBeenCalledExactlyOnceWith({ poly: 210 / 16, transport: 140 / 8 });
+    expect(clone).toHaveBeenCalledTimes(16);
+    for (const [, options] of clone.mock.calls) {
+      const buffer = options?.transfer?.[0];
+      expect(buffer).toBeInstanceOf(ArrayBuffer);
+      expect((buffer as ArrayBuffer).byteLength).toBe(0);
+    }
+  });
+
+  it('invalidates an old clone calibration and refuses to share route-specific measurements', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, userAgent: 'test' });
+    const measurement = { poly: 0.25, transport: 0.04 };
+    let saved = JSON.stringify({ measurement, at: Date.now(), fingerprint: `poly4-v4/${SAMPLE_RATE}/${BLOCK}/8/test` });
+    vi.stubGlobal('localStorage', {
+      getItem: () => saved,
+      setItem: (_key: string, value: string) => { saved = value; },
+    });
+    const launched = vi.fn();
+    vi.stubGlobal('Worker', class {
+      onmessage?: (event: { data: typeof measurement }) => void;
+      postMessage() { launched(); this.onmessage?.({ data: measurement }); }
+      terminate() {}
+    });
+    for (const route of ['web/page/studio', 'web/page/studio', 'native/worker/sink']) {
+      new Calibration().run(SAMPLE_RATE, BLOCK, false, undefined, route);
+      expect(JSON.parse(saved).fingerprint).toContain(route);
+    }
+    expect(launched).toHaveBeenCalledTimes(2);
   });
 
   it('terminates a worker that rejects its first message and ignores a late result', () => {

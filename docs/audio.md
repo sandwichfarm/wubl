@@ -165,9 +165,10 @@ gets every loaded sample by id, and the processor's `zone(note, zone, pcm)` is c
 `pcm` null if the sample is missing. The SDK keeps samples across reconfigure, ignores a second load of the same
 id, and holds at most 32M frames (about 256 MB). The bundled `devices/sampler` is the reference.
 
-The shell delivers `sample.load` and `sample.drop` as NAP-FLOW signals on the same private binding as
-render pulls. The Web binding preserves `Float32Array` samples even when a device negotiates `i16b64`
-for blocks. The studio grants only `flow`. Loading a sample inside the module requires no network access.
+The shell sends Float32 stereo samples as [acknowledged chunks](../site/dev/protocol/standalone.md#sample-credit)
+over the processor’s private FLOW session. The processor sees one complete `sample.load` after assembly.
+A `sample.drop` frees the sample. Historical Napplet devices receive their original typed signals even
+when they negotiate `i16b64` for render blocks. All module-side sample access is local.
 
 ## Known gaps
 

@@ -8,6 +8,8 @@ import { previewPort as PORT, startPreview } from '../../apps/studio/test/previe
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { params as prismParams } from '../../devices/prism/src/params.ts';
+import { PRESETS } from '../../devices/prism/src/presets.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const server = await startPreview();
@@ -15,9 +17,51 @@ let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const shots = join(root, 'docs/screenshots');
 
+function normalizedPreset(name) {
+  const { values } = PRESETS.find(preset => preset.name === name);
+  return Object.fromEntries(prismParams.map(spec => {
+    const raw = values[spec.id] ?? spec.default;
+    const value = Math.max(spec.min, Math.min(spec.max, raw));
+    return [spec.id, spec.step ? Math.round(value / spec.step) * spec.step : value];
+  }));
+}
+
+async function patchState(page, id) {
+  return page.evaluate(id => {
+    const state = window.__wubl;
+    const device = state.selectedTrack.instrument;
+    if (device.id !== id || state.studio.deviceInfo(id)?.status !== 'streaming') throw Error('Prism instance changed or stopped');
+    return { undo: state.undoCount, values: { ...device.params } };
+  }, id);
+}
+
+function differences(actual, expected) {
+  return prismParams.filter(p => (actual[p.id] ?? p.default) !== (expected[p.id] ?? p.default)).map(p => p.id);
+}
+
+async function verifyLargeEdit(page, frame, id, before) {
+  const expected = normalizedPreset('GROWL GATE');
+  const changed = differences(before.values, expected);
+  check('the edit spans more than one 64-signal burst', changed.length > 64, changed.length + ' parameters');
+  const applied = await patchState(page, id);
+  const missing = differences(applied.values, expected);
+  check('GROWL GATE applies every value and resets omitted controls to their defaults', !missing.length, missing.join(' '));
+  check('GROWL GATE takes one undo step', applied.undo === before.undo + 1);
+  check('the large preset keeps its original frame', !frame.isDetached());
+  await page.evaluate(() => window.__wubl.undo());
+  const undone = await patchState(page, id);
+  const leftover = differences(undone.values, before.values);
+  check('undo restores the previous edited patch', undone.undo === before.undo && !leftover.length, leftover.join(' '));
+  await page.evaluate(() => window.__wubl.redo());
+  const redone = await patchState(page, id);
+  const lost = differences(redone.values, expected);
+  check('redo restores the whole new patch', redone.undo === applied.undo && !lost.length, lost.join(' '));
+  check('undo and redo keep the original frame', !frame.isDetached());
+}
+
 try {
   const url = `http://127.0.0.1:${PORT}/`;
-  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const deferCoverage = page[Symbol.for('wubl.coverage.deferSample')];
   const errors = [];
@@ -68,7 +112,15 @@ try {
   const fe = await sf.frameElement();
   const centre = async (sel) => { const b = await (await sf.$(sel)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
   const click = async (sel) => { const c = await centre(sel); await page.mouse.click(c.x, c.y); await page.waitForTimeout(250); };
-  const shot = async (name) => { const b = await fe.boundingBox(); await page.screenshot({ path: join(shots, name), clip: { x: b.x, y: b.y, width: b.width, height: b.height } }); };
+  const shot = async (name) => {
+    const active = await ev(id => window.__wubl.studio.deviceInfo(id)?.status, id);
+    if (active !== 'streaming') throw new Error('Prism stopped before ' + name + ' (' + active + ')');
+    if (sf.isDetached()) throw new Error('Prism lost its original frame before ' + name);
+    await sf.locator('.pz').waitFor({ state: 'visible' });
+    const clip = await fe.boundingBox();
+    if (!clip) throw new Error('Missing Prism surface for ' + name);
+    await page.screenshot({ path: join(shots, name), clip });
+  };
 
   // Presets: the menu loads a whole patch, as one undo step.
   const u0 = await ev(() => window.__wubl.undoCount);
@@ -176,7 +228,9 @@ try {
   check('after clicking the module, SPACE still reaches the studio', p0 !== p1, `playing ${p0} → ${p1}`);
 
   // A modulated patch (an LFO on WT POS, WARP and CUTOFF), window open: still no underruns.
+  const edited = await patchState(page, id);
   await click('[data-role="preset"]'); await (await sf.$('.menu button:has-text("GROWL GATE")')).click(); await page.waitForTimeout(500);
+  await verifyLargeEdit(page, sf, id, edited);
   if (!(await ev(() => window.__wubl.playing))) await ev(() => window.__wubl.togglePlay());
   await ev(() => window.__wubl.launchScene(1));
   const profileModulation = await deferCoverage?.();

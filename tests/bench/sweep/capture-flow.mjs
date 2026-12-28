@@ -7,6 +7,7 @@ export function installCaptureFlow() {
   const push = fifo.push, take = fifo.take, pending = Array(fifo.frames / block).fill(null);
   const started = performance.now(), age = [], lead = [], startingFrames = fifo.frames;
   let discontinuities = 0, burst = 0, maxBurst = 0;
+  let discardedFrames = fifo.discardedFrames ?? 0;
   let reads = 0, arrivals = 0, different = 0, empty = 0, duplicates = 0, invalid = 0, last;
   const frame = st.audio.native ? () => st.audibleFrame : () => Math.round(st.ctx.currentTime * 48000);
   function put(data) {
@@ -25,6 +26,15 @@ export function installCaptureFlow() {
     if (!Number.isSafeInteger(t0) || (last !== undefined && t0 !== last+block)) discontinuities++;
     last = t0;
     maxBurst = Math.max(maxBurst,++burst);
+    // A restart advances the read head separately from hard overflow in push.
+    // Charge only the reported discard. A mismatched sample must still fail.
+    if (this.resyncs) {
+      const dropped = this.discardedFrames;
+      const count = (dropped - discardedFrames) / block;
+      if (!Number.isSafeInteger(count) || count < 0 || count > pending.length) invalid++;
+      else if (count) pending.splice(0, count);
+      discardedFrames = dropped;
+    }
     if (!pcm) { empty++; return pcm; }
     reads++;
     const input = pending.shift();
@@ -50,7 +60,7 @@ export function installCaptureFlow() {
       fifo.push=push; fifo.take=take;
       delete window.__captureFlow;
       return {elapsedMs:performance.now()-started,arrivals,reads,empty,duplicates,invalid,different,
-        startingFrames,endingFrames:fifo.frames,discontinuities,maxBurst,
+        startingFrames,endingFrames:fifo.frames,discontinuities,discardedFrames,resyncs:fifo.resyncs??0,maxBurst,
         clock:st.audio.native?'last-native-clock':'context-frame',block,target:fifo.target,
         fifoMs:stats(age),toScheduledFrameMs:stats(lead)};
     },
@@ -64,9 +74,19 @@ function conserved(r) {
     r.startingFrames+r.arrivals*r.block===r.endingFrames+r.reads*r.block;
 }
 
+// Include corrections before installation and when latency observation is
+// disabled. Historical FIFO counters did not report capture realignment.
+function continuousInput(r) {
+  return (r.resyncs===undefined || r.resyncs===0) && (r.discardedFrames===undefined || r.discardedFrames===0);
+}
+
+export function healthyCapture(sample) {
+  return sample?.underflows===0 && sample.overflows===0 && continuousInput(sample);
+}
+
 export function validCaptureFlow(r) {
   return r?.elapsedMs>0 && r.block===512 && r.invalid===0 && r.different===0 && r.empty===0 &&
-    r.discontinuities===0 && conserved(r) &&
+    r.discontinuities===0 && continuousInput(r) && conserved(r) &&
     // Reads of the pre-existing queue have no arrival timestamp. Every
     // other read must supply both PCM parity and a latency observation.
     r.fifoMs?.n>0 && r.fifoMs.n===r.toScheduledFrameMs?.n &&

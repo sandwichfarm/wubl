@@ -1,0 +1,1 @@
+2026-12-26T14:16:58.0178152Z page.waitForFunction: Error: acid stopped no audio for 1500 ms

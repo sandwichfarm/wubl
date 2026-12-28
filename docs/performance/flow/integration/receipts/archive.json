@@ -1,0 +1,153 @@
+{
+  "scope": "Frozen historical Studio checks. Muted static clients, synthetic projects and quarantine probes. No physical I/O or performance claims.",
+  "changes": {
+    "c64ee37b0936c11db7fb4ca9723efe9222bc0186": "717a1f787900b964bf5a417a3750d0444ce2397b6288eedb0354c96768b1b8ae",
+    "91d6fabe1766e37e09b1c450d6a0d3bc1bdab59b": "f5448314c8185ae413d28014c923428e487b0616dde9d410040f90457ca68051"
+  },
+  "testHead": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "assets": {
+    "files": 429,
+    "manifest": "2efde3879f3a695048b231b89fc1578cc816f9a4d5962ae6ff80f07f21ba5861"
+  },
+  "receipts": {
+    "native-custody": "9c2b526359707322dd99f122fa8bdaef5120027bb8f4413150e1375c4ebf6c6b",
+    "committed-identities": "80f1f04deb78cb42857e0664a4823260a6bb6c42bb428da5e2fd70116e0ba003",
+    "5c79ae02-torus-lifetime": "5c24f20e4eed0c4dd85e544c37133e5c642139440916e6b3bca759a88e581842",
+    "5c79ae02-racks": "4f4ff3ceb14a1fe6cc0eb46e8ec660279ff87574dd91b1685606ed54614bc70e",
+    "5c79ae02-catalog": "e42e53f46ff69f64a4b6b7ff75659b469ed39f2e42930eecf42c33bd1e77d1e3",
+    "5c79ae02-packed": "6a91061a248144b7b054831d3ca4f1addde6f62699d043fb4191e27fe6861e0f"
+  },
+  "packed": {
+    "source": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+    "flow": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
+    "documents": 50,
+    "bytes": 7859848,
+    "fixture": "3b9838b019e1915e62e5ee34998b88809ff7a740206cfedf79db13c5c83b444f",
+    "fixtureBytes": 6197,
+    "htmlPins": "c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a"
+  },
+  "native": {
+    "source": "284ed64b20c0e767fedd0fd73c4c912b3eeb3094",
+    "flow": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
+    "documents": 50,
+    "bytes": 7883771,
+    "fixture": "40075878e1c0be76c3ad3f1c4043903f165b3aa36b39629df4349273726ff85d",
+    "fixtureBytes": 6216,
+    "htmlPins": "08e841ba74f63c4856692171589de7bef594c85983c5e9b9fa77db3242cf82a3",
+    "catalogPairs": "972693b0a8c3f6c6d36d2dfd8adad56dad8206433dbc84c6648ef5fe3baacfcb",
+    "freeze": "725d4b9e5f39fd825b93a9198b7c9f97d71aa64f9e9e3385b099c79050aedd3c"
+  },
+  "approvalCount": 255,
+  "storage": {
+    "inflatedBytes": 39427366,
+    "pieces": 261,
+    "encodedBytes": 11035555
+  },
+  "engines": {
+    "chromium": {
+      "version": "159.0.8154.6",
+      "packed": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": false,
+        "fullRestoreRefusal": "closed: fault-processor-error",
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": true,
+          "auditionMarkedInteractive": true,
+          "sensitiveFeaturesDenied": true
+        }
+      },
+      "native": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": true,
+        "fullRestoreRefusal": null,
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": false,
+          "auditionMarkedInteractive": false,
+          "sensitiveFeaturesDenied": true
+        }
+      }
+    },
+    "firefox": {
+      "version": "159.0",
+      "packed": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": false,
+        "fullRestoreRefusal": "closed: fault-processor-error",
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": true,
+          "auditionMarkedInteractive": true,
+          "sensitiveFeaturesDenied": true
+        }
+      },
+      "native": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": true,
+        "fullRestoreRefusal": null,
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": false,
+          "auditionMarkedInteractive": false,
+          "sensitiveFeaturesDenied": true
+        }
+      }
+    },
+    "webkit": {
+      "version": "27.2",
+      "packed": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": false,
+        "fullRestoreRefusal": "closed: fault-processor-error",
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": true,
+          "auditionMarkedInteractive": true,
+          "sensitiveFeaturesDenied": true
+        }
+      },
+      "native": {
+        "programs": 50,
+        "firstRestoreCjkUnits": 21000,
+        "fullRestoreCjkUnits": 131072,
+        "fullRestoreAccepted": true,
+        "fullRestoreRefusal": null,
+        "nextValidAdmission": true,
+        "torus": {
+          "streaming": true,
+          "delegatedControls": false,
+          "auditionMarkedInteractive": false,
+          "sensitiveFeaturesDenied": true
+        }
+      }
+    }
+  },
+  "racks": {
+    "configurations": 6,
+    "renders": 54,
+    "disconnectedRepeats": 6,
+    "requestsWhileOffline": 0,
+    "reference": {
+      "master": "6e9b81732b5f5b73220ce3eb7e81e626cb6ba3129e8cb6d5c33838e14cbafe21",
+      "source": "81a1847d209a93ca18ba05dec8daaf3adea693af36da0cce20fbaa4537feb477",
+      "vocoder": "683c0fd5ac9810d29ea021a698a2f85db3467b3b72e90eb26d9c0d3ff735c453",
+      "wav": "7600754e3973d3578c9c01fa3c230bb86db7012b3b4ef117a844f39e6df470c2"
+    }
+  }
+}

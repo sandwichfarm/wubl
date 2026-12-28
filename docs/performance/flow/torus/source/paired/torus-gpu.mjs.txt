@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { observeTorus } from './observe.mjs'
+import { journey } from './journey-gpu.mjs'
+import { diagnose } from './diagnose.mjs'
+import { createRequire } from 'node:module'
+
+const [w3, w4, list = 'chromium'] = process.argv.slice(2)
+assert.ok(w3 && w4 && list === 'chromium', 'Run from Q: node torus-gpu.mjs W3_DIST W4_DIST')
+const { chromium } = createRequire(resolve('package.json'))('playwright')
+const launch = { headless:true, args:['--mute-audio','--enable-gpu','--use-angle=metal'] }
+const fixtures = resolve('tests/e2e/fixtures')
+const { distribution } = await import(join(fixtures,'static-distribution.mjs'))
+const { observeStudio } = await import(join(fixtures,'static-probe.mjs'))
+const { torusStage } = await import('./torus-paired.mjs')
+const hash = data => createHash('sha256').update(data).digest('hex')
+const receipt = join(import.meta.dirname,'metal-receipt-' + new Date().toISOString().replaceAll(':','-') + '.json')
+const dirs = [w3,w4].map(p => resolve(p))
+function identity(dir) {
+  const paths = readdirSync(dir,{recursive:true}).filter(p => /\.(html|js|css|wasm)$/.test(p)).sort()
+  return { count:paths.length, assets:hash(JSON.stringify(paths.map(p => [p,hash(readFileSync(join(dir,p)))]))) }
+}
+const builds = dirs.map(identity)
+assert.notEqual(builds[0].assets, builds[1].assets, 'Expected distinct W3 and W4 assets')
+const report = { builds, node:process.version, launch, cases:[], qualified:false }
+function save(){ writeFileSync(receipt, JSON.stringify(report,null,2)+'\n') }
+save()
+console.log(receipt)
+async function run(engine, i) {
+  const out = { engine, build:i ? 'W4' : 'W3', dispatch:i ? 'guarded' : 'deferred', errors:[], pass:false, step:'launch' }
+  report.cases.push(out)
+  let host, browser, context, page
+  try {
+    host = await distribution(dirs[i], '/')
+    browser = await chromium.launch(launch)
+    out.version = browser.version()
+    context = await browser.newContext({ viewport:{ width:1440, height:900 }, proxy:host.proxy, serviceWorkers:'block' })
+    await host.fence(context)
+    // The local static allowlist otherwise rejects every query, including the starter selector.
+    await context.route(host.url + '?starter', route => route.fulfill({ path:join(dirs[i],'index.html'),contentType:'text/html' }))
+    await context.addInitScript(observeStudio)
+    await context.addInitScript(observeTorus)
+    page = await context.newPage()
+    page.setDefaultTimeout(16000)
+    page.on('pageerror', e => out.errors.push(e.message))
+    out.step = 'navigation'
+    await page.goto(host.url + '?starter')
+    await journey(page,(page,id)=>torusStage(page,id,out.dispatch),out.dispatch,out)
+    assert.equal(await page.evaluate(() => window.__staticProof.muted), true)
+    assert.deepEqual(out.errors, [])
+    assert.deepEqual(host.denied, [])
+    out.pass = true
+  } catch (e) {
+    out.error = e.message
+    out.trace = e.stack?.replaceAll(import.meta.dirname,'<probe>')
+    if (page && !page.isClosed()) {
+      out.diagnostic = await diagnose(page,out.lastControl).catch(e=>({ unavailable:e.message }))
+    }
+  } finally {
+    out.denied = host?.denied.length
+    save()
+    try { await context?.close() } finally { try { await browser?.close() } finally { host?.close() } }
+  }
+  console.log(engine, out.build, out.step, out.pass ? 'PASS' : out.error.split('\n')[0])
+  return out
+}
+const engines = list.split(',')
+assert.equal(new Set(engines).size, engines.length)
+for (const engine of engines) {
+  const baseline = await run(engine,0)
+  const candidate = await run(engine,1)
+  if (baseline.pass && candidate.pass) {
+    assert.equal(candidate.version, baseline.version)
+    assert.deepEqual(candidate.state, baseline.state)
+    candidate.paired = true
+  }
+  save()
+}
+report.qualified = report.cases.length === 2 * engines.length && report.cases.every(c => c.pass) &&
+  report.cases.filter(c => c.paired).length === engines.length
+save()
+if (!report.qualified) process.exitCode = 1
+

@@ -1,0 +1,179 @@
+{
+  "verdict": "PASS",
+  "purpose": "per-stage PCM parity only",
+  "node": "v26.14.0",
+  "reference": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+  "integrated": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "FLOW": "09d139f5f88992b489c5cd81d57917817d850266",
+  "referenceBundle": "a69fa433b986461187f2391c46d6da407734ad0800490b6bd678f7fbaef8a1c2",
+  "candidateBundle": "f2082c726ccb2b3cb3381ecf02b6b883ba65db72732dd3b5d4660728e50b3757",
+  "rate": 48000,
+  "frames": 512,
+  "blocks": 64,
+  "spec": [
+    {
+      "id": "keys",
+      "note": 60
+    },
+    {
+      "id": "op1-vocoder",
+      "note": 53,
+      "side": "keys",
+      "param": [
+        "mix",
+        99
+      ]
+    },
+    {
+      "id": "fx-reverb",
+      "main": "keys",
+      "param": [
+        "mix",
+        48
+      ]
+    },
+    {
+      "id": "fx-comp",
+      "main": "keys",
+      "last": true,
+      "param": [
+        "thresh",
+        -27
+      ]
+    },
+    {
+      "id": "fx-delay",
+      "main": "fx-comp",
+      "last": true,
+      "param": [
+        "time",
+        1
+      ]
+    },
+    {
+      "id": "fx-tape",
+      "main": "op1-vocoder",
+      "last": true
+    }
+  ],
+  "devices": [
+    {
+      "path": "devices/keys/src/device.ts",
+      "sha256": "85d4c48b504f336620e9cd94aa9be4f4b87734e3fc2026922e49c1aca16a97b1"
+    },
+    {
+      "path": "devices/op1-vocoder/src/device.ts",
+      "sha256": "f8e31ee4731028fb911041e77424aa59971d81f999d15cee45e20c57ff094ab4"
+    },
+    {
+      "path": "devices/fx-reverb/src/device.ts",
+      "sha256": "70303024a90ff977545c02a3680426714edef3626158d441cf967cc9d85f8279"
+    },
+    {
+      "path": "devices/fx-comp/src/device.ts",
+      "sha256": "a6090c2b939551986769ba221dc2e8a1316b08954cd71b3af2df175688142dca"
+    },
+    {
+      "path": "devices/fx-delay/src/device.ts",
+      "sha256": "aa10f90fad78fcb1b2405368538bc23036a314937fdde5826510090bff630cb2"
+    },
+    {
+      "path": "devices/fx-tape/src/device.ts",
+      "sha256": "4c87b37776fd2909ed2eb7358630deffc8e0037bf4a1a0fec6fb954f6b687cf3"
+    }
+  ],
+  "runs": [
+    {
+      "offline": false,
+      "comparedBlocks": 384,
+      "scalar": 315,
+      "detached": 192,
+      "retained": 64,
+      "sidechain": 64,
+      "stages": [
+        {
+          "id": "keys",
+          "nonzeroBlocks": 64,
+          "b": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958",
+          "k": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958"
+        },
+        {
+          "id": "op1-vocoder",
+          "nonzeroBlocks": 49,
+          "b": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b",
+          "k": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b"
+        },
+        {
+          "id": "fx-reverb",
+          "nonzeroBlocks": 64,
+          "b": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de",
+          "k": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de"
+        },
+        {
+          "id": "fx-comp",
+          "nonzeroBlocks": 64,
+          "b": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199",
+          "k": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199"
+        },
+        {
+          "id": "fx-delay",
+          "nonzeroBlocks": 64,
+          "b": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb",
+          "k": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb"
+        },
+        {
+          "id": "fx-tape",
+          "nonzeroBlocks": 64,
+          "b": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de",
+          "k": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de"
+        }
+      ]
+    },
+    {
+      "offline": true,
+      "comparedBlocks": 384,
+      "scalar": 0,
+      "detached": 192,
+      "retained": 64,
+      "sidechain": 64,
+      "stages": [
+        {
+          "id": "keys",
+          "nonzeroBlocks": 64,
+          "b": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958",
+          "k": "cf0c4cea60c22f0e60350ab36b755f5c5c6c2d56b527f523fcbe602be6ff2958"
+        },
+        {
+          "id": "op1-vocoder",
+          "nonzeroBlocks": 49,
+          "b": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b",
+          "k": "a392a582298fbcef825b18e9fbb8111736ec393d686ed55a3300bcc29d1cfa4b"
+        },
+        {
+          "id": "fx-reverb",
+          "nonzeroBlocks": 64,
+          "b": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de",
+          "k": "54e0759e9f598ff7bd5c1fb5778055b40fc2f1517144be7c58d22fbe5bb106de"
+        },
+        {
+          "id": "fx-comp",
+          "nonzeroBlocks": 64,
+          "b": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199",
+          "k": "623e2e9aff31874cabc26592a444cca2a6ce6a99e73d5a69cc3a7a3fc8eea199"
+        },
+        {
+          "id": "fx-delay",
+          "nonzeroBlocks": 64,
+          "b": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb",
+          "k": "fa6e1487477df31f7ca5a1002b5575e2190f0ea6ee8577c583b0525df456a9eb"
+        },
+        {
+          "id": "fx-tape",
+          "nonzeroBlocks": 64,
+          "b": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de",
+          "k": "9bac76a8aeef64d771e1f96239b0af22c4ba9b90d95d9f336b4c74ca9d46a4de"
+        }
+      ]
+    }
+  ]
+}

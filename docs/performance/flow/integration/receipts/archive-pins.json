@@ -1,0 +1,29 @@
+{
+  "wubl": "5c79ae02247a9dfc27625b35f79a3ab7547bf27c",
+  "declaration": "387555637920bada84a3fdd22156694af29389f680d94d23303b81a3212eb5ee",
+  "entries": 255,
+  "byProjection": {
+    "iframe": 251,
+    "wasm": 4
+  },
+  "sources": [
+    {
+      "source": "74a7b53caf2c19308d2ecaa205c1284daad195d3",
+      "guests": 50,
+      "digest": "a0e472a3de858d8ba7c2c44e453cbf72706f7ac4aa237cec09f609ce51b06441"
+    },
+    {
+      "source": "284ed64b20c0e767fedd0fd73c4c912b3eeb3094",
+      "guests": 50,
+      "digest": "132175539a4fe4dd12da487704b9548da943a11b2c520571c5c6f796a5450cbe"
+    }
+  ],
+  "storage": {
+    "inflatedBytes": 39427366,
+    "pieces": 261,
+    "encodedBytes": 11035555
+  },
+  "payloads": 261,
+  "orphaned": 0,
+  "registry": "b3f6123fe7dc865810b25393b1581ece33c46fd5e86580ff6177a9cfd0d92965"
+}

@@ -1,0 +1,55 @@
+import { attachedFrame } from './attached-frame.mjs'
+
+// Gather geometry only on failure, after the original timeout. The probe never clicks through an overlay.
+function describe(node, point) {
+  function info(el) {
+    const css = getComputedStyle(el)
+    return { tag:el.tagName, class:el.getAttribute('class'), test:el.getAttribute('data-testid'),
+      id:el.id, visibility:css.visibility, display:css.display, opacity:css.opacity,
+      transform:css.transform, pointer:css.pointerEvents, z:css.zIndex, disabled:!!el.disabled }
+  }
+  const b = node.getBoundingClientRect()
+  const x = point?.x ?? b.x + b.width / 2
+  const y = point?.y ?? b.y + b.height / 2
+  return { node:info(node), box:b.toJSON(), viewport:[innerWidth,innerHeight], point:[x,y],
+    hit:document.elementsFromPoint(x,y).slice(0,8).map(info), connected:node.isConnected,
+    focus:document.activeElement ? info(document.activeElement) : null }
+}
+
+export async function diagnose(page, last) {
+  const result = await page.evaluate(() => {
+    const s = window.__wubl
+    const id = s?.selectedTrack?.instrument?.id
+    const info = id && s.studio.deviceInfo(id)
+    return { owners:window.__torusOwners?.(), id, muted:window.__staticProof?.muted,
+      running:s?.studio.ctx?.state, playing:s?.playing,
+      status:info?.status, kind:info?.kind, error:info?.error,
+      torus:s?.devices?.filter(d=>d.kind==='torus').map(d=>({status:d.status, error:d.error})) }
+  })
+  const node = await page.$('iframe[data-instance="' + result.id + '"]')
+  if (!node) return result
+  try {
+    result.frame = await node.evaluate(describe)
+    const child = await attachedFrame(page,node)
+    result.guest = await child.evaluate(() => ({
+      ready:window.__torus?.ready, bounds:window.__torus?.getBounds(), privacy:window.__guardReceipt?.(),
+      inputs:document.querySelectorAll('input').length, shapes:window.__torus?.getBodies()?.length,
+    }))
+    result.controls = {}
+    for (const id of new Set([last,'add-sphere','triangles'].filter(Boolean))) {
+      const match = child.getByTestId(id)
+      const count = await match.count()
+      const control = result.controls[id] = { count }
+      if (!count) continue
+      const handle = await match.first().elementHandle({ timeout: 1000 })
+      try {
+        control.guest = await handle.evaluate(describe)
+        const box = control.box = await handle.boundingBox()
+        if (box) control.host = await node.evaluate(describe, { x:box.x + box.width/2, y:box.y + box.height/2 })
+      } finally { await handle.dispose() }
+    }
+  } catch (e) {
+    result.unavailable = e.message
+  } finally { await node.dispose() }
+  return result
+}

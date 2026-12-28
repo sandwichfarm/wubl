@@ -1,0 +1,204 @@
+{
+  "workload": "Immediate 24 s Web editor, 64 modules, offline WAV throughput only",
+  "seal": "38ca9c3d7368804beb81c77daa7dffbc3a56182c91fb5fbb7490d057aa3844f5",
+  "registration": {
+    "format": 1,
+    "baseline": {
+      "report": "a14ac4073c1d41d4b655d6eab6c02b0413a379f2a76d1939e68be29e4cf6a4c1",
+      "journal": "7f258254d94f1a182895f6d7c322ba197b749e3351d47272a739f4bcf3c937c8",
+      "plan": "e042f8206abbde6d0b034c380d9fe2be5073f9923932467e63355eea81cf16eb",
+      "registration": "9f6eda6f9002b5ed7e886f0376f2f85021421263fa87c3136a7c53e054ffa5ee",
+      "harness": "0f600621e5512c82760a80ff03ceb26a13b3eaaeab172ecf935168644748b24c",
+      "before": "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+      "wav": "28ed7e53f2d2fca868141aecd75918b2f631671b982942ce5a52920b159e9772",
+      "frames": 839225
+    },
+    "operator": "17d26c44f4e85483242213895a48e9e1ec9ac33267c374ecaa3747a63dc85762",
+    "plan": "74ac4d410cf99fb7857f476869a0be170ea751655ed8b5c97c7198861e0d4ad1",
+    "treatments": "65a8345073d3496404c9d6eb66a800d3915224aa6758d858c09a6e2f9ea0287b",
+    "proof": {
+      "isolation": {
+        "imports": {
+          "line": 35,
+          "before": "import { isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';",
+          "after": "import { MAX_OFFLINE_BLOCKS, isFlowParamBatch, type FlowParamBatch, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';"
+        },
+        "plain": {
+          "before": {
+            "body": "b19ef8b8a06cb3449cbd82394bea6f79708cc953cc6b3145769dbefca7527bde",
+            "outer": "896fe5fb4f9f77ac90e8748c75d9ba5732596de87f2aeb5e0d617445f4568228",
+            "full": "dbbfac55e8c8362400a3ae793939a67fb828b3d7ff5be64a5934a3b321ba3632"
+          },
+          "after": {
+            "body": "eeaba59ec92dd156399f34ee55560af19a6532661109ab0a6f0acbc38fa5bb7e",
+            "outer": "896fe5fb4f9f77ac90e8748c75d9ba5732596de87f2aeb5e0d617445f4568228",
+            "full": "5bf3b169537a5a0a1db8c0ed73a141acfa155fb5b26c936db5064715eed4a2b9"
+          }
+        },
+        "staged": {
+          "before": {
+            "body": "b19ef8b8a06cb3449cbd82394bea6f79708cc953cc6b3145769dbefca7527bde",
+            "outer": "5c9a11752d1b4318d0778532e2bc8016194eed7dc96f25e642ac9e67812f3b9e",
+            "full": "ab59199ee4d23a7e0cd15d9436808afb92da7e61be7cd4ac6a6940373aa2cbc9"
+          },
+          "after": {
+            "body": "eeaba59ec92dd156399f34ee55560af19a6532661109ab0a6f0acbc38fa5bb7e",
+            "outer": "5c9a11752d1b4318d0778532e2bc8016194eed7dc96f25e642ac9e67812f3b9e",
+            "full": "3c56a409fb4f74e5c862adb83b10f678354782dc4e05eea2f59df8e258b185a2"
+          }
+        }
+      },
+      "afterFiles": {
+        "apps/studio/src/audio/studio.ts": "5bf3b169537a5a0a1db8c0ed73a141acfa155fb5b26c936db5064715eed4a2b9",
+        "apps/studio/test/offline-delivery.test.ts": "ec316df11925ebf388cbb98ffa6e8ef22ab7359d46c88b980fc86705e7cbe1b7"
+      },
+      "differences": [
+        "apps/studio/src/audio/studio.ts",
+        "apps/studio/test/offline-delivery.test.ts"
+      ],
+      "changed": [
+        "apps/studio/src/audio/studio.ts",
+        "apps/studio/test/offline-delivery.test.ts"
+      ],
+      "inventory": [
+        "3c2a240e31a793395dd5b61a4f82535fbd1bed2e43c6366faf7f23be1a1b2b74",
+        "73e5fd693abcc439fdbc60cd4a40716cf10c4e3e863593af27c4698381e5355d"
+      ]
+    }
+  },
+  "startUnixMs": 1798324901540,
+  "deadlineUnixMs": 1798327601540,
+  "orders": [
+    "ba",
+    "ab",
+    "ab",
+    "ba"
+  ],
+  "recipe": {
+    "entry": "tests/bench/sweep/workload.mjs",
+    "args": [],
+    "env": {
+      "ARM": "I",
+      "TRIAL": "1",
+      "TARGET": "browser",
+      "CHANNEL": "chromium",
+      "MODE": "adaptive",
+      "WORKLOAD_START": "immediate",
+      "DURATION_SEC": "24",
+      "WORKLOAD_MODULES": "64",
+      "CAPTURE_FLOW": "1",
+      "WUBL_TEST_CLOCK": "1",
+      "WUBL_TEST_HIDDEN": "1",
+      "WUBL_BENCH_HARDWARE": "0",
+      "FLOW_WORKER_MODE": "policy",
+      "FLOW_RELAY": "0",
+      "FLOW_MATRIX": "1"
+    }
+  },
+  "jobs": [
+    {
+      "id": "round-1-1-before",
+      "trial": 1,
+      "variant": "before",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-1-after",
+      "trial": 1,
+      "variant": "after",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-2-after",
+      "trial": 2,
+      "variant": "after",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-2-before",
+      "trial": 2,
+      "variant": "before",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-3-after",
+      "trial": 3,
+      "variant": "after",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-3-before",
+      "trial": 3,
+      "variant": "before",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-4-before",
+      "trial": 4,
+      "variant": "before",
+      "position": 1,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    },
+    {
+      "id": "round-1-4-after",
+      "trial": 4,
+      "variant": "after",
+      "position": 2,
+      "series": "round",
+      "bucket": "round",
+      "arm": "I",
+      "target": "browser",
+      "kind": "startup",
+      "count": 64
+    }
+  ],
+  "revisions": [
+    "acd831bfd5ab2626ceeefc15d2fcd692cf3ff9c4",
+    "b5cc1af4ec6341ad7f51b3a151f5e18c24f3d7b0"
+  ],
+  "builds": [
+    "3871bac0c6d63a38e4dbb168fa0862b903ac607c6c25cd096d09aec7330c901b",
+    "b2f88ce201b7b5385816dcb64e327e92caaccc6b58d8f91963d6353ea2ae61a4"
+  ]
+}

@@ -67,6 +67,24 @@ it('checks a silent instance against the same bundled instrument in a separate p
   }] });
 });
 
+it('never exercises a different publication for a stopped slot with a refused song copy', async () => {
+  const address = '33570:' + 'c'.repeat(64) + ':torus';
+  const { s, tap, id } = monitor(address);
+  const refusedCopy = { address, reason: 'invalid signature' };
+  s.editTrack(0, track => ({ ...track, instrument: { id, kind: address, params: {}, refusedCopy } }));
+  tap.window.meters([0], [0, 0]);
+  const probeSource = vi.fn();
+  const bytes = vi.spyOn(s, 'moduleBytes');
+  Object.assign(s.studio, { healthOf: () => ({ title: 'Torus', state: 'stopped' }), probeSource });
+  vi.useFakeTimers();
+  const result = runTool(s, 'module_health', { action: 'listen', track: 1, seconds: 0.25, exercise: true });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await result).toEqual({ ok: false, error: 'The copy saved with the song was refused. invalid signature' });
+  expect(tap.close).toHaveBeenCalledOnce();
+  expect(bytes).not.toHaveBeenCalled();
+  expect(probeSource).not.toHaveBeenCalled();
+});
+
 it('identifies the loaded module while its live hello is unavailable and locates silence after the strip', async () => {
   const address = '33570:' + 'c'.repeat(64) + ':torus';
   const { s, tap, id, listen } = monitor(address);

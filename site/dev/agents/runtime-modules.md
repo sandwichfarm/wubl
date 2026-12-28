@@ -1,95 +1,83 @@
 ---
 title: "Modules written at runtime"
-description: "How create_module and load_module turn an agent's JavaScript or HTML into a module: wrapping, quarantine, the played check, content addressing and storage."
+description: "Write one FLOW document, test it in Studio and compare a local fork with a historical module."
 ---
 
 # Modules written at runtime
 
-```js
-// the shape create_module expects (EXAMPLE_MODULE in apps/studio/src/agent/prompt.ts, abridged)
-const { runDevice, Osc, Adsr, Svf, Smoother, VoiceAllocator, midiToHz } = wubl;
-
-runDevice({
-  name: 'SOFTSAW',
-  role: 'instrument',
-  params: [{ id: 'cutoff', name: 'CUTOFF', min: 80, max: 16000, default: 2200, curve: 'exp', unit: 'Hz' } /* … */],
-  pages: [{ name: 'MAIN', params: ['cutoff', 'res', 'release', 'level'] }],
-  create({ sampleRate }) {
-    // …
-    return { noteOn(note, vel) {}, noteOff(note) {}, panic() {}, param(id, value) {}, render(out, offset, frames) {} };
-  },
-});
-```
-
-An agent can add modules while the studio runs, with no repository and no build step. [`create_module`](/reference/agent-tools#create-module) takes plain JavaScript; [`load_module`](/reference/agent-tools#load-module) takes a complete single-file module HTML or a published address. Either way the module is checked in quarantine before it touches a track, and the reason comes back to the agent if it is refused.
+Use **BENCH › + FLOW** to paste or edit a single [FLOW](https://flow.wubl.one/) HTML document. It runs locally without a compiler. **AUDITION** renders a short preview off the mixer. **SAVE HTML** downloads the document. **ADD TO TRACK** checks it in quarantine, then places it on the selected track.
 
 ## create_module
 
-Input: `name` (≤ 24 characters), `code` (≤ 400000 characters), optional `track`.
+Give [`create_module`](/reference/agent-tools#create-module) a `name` up to 24 characters, `format: "flow"`, the complete file in `code` and an optional `track` counted from 1. This effect halves the incoming signal.
 
-1. `moduleHtml(name, code)` (`apps/studio/src/modules.ts`) wraps the code into one HTML file: a script element with the device SDK as the global `wubl` (`DEVICE_RUNTIME`, built from `packages/device/src/global.ts` by `scripts/build-devices.mjs`), then a script element with the code. The code must be plain JavaScript (no imports, no TypeScript) and must call `wubl.runDevice(definition)` exactly once.
-2. `Store.loadBytes` runs the checks below on that HTML and, if it passes, stores and places it.
+```html
+<!doctype html>
+<title>Half</title>
+<script type="application/flow">
+window.flow.define({
+  profile: 'wubl.audio/1', type: 'hello', protocol: '0.6.0',
+  transport: 'flow', encodings: ['f32'],
+  name: 'Half', role: 'effect', params: [], pages: []
+}, {
+  signal(event) {
+    if (event.type === 'configure') flow.signal({ type: 'ready' })
+  },
+  process({ input, output, meta, count }) {
+    const out = new Float32Array(output.buffer)
+    const source = new Float32Array(input.buffer)
+    for (let i = 0; i < 2 * count; i++) {
+      out[i] = meta.hasInput ? source[i] * 0.5 : 0
+    }
+  }
+})
+</script>
+```
 
-The tool's description carries the whole authoring guide (`MODULE_GUIDE` in `prompt.ts`: the definition shape, the SDK classes, the rules and a complete example), so any connected agent gets it with the tool list. The long form for authors working in the repository is [@wubl/device](/sdk/) and `skills/build-device/SKILL.md`.
+The document can also have a `<template>` between the title and script for controls. Studio supplies encoders from `params` and `pages`. To process automation, handle `meta.events` in order when the absolute event time `t` reaches `start + frame`. Each stereo frame has two consecutive Float32 samples, left then right.
+
+Use the same `format` and `code` with `test_module`, `profile_module` or `analyse_module` to check a draft before installation. `compare_modules` takes the installed module as A and the draft as B. Pass `attach: ["audio"]` to hear both at matched loudness. The tool description includes the complete SINE instrument from the Workbench editor.
+
+### Historical JavaScript
+
+Older clients omit `format` or pass `"javascript"` to create a Workbench module with the global `wubl` SDK. Supply plain JavaScript up to 400,000 characters, with one call to `wubl.runDevice(definition)`. Studio keeps that source separately from the generated HTML wrapper. Existing songs retain their original bytes and binding.
 
 ## load_module
 
-Input: either `html` (a complete single-file module, ≤ 8 MiB) with an optional `title`, or `address` (`naddr1…` or `nevent1…`), and an optional `track`.
+Give [`load_module`](/reference/agent-tools#load-module) exactly one of these inputs and optionally a `track`.
 
-- With `html`, it takes the same path as `create_module` from step 2: the quarantine and the played pass.
-- With `address`, it calls `Store.loadAddress`, the same path as LOAD in the studio: resolve and verify the napplet (`resolveDevice`), then the quarantine without the played pass.
-- A `sha256:…` value is refused with a pointer to [`add_module`](/reference/agent-tools#add-module): that module is already in the studio.
+- `html` contains a complete restricted FLOW document. The document limit is 1 MiB. An optional `title` can accompany it.
+- `address` identifies a published module. Studio verifies the signed event, its binding and the artifact before quarantine. Supplying a different guest greeting cannot change the binding.
+
+For a local module ID, use [`add_module`](/reference/agent-tools#add-module).
 
 ## Quarantine
 
-`Studio.probeSource` (`apps/studio/src/audio/studio.ts`) mounts the module in a hidden frame on no track, never routed to the mixer, and always closes it afterwards. The steps and limits are the same as for LOAD ([Lifecycle](/protocol/lifecycle#quarantine-for-modules-loaded-from-outside)):
+Studio mounts an isolated instance with the same admission checks used on a track. It closes the instance after the test. The processor has no access to the studio DOM, signer, network or storage. Copying an application module into a draft gives it no application privileges.
 
-| Step | Limit | Refused with |
-|---|---|---|
-| mount and a valid `hello` | 8000 ms | `no handshake in 8 s`, or the `checkHello` reason |
-| a common encoding | — | `no common encoding` |
-| `ready`, then one `block` for a silent render | 1500 ms | `bad test render` |
-| no extra `block` or `fault` | 60 ms grace | `bad test render` |
+| Check | Limit |
+|---|---|
+| Mount and receive a valid device description | 8 seconds |
+| Choose a common encoding, configure, receive ready and render one silent block | 1.5 seconds for ready and the block |
+| Check for an extra reply or a fault | 60 milliseconds |
+| Play a new local instrument or effect | Four blocks of 512 frames, 1.5 seconds each |
 
-### The played pass
-
-Modules that arrive as bytes (`create_module`, `load_module` with `html`) are then played: four more renders of 512 frames, each answered within 1500 ms.
-
-- An instrument gets a note-on (note 60, velocity 0.8) at the start of the first played block.
-- An effect gets a 220 Hz sine at amplitude 0.5 as `input`.
-
-Refusals: `no block for a played render (t0 <n>)`, `output is not finite (NaN or Infinity) when played`, and `output too loud when played (peak <p>, must stay under 4)`. On success the result includes `peak`, the loudest sample. A peak of 0 means the module made no sound, which the guide tells the agent to fix.
-
-The quarantine is not the full conformance suite: it does not check sample-exact onsets, determinism, panic or the render budget. A module written at runtime that misbehaves after placement is stopped like any other (see [Lifecycle](/protocol/lifecycle#what-the-shell-does-with-bad-input)). To hold a module to the full suite, build it in the repository and run `wubl check`.
+The played check sends an instrument a held note at MIDI 60 with velocity 0.8. An effect receives a 220 Hz sine at amplitude 0.5. Every sample must be finite and the peak may reach 4. A peak of zero means the module was silent. Run [`test_module`](/reference/agent-tools#test-module) for further checks such as determinism and block-size independence.
 
 ## The result
 
-On a refusal, the tool returns `{ ok: false, reason, verdict, fix }`. `verdict` is "a wubl module, but it failed the check" when a valid `hello` came back, else "not a wubl module". Nothing is stored and no track changes. (`load_module` by address returns `{ ok: false, reason, verdict }` with the LOAD wording.)
+Invalid tool inputs and malformed drafts return an error. When admission fails, Studio reports the reason and leaves the track unchanged. On success the agent receives the module ID, title, role, track, peak and parameter specifications. An instrument replaces the one on that track. An effect joins the chain.
 
-On success, `Store.loadBytes`:
-
-1. hashes the HTML with SHA-256 and names the module `sha256:<hex>` (content addressed);
-2. stores the bytes in IndexedDB `wubl-modules` (object store `bytes`) in this browser or app profile, kept apart from the projects database;
-3. remembers it in the module list (shown with ✦, `source: 'written'` in [`list_modules`](/reference/agent-tools#list-modules));
-4. places it on `track` (or the selected track) by the role its `hello` declared;
-5. returns `{ ok: true, module, title, role, track, peak, params }` (the `installed` helper in `tools.ts`), with `module` the `sha256:` name, `track` counted from 1, `peak` rounded to three decimals, and `params` the declared ids, names and ranges, so the agent can go on with `set_param` and `write_clip`. When the peak is 0 a `note` says the module made no sound.
-
-## Projects that use them
-
-The project refers to the module by its `sha256:` kind. On load, `Studio.mountDevice` reads the bytes from `wubl-modules`. On another machine, or another profile, the same project shows the module as stopped with `module bytes are not on this machine` until the same bytes are loaded there, for example by passing the same HTML to `load_module`.
+Studio hashes the exact HTML with SHA-256. Local FLOW documents use `flow:<hex>`, historical wrappers use `sha256:<hex>`. IndexedDB keeps the module bytes and available source in this browser profile. A saved `.wubl.zip` carries the installed module to another profile for offline use.
 
 ## Helping with an upgrade
 
-Use [`get_session`](/reference/agent-tools#get-session) or [`describe_module`](/reference/agent-tools#describe-module) for the running instance. When the guest compatibility adapter identifies itself in the live handshake, these tools include `transport: "legacy"` and an `upgrade` hint. A module name, cached handshake or missing hint cannot establish how the instance connects. The marker is advisory and grants no permissions.
+[`get_session`](/reference/agent-tools#get-session) and [`describe_module`](/reference/agent-tools#describe-module) can flag a historical instance. Check `binding`, the hash and the signed event ID when present. A historical direct guest can already report `transport: "flow"`. Its transport is a diagnostic.
 
-1. Offer to help and obtain explicit consent before changing anything.
-2. Check [`get_module_source`](/reference/agent-tools#get-module-source) for editable Workbench code. Use a separate fork or ask for source if the original is only available as a built file. Keep signed publications and original bytes intact.
-3. Rebuild with the current `wubl.runDevice` or the [direct Web binding](/protocol/#implementing-a-device-without-the-sdk).
-4. For a built file, run `wubl-conformance path/to/device.html --json` with the matching toolchain. Check that the report passes and that `module.transport` is `"flow"`. In a checkout, use `node packages/conformance/bin/wubl-conformance.mjs` in place of `wubl-conformance`. The two agent tools above only flag legacy instances. A missing marker leaves the binding unconfirmed.
-5. Compare the sound, controls and saved state in a separate instance before replacing the module in an arrangement.
+1. Ask whether the musician wants a local port. Call [`get_module_source`](/reference/agent-tools#get-module-source) on the track and chain to read the installed version. If editable source is unavailable, obtain it from the author. Signed originals stay read-only.
+2. Keep the role, parameter IDs, ranges, defaults, note effects, sample and sidechain support. Give [`patch_module`](/reference/agent-tools#patch-module) the track, chain, `fork: true`, `format: "flow"` and the complete rewrite in `code`. The musician confirms the new local fork in Studio. Every track still plays the original.
+3. Call `compare_modules` with the original track and chain, the returned ID in `module_b` and `attach: ["audio"]`. In **BENCH › SOURCE**, **A/B** plays the same order.
+4. To offer a switch, call `patch_module` again with only `track`, `chain` and the new local ID in `adopt_fork`. Studio verifies the controls, exercises the new processor with the current settings and compares the two renders. Opaque saved processor state requires a separate migration.
+5. The musician approves or declines the switch. Approval keeps the slot ID, parameter values, automation and MIDI mappings. Undo restores the original. Other slots and signed publications stay unchanged.
 
-## Safety
-
-- The module sandbox permits only NAP-FLOW. It has no same-origin access, signer, network or storage.
-- `create_module` and `load_module` are `consequential` in `tools.ts`. Only the WebMCP adapter passes that on (as `consequentialHint`); the built-in agent and the desktop MCP endpoint run them without a prompt of their own. See [Driving the studio](/agents/).
-- Surface state (`state` with `id: 'surface'`) is accepted only from bundled modules, so a runtime module cannot write opaque data into the project.
+The same workflow is available in **BENCH › SOURCE** through **FORK AS FLOW**, **FORK** and **SWITCH THIS SLOT**.

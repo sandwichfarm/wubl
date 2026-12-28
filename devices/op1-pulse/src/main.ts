@@ -1,4 +1,4 @@
-import { runDevice } from '@wubl/device';
+import { runDevice } from '@wubl/device/flow';
 import { op1Surface } from '@wubl/op1/module';
 import { screen } from '@wubl/op1/screens/pulse';
 import { definition, T1 } from './device.ts';

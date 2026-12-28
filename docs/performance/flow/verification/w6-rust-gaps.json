@@ -1,0 +1,803 @@
+{
+  "title": "W6 failed engine coverage and completed guest coverage",
+  "head": "839b9a046c8bd51c000d0289dafc78096c7b6434",
+  "base": "fcdf6ae9cbc81a6f779fda3492bb398bd56f8ae2",
+  "snapshotSHA256": "e925ac5fb075f44c5fe1efe099045a26a4f76d0aba5409d343394d2de07f6bb7",
+  "stable": true,
+  "engineGatePassed": false,
+  "collectionCompleted": true,
+  "guestGatePassed": true,
+  "commands": [
+    {
+      "command": "cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes",
+      "log": "wrustcov-1.log",
+      "sha256": "929e032c4223881d79dac80fceb2839d238f60f7523a08062d70d6de07b41fab",
+      "exit": 0
+    },
+    {
+      "command": "pnpm coverage:rust --require-full --base=feat/rust-port",
+      "log": "wrustcov-2.log",
+      "sha256": "7da50594179618d38b6d5db75370aa3cd6b83749ec7a089f0539fd36ba401be3",
+      "exit": 1
+    },
+    {
+      "command": "pnpm coverage:guests --base=feat/rust-port",
+      "log": "wrustcov-3.log",
+      "sha256": "bc1b96da7f554a3c8ddd5df0013ce149aa2d4c0ac2b5bdba0cfa9cb32a4be5d4",
+      "exit": 0
+    }
+  ],
+  "inputs": {
+    "coverage/w6/scope-w6.json": "aecf20884cb3eba1385d8d2ad158058b87434351f2e671fb4fb79d01b7d2cca2",
+    "coverage/w6/support-physical-w6.json": "c4d269143a2fb04051d6cd00a54c79cbe55ee43678a8155a858367b09549060d",
+    "qa/w6-rust/wrustcov-before.json": "b438ffdeb05594f2cc475895b3dd6428b824d1ddedfea3a980087235ff52abc4",
+    "qa/w6-rust/wrustcov-after.json": "b438ffdeb05594f2cc475895b3dd6428b824d1ddedfea3a980087235ff52abc4",
+    "qa/w6-rust/wrustcov.json": "b52e912e3d1b275cc2a2e4f84613088b12e794a399a6e64b5d3a2bee5a62873d",
+    "w6-receipts/test-results/coverage/guests/summary.json": "7cb33b8d2342e5f12961a8c92f39357fb848b1e20a9ad20f26a351df820c9119",
+    "w6-receipts/test-results/coverage/rust/summary.json": "dd3a5298539afc53ccbaa5b4912f46e88064d33512597002a69033a1754ee6e0"
+  },
+  "method": [
+    "The collector wrote complete results before the line gate ran. The engine command exited with code 1. Its source union was short by five lines. Additional misses were visible on individual targets.",
+    "Reconstruct distinct source lines directly from every raw LLVM export. Compare mapped and positive sets, region and branch gaps, test scopes and unsafe counter diagnostics with the per-target summaries. Independent desktop units supply separate mappings where needed.",
+    "LLVM places some branch regions on closing braces. Keep each such line in the executable denominator. Report exact condition and region spans with maximum valid counters across matching instantiations.",
+    "Studio Wasm and standalone Wasm overlap. Engine and guest reports contain separate source inventories. A later candidate must supply fresh counters."
+  ],
+  "rust": {
+    "receiptSHA256": "dd3a5298539afc53ccbaa5b4912f46e88064d33512597002a69033a1754ee6e0",
+    "sourceIdentitySHA256": "d05dce41ab70d313462f39aef5afba0147fe71973e6a1ad8ade86478c540dc88",
+    "reconstructedTargets": {
+      "native": {
+        "modes": [
+          "native-audio",
+          "native-rust",
+          "native-social"
+        ],
+        "sourceKeysSHA256": "dd2757375cf5932be0c46e24b30a95d4e3043cbf4658f207531b8b23fe68890c",
+        "files": 128,
+        "count": 9515,
+        "covered": 9508,
+        "missing": {
+          "rust/planner/src/automation.rs": {
+            "count": 1,
+            "ranges": [
+              [
+                74,
+                74
+              ]
+            ]
+          },
+          "rust/planner/src/window.rs": {
+            "count": 6,
+            "ranges": [
+              [
+                104,
+                105
+              ],
+              [
+                129,
+                129
+              ],
+              [
+                154,
+                154
+              ],
+              [
+                217,
+                217
+              ],
+              [
+                340,
+                340
+              ]
+            ]
+          }
+        },
+        "PRmapped": 432,
+        "PRcovered": 425
+      },
+      "wasm": {
+        "modes": [
+          "wasm"
+        ],
+        "sourceKeysSHA256": "0871ac4277c4a0452531aecdcda05db33937aba5a675caf9c1bf535cc5b2cf7e",
+        "files": 110,
+        "count": 8090,
+        "covered": 8039,
+        "missing": {
+          "rust/mixer/src/click.rs": {
+            "count": 9,
+            "ranges": [
+              [
+                36,
+                44
+              ]
+            ]
+          },
+          "rust/mixer/src/lib.rs": {
+            "count": 19,
+            "ranges": [
+              [
+                25,
+                27
+              ],
+              [
+                30,
+                32
+              ],
+              [
+                68,
+                68
+              ],
+              [
+                76,
+                84
+              ],
+              [
+                131,
+                133
+              ]
+            ]
+          },
+          "rust/planner/src/automation.rs": {
+            "count": 1,
+            "ranges": [
+              [
+                74,
+                74
+              ]
+            ]
+          },
+          "rust/planner/src/lib.rs": {
+            "count": 3,
+            "ranges": [
+              [
+                55,
+                55
+              ],
+              [
+                63,
+                63
+              ],
+              [
+                71,
+                71
+              ]
+            ]
+          },
+          "rust/planner/src/transport.rs": {
+            "count": 3,
+            "ranges": [
+              [
+                331,
+                333
+              ]
+            ]
+          },
+          "rust/planner/src/window.rs": {
+            "count": 16,
+            "ranges": [
+              [
+                16,
+                18
+              ],
+              [
+                81,
+                81
+              ],
+              [
+                104,
+                104
+              ],
+              [
+                129,
+                129
+              ],
+              [
+                147,
+                155
+              ],
+              [
+                340,
+                340
+              ]
+            ]
+          }
+        },
+        "PRmapped": 549,
+        "PRcovered": 535
+      },
+      "union": {
+        "modes": [
+          "native-audio",
+          "native-rust",
+          "native-social",
+          "wasm"
+        ],
+        "sourceKeysSHA256": "18faeb6c5a209420726a9e7a560c33ab94a5adb897af664e5468e2ff21f1d176",
+        "files": 128,
+        "count": 10294,
+        "covered": 10289,
+        "missing": {
+          "rust/planner/src/automation.rs": {
+            "count": 1,
+            "ranges": [
+              [
+                74,
+                74
+              ]
+            ]
+          },
+          "rust/planner/src/window.rs": {
+            "count": 4,
+            "ranges": [
+              [
+                104,
+                104
+              ],
+              [
+                129,
+                129
+              ],
+              [
+                154,
+                154
+              ],
+              [
+                340,
+                340
+              ]
+            ]
+          }
+        },
+        "PRmapped": 570,
+        "PRcovered": 565
+      },
+      "withStandalone": {
+        "modes": [
+          "wasm",
+          "wasm-mixer",
+          "wasm-planner"
+        ],
+        "sourceKeysSHA256": "0871ac4277c4a0452531aecdcda05db33937aba5a675caf9c1bf535cc5b2cf7e",
+        "files": 110,
+        "count": 8090,
+        "covered": 8076,
+        "missing": {
+          "rust/planner/src/automation.rs": {
+            "count": 1,
+            "ranges": [
+              [
+                74,
+                74
+              ]
+            ]
+          },
+          "rust/planner/src/window.rs": {
+            "count": 13,
+            "ranges": [
+              [
+                81,
+                81
+              ],
+              [
+                104,
+                104
+              ],
+              [
+                129,
+                129
+              ],
+              [
+                147,
+                155
+              ],
+              [
+                340,
+                340
+              ]
+            ]
+          }
+        },
+        "PRmapped": 549,
+        "PRcovered": 535
+      }
+    },
+    "LLVM": {
+      "wasm": {
+        "exports": {
+          "wasm.json": "4fef61516901405c8a46b6e20aeeca345ebb1278b8356eda17ec3f8117379c3f"
+        },
+        "mappedFiles": 89,
+        "filesWithoutMaps": 21,
+        "outsideInventory": 1,
+        "observationsSHA256": "40805ccdfa09306418649e6dd3f1114535dc547ea3e134280e7fbc194af2ab6e",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 8090,
+          "covered": 8039
+        }
+      },
+      "native-rust": {
+        "exports": {
+          "native-rust.json": "ea1a8a10cbb999c94d365adb83427bce66a593ef54fd309d53553939c3990244"
+        },
+        "mappedFiles": 85,
+        "filesWithoutMaps": 25,
+        "outsideInventory": 0,
+        "observationsSHA256": "82dcc6ee5f76175b23380458bed46a9166693bd767ba80b0f44cd444cf5b48ec",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 7495,
+          "covered": 7488
+        }
+      },
+      "native-audio": {
+        "exports": {
+          "native-audio.json": "3352b79e739ccf8fc65dcb8723c8d1fe07a2da477f9dadfcbb0d9e51133276ea",
+          "native-audio-units.json": "c19f69cb50822d3ffa87f122a9b95d12e73a9bef4cdca54d796d5d1d419981bf"
+        },
+        "mappedFiles": 9,
+        "filesWithoutMaps": 3,
+        "outsideInventory": 0,
+        "observationsSHA256": "071f19dd6c23fca69093f3bdb848be7b8e3af446e6dab9c1175e5bea1235f3e1",
+        "unsafeCounterLines": {
+          "apps/desktop/audio/src/device.rs": [
+            420,
+            422,
+            423,
+            432,
+            433,
+            435,
+            436,
+            439,
+            443,
+            444,
+            445
+          ]
+        },
+        "distinctSourceLines": {
+          "count": 1625,
+          "covered": 1625
+        }
+      },
+      "native-social": {
+        "exports": {
+          "native-social.json": "28ad673c15ad73546892b5a61b5e21c3a4d2a082e1b3be7a1c3ce5cdc587775b"
+        },
+        "mappedFiles": 5,
+        "filesWithoutMaps": 1,
+        "outsideInventory": 0,
+        "observationsSHA256": "85976a79f0086d47c4591447a9e3868e08d4e081a259b29e8627fb84cb700f27",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 395,
+          "covered": 395
+        }
+      },
+      "wasm-mixer": {
+        "exports": {
+          "wasm-mixer.json": "0132ab815cbc20829bf2e3f9fc7b1e48f979865853fbaebc37274e4d6b869ee9"
+        },
+        "mappedFiles": 2,
+        "filesWithoutMaps": 0,
+        "outsideInventory": 1,
+        "observationsSHA256": "d74baf1798623566416b251421af762f7ec0aaa23cb65a656247fb8069735c49",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 125,
+          "covered": 125
+        }
+      },
+      "wasm-planner": {
+        "exports": {
+          "wasm-planner.json": "e2be0feadaab432278b7e0591a138e31d22e5a04eed8a4f0a89955974d4bfb78"
+        },
+        "mappedFiles": 27,
+        "filesWithoutMaps": 10,
+        "outsideInventory": 1,
+        "observationsSHA256": "a8dc56e76571dc94f0d6d1733c2699f6e059798e67898794245f1dc8d1290a08",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 3389,
+          "covered": 917
+        }
+      }
+    }
+  },
+  "guests": {
+    "receiptSHA256": "7cb33b8d2342e5f12961a8c92f39357fb848b1e20a9ad20f26a351df820c9119",
+    "sourceIdentitySHA256": "09f64ba24fdc802b501b86ff5d7f8132917d3667cce1d4a7c67a9a50da34b3d3",
+    "reconstructedTargets": {
+      "native": {
+        "modes": [
+          "native-flow-guests"
+        ],
+        "sourceKeysSHA256": "d4d464c579a51027e9a4b7f82e5a4adf88efee9e1c5bbc80a97687f34488123d",
+        "files": 11,
+        "count": 1064,
+        "covered": 1064,
+        "missing": {},
+        "PRmapped": 1064,
+        "PRcovered": 1064
+      },
+      "wasm": {
+        "modes": [
+          "wasm"
+        ],
+        "sourceKeysSHA256": "d4d464c579a51027e9a4b7f82e5a4adf88efee9e1c5bbc80a97687f34488123d",
+        "files": 11,
+        "count": 1064,
+        "covered": 1064,
+        "missing": {},
+        "PRmapped": 1064,
+        "PRcovered": 1064
+      },
+      "union": {
+        "modes": [
+          "native-flow-guests",
+          "wasm"
+        ],
+        "sourceKeysSHA256": "d4d464c579a51027e9a4b7f82e5a4adf88efee9e1c5bbc80a97687f34488123d",
+        "files": 11,
+        "count": 1064,
+        "covered": 1064,
+        "missing": {},
+        "PRmapped": 1064,
+        "PRcovered": 1064
+      }
+    },
+    "LLVM": {
+      "native-flow-guests": {
+        "exports": {
+          "native-flow-guests.json": "92dd748d68716e50181d83fc7c6b348bf9aa1ebbca21e4122bbc420e2bbf74ae"
+        },
+        "mappedFiles": 11,
+        "filesWithoutMaps": 0,
+        "outsideInventory": 0,
+        "observationsSHA256": "e853587b9a46c602a33963cf718a776b7cc44f10dd42759e528848bb0d299e4e",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 1064,
+          "covered": 1064
+        }
+      },
+      "wasm": {
+        "exports": {
+          "wasm.json": "f1936137a4fa03799243a5e94685ae98c3a131ac85196af99f5d21678238b44b"
+        },
+        "mappedFiles": 11,
+        "filesWithoutMaps": 0,
+        "outsideInventory": 2,
+        "observationsSHA256": "d2efbf841b51d0ae847a14678b0444c18ba8eb8695ab491e9c997954adae6906",
+        "unsafeCounterLines": {},
+        "distinctSourceLines": {
+          "count": 1064,
+          "covered": 1064
+        }
+      }
+    }
+  },
+  "closingRegions": {
+    "native-rust": {
+      "rust/planner/src/automation.rs": [
+        {
+          "line": 74,
+          "region": "74:13-74:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "72:16-72:29",
+              "trueHits": 52,
+              "falseHits": 0
+            }
+          ]
+        }
+      ],
+      "rust/planner/src/window.rs": [
+        {
+          "line": 81,
+          "region": "81:13-81:14",
+          "regionHits": 4,
+          "conditions": [
+            {
+              "span": "79:16-79:49",
+              "trueHits": 2,
+              "falseHits": 4
+            }
+          ]
+        },
+        {
+          "line": 104,
+          "region": "104:21-104:22",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "102:24-102:45",
+              "trueHits": 1,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 105,
+          "region": "105:17-105:18",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "100:20-100:48",
+              "trueHits": 1,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 129,
+          "region": "129:13-129:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "106:23-106:66",
+              "trueHits": 4,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 154,
+          "region": "154:13-154:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "147:16-147:22",
+              "trueHits": 4,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 217,
+          "region": "217:13-217:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "215:16-215:63",
+              "trueHits": 1,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 340,
+          "region": "340:17-340:18",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "337:20-337:32",
+              "trueHits": 136,
+              "falseHits": 0
+            },
+            {
+              "span": "337:36-337:45",
+              "trueHits": 136,
+              "falseHits": 0
+            }
+          ]
+        }
+      ]
+    },
+    "wasm": {
+      "rust/planner/src/automation.rs": [
+        {
+          "line": 74,
+          "region": "74:13-74:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "72:16-72:29",
+              "trueHits": 4943,
+              "falseHits": 0
+            }
+          ]
+        }
+      ],
+      "rust/planner/src/window.rs": [
+        {
+          "line": 81,
+          "region": "81:13-81:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "79:16-79:49",
+              "trueHits": 204,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 104,
+          "region": "104:21-104:22",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "102:24-102:45",
+              "trueHits": 1,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 105,
+          "region": "105:17-105:18",
+          "regionHits": 1,
+          "conditions": [
+            {
+              "span": "100:20-100:48",
+              "trueHits": 1,
+              "falseHits": 1
+            }
+          ]
+        },
+        {
+          "line": 129,
+          "region": "129:13-129:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "106:23-106:66",
+              "trueHits": 4,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 154,
+          "region": "154:13-154:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "147:16-147:22",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 217,
+          "region": "217:13-217:14",
+          "regionHits": 2,
+          "conditions": [
+            {
+              "span": "215:16-215:63",
+              "trueHits": 1,
+              "falseHits": 2
+            }
+          ]
+        },
+        {
+          "line": 340,
+          "region": "340:17-340:18",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "337:20-337:32",
+              "trueHits": 1260,
+              "falseHits": 0
+            },
+            {
+              "span": "337:36-337:45",
+              "trueHits": 1260,
+              "falseHits": 0
+            }
+          ]
+        }
+      ]
+    },
+    "wasm-planner": {
+      "rust/planner/src/automation.rs": [
+        {
+          "line": 74,
+          "region": "74:13-74:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "72:16-72:29",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        }
+      ],
+      "rust/planner/src/window.rs": [
+        {
+          "line": 81,
+          "region": "81:13-81:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "79:16-79:49",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 104,
+          "region": "104:21-104:22",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "102:24-102:45",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 105,
+          "region": "105:17-105:18",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "100:20-100:48",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 129,
+          "region": "129:13-129:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "106:23-106:66",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 154,
+          "region": "154:13-154:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "147:16-147:22",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 217,
+          "region": "217:13-217:14",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "215:16-215:63",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        },
+        {
+          "line": 340,
+          "region": "340:17-340:18",
+          "regionHits": 0,
+          "conditions": [
+            {
+              "span": "337:20-337:32",
+              "trueHits": 0,
+              "falseHits": 0
+            },
+            {
+              "span": "337:36-337:45",
+              "trueHits": 0,
+              "falseHits": 0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

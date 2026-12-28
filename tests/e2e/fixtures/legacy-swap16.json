@@ -1,0 +1,37 @@
+{
+  "kind": 35129,
+  "created_at": 1765012345,
+  "content": "Offline Wubl historical stereo swap test",
+  "tags": [
+    [
+      "d",
+      "signed-swap"
+    ],
+    [
+      "title",
+      "SWAP16"
+    ],
+    [
+      "server",
+      "https://legacy.invalid"
+    ],
+    [
+      "x",
+      "f6e826621883554484e7362b325aa6680c29f4162ac1e67cd86641513cd66f75",
+      "aggregate"
+    ],
+    [
+      "path",
+      "/index.html",
+      "af2505f244afa51ebd59ec072dd28011b1d5b43afbe0aaf07038bdf8b63bcc11"
+    ],
+    [
+      "path",
+      "/data.bin",
+      "edc81f7e4ee358fb91e94bd9bd74079c3dcba36f40f2c8a36e7ae0567afecc8f"
+    ]
+  ],
+  "pubkey": "ad666dcaa33921bbfdb8de86c51999a5ff79b70ed2f1b0fbfe3a236250d6417b",
+  "id": "e8b7dad30cc9b58aebd2f6db38141bb3b48479e47bdb9b8551fb4d066270fe30",
+  "sig": "dce87d6d9add7904bb3f9ed969ea6b367391be9be9df163f601e2bd53dc8a67eeb723e0aa3bcf4fffda07b7f6479a2b4669ac787110e0ae4e98b36e2abf26502"
+}

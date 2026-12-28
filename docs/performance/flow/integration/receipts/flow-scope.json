@@ -1,0 +1,77 @@
+{
+  "flow": "09d139f5f88992b489c5cd81d57917817d850266",
+  "selection": [
+    "web",
+    "rust",
+    "wat",
+    "site"
+  ],
+  "excluded": [
+    {
+      "path": "web/generated/*",
+      "reason": "Build products. Instrument original TS and Rust sources."
+    },
+    {
+      "path": "node_modules/*",
+      "reason": "Third-party dependencies, including the QuickJS engine."
+    },
+    {
+      "path": "**/tests/**",
+      "reason": "Integration tests outside production src trees."
+    },
+    {
+      "path": "rustc and cargo dependencies",
+      "reason": "External code outside workspace packages."
+    },
+    {
+      "path": "docs/dist/assets/",
+      "reason": "Generated VitePress, search and Vue runtime"
+    },
+    {
+      "path": "docs/dist/rustdoc/",
+      "reason": "Generated Rust documentation runtime"
+    }
+  ],
+  "totals": {
+    "lines": 4455,
+    "covered": 4455,
+    "missed": 0,
+    "unmapped": 0
+  },
+  "rust": {
+    "native": {
+      "mapped": 1449,
+      "hits": 1449,
+      "missing": {}
+    },
+    "wasm": {
+      "mapped": 1478,
+      "hits": 1457,
+      "missing": {
+        "crates/flow-meter/src/bin/flow-validate.rs": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          14,
+          15,
+          18,
+          19,
+          22,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33
+        ]
+      }
+    }
+  }
+}

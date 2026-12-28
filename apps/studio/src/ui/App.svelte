@@ -17,6 +17,7 @@
   import Mix from './Mix.svelte';
   import Tracker from './Tracker.svelte';
   import Roll from './Roll.svelte';
+  import { rollRetention } from './roll-retention.svelte.ts';
   import TorusEditor from './TorusEditor.svelte';
   import Steps from './Steps.svelte';
   import Chain from './Chain.svelte';
@@ -89,6 +90,16 @@
 
   const L = $derived(store.layout);
   const centreActive = $derived(!(L.bottom.open && L.bottom.max));
+  const keepRoll = rollRetention(() => store);
+  const retainedView = $derived(store.playing && centreActive ? L.centre.view : null);
+  let mixer = $state.raw<ReturnType<typeof Mix>>();
+  let timeline = $state.raw<ReturnType<typeof Timeline>>();
+  // Capture pending scroll before the sidebar changes width. A child pre-effect
+  // runs after that change and forces layout of the outgoing editor.
+  $effect.pre(() => {
+    if (retainedView === 'mix') return () => mixer?.saveScroll();
+    if (retainedView === 'timeline') return () => timeline?.saveScroll();
+  });
   let visitedMix = $state(false), visitedTimeline = $state(false);
   $effect(() => {
     // Keep visited editors only during transport. Drop hidden DOM on stop.
@@ -503,10 +514,10 @@
   <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={centreSub}
     views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
     {#if visitedTimeline || (centreActive && L.centre.view === 'timeline')}
-      <Timeline {store} active={centreActive && L.centre.view === 'timeline'} />
+      <Timeline bind:this={timeline} {store} active={centreActive && L.centre.view === 'timeline'} />
     {/if}
     {#if visitedMix || (centreActive && L.centre.view === 'mix')}
-      <Mix {store} active={centreActive && L.centre.view === 'mix'} />
+      <Mix bind:this={mixer} {store} active={centreActive && L.centre.view === 'mix'} />
     {/if}
     {#if centreActive && L.centre.view === 'groove'}<Groove {store} />
     {:else if centreActive && L.centre.view === 'record'}<Record {store} />
@@ -521,15 +532,15 @@
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
     maxed={L.bottom.max} onmax={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: !l.bottom.max } }))}
     oncollapse={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false, max: false } }))}>
-    {#if store.bottomView === 'roll'}<Roll {store} pane="bottom" />
-    {:else if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
+    {#if keepRoll()}<Roll {store} pane="bottom" />{/if}
+    {#if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
       {#key t.id + ':' + store.scene}<TorusEditor {store} tracker={store.bottomView === 'tracker'} />{/key}
     {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />
     {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
     {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />
     {:else if store.bottomView === 'deck'}<Deck {store} />
     {:else if store.bottomView === 'wave'}<Wave {store} />
-    {:else}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
+    {:else if store.bottomView === 'surface'}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
   </Pane>
 {/snippet}
 
@@ -672,7 +683,7 @@
   /* Reuse the laid-out editor subtree on quick switches. The hidden,
      inert root has no footprint, hit targets or paintable descendants. */
   @supports (content-visibility: hidden) {
-    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]) {
+    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]), .mid :global(.rollhost[hidden]) {
       display: flex; position: absolute; inset: 0; width: 0; height: 0;
       contain: strict; content-visibility: hidden; overflow: clip;
       visibility: hidden; pointer-events: none;

@@ -4,13 +4,13 @@
  * not shown again; a comment names what it is about. Everything here crosses the worker port, so a card is small and
  * plain: strings and numbers, no events.
  */
-import { browse, kinds, type ParsedEvent, type Query } from '@wubl/nostr';
+import { browse, kinds, modulePublicationKinds, type ParsedEvent, type Query } from '@wubl/nostr';
 import { describe, groupOf, listedManifests, type KindFilter } from './discover.ts';
 import { songOf } from './person-read.ts';
 import { FEED_LABELS, type FeedType } from './feed-types.ts';
 
 const KINDS: Readonly<Record<FeedType, readonly number[]>> = {
-  songs: [kinds.song], mixes: [kinds.track], releases: [kinds.album], stems: [kinds.stems], modules: [kinds.module, kinds.manifest],
+  songs: [kinds.song], mixes: [kinds.track], releases: [kinds.album], stems: [kinds.stems], modules: [kinds.module, ...modulePublicationKinds],
   presets: [kinds.preset], samples: [kinds.sample], clips: [kinds.clip], packs: [kinds.pack], comments: [kinds.comment],
 };
 export const FEED_TYPES: readonly { id: FeedType; label: string; kinds: readonly number[] }[] = FEED_LABELS.map((t) => ({ ...t, kinds: KINDS[t.id] }));

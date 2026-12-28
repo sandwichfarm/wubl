@@ -11,8 +11,8 @@ The module toolchain is published to two registries under two scopes:
 |---|---|---|---|
 | protocol | [`@wubl/protocol`](https://jsr.io/@wubl/protocol) | [`@wubl.one/protocol`](https://www.npmjs.com/package/@wubl.one/protocol) | message types, `checkHello`, encoding negotiation, PCM encode/decode, param mapping |
 | device | [`@wubl/device`](https://jsr.io/@wubl/device) | [`@wubl.one/device`](https://www.npmjs.com/package/@wubl.one/device) | the [device SDK](/sdk/): `DeviceDefinition`, `runDevice`, DSP blocks, `checkDevice` |
-| sdk | [`@wubl/sdk`](https://jsr.io/@wubl/sdk) | [`@wubl.one/sdk`](https://www.npmjs.com/package/@wubl.one/sdk) | FLOW types, `connectToWubl`, the notice, the compatibility adapter and optional theme and resource APIs |
-| shim | [`@wubl/shim`](https://jsr.io/@wubl/shim) | [`@wubl.one/shim`](https://www.npmjs.com/package/@wubl.one/shim) | `installWublRuntime` for a standalone host with a subset of `flow`, `theme` and `resource` |
+| sdk | [`@wubl/sdk`](https://jsr.io/@wubl/sdk) | [`@wubl.one/sdk`](https://www.npmjs.com/package/@wubl.one/sdk) | Historical NAP-FLOW types, `connectToWubl`, the notice, the compatibility adapter and optional theme and resource APIs |
+| shim | [`@wubl/shim`](https://jsr.io/@wubl/shim) | [`@wubl.one/shim`](https://www.npmjs.com/package/@wubl.one/shim) | `installWublRuntime` for historical Napplet hosts with a subset of `flow`, `theme` and `resource` |
 | conformance | [`@wubl/conformance`](https://jsr.io/@wubl/conformance) | [`@wubl.one/conformance`](https://www.npmjs.com/package/@wubl.one/conformance) | `runConformance` and the `wubl-conformance` binary |
 | cvm | [`@wubl/cvm`](https://jsr.io/@wubl/cvm) | [`@wubl.one/cvm`](https://www.npmjs.com/package/@wubl.one/cvm) | module generation through a napplet CVM |
 | cli | [`@wubl/cli`](https://jsr.io/@wubl/cli) | [`@wubl.one/cli`](https://www.npmjs.com/package/@wubl.one/cli) | the [`wubl` command](/reference/cli) and `buildModule` |
@@ -21,11 +21,11 @@ The `@wubl` scope on npm belongs to someone else, so npm gets `@wubl.one` (after
 
 `cli` and `conformance` drive esbuild, Chromium and the napplet tools from local files, so their commands and `runConformance` run on Node from npm. From JSR they import, and the pure parts (`buildModule`'s helpers, `renderReport`, the deploy tag helpers) work, but use npm to run them.
 
-All seven share one version and are released together ([releasing](https://github.com/sandwichfarm/wubl/blob/main/docs/releasing.md)).
+All seven share one version and are released together ([releasing](https://github.com/sandwichfarm/wubl/blob/7287ff31ae4acdf280e725dde1007d738c817bb9/docs/releasing.md)).
 
 ## Install
 
-The commands below install published versions. For the experimental FLOW binding, use the workspace packages in the same checkout as the Studio until a release includes it. Keep the resolved versions in your lockfile.
+The commands below install published versions. Until a release includes standalone FLOW, run the CLI from this checkout with `pnpm wubl`. Keep the resolved versions in your lockfile.
 
 ```sh
 npm install @wubl.one/device               # npm, pnpm, yarn, bun
@@ -34,7 +34,21 @@ npx jsr add @wubl/device                   # JSR from Node
 npm install -g @wubl.one/cli               # the wubl command
 ```
 
+## Check a standalone module offline
+
+Save the [gain effect](/protocol/standalone#write-a-gain-effect) as `trim.html`. The host supplies `window.flow`. The HTML needs no package install or network access. Install the CLI and its matching Chromium revision before going offline.
+
+```sh
+npm install --save-dev @wubl.one/cli
+npx playwright install chromium
+npx --offline wubl check --flow trim.html --json
+```
+
+The same command accepts a standalone `.wasm` file. The CLI includes the pinned FLOW runtime, workers and interpreter. You can also use `wubl-conformance --flow trim.html --json` from the npm conformance package.
+
 ## Imports
+
+Application-pinned HTML can import `runDevice` from `@wubl/device/flow` on JSR or `@wubl.one/device/flow` on npm before bundling. Use the [restricted document format](/protocol/standalone) for independently distributed HTML. The default `@wubl/device` entry keeps the historical Napplet runtime.
 
 Examples on this site import `@wubl/device`. With JSR that is the name you install. With npm, either import `@wubl.one/device`:
 

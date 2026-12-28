@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { setTimeout as pause } from 'node:timers/promises'
+
+export const torus = 'c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974'
+export const hash = data => createHash('sha256').update(data).digest('hex')
+
+// Count every new child. A replacement can keep the same device ID and DOM selector.
+export function watchFirst(page, events) {
+  const attached = []
+  function note(event, frame) {
+    if (event === 'attach') attached.push(frame)
+    const owner = attached.indexOf(frame)
+    if (owner >= 0) events.push({ event, owner: owner + 1, url: frame.url().slice(0, 40) })
+  }
+  page.on('frameattached', frame => note('attach', frame))
+  page.on('framenavigated', frame => note('navigate', frame))
+  page.on('framedetached', frame => note('detach', frame))
+  return () => {
+    assert.equal(attached.length, 1, 'Expected exactly one new frame including recovered attempts')
+    assert.deepEqual(events.map(x => x.event), ['attach', 'navigate'], 'Unexpected navigation or detach')
+    assert.equal(events[1].url, 'about:srcdoc')
+    const first = attached[0]
+    assert.equal(first.parentFrame(), page.mainFrame())
+    assert.equal(first.isDetached(), false)
+    assert.equal(first.url(), 'about:srcdoc')
+    return first
+  }
+}
+
+async function sample(page) {
+  return page.evaluate(() => {
+    const s = window.__wubl
+    const list = s.devices.filter(d => d.kind === 'torus')
+    const d = list[0]
+    const node = d && s.studio.frameOf(d.instanceId)
+    return {
+      id: d?.instanceId, hash: d?.pin?.hash, status: d?.status,
+      live: d && s.studio.deviceInfo(d.instanceId)?.status, devices: list.length,
+      attached: !!(node?.isConnected && node.contentWindow),
+      owners: document.querySelectorAll('iframe[title="torus" i]').length,
+    }
+  })
+}
+
+async function checkFrame(first, id, dispatch) {
+  const node = await first.frameElement()
+  try {
+    assert.ok(await node.evaluate((el, id) => el.isConnected && !!el.contentWindow &&
+      el.dataset.instance === id && el.title.toLowerCase() === 'torus' &&
+      window.__wubl.studio.frameOf(id) === el && el.getAttribute('sandbox') === 'allow-scripts', id))
+    const source = await node.getAttribute('srcdoc')
+    const prefix = source.match(/^([\s\S]*?<head>)/i)?.[1]
+    const marker = '\n;enter('
+    const at = source.lastIndexOf(marker)
+    const end = ')})()</script>'
+    assert.ok(prefix && at > 0 && source.endsWith(end))
+    const digest = hash(prefix + JSON.parse(source.slice(at + marker.length, -end.length)))
+    assert.equal(digest, torus)
+    assert.equal(source.match(/<script data-dispatch="(\w+)"/)?.[1], dispatch)
+    return digest
+  } finally { await node.dispose() }
+}
+
+async function inspect(first) {
+  return first.evaluate(() => {
+    const field = Object.getOwnPropertyDescriptor(window, 'event')
+    let inherited = false
+    for (let p = Object.getPrototypeOf(window); p; p = Object.getPrototypeOf(p)) {
+      if (Object.hasOwn(p, 'event')) inherited = true
+    }
+    const blocked = ['Worker','SharedWorker','WebSocket','fetch','open','BroadcastChannel','XMLHttpRequest']
+      .every(name => window[name] === undefined)
+    const csp = document.querySelector('meta[http-equiv="content-security-policy" i]')?.content ?? ''
+    return {
+      blocked, opaque: self.origin === 'null', flow: Object.isFrozen(self.flow) && typeof self.flow?.define === 'function',
+      locked: !!field && Object.hasOwn(field, 'value') && field.value === undefined &&
+        !field.writable && !field.configurable && !inherited,
+      policy: ['connect','frame','worker'].every(key => csp.split(';').some(dir => dir.trim() === key + "-src 'none'")),
+      ready: !!window.__torus?.ready, width: window.__torus?.getBounds()?.width,
+    }
+  })
+}
+
+export async function watchStartup(page, out) {
+  await page.mouse.click(700, 450)
+  await page.waitForFunction(() => window.__wubl?.devices.length >= 7 &&
+    window.__wubl.devices.every(d => d.status === 'streaming'))
+  await page.evaluate(() => {
+    const s = window.__wubl
+    if (s.playing) s.togglePlay()
+    s.track = 4
+    s.deviceSlot = 0
+    s.setLayout(l => ({ ...l, bottom:{ open:true, view:'chain', max:false } }))
+  })
+  const before = await sample(page)
+  assert.equal(before.devices, 0)
+  assert.equal(before.owners, 0)
+  // Arm before the click. No page hook or app instrumentation observes the cold window.
+  const owner = watchFirst(page, out.events)
+  out.step = 'add'
+  await page.locator('button[title^="Add torus to "]').click()
+  await page.waitForFunction(() => window.__wubl.devices.some(d => d.kind === 'torus' &&
+    ['streaming', 'stopped'].includes(d.status)))
+  out.first = await sample(page)
+  out.step = 'closed card'
+  await pause(4000)
+  out.last = await sample(page)
+  const id = out.first.id
+  assert.ok(id)
+  if (out.last.status === 'streaming' && out.last.id === id) {
+    out.step = 'open card'
+    await page.locator('[data-card-ui="' + id + '"]').click()
+    await pause(450)
+    out.opened = await sample(page)
+  }
+  out.step = 'first owner'
+  const first = owner()
+  await first.waitForFunction(() => window.__torus?.ready && window.__torus.getBounds()?.width > 400)
+  out.step = 'identity'
+  out.document = await checkFrame(first, id, out.dispatch)
+  out.frame = await inspect(first)
+  out.final = await sample(page)
+  for (const s of [out.first, out.last, out.opened, out.final]) {
+    assert.ok(s && s.id === id && s.hash === torus && s.devices === 1 && s.owners === 1 && s.attached)
+    assert.equal(s.status, 'streaming')
+  }
+  assert.equal(out.final.live, 'streaming')
+  const f = out.frame
+  assert.ok(f.opaque && f.flow && f.blocked && f.policy && f.ready && f.width > 400)
+  assert.equal(f.locked, out.dispatch === 'guarded')
+  assert.equal(owner(), first)
+  return owner
+}

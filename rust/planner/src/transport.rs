@@ -64,6 +64,7 @@ impl Planner {
         for i in 0..self.tracks.len() {
             let state = &mut self.tracks[i];
             state.since = 0.;
+            state.notes_from = 0.;
             state.rr.clear();
             state.record(self.clock.frontier, None, 0.);
         }
@@ -116,7 +117,25 @@ impl Planner {
     pub fn set_bpm(&mut self, bpm: f64) {
         let bpm = bpm.clamp(MIN_BPM, MAX_BPM);
         if self.playing() {
-            self.clock.switch(self.clock.first(self.frontier()), bpm);
+            let tick = self.clock.first(self.frontier());
+            let sent = if self.clock.subticks {
+                // Multiple live edits may arrive before another block is
+                // pulled. Only the last audible segment committed notes.
+                let active = self.clock.segment;
+                let rendered = if active.frame0 > self.frontier() {
+                    self.clock.preceding().unwrap_or(active)
+                } else {
+                    active
+                };
+                crate::clock::Clock::subtick(rendered, self.clock.rate, self.frontier())
+            } else {
+                tick
+            };
+            for i in 0..self.tracks.len() {
+                let state = &mut self.tracks[i];
+                state.notes_from = state.notes_from.max(sent);
+            }
+            self.clock.switch(tick, bpm);
         } else {
             self.clock.segment.bpm = bpm;
         }
@@ -146,19 +165,12 @@ impl Planner {
             if slot.is_none() {
                 return false;
             }
-            self.tracks[track].queued = Some(Pending {
-                slot,
-                at: 0.,
-                timeline: false,
-            });
+            self.tracks[track].queued = Some(Pending::new(slot, 0., false, self.score.quantum));
             self.play(None);
             return true;
         }
-        self.tracks[track].queued = Some(Pending {
-            slot,
-            at: self.clock.launch_tick(&self.score),
-            timeline: false,
-        });
+        let at = self.clock.launch_tick(&self.score);
+        self.tracks[track].queued = Some(Pending::new(slot, at, false, self.score.quantum));
         false
     }
 
@@ -174,6 +186,7 @@ impl Planner {
     }
 
     pub fn queue_scene_at(&mut self, row: Option<usize>, tick: f64) {
+        self.clock.subticks |= tick.fract() != 0.;
         self.scenes.queue(row, tick);
     }
 
@@ -197,11 +210,7 @@ impl Planner {
                 state.queued = None;
                 state.playing = None;
             } else if !state.timeline || state.queued.is_some_and(|q| !q.timeline) {
-                state.queued = Some(Pending {
-                    slot: None,
-                    at,
-                    timeline: true,
-                });
+                state.queued = Some(Pending::new(None, at, true, self.score.quantum));
             }
         }
     }

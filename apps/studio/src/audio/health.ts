@@ -4,6 +4,7 @@ import {
 } from '@wubl/engine/lifecycle';
 import { BLOCK, SAMPLE_RATE } from './backend.ts';
 import type { DeviceInfo, ModuleHealth, Session, XrunReport } from './sessions.ts';
+import { samePin } from '../module-kind.ts';
 
 /** Real time for one block (ms): what every module, the studio and the mixer share to render it. */
 export const BLOCK_MS = (BLOCK / SAMPLE_RATE) * 1000;
@@ -25,7 +26,7 @@ export function chainLabel(chain: number): string {
 
 export function sameInfo(d: DeviceInfo, prev: DeviceInfo) {
   return d.instanceId === prev.instanceId && d.kind === prev.kind && d.track === prev.track && d.slot === prev.slot
-    && d.status === prev.status && d.error === prev.error && d.note === prev.note && d.hello === prev.hello;
+    && d.status === prev.status && d.error === prev.error && d.note === prev.note && d.hello === prev.hello && samePin(d.pin, prev.pin);
 }
 
 /** Sink workers time the active chain stage. Only its independent requests count here. */
@@ -62,7 +63,7 @@ function moduleIdentity(info?: DeviceInfo) {
   };
 }
 
-const measuredMs = (ms = 0) => ms > 0 ? Math.round(ms * 1000) / 1000 : null;
+const measuredMs = (ms = NaN) => Number.isFinite(ms) && ms >= 0 ? Math.round(ms * 1000) / 1000 : null;
 
 /** One module's state as the agent and the health panel read it. */
 export function moduleHealth(instanceId: string, s: Session | undefined, f: DeviceInfo | undefined,

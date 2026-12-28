@@ -403,8 +403,14 @@ class Publishing {
     const pool = this.scope === 'mine' ? this.mineAssets : this.assets;
     // Trees are built for real, but nothing is kept: an unlisted song gets another key when it is published.
     const ready = await h.trees.withTrees(h.orderAssets(pool).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key))), { ...h.trees.memoryBlobs(), put: async () => {} });
-    const events = ready.flatMap(a => a.build(owner, createdAt).map(template => ({ key: a.key, title: a.title, template })));
-    this.dry = { plan, events, targets: h.targets() };
+    const targets = h.targets();
+    const { checkModuleTarget, placePublication } = await import('./publication-target.ts');
+    const events = ready.flatMap(a => a.build(owner, createdAt).map(event => {
+      const template = placePublication(event, targets.servers, !!a.unlisted);
+      checkModuleTarget(a.key, template);
+      return { key: a.key, title: a.title, template };
+    }));
+    this.dry = { plan, events, targets };
     return this.dry;
   }
 
@@ -488,7 +494,8 @@ async function defaultLibrary(): Promise<LibraryLists> {
 async function defaultSources(): Promise<ProjectSources> {
   const [modules, samples, presets, roles, devices, wavs, prefs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts'), import('../settings/instance.ts')]);
   const builtIn = new Map(devices.BUNDLED_DEVICES.map(d => [d.id, d.role]));
-  return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, measureWav: wavs.measureWav, wavBytes: wavs.wavBytes, userPresets: presets.userPresets,
+  return { loadModule: modules.loadLocalModule, addressCopy: (address, pin) => modules.loadAddressCopy(address, pin?.eventId),
+    getSample: samples.getSample, sampleInfo: samples.sampleInfo, measureWav: wavs.measureWav, wavBytes: wavs.wavBytes, userPresets: presets.userPresets,
     defaultLicense: String(prefs.settings.get('sharing.default_license')),
     role: kind => builtIn.get(kind) ?? roles.rememberedRole(kind) };
 }

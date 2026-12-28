@@ -1,0 +1,9 @@
+target,count,status,reason,ASlots,AClean,ADirty,AFailed,AMissing,AUnknown,AMatchedClean,AConfirmedClean,ISlots,IClean,IDirty,IFailed,IMissing,IUnknown,IMatchedClean,IConfirmedClean
+browser,16,met,Clean baseline retained,clean clean clean clean,4,0,0,0,0,4,true,clean clean clean clean,4,0,0,0,0,4,true
+browser,32,met,Clean baseline retained,clean clean clean clean,4,0,0,0,0,4,true,clean clean clean clean,4,0,0,0,0,4,true
+browser,64,baseline-dirty,Observed baseline failure,clean clean clean dirty,3,1,0,0,0,3,false,clean clean clean clean,4,0,0,0,0,4,true
+browser,96,baseline-dirty,Observed baseline failure,dirty dirty dirty dirty,0,4,0,0,0,0,false,dirty dirty dirty dirty,0,4,0,0,0,0,false
+desktop,16,met,Clean baseline retained,clean clean clean clean,4,0,0,0,0,4,true,clean clean clean clean,4,0,0,0,0,4,true
+desktop,32,baseline-dirty,Observed baseline failure,clean dirty clean clean,3,1,0,0,0,3,false,dirty clean clean clean,3,1,0,0,0,3,false
+desktop,64,baseline-dirty,Observed baseline failure,clean clean clean dirty,3,1,0,0,0,3,false,clean clean clean clean,4,0,0,0,0,4,true
+desktop,96,baseline-dirty,Observed baseline failure,dirty dirty dirty dirty,0,4,0,0,0,0,false,dirty dirty dirty dirty,0,4,0,0,0,0,false

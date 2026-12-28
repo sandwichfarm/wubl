@@ -23,13 +23,21 @@ Every time in the protocol is an absolute sample frame on the shell's clock (`Re
 - The device MUST apply an event at sample offset `t − t0` of the block. The SDK does this by calling `DeviceProcessor.render(out, offset, frames, ctx)` for each span between events, with `ctx.frame` set to the absolute frame of `out[offset]` (`createDeviceCore` in `packages/device/src/core.ts`).
 - Consecutive renders to one device are normally contiguous (`t0` advances by `frames`), but a device MUST NOT assume it: after a long stall the studio skips the frontier ahead instead of rendering the past (`Studio.pump`), and before an export it starts a separate offline timeline.
 
+### Clock gaps and imported projects
+
+The Studio editor uses whole musical ticks. Imported projects may contain fractional note positions, durations or launch intervals. The planner preserves those values and assigns each event to the block containing its projected sample. A positive gate shorter than one sample lasts one sample. An attack on the last frame can therefore have its release in the next block.
+
+Live tempo edits take effect on the first uncommitted grid tick. The planner tracks attacks already sent for each source. Changing one track lets the new source start immediately without replaying notes on other tracks. At low tempos a short block can have no grid tick. Pending grid changes then wait for the block that owns the next tick.
+
+After a clock jump, the planner releases overdue held notes at the first frame it can still deliver. It does this before new attacks can reuse a pitch or a parameter lock. A new lock at that frame suppresses the corresponding restore. Other events keep their original order. A module continues to reject an event outside its assigned interval.
+
 ## Blocks
 
 `configure.blockFrames` fixes the processor block size. The studio uses 512 frames at 48000 Hz (`BLOCK`, `SAMPLE_RATE` in `apps/studio/src/audio/backend.ts`). A reply MUST match the requested interval. The SDK accepts only integral lengths from 1 to 8192 frames.
 
 ### Grouped offline pulls
 
-The studio can group two to eight consecutive, event-free offline blocks in a single FLOW pull. It checks the bundled artifact hash, the direct FLOW binding and `hello.offlineSpans: true`. Live requests, older modules, sidechains, sample players and devices that produce reports keep their usual block size.
+Studio can group two to eight consecutive, event-free offline blocks in one [FLOW Work request](/protocol/standalone#offline-spans). It checks the bundled artifact, `transport: 'flow'`, `f32` and `hello.offlineSpans: true`. Live requests, sidechains, sample players and devices that produce reports keep their usual block size.
 
 The grouped request specifies `offlineBlockFrames: 512`. Its `frames` covers the entire interval, with the same tempo and playback state throughout. An effect gets one contiguous stereo Float32 input. The processor MUST run once per 512 frames in order, at offset zero, with the corresponding input and output views and the absolute frame of that block. It MUST return one Float32 result for the full interval. This keeps envelope, filter and noise state identical to separate requests.
 
@@ -37,22 +45,20 @@ Without that marker the SDK follows ordinary render semantics. Each group consum
 
 ## The horizon
 
-The shell renders ahead of playback. The studio requests blocks until its frontier is `leadFrames` past the audible frame:
+The shell requests enough audio to cover the render horizon plus one block. At 48 kHz, a 40 ms lock and a 512-frame block give a lead of 2,432 frames. This is a scheduling target. Hardware buffering and microphone capture add their own latency.
 
-```ts
-// apps/studio/src/audio/studio.ts
-get leadFrames(): number { return Math.round(((this.horizonLock ?? this.horizonMs) * SAMPLE_RATE) / 1000) + BLOCK; }
+```text
+leadFrames = round(horizonMs × sampleRate / 1000) + blockFrames
 ```
 
-| Constant | Value | Meaning |
-|---|---|---|
-| `H_MIN` | 40 ms | starting and lowest horizon |
-| `H_MAX` | 150 ms | highest adaptive horizon |
-| on starvation | `min(150, h × 1.5 + 10)` | after any starved quantum |
-| decay | −10 ms per ~2 s | after 10 s without starvation |
-| `WATCHDOG_MS` | 1500 ms | no reply for this long: the device is stopped |
+The browser uses `RenderLead` in `rust/time/src/horizon.rs`. The native mixer in `apps/desktop/audio/src/mixer.rs` computes its target on the audio callback. Both begin at 40 ms. A manual lock fixes the horizon.
 
-The user can lock the horizon. In the desktop app the native engine supplies the horizon with its clock and the adaptive step is off.
+| Condition while unlocked | Response |
+|---|---|
+| A mixer misses audio | Add 10 ms at most once per 12 blocks, up to 150 ms. |
+| No misses for ten seconds above 40 ms | Reduce by 10 ms, then take further steps about every two seconds down to 40 ms. |
+| Sustained playback with ample headroom | The load governor can try 30 ms, then 20 ms, with at least five seconds of stable playing per step. |
+| A live sidechain is arming or consuming input | Defer voluntary increases that would spend queued microphone input. The response to actual starvation remains available. |
 
 A device sees the horizon only as renders arriving early: a `render` for `t0` arrives roughly one lead before frame `t0` plays. Consequences for a device:
 
@@ -69,12 +75,12 @@ Several events can share a frame. The shell sorts by `t`, then by rank (`eventRa
 | Rank | Kind |
 |---|---|
 | 0 | `panic` |
-| 1 | `off` |
+| 1 | `off`, Torus `data` with `action: 'stop'` |
 | 2 | `param` |
-| 3 | `fx` |
-| 4 | `on`, `data` |
+| 3 | `fx`, `zone` |
+| 4 | `on`, other `data` |
 
-So at one frame a note's parameter locks (`param`) come first, then its note FX (`fx`), then its `on`. The SDK applies events in the order received, so `noteFx(note, id, value)` is always called before the `noteOn(note, …)` it modifies (protocol 0.2). A note without a value for a declared fx gets no `fx` event; the device uses the spec's `default`.
+Events of equal rank at the same frame retain their input order. A note's parameter locks (`param`) come first, then its note FX (`fx`), then its `on`. The SDK applies events in the order received, so `noteFx(note, id, value)` is always called before the `noteOn(note, …)` it modifies (protocol 0.2). If a note has no value for a declared effect, the device receives no `fx` event and uses the spec's `default`.
 
 Parameter locks need no device code: the scheduler sends a lock as a plain `param` event at the note-on frame and sends the base value back at the note's release, unless another sounding note still holds a lock on that param.
 
@@ -90,6 +96,8 @@ A device that declared `hello.sidechain: true` (protocol 0.3) may receive `rende
 
 ## Offline rendering
 
-Export (`Studio.exportWav`) sends the same devices `configure` again, then renders a separate timeline as fast as they answer, with `render.offline: true`. A device MUST render the same bytes offline as live for the same events (conformance checks determinism) and MUST treat live inputs as silent when `offline` is set. The studio keeps at most 32 blocks in flight per delivering ring (tracks, live returns, a live master chain) and fails the export if a device stops answering for 5 s.
+Export (`Studio.exportWav`) reconfigures participating devices and renders a separate timeline with `render.offline: true`. A device MUST render the same bytes offline as live for the same events and inputs. Treat live input as silence during export.
+
+The export scheduler tracks completed rows across the required mixer rings. Once more than 32 rows are pending it flushes partial groups and waits for room to refill up to eight rows together. Progress checks and cancellation remain active. Completion requires the final partial group and effects tail to drain. If no required block returns for five seconds, Studio reports a stall. An interactive export can wait for the module or be cancelled. A missing row with no outstanding work fails the render.
 
 `render.recording: true` is set only for interactive modules that record their own performance (today the bundled Torus) while the transport records.

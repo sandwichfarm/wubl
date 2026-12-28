@@ -1,0 +1,84 @@
+{
+  "pairedInputs": {
+    "W3": {
+      "revision": "81748594207bc90dd94021ddac05911f2245bc6f",
+      "studioAssets": {
+        "count": 287,
+        "assets": "0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb"
+      },
+      "sourceFileHashes": {
+        "vendor/flow.json": "177f52cb99d8bcc0a305bdb156bb6a814940b54c7cd3a2ceb958ef3f3607ce66",
+        "devices/torus/package.json": "79182b06b7a40a22aa1354a0b5f04e220a3b477066015008bcaf3e459778226f",
+        "devices/torus/src/main.ts": "1465516b9164be3388fd34b62e719f4bbe816beb5e955f8b8d7c158b3a3b09ca",
+        "devices/torus/src/instrument/app.tsx": "02e4519ba9e9ea85c03b7096bb8524d0707b25b58bca7d307da628bbbd9a20d6",
+        "packages/host/src/build-devices.ts": "21c2ee33bc91123758685624dd0832106655a3474a751895ace33edc34efd945",
+        "packages/host/src/flow-placement.ts": "c6c93f75300414565c82aa2f10d60ef2d3a91b5e6bed99cce0744e2ee3ead9c4",
+        "packages/host/src/flow-mount.ts": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+        "packages/host/test/build-devices.test.ts": "e3d8a29e2a8da550f3e2b93261a02efc2c0d1a3c1b1fb16f12a0bbc409d64743",
+        "tests/e2e/fixtures/static-distribution.mjs": "b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401",
+        "tests/e2e/fixtures/static-probe.mjs": "cd389f4e280a7d4875ec77347d0a99b552e49fcd09351efc15cf2eff1fe1a96d",
+        "tests/e2e/fixtures/torus.mjs": null,
+        "tests/e2e/torus.mjs": "04c6d5b2421c7a940e7c645f1950a5f74fd2be432232adc28439b0837c86ea28"
+      }
+    },
+    "W4": {
+      "revision": "3b59dea84f92ba4dc2bb999dfb9254cb8a3eb571",
+      "studioAssets": {
+        "count": 287,
+        "assets": "48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09"
+      },
+      "sourceFileHashes": {
+        "vendor/flow.json": "177f52cb99d8bcc0a305bdb156bb6a814940b54c7cd3a2ceb958ef3f3607ce66",
+        "devices/torus/package.json": "79182b06b7a40a22aa1354a0b5f04e220a3b477066015008bcaf3e459778226f",
+        "devices/torus/src/main.ts": "1465516b9164be3388fd34b62e719f4bbe816beb5e955f8b8d7c158b3a3b09ca",
+        "devices/torus/src/instrument/app.tsx": "02e4519ba9e9ea85c03b7096bb8524d0707b25b58bca7d307da628bbbd9a20d6",
+        "packages/host/src/build-devices.ts": "fa2b84d1daedce85f73de172f513a9cf34d9decb25b15622130ba73581cc4753",
+        "packages/host/src/flow-placement.ts": "c6c93f75300414565c82aa2f10d60ef2d3a91b5e6bed99cce0744e2ee3ead9c4",
+        "packages/host/src/flow-mount.ts": "d0057f42a9bd0353783c10af975b1237be775f65b10f20c6e3aefb4d17e38e7e",
+        "packages/host/test/build-devices.test.ts": "e55dc45e7fafa3cabba196b6cb098e6c0e2c6b60a99635888c96b19b7dc10286",
+        "tests/e2e/fixtures/static-distribution.mjs": "b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401",
+        "tests/e2e/fixtures/static-probe.mjs": "cd389f4e280a7d4875ec77347d0a99b552e49fcd09351efc15cf2eff1fe1a96d",
+        "tests/e2e/fixtures/torus.mjs": "a6f462544d1cb24acd18e95488221cac80573a5be21b7273df2e12faef33cf96",
+        "tests/e2e/torus.mjs": "dfa1b59f6f9dcc83b13624e58541c134a0640316c44e8fd85ce844ed9080c75d"
+      }
+    }
+  },
+  "changedSourcePaths": [
+    "docs/performance/flow/registration/README.md",
+    "docs/performance/flow/registration/SHA256SUMS",
+    "docs/performance/flow/registration/freeze.json",
+    "docs/performance/flow/registration/ledger.txt",
+    "docs/performance/flow/registration/matrix.txt",
+    "docs/performance/flow/registration/order.json",
+    "docs/performance/flow/registration/proposal.txt",
+    "packages/host/src/build-devices.ts",
+    "packages/host/test/build-devices.test.ts",
+    "scripts/coverage/web-cdp.mjs",
+    "scripts/coverage/web-frame-targets.mjs",
+    "scripts/coverage/web-journeys.mjs",
+    "scripts/coverage/web-profile.mjs",
+    "tests/coverage/attached-frame.test.mjs",
+    "tests/coverage/flow-observer.test.mjs",
+    "tests/coverage/studio/torus.mjs",
+    "tests/coverage/web-controls.mjs",
+    "tests/coverage/web-iframe-targets.test.mjs",
+    "tests/coverage/web-policy.test.mjs",
+    "tests/coverage/web-torus.mjs",
+    "tests/e2e/fixtures/attached-frame.mjs",
+    "tests/e2e/fixtures/flow.mjs",
+    "tests/e2e/fixtures/torus.mjs",
+    "tests/e2e/flow-host-legacy.mjs",
+    "tests/e2e/torus-sequence.mjs",
+    "tests/e2e/torus.mjs"
+  ],
+  "machineInventory": {
+    "node": "v26.14.0",
+    "playwright": "1.65.1",
+    "os": "darwin",
+    "release": "24.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M4 Max",
+    "cores": 16,
+    "ram": 51539607552
+  }
+}

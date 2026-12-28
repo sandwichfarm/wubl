@@ -1,0 +1,2389 @@
+{
+  "builds": [
+    {
+      "label": "W3",
+      "tree": "7c2b3fbf61cc058f0dd924741e06fa993b69d6bb4354c77ef150e9fa2ba81921",
+      "assets": "0e0d261b23b27e192ac549dea791188d0be1672f092354c88b84963b938c5ccb",
+      "count": 287,
+      "files": 328
+    },
+    {
+      "label": "W4",
+      "tree": "ff09b80e4b87ab2a509c5b4a4332a59fd76557ff9fe6927016fc81804bef751a",
+      "assets": "48e91a28b145ca05465046b15a5d9bbf07eae6fd22d35769e5ab884fee24ad09",
+      "count": 287,
+      "files": 328
+    }
+  ],
+  "node": "v26.14.0",
+  "playwright": "1.65.1",
+  "launch": {
+    "channel": "chromium",
+    "headless": true,
+    "args": [
+      "--mute-audio",
+      "--use-mock-keychain",
+      "--autofill-server-url=about:blank"
+    ]
+  },
+  "inputs": {
+    "run.mjs": "a296b9d38ecfe9b46758716ca90eca1278b07489646df7cc98dad664bacef881",
+    "dispatch.mjs": "59343fb8887da17b8e2d69ed43dd24a7a5d02fd7588e5692d44e11eab44be9a0",
+    "geometry.mjs": "1277de228a7f210297955bfaaaa735b274f9b7dfa8795e82e7cb43bea9b92a56",
+    "../guard-compare/observe.mjs": "34a3f308a4762bd5512a38ee8dc55836ccef2df4eff4a40b84f6d087a1396b06",
+    "../guard-compare/journey.mjs": "7b3d2b401709115cd7f8061e30f65f1a54f50404ac480cb1155b4829d9a09076",
+    "../guard-compare/torus-paired.mjs": "49a5793d17b74a92212532d60ae77931168d9db5c75054224e382b8cc9c310b0",
+    "../guard-compare/attached-frame.mjs": "a8b1fc67263b0656f20e0d5d97e8ceff79d574fd001609c697f707dcb589f1d1",
+    "../guard-compare/diagnose.mjs": "be6e0d947778166d2d4a8b1b5ffa0e64bca97dc78d522c54f33630a009370536",
+    "static-distribution.mjs": "b5ec4861961e8dc7d4dee1d5ed7cdc9906508060cb69a0cfbae552e622a1a401",
+    "static-probe.mjs": "cd389f4e280a7d4875ec77347d0a99b552e49fcd09351efc15cf2eff1fe1a96d"
+  },
+  "startup": "Shift",
+  "cases": [
+    {
+      "engine": "chromium",
+      "build": "W3",
+      "dispatch": "deferred",
+      "errors": [],
+      "pass": false,
+      "step": "window",
+      "version": "159.0.8154.6",
+      "input": [
+        {
+          "name": "add-sphere",
+          "kind": "click",
+          "geometry": [
+            {
+              "local": {
+                "point": [
+                  994.59375,
+                  706.1796875
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "host": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4crznjs",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4crznjs"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "actual": {
+                "point": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "last": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4crznjs",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4crznjs"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              }
+            },
+            {
+              "local": {
+                "point": [
+                  994.59375,
+                  706.1796875
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "host": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4crznjs",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4crznjs"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "actual": {
+                "point": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "last": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4crznjs",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4crznjs"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              }
+            }
+          ],
+          "events": []
+        }
+      ],
+      "lifecycle": [],
+      "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "before": {
+        "results": 0,
+        "exposed": 0,
+        "clicks": 0,
+        "keys": 0,
+        "visible": 0,
+        "locked": false,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "lastControl": "add-sphere",
+      "error": "Missing browser event at the pinned control\n\n0 !== 1\n",
+      "trace": "AssertionError [ERR_ASSERTION]: Missing browser event at the pinned control\n\n0 !== 1\n\n    at validateEvent (file://<probe>/dispatch.mjs:51:10)\n    at perform (file://<probe>/dispatch.mjs:84:18)\n    at async journey (file://<guard-compare>/journey.mjs:48:5)\n    at async run (file://<probe>/run.mjs:96:5)\n    at async file://<probe>/run.mjs:124:16",
+      "diagnostic": {
+        "owners": {
+          "frames": 1,
+          "windows": 1
+        },
+        "id": "torus-my4crznjs",
+        "muted": true,
+        "running": "running",
+        "playing": false,
+        "status": "streaming",
+        "kind": "torus",
+        "torus": [
+          {
+            "status": "streaming"
+          }
+        ],
+        "frame": {
+          "node": {
+            "tag": "IFRAME",
+            "class": null,
+            "test": null,
+            "id": "",
+            "visibility": "visible",
+            "display": "block",
+            "opacity": "1",
+            "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+            "pointer": "auto",
+            "z": "5",
+            "disabled": false
+          },
+          "box": {
+            "x": 470.21875,
+            "y": 635,
+            "width": 371.54052734375,
+            "height": 233,
+            "top": 635,
+            "right": 841.75927734375,
+            "bottom": 868,
+            "left": 470.21875
+          },
+          "viewport": [
+            1440,
+            900
+          ],
+          "point": [
+            655.989013671875,
+            751.5
+          ],
+          "hit": [
+            {
+              "tag": "IFRAME",
+              "class": null,
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "block",
+              "opacity": "1",
+              "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+              "pointer": "auto",
+              "z": "5",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "slot svelte-q04gjp bare",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "ui-slot svelte-1l1pzvj",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "card svelte-1l1pzvj sel ui",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "SECTION",
+              "class": "chain svelte-1l1pzvj",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "body svelte-w1k8yk",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "SECTION",
+              "class": "pane svelte-w1k8yk focused",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "bottom svelte-1ocnzw1",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            }
+          ],
+          "connected": true,
+          "focus": {
+            "tag": "IFRAME",
+            "class": null,
+            "test": null,
+            "id": "",
+            "visibility": "visible",
+            "display": "block",
+            "opacity": "1",
+            "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+            "pointer": "auto",
+            "z": "5",
+            "disabled": false
+          }
+        },
+        "guest": {
+          "ready": true,
+          "bounds": {
+            "left": 313.2346504852882,
+            "right": 837.7050984983921,
+            "top": 108.41769261772755,
+            "bottom": 624.1765385494415,
+            "width": 524.4704480131038,
+            "height": 515.758845931714
+          },
+          "privacy": {
+            "results": 0,
+            "exposed": 0,
+            "clicks": 0,
+            "keys": 0,
+            "visible": 0,
+            "locked": false,
+            "blocked": true,
+            "opaque": true,
+            "api": true
+          },
+          "inputs": 1,
+          "shapes": 0
+        },
+        "controls": {
+          "add-sphere": {
+            "count": 1,
+            "guest": {
+              "node": {
+                "tag": "BUTTON",
+                "class": "neon-key add-btn",
+                "test": "add-sphere",
+                "id": "",
+                "visibility": "visible",
+                "display": "flex",
+                "opacity": "0.965493",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              },
+              "box": {
+                "x": 961.796875,
+                "y": 685.78125,
+                "width": 65.59375,
+                "height": 40.796875,
+                "top": 685.78125,
+                "right": 1027.390625,
+                "bottom": 726.578125,
+                "left": 961.796875
+              },
+              "viewport": [
+                1180,
+                740
+              ],
+              "point": [
+                994.59375,
+                706.1796875
+              ],
+              "hit": [
+                {
+                  "tag": "BUTTON",
+                  "class": "neon-key add-btn",
+                  "test": "add-sphere",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "0.965493",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "dock-group add-group",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "add-corner is-inviting",
+                  "test": "add-tray",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "CANVAS",
+                  "class": "absolute inset-0 h-full w-full cursor-grab touch-none select-none",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "MAIN",
+                  "class": "stage-root bg-ink text-bone",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": null,
+                  "test": null,
+                  "id": "root",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "BODY",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "HTML",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                }
+              ],
+              "connected": true,
+              "focus": {
+                "tag": "BODY",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            },
+            "box": {
+              "x": 1432.015625,
+              "y": 1320.78125,
+              "width": 65.59375,
+              "height": 40.796875
+            },
+            "host": {
+              "node": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              },
+              "box": {
+                "x": 470.21875,
+                "y": 635,
+                "width": 371.54052734375,
+                "height": 233,
+                "top": 635,
+                "right": 841.75927734375,
+                "bottom": 868,
+                "left": 470.21875
+              },
+              "viewport": [
+                1440,
+                900
+              ],
+              "point": [
+                1464.8125,
+                1341.1796875
+              ],
+              "hit": [],
+              "connected": true,
+              "focus": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              }
+            }
+          },
+          "triangles": {
+            "count": 1,
+            "guest": {
+              "node": {
+                "tag": "INPUT",
+                "class": "torus-slider",
+                "test": "triangles",
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              },
+              "box": {
+                "x": 46.78125,
+                "y": 686.984375,
+                "width": 706.328125,
+                "height": 38.390625,
+                "top": 686.984375,
+                "right": 753.109375,
+                "bottom": 725.375,
+                "left": 46.78125
+              },
+              "viewport": [
+                1180,
+                740
+              ],
+              "point": [
+                399.9453125,
+                706.1796875
+              ],
+              "hit": [
+                {
+                  "tag": "INPUT",
+                  "class": "torus-slider",
+                  "test": "triangles",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "LABEL",
+                  "class": "res-slider-wrap",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "dock-group grid-group",
+                  "test": "grid-group",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "CANVAS",
+                  "class": "absolute inset-0 h-full w-full cursor-grab touch-none select-none",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "MAIN",
+                  "class": "stage-root bg-ink text-bone",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": null,
+                  "test": null,
+                  "id": "root",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "BODY",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "HTML",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                }
+              ],
+              "connected": true,
+              "focus": {
+                "tag": "BODY",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            },
+            "box": {
+              "x": 517,
+              "y": 1321.984375,
+              "width": 706.328125,
+              "height": 38.390625
+            },
+            "host": {
+              "node": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              },
+              "box": {
+                "x": 470.21875,
+                "y": 635,
+                "width": 371.54052734375,
+                "height": 233,
+                "top": 635,
+                "right": 841.75927734375,
+                "bottom": 868,
+                "left": 470.21875
+              },
+              "viewport": [
+                1440,
+                900
+              ],
+              "point": [
+                870.1640625,
+                1341.1796875
+              ],
+              "hit": [],
+              "connected": true,
+              "focus": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              }
+            }
+          }
+        }
+      },
+      "denied": 0,
+      "refusals": []
+    },
+    {
+      "engine": "chromium",
+      "build": "W4",
+      "dispatch": "guarded",
+      "errors": [],
+      "pass": false,
+      "step": "window",
+      "version": "159.0.8154.6",
+      "input": [
+        {
+          "name": "add-sphere",
+          "kind": "click",
+          "geometry": [
+            {
+              "local": {
+                "point": [
+                  994.59375,
+                  706.1796875
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "host": {
+                "point": [
+                  1351,
+                  167
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 1202.796875,
+                  "y": 62,
+                  "width": 175.4053955078125,
+                  "height": 110,
+                  "top": 62,
+                  "right": 1378.2022705078125,
+                  "bottom": 172,
+                  "left": 1202.796875
+                },
+                "transform": "matrix(0.148649, 0, 0, 0.148649, 0, 0)",
+                "scale": [
+                  0.14864864026085806,
+                  0.14864864864864866
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  997.0028971669284,
+                  706.3636363636364
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4cs0u0s",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4cs0u0s"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ]
+                ]
+              },
+              "actual": {
+                "point": [
+                  997.0028971669284,
+                  706.3636363636364
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "last": {
+                "point": [
+                  1351,
+                  167
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 1202.796875,
+                  "y": 62,
+                  "width": 175.4053955078125,
+                  "height": 110,
+                  "top": 62,
+                  "right": 1378.2022705078125,
+                  "bottom": 172,
+                  "left": 1202.796875
+                },
+                "transform": "matrix(0.148649, 0, 0, 0.148649, 0, 0)",
+                "scale": [
+                  0.14864864026085806,
+                  0.14864864864864866
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  997.0028971669284,
+                  706.3636363636364
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4cs0u0s",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4cs0u0s"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ]
+                ]
+              }
+            },
+            {
+              "local": {
+                "point": [
+                  994.59375,
+                  706.1796875
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "host": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4cs0u0s",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4cs0u0s"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "actual": {
+                "point": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "center": [
+                  994.59375,
+                  706.1796875
+                ],
+                "viewport": [
+                  1180,
+                  740
+                ],
+                "box": {
+                  "x": 961.796875,
+                  "y": 685.78125,
+                  "width": 65.59375,
+                  "height": 40.796875,
+                  "top": 685.78125,
+                  "right": 1027.390625,
+                  "bottom": 726.578125,
+                  "left": 961.796875
+                },
+                "id": "add-sphere",
+                "connected": true,
+                "unique": true,
+                "expected": true,
+                "enabled": true,
+                "visible": true,
+                "hit": "BUTTON",
+                "control": "add-sphere",
+                "direct": true,
+                "stack": [
+                  [
+                    "BUTTON",
+                    "add-sphere"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    "add-tray"
+                  ],
+                  [
+                    "CANVAS",
+                    null
+                  ],
+                  [
+                    "MAIN",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              },
+              "last": {
+                "point": [
+                  783,
+                  857
+                ],
+                "viewport": [
+                  1440,
+                  900
+                ],
+                "box": {
+                  "x": 470.21875,
+                  "y": 635,
+                  "width": 371.54052734375,
+                  "height": 233,
+                  "top": 635,
+                  "right": 841.75927734375,
+                  "bottom": 868,
+                  "left": 470.21875
+                },
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "scale": [
+                  0.3148648536811441,
+                  0.31486486486486487
+                ],
+                "origin": "0px 0px",
+                "inverse": [
+                  993.3825460136809,
+                  705.0643776824035
+                ],
+                "simple": true,
+                "connected": true,
+                "owner": true,
+                "id": "torus-my4cs0u0s",
+                "kind": "torus",
+                "status": "streaming",
+                "owners": {
+                  "frames": 1,
+                  "windows": 1
+                },
+                "sandbox": "allow-scripts",
+                "hit": true,
+                "element": "IFRAME",
+                "visible": true,
+                "stack": [
+                  [
+                    "IFRAME",
+                    "torus-my4cs0u0s"
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ],
+                  [
+                    "SECTION",
+                    null
+                  ],
+                  [
+                    "DIV",
+                    null
+                  ]
+                ]
+              }
+            }
+          ],
+          "events": []
+        }
+      ],
+      "lifecycle": [],
+      "torus": "c0815948c4baf228f17911187b69a9ee91ee53eff2d5b2372cb51450155b0974",
+      "before": {
+        "results": 0,
+        "exposed": 0,
+        "clicks": 0,
+        "keys": 0,
+        "visible": 0,
+        "locked": true,
+        "blocked": true,
+        "opaque": true,
+        "api": true
+      },
+      "lastControl": "add-sphere",
+      "error": "Point moved on hover\n+ actual - expected\n\n  [\n+   783,\n+   857\n-   1351,\n-   167\n  ]\n",
+      "trace": "AssertionError [ERR_ASSERTION]: Point moved on hover\n+ actual - expected\n\n  [\n+   783,\n+   857\n-   1351,\n-   167\n  ]\n\n    at act (file://<probe>/dispatch.mjs:45:10)\n    at async perform (file://<probe>/dispatch.mjs:80:11)\n    at async journey (file://<guard-compare>/journey.mjs:48:5)\n    at async run (file://<probe>/run.mjs:96:5)\n    at async file://<probe>/run.mjs:125:15",
+      "diagnostic": {
+        "owners": {
+          "frames": 1,
+          "windows": 1
+        },
+        "id": "torus-my4cs0u0s",
+        "muted": true,
+        "running": "running",
+        "playing": false,
+        "status": "streaming",
+        "kind": "torus",
+        "torus": [
+          {
+            "status": "streaming"
+          }
+        ],
+        "frame": {
+          "node": {
+            "tag": "IFRAME",
+            "class": null,
+            "test": null,
+            "id": "",
+            "visibility": "visible",
+            "display": "block",
+            "opacity": "1",
+            "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+            "pointer": "auto",
+            "z": "5",
+            "disabled": false
+          },
+          "box": {
+            "x": 470.21875,
+            "y": 635,
+            "width": 371.54052734375,
+            "height": 233,
+            "top": 635,
+            "right": 841.75927734375,
+            "bottom": 868,
+            "left": 470.21875
+          },
+          "viewport": [
+            1440,
+            900
+          ],
+          "point": [
+            655.989013671875,
+            751.5
+          ],
+          "hit": [
+            {
+              "tag": "IFRAME",
+              "class": null,
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "block",
+              "opacity": "1",
+              "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+              "pointer": "auto",
+              "z": "5",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "slot svelte-q04gjp bare",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "ui-slot svelte-1l1pzvj",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "card svelte-1l1pzvj sel ui",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "SECTION",
+              "class": "chain svelte-1l1pzvj",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "body svelte-w1k8yk",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "SECTION",
+              "class": "pane svelte-w1k8yk focused",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            },
+            {
+              "tag": "DIV",
+              "class": "bottom svelte-1ocnzw1",
+              "test": null,
+              "id": "",
+              "visibility": "visible",
+              "display": "flex",
+              "opacity": "1",
+              "transform": "none",
+              "pointer": "auto",
+              "z": "auto",
+              "disabled": false
+            }
+          ],
+          "connected": true,
+          "focus": {
+            "tag": "BUTTON",
+            "class": "tool svelte-1l1pzvj on",
+            "test": null,
+            "id": "",
+            "visibility": "visible",
+            "display": "block",
+            "opacity": "1",
+            "transform": "none",
+            "pointer": "auto",
+            "z": "auto",
+            "disabled": false
+          }
+        },
+        "guest": {
+          "ready": true,
+          "bounds": {
+            "left": 313.2346504852882,
+            "right": 837.7050984983921,
+            "top": 108.41769261772755,
+            "bottom": 624.1765385494415,
+            "width": 524.4704480131038,
+            "height": 515.758845931714
+          },
+          "privacy": {
+            "results": 0,
+            "exposed": 0,
+            "clicks": 0,
+            "keys": 0,
+            "visible": 0,
+            "locked": true,
+            "blocked": true,
+            "opaque": true,
+            "api": true
+          },
+          "inputs": 1,
+          "shapes": 0
+        },
+        "controls": {
+          "add-sphere": {
+            "count": 1,
+            "guest": {
+              "node": {
+                "tag": "BUTTON",
+                "class": "neon-key add-btn",
+                "test": "add-sphere",
+                "id": "",
+                "visibility": "visible",
+                "display": "flex",
+                "opacity": "0.978753",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              },
+              "box": {
+                "x": 961.796875,
+                "y": 685.78125,
+                "width": 65.59375,
+                "height": 40.796875,
+                "top": 685.78125,
+                "right": 1027.390625,
+                "bottom": 726.578125,
+                "left": 961.796875
+              },
+              "viewport": [
+                1180,
+                740
+              ],
+              "point": [
+                994.59375,
+                706.1796875
+              ],
+              "hit": [
+                {
+                  "tag": "BUTTON",
+                  "class": "neon-key add-btn",
+                  "test": "add-sphere",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "0.978753",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "dock-group add-group",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "add-corner is-inviting",
+                  "test": "add-tray",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "CANVAS",
+                  "class": "absolute inset-0 h-full w-full cursor-grab touch-none select-none",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "MAIN",
+                  "class": "stage-root bg-ink text-bone",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": null,
+                  "test": null,
+                  "id": "root",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "BODY",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "HTML",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                }
+              ],
+              "connected": true,
+              "focus": {
+                "tag": "BODY",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            },
+            "box": {
+              "x": 1432.015625,
+              "y": 1320.78125,
+              "width": 65.59375,
+              "height": 40.796875
+            },
+            "host": {
+              "node": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              },
+              "box": {
+                "x": 470.21875,
+                "y": 635,
+                "width": 371.54052734375,
+                "height": 233,
+                "top": 635,
+                "right": 841.75927734375,
+                "bottom": 868,
+                "left": 470.21875
+              },
+              "viewport": [
+                1440,
+                900
+              ],
+              "point": [
+                1464.8125,
+                1341.1796875
+              ],
+              "hit": [],
+              "connected": true,
+              "focus": {
+                "tag": "BUTTON",
+                "class": "tool svelte-1l1pzvj on",
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            }
+          },
+          "triangles": {
+            "count": 1,
+            "guest": {
+              "node": {
+                "tag": "INPUT",
+                "class": "torus-slider",
+                "test": "triangles",
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              },
+              "box": {
+                "x": 46.78125,
+                "y": 686.984375,
+                "width": 706.328125,
+                "height": 38.390625,
+                "top": 686.984375,
+                "right": 753.109375,
+                "bottom": 725.375,
+                "left": 46.78125
+              },
+              "viewport": [
+                1180,
+                740
+              ],
+              "point": [
+                399.9453125,
+                706.1796875
+              ],
+              "hit": [
+                {
+                  "tag": "INPUT",
+                  "class": "torus-slider",
+                  "test": "triangles",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "LABEL",
+                  "class": "res-slider-wrap",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": "dock-group grid-group",
+                  "test": "grid-group",
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "flex",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "CANVAS",
+                  "class": "absolute inset-0 h-full w-full cursor-grab touch-none select-none",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "MAIN",
+                  "class": "stage-root bg-ink text-bone",
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "DIV",
+                  "class": null,
+                  "test": null,
+                  "id": "root",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "BODY",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                },
+                {
+                  "tag": "HTML",
+                  "class": null,
+                  "test": null,
+                  "id": "",
+                  "visibility": "visible",
+                  "display": "block",
+                  "opacity": "1",
+                  "transform": "none",
+                  "pointer": "auto",
+                  "z": "auto",
+                  "disabled": false
+                }
+              ],
+              "connected": true,
+              "focus": {
+                "tag": "BODY",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            },
+            "box": {
+              "x": 517,
+              "y": 1321.984375,
+              "width": 706.328125,
+              "height": 38.390625
+            },
+            "host": {
+              "node": {
+                "tag": "IFRAME",
+                "class": null,
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "matrix(0.314865, 0, 0, 0.314865, 0, 0)",
+                "pointer": "auto",
+                "z": "5",
+                "disabled": false
+              },
+              "box": {
+                "x": 470.21875,
+                "y": 635,
+                "width": 371.54052734375,
+                "height": 233,
+                "top": 635,
+                "right": 841.75927734375,
+                "bottom": 868,
+                "left": 470.21875
+              },
+              "viewport": [
+                1440,
+                900
+              ],
+              "point": [
+                870.1640625,
+                1341.1796875
+              ],
+              "hit": [],
+              "connected": true,
+              "focus": {
+                "tag": "BUTTON",
+                "class": "tool svelte-1l1pzvj on",
+                "test": null,
+                "id": "",
+                "visibility": "visible",
+                "display": "block",
+                "opacity": "1",
+                "transform": "none",
+                "pointer": "auto",
+                "z": "auto",
+                "disabled": false
+              }
+            }
+          }
+        }
+      },
+      "denied": 0,
+      "refusals": []
+    }
+  ],
+  "qualified": false
+}

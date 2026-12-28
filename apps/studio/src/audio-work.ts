@@ -19,7 +19,9 @@ import { applyEdits, describeOps, tidyRegion, zeroCrossing, type EditOps } from 
 import { SAMPLER, withSampler } from './audio-clips.ts';
 import { stretchPcm } from './audio/stretcher.ts';
 import { RenderError, SAMPLE_RATE } from './audio/studio.ts';
-import type { RenderWhat } from './audio/studio.ts';
+import type { RenderWhat, SkippedModule } from './audio/studio.ts';
+import { bounceTracks } from './audio/render-watch.ts';
+import { chainLabel } from './audio/health.ts';
 
 export type Fail = { readonly ok: false; readonly reason: string; /** The clip or tempo changed meanwhile (a stretch): worth another go. */ readonly superseded?: true };
 export type PlaceResult = { readonly ok: true; readonly track: number; readonly slot: number; readonly clip: string; readonly sample: string; readonly sampler: 'keep' | 'add' | 'replace' } | Fail;
@@ -80,6 +82,13 @@ const fail = (reason: string): Fail => ({ ok: false, reason });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function bounceError(e: unknown): string {
   return e instanceof RenderError && e.diagnostic.error === 'cancelled' ? 'bounce cancelled' : `bounce failed: ${errText(e)}`;
+}
+
+function requireCompleteBounce(p: Project, only: ReadonlySet<number> | null, skipped: readonly SkippedModule[]) {
+  if (!skipped.length) return;
+  const tracks = only && bounceTracks(p, only);
+  const missing = skipped.find(m => !tracks || tracks.has(m.track));
+  if (missing) throw new Error(`${missing.kind} on ${chainLabel(missing.track)} was ${missing.why}`);
 }
 const setSlot = (p: Project, track: number, slot: number, clip: Clip | null): Project =>
   ({ ...p, tracks: p.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot ? clip : c)) } : t)) });
@@ -574,6 +583,7 @@ export class AudioWork {
       // One track: post-fx by default (its chain output). Several: post-fader, so mute and solo count as heard.
       const tap = o.tap ?? (only && only.size === 1 ? 'post-fx' : 'post-fader');
       const r = await this.s.studio.renderBuffers(what, tail, [{ only, tap }], (x) => { this.s.exportProgress = x; });
+      requireCompleteBounce(p, only, r.skipped);
       pcm = toStore(r.pcm[0]!.slice());
       body = Math.round(r.bodyFrames * (STORE_RATE / r.sampleRate));
     } catch (e) {

@@ -7,8 +7,9 @@
 //   A  online: relays answer with the manifest, the blob server serves the blob. A fresh profile opens the song as
 //      JSON (the address on track 1): the module resolves from the network and runs; ⌘⇧S saves a .wubl.zip that
 //      carries the signed manifest and the blob (addresses.json + blobs/<hex>).
+//   A2 online with the latest version already cached, an older attached version retains its signed identity.
 //   B  offline: every relay WebSocket is closed and every blob fetch aborted. A fresh profile opens a .wubl.zip
-//      written here (fflate): the address is tried first and fails, the copy in the zip is verified and mounted, the
+//      written here (fflate): the signed attachment is verified and mounted without querying the mutable address. The
 //      module says it plays the copy saved with the song, and a note on track 1 reaches the master meter.
 //   B2 offline, the zip saved in A: plays from its copy the same way.
 //   C  offline, a zip whose blob was changed in place: refused on open (the blob does not match its name).
@@ -50,9 +51,9 @@ const html = wrapModule('FUZZSAW', FUZZSAW, DEVICE_RUNTIME);
 const blob = strToU8(html);
 const hex = createHash('sha256').update(blob).digest('hex');
 const BLOBS = 'https://blobs.invalid';
-const sign = (sk, content = 'A fuzzy saw, for the song file e2e') => finalizeEvent({
-  kind: 35129, created_at: Math.floor(Date.now() / 1000), content,
-  tags: [['d', 'fuzzsaw'], ['title', 'FUZZSAW'], ['x', hex], ['server', BLOBS]],
+const sign = (sk, content = 'A fuzzy saw, for the song file e2e', hash = hex, issued = Math.floor(Date.now() / 1000)) => finalizeEvent({
+  kind: 35129, created_at: issued, content,
+  tags: [['d', 'fuzzsaw'], ['title', 'FUZZSAW'], ['x', hash], ['server', BLOBS]],
 }, sk);
 const sk = generateSecretKey();
 const event = sign(sk);
@@ -131,6 +132,25 @@ function songZip(project, ev, blobs) {
   });
 }
 
+async function earlierPublication({ page, net, verification }, project) {
+  const prior = strToU8(html + '\n<!-- Earlier signed revision -->');
+  const hash = createHash('sha256').update(prior).digest('hex');
+  const earlier = sign(sk, 'Earlier signed publication', hash, event.created_at - 60);
+  const bytes = songZip(project, earlier, { [hash]: prior });
+  const before = { ...net };
+  await openFile(page, { name: 'earlier.wubl.zip', mimeType: 'application/zip', buffer: Buffer.from(bytes) });
+  await page.waitForFunction(id => {
+    const device = window.__wubl.studio.deviceInfo('addr-saw');
+    return device?.status === 'streaming' && device.pin?.eventId === id;
+  }, earlier.id, { timeout: 20000 });
+  const pin = { protocol: 'napplet', projection: 'iframe', hash, eventId: earlier.id };
+  assert.deepEqual(await page.evaluate(() => window.__wubl.project.tracks[0].instrument.pin), pin);
+  assert.deepEqual(await page.evaluate(() => window.__wubl.studio.deviceInfo('addr-saw').pin), pin);
+  assert.deepEqual(await verification('A2'), { calls: 3, reads: [hex, hash, hash], success: 3, errors: [] });
+  assert.deepEqual(net, before);
+  check('A2: the older supplied version streams from its own signed copy', /copy saved with the song/.test((await deviceOf(page))?.note ?? ''));
+}
+
 async function savePublication(browser, host) {
   // The song: the starter groove with FUZZSAW, by address, as track 1's instrument.
   const s0 = await profile(browser, host, { online: false });
@@ -163,6 +183,7 @@ async function savePublication(browser, host) {
   console.log(`      zip: ${Object.keys(saved).sort().map((n) => n.replace(/[0-9a-f]{64}/, (h) => `${h.slice(0, 8)}…`)).join(', ')}`);
   check('A: the zip carries the signed manifest', savedMeta?.event?.id === event.id && savedMeta?.event?.sig === event.sig && savedMeta?.title === 'FUZZSAW', JSON.stringify(savedMeta && { id: savedMeta.event?.id?.slice(0, 8), title: savedMeta.title }));
   check('A: and the blob, byte for byte', savedMeta?.blobs?.join() === hex && saved[`blobs/${hex}`] && strFromU8(saved[`blobs/${hex}`]) === html);
+  await earlierPublication(a, project);
   check('A: no page errors', a.errors.length === 0, a.errors.slice(0, 2).join(' | '));
   await a.context.close();
   return { project, savedPath };
@@ -176,7 +197,7 @@ async function offlineCopies(browser, host, { project, savedPath }) {
   await openFile(b.page, zipPath);
   await waitStatus(b.page, 'streaming');
   const bDev = await deviceOf(b.page);
-  check('B: the address was tried first (relays asked, refused)', b.net.sockets > 0, `sockets ${b.net.sockets}`);
+  check('B: an authenticated attachment opens without consulting relays', b.net.sockets === 0, `sockets ${b.net.sockets}`);
   check('B: offline verification reused a local Wasm worker', b.net.verifiers === 1 && b.net.localWasm === 1, JSON.stringify(b.net));
   // Signed archives are checked when imported and again before a module mounts.
   assert.deepEqual(await b.verification('B'), { calls: 2, reads: [hex, hex], success: 2, errors: [] });
@@ -206,10 +227,29 @@ async function offlineCopies(browser, host, { project, savedPath }) {
   await waitStatus(b2.page, 'streaming');
   const b2Dev = await deviceOf(b2.page);
   assert.deepEqual(await b2.verification('B2'), { calls: 2, reads: [hex, hex], success: 2, errors: [] });
+  assert.equal(b2.net.sockets, 0);
   assert.equal(b2.net.blobs, 0);
   assert.deepEqual(b2.errors, []);
   check('B2: the zip saved in A plays offline from its copy', b2Dev?.name === 'FUZZSAW' && /copy saved with the song/.test(b2Dev?.note ?? ''), b2Dev?.note);
   await b2.context.close();
+}
+
+async function refusedWorkbench(page, why) {
+  await page.evaluate(() => {
+    const store = window.__wubl;
+    store.pick(0);
+    store.deviceSlot = 0;
+    store.setLayout(layout => ({ ...layout, right: { open: true, view: 'bench' } }));
+  });
+  const bench = page.locator('[data-bench]');
+  await bench.locator('[data-bench-test]').click();
+  assert.match(await bench.locator('.err').innerText(), why);
+  assert.equal(await bench.locator('[data-bench-verdict]').count(), 0);
+  await bench.locator('[data-bench-source]').click();
+  const reason = await bench.getByRole('alert').innerText();
+  assert.match(reason, /copy saved with the song was refused/i);
+  assert.match(reason, why);
+  assert.equal(await bench.locator('[data-bench-code]').count(), 0);
 }
 
 async function refusedCopies(browser, host, project) {
@@ -251,6 +291,7 @@ async function refusedCopies(browser, host, project) {
     }
     const name = await x.page.evaluate(() => window.__wubl.project.name);
     check(`${tag}: ${what} is refused: the module stays stopped`, name === 'tram offline' && dev?.status === 'stopped' && !dev?.name && /refused/.test(dev?.error ?? '') && why.test(dev?.error ?? ''), dev?.error);
+    await refusedWorkbench(x.page, why);
     await x.page.waitForTimeout(500);
     check(`${tag}: and never runs`, (await deviceOf(x.page))?.status === 'stopped');
     assert.equal(x.net.blobs, 0);

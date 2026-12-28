@@ -1,3 +1,4 @@
+import type { FlowFullscreenInput, FlowMotionInput } from '@wubl/device/flow';
 import { type DeviceDefinition } from '@wubl/device';
 import { type TorusSnapshot, validTorusCommand } from './performance.ts';
 import { VOICE_PROFILES, SPATIAL_MODES } from './instrument/audio.ts';
@@ -14,10 +15,13 @@ export const session: {
   restore?: string;
   player?: TorusPlayer;
   capture?: () => TorusSnapshot;
+  fullscreen: FlowFullscreenInput;
+  receiveFullscreen?: (input: FlowFullscreenInput) => void;
+  receiveMotion?: (input: FlowMotionInput) => void;
   receiveParam?: (id: string, value: number) => void;
   recording?: boolean;
   offline?: boolean;
-} = {};
+} = { fullscreen: { type: 'fullscreen', active: false, available: false } };
 
 const stageState = {
   getState: () => session.saved,

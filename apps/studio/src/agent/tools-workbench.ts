@@ -3,59 +3,49 @@
  * on every track, params kept), and test, profile and analyse any module, or draft code not installed yet.
  * Tests run in a quarantine frame, never on a track: the module only ever sees the device protocol.
  */
-import { moduleHtml, isLocalKind, lineage, loadLocalModule, moduleSource } from '../modules.ts';
-import { sha256Hex } from '@wubl/host';
+import { isLocalKind, lineage } from '../modules.ts';
+import { authorModule, draftSource, editableSource, FORMAT, instancePin, type Target } from './module-authoring.ts';
+import { adoptFork, makeRevision } from './module-revisions.ts';
 import type { Store } from '../state.svelte.ts';
 import { testModule, CHECK_IDS, type CheckId, type Expect, type Report } from '../bench/suite.ts';
 import { profileModule } from '../bench/profile.ts';
 import { regression } from '../bench/regress.ts';
 import { analyseModule, type AnalyseOptions, type Signal } from '../bench/analyse.ts';
 import { compareModules } from '../bench/compare.ts';
+import { comparisonAudio } from '../bench/audition.ts';
 import { renderAttachment } from '../audio/render-worker.ts';
 import { curvePng, wavePng } from '../bench/plot.ts';
 import { lineDiff, type BenchVersion, type BenchView } from '../bench/view.ts';
 import type { Opener } from '../bench/driver.ts';
 import { toBase64 } from '../analysis/png.ts';
-import { BUNDLED_DEVICES } from '../generated/devices.ts';
-import { attach, bool, intIn, numIn, obj, oneOf, opt, str, ToolError, type AgentTool, type Media } from './args.ts';
+import { attach, intIn, numIn, obj, oneOf, opt, str, ToolError, type AgentTool, type Media } from './args.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 const TARGET = {
-  module: { type: 'string', description: 'a module value from list_modules (written modules are sha256:…)' },
+  module: { type: 'string', description: 'a module value from list_modules' },
   track: CHAIN_ARG,
   chain: { type: 'integer', minimum: 0, maximum: 8, description: 'with track: 0 the instrument, 1–8 the effects' },
 };
 const DRAFT = {
-  code: { type: 'string', description: 'module JavaScript to try without installing it (as for create_module)' },
+  format: FORMAT,
+  code: { type: 'string', description: 'module code to try without installing it (as for create_module)' },
   name: { type: 'string', maxLength: 24 },
 };
 const PARAMS = { type: 'object', additionalProperties: { type: 'number' }, description: 'param values to use instead of the defaults, by id' };
 const ATTACH = { type: 'array', items: { type: 'string', enum: ['spectrum', 'response', 'waveform'] }, description: 'pictures to send back (PNG)' };
 
-interface Target {
-  /** `draft` for code not installed. */
-  readonly kind: string;
-  readonly src: { address: string; html: string; title: string; hash: string };
-  /** Where it sits, when it was named by track and chain (patch_module can swap just that instance). */
-  readonly instanceId?: string;
-}
-
 async function target(store: Store, a: Record<string, unknown>, draftOk: boolean): Promise<Target> {
   if (a.code !== undefined) {
     if (!draftOk) throw new ToolError('code is for trying a draft: to change a module, give module (or track and chain) and edits');
     const name = opt(a.name, (v) => str(v, 'name', 24))?.trim() || 'DRAFT';
-    const html = moduleHtml(name, str(a.code, 'code', 400_000));
-    const hash = await sha256Hex(html);
-    return { kind: 'draft', src: { address: `sha256:${hash}`, html, title: name, hash } };
+    return { kind: 'draft', src: await draftSource(authorModule(name, a.code, a.format)) };
   }
-  let kind: string, instanceId: string | undefined;
-  if (a.track !== undefined) {
-    const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain ?? 0, 0, 8, 'chain'));
-    kind = ref.kind; instanceId = ref.id;
-  } else kind = str(a.module, 'module (or track and chain)', 2000).trim();
-  const src = await store.moduleBytes(kind);
+  const position = a.track === undefined ? undefined : { track: chain0(a.track), slot: intIn(a.chain ?? 0, 0, 8, 'chain') };
+  const ref = position && moduleIn(store.project, position.track, position.slot);
+  const kind = ref?.kind ?? str(a.module, 'module (or track and chain)', 2000).trim();
+  const src = await store.moduleBytes(kind, ref && instancePin(store, ref));
   if (!src) throw new ToolError(`no module "${kind}" here: call list_modules`);
-  return { kind, src, instanceId };
+  return { kind, src, ref, position };
 }
 
 const opener = (store: Store, t: Target): Opener => () => store.studio.benchDriver(t.src);
@@ -127,21 +117,6 @@ async function runTest(store: Store, t: Target, opts: ReturnType<typeof testOpti
   }
 }
 
-/** Apply exact, once-only replacements in order. */
-function applyEdits(code: string, edits: unknown): string {
-  if (!Array.isArray(edits) || !edits.length || edits.length > 64) throw new ToolError('edits must be a list of 1–64 { old_text, new_text }');
-  let out = code;
-  edits.forEach((e: Record<string, unknown>, i) => {
-    const o = typeof e?.old_text === 'string' ? e.old_text : null, n = typeof e?.new_text === 'string' ? e.new_text : null;
-    if (!o || n === null) throw new ToolError(`edit ${i + 1}: needs old_text (non-empty) and new_text`);
-    const count = out.split(o).length - 1;
-    if (count !== 1) throw new ToolError(`edit ${i + 1}: old_text occurs ${count} times in the source${i ? ' (after the edits before it)' : ''}; it must occur exactly once: ${count ? 'include more surrounding text' : 'read it again with get_module_source'}`);
-    const at = out.indexOf(o);
-    out = out.slice(0, at) + n + out.slice(at + o.length);
-  });
-  return out;
-}
-
 /** A target at one of its versions (`v` undefined: as named). */
 async function versioned(store: Store, t: Target, v: unknown): Promise<{ t: Target; base: Target; v: number | null } & Target> {
   const vs = await versionsOf(t.kind);
@@ -158,29 +133,20 @@ async function versioned(store: Store, t: Target, v: unknown): Promise<{ t: Targ
 export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'get_module_source',
-    description: 'Read the JavaScript of a module written in this studio (create_module or patch_module), with its version history. Give module (from list_modules) or track and chain. version picks an older one (1 = as first written). from_line/to_line read part of a long source. Bundled modules have no source here; they can still be tested.',
+    description: 'Read exact FLOW HTML or historical Workbench JavaScript and version history by module, or track and chain. Use version to inspect an earlier revision, from_line and to_line to page through it. Signed source is read-only. Compiled and bundled modules need a separate source import.',
     inputSchema: obj({ ...TARGET, version: { type: 'integer', minimum: 1 }, from_line: { type: 'integer', minimum: 1 }, to_line: { type: 'integer', minimum: 1 } }),
     readOnly: true,
     async run(store, a) {
       const t = await target(store, a, false);
-      if (!isLocalKind(t.kind)) {
-        const bundled = BUNDLED_DEVICES.some((d) => d.id === t.kind);
-        throw new ToolError(`${t.src.title} is ${bundled ? 'a bundled module' : 'loaded from an address'}: its source is not kept here. Test, profile and analyse still work on it; to change it, write your own with create_module.`);
-      }
       const v = await versionsOf(t.kind);
-      let kind = t.kind;
-      if (a.version !== undefined) {
-        const n = intIn(a.version, 1, v.number ?? 1, 'version');
-        kind = v.list.find((x) => x.version === n)!.module;
-      }
-      const m = await loadLocalModule(kind);
-      const code = m ? moduleSource(m) : null;
-      if (!m || code === null) throw new ToolError('this module\'s HTML was not built from plain JavaScript (load_module html): there is no source to read');
+      const selected = a.version === undefined ? t : (await versioned(store, t, a.version)).t;
+      const { kind, src } = selected;
+      const { code, format, local } = await editableSource(selected);
       const lines = code.split('\n');
       const from = opt(a.from_line, (x) => intIn(x, 1, lines.length, 'from_line')) ?? 1;
       const to = opt(a.to_line, (x) => intIn(x, from, lines.length, 'to_line')) ?? lines.length;
       return {
-        module: kind, title: m.title, version: v.list.find((x) => x.module === kind)?.version ?? null, latest: v.number,
+        module: kind, title: src.title, format, fork_only: !local, version: v.list.find((x) => x.module === kind)?.version ?? null, latest: v.number,
         versions: v.list.map((x) => ({ version: x.version, module: x.module, ...(x.note ? { note: x.note } : {}) })),
         lines: lines.length, ...(from !== 1 || to !== lines.length ? { from_line: from, to_line: to } : {}),
         code: lines.slice(from - 1, to).join('\n'),
@@ -189,9 +155,11 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'patch_module',
-    description: 'Change a written module (fork: true keeps the result as a new module of its own and leaves this one alone; with no edits it copies it as is): exact text replacements (each old_text must occur once, applied in order) or a whole new code. The result is checked in quarantine like create_module, kept as a new version, and takes the old version\'s place on every track that uses it (only_here: only the instance at track/chain), keeping params, automation and MIDI maps. Then it is tested (test: false to skip) and the result compared with the version before.',
+    description: 'Change a written module using exact edits or complete code. Keep the current format to replace every instance or use only_here. Use fork true to save a separate module without changing the song. To port historical or signed code, obtain consent and pass fork true, format "flow" and the complete HTML. Compare the fork before switching. In a separate call, give only track, chain and adopt_fork (its new id) to compare and request approval to switch that slot, retaining automation, params and MIDI maps. The original remains available.',
     inputSchema: obj({
       ...TARGET,
+      format: FORMAT,
+      adopt_fork: { type: 'string', description: 'a saved local FLOW HTML module id for an approved single-slot switch' },
       edits: { type: 'array', maxItems: 64, items: obj({ old_text: { type: 'string' }, new_text: { type: 'string' } }, ['old_text', 'new_text']) },
       code: { type: 'string', description: 'the whole new source, instead of edits' },
       name: { type: 'string', maxLength: 24 }, note: { type: 'string', maxLength: 200, description: 'what this change does, kept with the version' },
@@ -199,30 +167,18 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       fork: { type: 'boolean', description: 'keep the result as a new module of its own (version 1 of a new line), installed but not put in place of this one' },
     }),
     consequential: true,
-    async run(store, a) {
-      const { code: newCode, ...rest } = a;
+    async run(store, a, signal) {
+      const { code: _code, ...rest } = a;
       const t = await target(store, rest, false);
-      if (!isLocalKind(t.kind)) throw new ToolError(`${t.src.title} has no source here (bundled or loaded): only modules written with create_module can be patched`);
-      const m = await loadLocalModule(t.kind);
-      const code = m ? moduleSource(m) : null;
-      if (!m || code === null) throw new ToolError('no source to patch: this module was handed over as HTML');
-      const fork = opt(a.fork, (v) => bool(v, 'fork')) ?? false;
-      if (a.edits !== undefined && newCode !== undefined) throw new ToolError('give either edits or code, not both');
-      if (a.edits === undefined && newCode === undefined && !fork) throw new ToolError('give either edits or code');
-      const next = newCode !== undefined ? str(newCode, 'code', 400_000) : a.edits !== undefined ? applyEdits(code, a.edits) : code;
-      if (next === code && !fork) throw new ToolError('the edits change nothing');
-      const name = opt(a.name, (v) => str(v, 'name', 24).trim()) ?? (fork ? `${m.title.slice(0, 19)} FORK` : m.title);
-      const note = opt(a.note, (v) => str(v, 'note', 200));
+      if (a.adopt_fork !== undefined) return adoptFork(store, t, a, signal);
       const before = store.bench?.kind === t.kind ? store.bench.test : undefined;
       const fromVersion = (await versionsOf(t.kind)).number;
-      if (fork && a.only_here !== undefined) throw new ToolError('fork keeps a new module and puts it nowhere: leave out only_here (place it with add_module or set_module)');
-      const r = await store.loadBytes(moduleHtml(name, next), { title: name, place: false, source: next, ...(fork ? {} : { parent: t.kind }), ...(note || fork ? { note: note ?? `forked from ${m.title} v${(await versionsOf(t.kind)).number ?? 1}` } : {}) });
+      const { html, options, code, note, origin, onlyHere, fork } = await makeRevision(t, a, fromVersion, signal);
+      const r = await store.loadBytes(html, { ...options, ...origin, place: false });
       if (!r.ok) return { ok: false, reason: r.reason, verdict: r.compatible ? 'a wubl module, but it failed the check' : 'not a wubl module', fix: 'nothing was changed: fix the edit and patch again' };
       const hello = store.studio.helloOfKind(r.kind);
-      const onlyHere = opt(a.only_here, (v) => bool(v, 'only_here')) ?? false;
-      if (onlyHere && !t.instanceId) throw new ToolError('only_here needs track and chain');
-      const swap = r.kind === t.kind || fork ? { swapped: 0, dropped: [] as string[] } : store.swapModule(t.kind, r.kind, hello?.params ?? [], onlyHere ? t.instanceId : undefined);
-      const diff = lineDiff(code, next);
+      const swap = r.kind === t.kind || fork ? { swapped: 0, dropped: [] as string[] } : store.swapModule(t.kind, r.kind, hello?.params ?? [], onlyHere ? t.ref?.id : undefined);
+      const diff = lineDiff(code, options.source);
       const nt: Target = { kind: r.kind, src: (await store.moduleBytes(r.kind))! };
       const version = (await versionsOf(r.kind)).number;
       const patch = { from: t.kind, fromVersion, ...diff, ...(note ? { note } : {}), swapped: swap.swapped };
@@ -341,14 +297,14 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
     // Draft code runs (sandboxed, in quarantine) as with create_module.
     consequential: true,
     async run(store, a, signal) {
-      const { code, name, preserve: _p, ...rest } = a;
+      const { code, name, format, preserve: _p, ...rest } = a;
       const A = await versioned(store, await target(store, rest, false), a.version);
       let B: Target & { v?: number | null };
-      if (code !== undefined) B = await target(store, { code, name }, true);
+      if (code !== undefined) B = await target(store, { code, name, format }, true);
       else if (a.module_b !== undefined || a.track_b !== undefined) B = await versioned(store, await target(store, { module: a.module_b, track: a.track_b, chain: a.chain_b }, false), undefined);
       else if (a.version_b !== undefined) B = await versioned(store, A.base, a.version_b);
       else throw new ToolError('give B: version_b (another version of the same module), module_b, track_b and chain_b, or code (a draft)');
-      if (A.t.src.hash === B.src.hash && !a.params_b) throw new ToolError('A and B are the same module at the same params: nothing to compare');
+      if (A.t.src.hash === B.src.hash && A.t.src.protocol === B.src.protocol && !a.params_b) throw new ToolError('A and B are the same module at the same params: nothing to compare');
       const label = (x: Target, v: number | null) => `${x.src.title}${v ? ` v${v}` : ''}`;
       const names: [string, string] = [label(A.t, A.v), label(B, B.v ?? null)];
       if (names[0] === names[1]) names[1] += ' (B)';
@@ -387,9 +343,7 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       const want = Array.isArray(a.attach) ? a.attach : [];
       const media: Media[] = [];
       if (want.includes('audio')) {
-        const gap = new Float32Array(Math.round(0.4 * 48000) * 2), both = new Float32Array(audio.a.length + gap.length + audio.b.length);
-        both.set(audio.a); both.set(audio.b, audio.a.length + gap.length);
-        const data = await renderAttachment({ kind: 'stereo', pcm: both, sampleRate: 48000 }, signal);
+        const data = await renderAttachment({ kind: 'stereo', pcm: comparisonAudio(audio), sampleRate: 48000 }, signal);
         media.push({ type: 'audio', mime: 'audio/wav', data, caption: `${names[0]} (A), then ${names[1]} (B) gain-matched, ${c.scenario}` });
       }
       const brief = (x: typeof view.a) => ({ module: x.name, rms_dbfs: x.rms_dbfs, peak_dbfs: x.peak_dbfs, crest_db: x.crest_db, width: x.width });

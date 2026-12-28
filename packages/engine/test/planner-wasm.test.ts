@@ -19,6 +19,54 @@ function notes(): Clip {
 }
 
 describe('resident scheduler', () => {
+  it('releases the held drum at the first valid frame after a clock restart', () => {
+    const clip = { ...emptyClip(), notes: [{ tick: 0, dur: 240, pitch: 36, vel: 1 }] };
+    const live = new Scheduler({ ...score(clip), bpm: 124 }, 48_000, 512);
+    live.frontier = 143_360;
+    live.launch(0, 0);
+    expect(live.next().notes[0]).toEqual([{ t: 143_360, kind: 'on', note: 36, vel: 1 }]);
+    live.frontier = 149_504;
+    expect(live.next().notes[0]).toEqual([{ t: 149_504, kind: 'off', note: 36 }]);
+    expect(live.next().notes[0]).toEqual([]);
+  });
+
+  it('suppresses only the lock restores retaken on the first resumed frame', () => {
+    const clip = { ...emptyClip(), notes: [
+      { tick: 0, dur: 10, pitch: 60, vel: 1, fx: [
+        { id: 'p:depth', value: 0.6 }, { id: 'p:mix', value: 0.7 }, { id: 'p:width', value: 0.8 },
+      ] },
+      { tick: 16, dur: 9, pitch: 64, vel: 1, fx: [{ id: 'p:depth', value: 0.9 }, { id: 'p:width', value: 1 }] },
+      { tick: 18, dur: 2, pitch: 67, vel: 1, fx: [{ id: 'p:mix', value: 0.5 }] },
+    ] };
+    const live = new Scheduler(score(clip), 1920, 8);
+    const defaults: Record<string, number> = { depth: 0.1, mix: 0.2, width: 0.3 };
+    live.baseParam = (device, id) => device === 'a' ? defaults[id] : undefined;
+    live.launch(0, 0);
+    expect(live.next().notes[0]).toEqual([
+      { t: 0, kind: 'param', id: 'depth', value: 0.6 },
+      { t: 0, kind: 'param', id: 'mix', value: 0.7 },
+      { t: 0, kind: 'param', id: 'width', value: 0.8 },
+      { t: 0, kind: 'on', note: 60, vel: 1 },
+    ]);
+    live.frontier = 16;
+    expect(live.next().notes[0]).toEqual([
+      { t: 16, kind: 'off', note: 60 },
+      { t: 16, kind: 'param', id: 'mix', value: 0.2 },
+      { t: 16, kind: 'param', id: 'depth', value: 0.9 },
+      { t: 16, kind: 'param', id: 'width', value: 1 },
+      { t: 16, kind: 'on', note: 64, vel: 1 },
+      { t: 18, kind: 'param', id: 'mix', value: 0.5 },
+      { t: 18, kind: 'on', note: 67, vel: 1 },
+      { t: 20, kind: 'off', note: 67 },
+      { t: 20, kind: 'param', id: 'mix', value: 0.2 },
+    ]);
+    expect(live.next().notes[0]).toEqual([
+      { t: 25, kind: 'off', note: 64 },
+      { t: 25, kind: 'param', id: 'depth', value: 0.1 },
+      { t: 25, kind: 'param', id: 'width', value: 0.3 },
+    ]);
+  });
+
   it('snapshots queued plans before the Wasm buffer grows or another scheduler runs', () => {
     const p = score(notes());
     const live = new Scheduler(p, 1920, 4);

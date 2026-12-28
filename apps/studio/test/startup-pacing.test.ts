@@ -19,6 +19,41 @@ function fixture(rings = 1, serial = false) {
   return { song, load, frames, pump, start };
 }
 
+describe('startup with pending stopped audition', () => {
+  it('counts queued audition on Play but prioritizes the first note and ignores expired or prior song work', async () => {
+    const { song, load, frames, start } = fixture();
+    song.frontier = 5 * block;
+    load.begin(0, 0, 1, true); // Expired at the current clock.
+    load.begin(2 * block, 0, 1); // Earlier song, not audition.
+    load.begin(3 * block, 0, 1, true);
+    load.begin(4 * block, 0, 1, true);
+    start.clock(block, 8 * block);
+    expect(frames).toEqual([5 * block]);
+    expect(load.inFlightSince(5 * block)).toBe(1);
+    expect(load.inFlightSince(5 * block, block)).toBe(3);
+    load.delivered(3 * block);
+    await Promise.resolve();
+    expect(frames).toHaveLength(1);
+    load.delivered(4 * block);
+    await Promise.resolve();
+    expect(frames).toEqual([5 * block, 6 * block]);
+    load.delivered(5 * block);
+    await Promise.resolve();
+    expect(frames).toEqual([5 * block, 6 * block, 7 * block]);
+  });
+
+  it('keeps the existing deadline floor through stalled audition and a serial return', () => {
+    const { song, load, frames, start } = fixture(1, true);
+    song.frontier = 5 * block;
+    load.begin(4 * block, 0, 1, true);
+    start.clock(0, 8 * block);
+    expect(frames).toEqual([5 * block]);
+    start.clock(4 * block, 11 * block);
+    expect(frames).toEqual([5 * block, 6 * block, 7 * block]);
+  });
+
+});
+
 describe('startup dispatch', () => {
   it('lets early inserts and buses finish before another wave without waiting for a clock tick', async () => {
     const { load, frames, start } = fixture(2);
