@@ -122,7 +122,7 @@ pnpm wubl check --flow tests/tooling/fixtures/gain.html --json
 
 The [Rust engine](docs/rust.md) schedules events in absolute sample frames. Its clock comes from an AudioWorklet on the web and the native sound device on desktop and wubl live. The adaptive lead starts at 40 ms. During playback the host requests 512 frames at a time. Effects receive the previous stage’s samples, and the mixer plays each result at its scheduled frame.
 
-The 50 built-ins use [standalone FLOW](https://flow.wubl.one/) with Wubl’s [`wubl.audio/1` profile](site/dev/protocol/standalone.md). Acid and Saturate also have compiled WebAssembly versions. Each project pins its choice. Historical Napplet modules keep their original binding. See [architecture](docs/01-architecture.md) for isolation and compatibility.
+The 50 built-ins use [standalone FLOW](https://flow.wubl.one/) with Wubl’s [`wubl.audio/1` profile](site/dev/protocol/standalone.md). Acid and Saturate also have compiled WebAssembly versions. Each project pins its choice. Studio verifies historical Napplet documents against their original bytes and pins. An isolated adapter translates supported legacy calls into the same private FLOW sessions. See [architecture](docs/01-architecture.md) for isolation and compatibility.
 
 Studio routes timed renders through [workspace packages](docs/01-architecture.md#package-boundaries). The host can transfer a whole buffer to its last reader. Fan-out, recovery and peak validation keep the snapshots they need. The same project can combine HTML and compiled guests without exposing a guest's private memory. The [application benchmark](tests/bench/standalone/README.md) checks these paths against the original INC engine and the earlier standalone build.
 

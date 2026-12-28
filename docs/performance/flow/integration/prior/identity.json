@@ -1,0 +1,25 @@
+{
+  "commit": "c83bd35427e63ddba21f8ad059a513de393f6830",
+  "started": 1798452122629,
+  "finished": 1798454587214,
+  "attempted": 54,
+  "scheduled": 54,
+  "holdoutIncluded": true,
+  "qualified": false,
+  "numericalGates": false,
+  "digests": {
+    "freeze.json": "725d4b9e5f39fd825b93a9198b7c9f97d71aa64f9e9e3385b099c79050aedd3c",
+    "trial/seal.json": "16f60c91537d1a77e534651bc2c7a3080becdc6610d2c2e23a01ed9f08946121",
+    "trial/plan.json": "534b3ace9dbeba914ae5ab7ced336121c21f55a86649a3b17fed2d9a5bf3c449",
+    "trial/report.json": "484c029e2c44745ca32c9d847ec8ec7092f13794ebbfe85e741e9303cebf235a"
+  },
+  "builds": {
+    "A": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+    "B": "a156c42bf0063e6f0444003263940ca2ffe05460",
+    "candidate": "284ed64b20c0e767fedd0fd73c4c912b3eeb3094"
+  },
+  "vendor": "f40b3873dc0a4f5f7e2276b74a4db19bf9ffd71e",
+  "stage": "4880148d764c9e0c4019ebef252bea0bb3b4c9ce1c9fe54a516af5ac60ac4598",
+  "catalog": "972693b0a8c3f6c6d36d2dfd8adad56dad8206433dbc84c6648ef5fe3baacfcb",
+  "operator": "d0c2723b54030281af6403d0e085ef3b3551d6b10c0e214079a7254f8e5975a0"
+}
