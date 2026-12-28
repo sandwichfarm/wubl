@@ -94,7 +94,7 @@ it('avoids scheduling a timer if a synchronous flush already made room', () => {
   watch.dispose();
 });
 
-it('refills an offline span after separate terminal replies without expanding the render window', async () => {
+it.each([0, 6000])('refills a bounded span after separate terminal replies with %i tail frames', async tail => {
   const echo = device('fx-saturate', 'iframe');
   const { studio } = rig(playable(voice, [echo]));
   const source = await attach(studio, voice, { ...instrument, transport: 'flow', offlineSpans: true });
@@ -106,14 +106,19 @@ it('refills an offline span after separate terminal replies without expanding th
   });
   sink.respond(m => { replies.push(m); return undefined; });
   vi.spyOn(performance, 'now').mockReturnValue(0);
-  const file = studio.renderBuffers(song, 0, whole);
+  const depth: number[] = [];
+  const progress: number[] = [];
+  const outputs = [...whole, { only: new Set([0]), tap: 'post-fx' as const }];
+  const file = studio.renderBuffers(song, tail / 48000, outputs, value => progress.push(value));
   await vi.advanceTimersByTimeAsync(0);
   const initial = widths.length;
-  const depth: number[] = [];
+  const start = replies[0]!.t0;
   while (replies.length) {
+    expect(progress.at(-1)).toBeLessThan(1);
     depth.push(replies.length);
     const { t0, frames } = replies.shift()!;
-    sink.reply({ type: 'block', t0, frames, pcm: new Float32Array(frames * 2).fill(0.125) });
+    expect(t0).toBe(start + (depth.length - 1) * BLOCK);
+    sink.reply({ type: 'block', t0, frames, pcm: new Float32Array(frames * 2).fill(depth.length / 512) });
     // The next terminal reply is a separate task, like a reply from the master bus.
     await vi.advanceTimersByTimeAsync(0);
   }
@@ -122,7 +127,13 @@ it('refills an offline span after separate terminal replies without expanding th
   expect(Math.max(...depth)).toBe(33);
   expect(widths[initial]).toBe(8);
   expect(widths.reduce((sum, width) => sum + width, 0)).toBe(depth.length);
-  expect(result.pcm[0]!.some(x => x > 0)).toBe(true);
+  expect(result.frames).toBe(result.bodyFrames + tail);
+  expect(depth).toHaveLength(Math.ceil(result.frames / BLOCK));
+  expect(progress).toEqual([...depth.keys()].filter(i => i % 32 === 0).map(i => i / depth.length).concat(1));
+  expect(result.pcm[0]).toHaveLength(result.frames * 2);
+  expect(result.pcm[0]!.at(-1)).toBeGreaterThan(0);
+  expect(result.pcm[1]).toHaveLength(result.frames * 2);
+  expect(result.pcm[1]!.every((x, i) => x === (1 + Math.floor(i / (BLOCK * 2))) / 512)).toBe(true);
   expect(result.skipped).toEqual([]);
   expect([source.session.outstanding, sink.session.outstanding]).toEqual([0, 0]);
 });
