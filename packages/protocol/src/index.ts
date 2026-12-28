@@ -45,7 +45,7 @@ import { helloFields } from './render-capabilities.ts';
 export { OFFLINE_BLOCK_FRAMES, MAX_OFFLINE_BLOCKS } from './render-capabilities.ts';
 export { WUBL_FLOW, flowPayload, type FlowValue } from './flow.ts';
 export { AUDIO_PROFILE, encodeAudioWork, decodeAudioWork, writeAudioResult, decodeAudioResult } from './audio-flow.ts';
-export { exclusiveRenderInput, ownedPcm } from './audio-flow-spans.ts';
+export { exclusiveRenderInput, hostSpan, ownedPcm } from './audio-flow-spans.ts';
 export { encodeNativeAudioWork, decodeNativeAudioWork, decodeNativeAudioResult } from './audio-flow-native.ts';
 export { decodeAudioReport } from './audio-flow-reports.ts';
 export { SurfaceStateSender, SurfaceStateReceiver } from './audio-flow-state.ts';
