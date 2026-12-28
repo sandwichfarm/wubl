@@ -13,13 +13,14 @@ studio page (apps/studio)
  AudioWorklet mixer (@wubl/worklet) ◄── Studio block router + watchdog (apps/studio/src/audio/studio.ts)
    one ring per chain, by frame            │ work   ▲ result     private session per instance
                                            ▼        │
-                        DeviceHost (@wubl/host) ── FLOW iframe or Wasm worker
-                                                 └── historical Napplet frame
+                        DeviceHost (@wubl/host) ── private FLOW session
+                                                    ├── HTML frame or Wasm worker
+                                                    └── historical HTML with guest adapter
 ```
 
 `scripts/flow-source.mjs` checks out the [public FLOW source](https://github.com/sandwichfarm/flow) at the complete revision in [`vendor/flow.json`](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/vendor/flow.json). `pnpm generate` builds the Rust engine, the pinned runtime and the two application registries. Studio, desktop and Live use local files during playback.
 
-[Standalone FLOW](https://flow.wubl.one/) supplies ordered work, cancellation, limits and a private port. The [`wubl.audio/1` profile](/protocol/standalone) supplies the stereo format and device controls. Studio owns routing, state, permissions and scheduling. The original INC measurements in `docs/01-architecture.md` describe the earlier experiment.
+[Standalone FLOW](https://flow.wubl.one/) supplies ordered work, cancellation, limits and a private port. The [`wubl.audio/1` profile](/protocol/standalone) supplies the stereo format and device controls. Studio owns routing, state, permissions and scheduling. Historical HTML keeps its own callback interface inside the sandbox. The original INC measurements in `docs/01-architecture.md` describe the earlier experiment.
 
 ## Follow a buffer
 
@@ -49,7 +50,7 @@ The studio asks for blocks until the frontier is a lead ahead of the audible fra
 leadFrames = round(horizonMs × sampleRate / 1000) + blockFrames
 ```
 
-`horizonMs` starts at 40 and adapts between 40 and 150 (`H_MIN`, `H_MAX` in `studio.ts`). A starved block raises it to `min(150, h × 1.5 + 10)`; after 10 s without starvation it decays by 10 ms about every 2 s. The user can lock it. In the desktop app the native engine supplies the horizon in its clock messages and the adaptive step is off.
+The render horizon starts at 40 ms. The Rust [horizon policy](/protocol/timing#the-horizon) can trim it to 30 or 20 ms after sustained headroom, or raise it toward 150 ms under pressure. A manual lock fixes the horizon. On desktop the native mixer supplies the target frame.
 
 Rendering ahead absorbs short delays in the host, a frame or a worker. Sequenced playback stays sample-exact. Live notes enter at the frontier and sound about one lead later. See [Timing and the horizon](/protocol/timing).
 
@@ -89,13 +90,15 @@ Studio checks the selected protocol, projection and exact bytes before mounting 
 
 - **Standalone HTML** uses `window.flow`. Imported documents execute one inert script in a restricted runner. Only exact application pins from the reviewed build allow the direct JavaScript runtime. A document’s own hash, signature or guest greeting never grants direct execution.
 - **WebAssembly** uses a supervised worker with private memory and a bounded mailbox. Unpinned code is metered. The host can select the interpreter explicitly for reference checks. A compiled device can ask Studio to draw a surface. Acid supports pointer and arrow-key filter edits. Saturate uses the ordinary parameter controls.
-- **Historical Napplet Web** keeps Kehto’s sandbox, experimental NAP-FLOW and the guest adapter for older callbacks. An absent Web selector remains historical. See [publishing](/tooling/publishing) for how signed selectors work.
+- **Historical Napplet Web** runs inside a supervised opaque frame. Its guest adapter supports the old NAP-FLOW and inbound INC callbacks on one native FLOW session. The document retains its DOM surface and shares browser rendering time. It does not receive the strict interpreter’s time or heap limits. A missing Web selector remains historical. See [publishing](/tooling/publishing) for signed selectors.
 
-The [reviewed list](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the historical registry. A project pins the selected version. A compatible archived built-in can load on demand from the packaged collection. Reopening never silently changes implementation.
+The [reviewed list](https://github.com/sandwichfarm/wubl/blob/feat/standalone-flow/scripts/device-registry.ts) controls which HTML modules enter the application. `scripts/build-flow-guests.mjs` builds the independent Wasm choices for Acid and Saturate and verifies the historical registry. A project pins the selected version. An old project that identifies a built-in by name alone retains its pre-FLOW version. A saved standalone pin can load an approved earlier build from the packaged archive. Reopening checks the original bytes and never silently changes implementation.
 
 The bounded worker trial covers one separately authorized pair of a reviewed Saturate document and its JavaScript processor. At 32 or more eligible effects, a fresh graph can place up to four of them in dedicated supervised workers. They continue to use the same keyboard controls and ordered calls. A user edit, signature or project field cannot authorize this placement. Restricted HTML always stays under interpretation.
 
-Studio owns sensor consent and fullscreen. The visible Torus stage can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
+Studio owns sensor consent and fullscreen for current builds. Among Napplet documents, only the exact original pre-FLOW Torus retains its in-frame consent UI on a live track. The visible stage of the current Torus can request tilt. **Allow tilt** permits bounded readings timestamped on the sample clock. A clip stores the resulting scene movement. Fullscreen requires a fresh gesture on a focused, visible stage.
+
+An archived standalone Torus keeps its own controls. The packed builds support host mediation. The native archive predates that support and gets no direct sensor or fullscreen access.
 
 ## The host package
 
@@ -109,7 +112,7 @@ Studio accesses authoring checks through `@wubl/host/authoring`, historical buil
 | `resolveDevice` | Resolves a `naddr1…` or `nevent1…` address and verifies the signed identity, format, binding and artifact digest. |
 | `isNappletAddress`, `DEFAULT_RELAYS` | Address test and relays queried by default |
 
-`Studio` (`apps/studio/src/audio/studio.ts`) owns quarantine and the watchdog. A chain worker can advance compatible stages and forward blocks directly to the mixer. Historical frames retain Kehto authentication and the [guest adapter](/protocol/versioning#identifying-the-binding). Their stored bytes and signatures stay intact.
+`Studio` (`apps/studio/src/audio/studio.ts`) owns quarantine and the watchdog. A chain worker can advance compatible stages and forward blocks directly to the mixer. For signed historical HTML, the host checks the document against its verified publication before installing the [guest adapter](/protocol/versioning#identifying-the-binding). The original signed event and blobs stay intact. Edits create a separate source that has to pass admission again.
 
 ## Packages
 
@@ -119,7 +122,7 @@ Studio accesses authoring checks through `@wubl/host/authoring`, historical buil
 | `@wubl/device` | the device SDK: `DeviceDefinition`, `runDevice`, DSP helpers, `checkDevice` |
 | `@wubl/engine` | musical time, scheduler, project model, mixer math, sidechain routing, WAV |
 | `@wubl/worklet` | the AudioWorklet mixer and the live-input capture worklet |
-| `@wubl/host` | FLOW frames and workers, historical Kehto sessions and address resolution |
+| `@wubl/host` | FLOW sessions, frame and worker supervision, verified archive access and address resolution |
 | `@wubl/sdk`, `@wubl/shim` | historical Napplet bindings, shell detection and notice handling |
 | `@wubl/cli`, `@wubl/conformance`, `@wubl/cvm` | the [tooling](/tooling/) |
 | `apps/studio`, `apps/desktop` | the shell (browser) and its Electron + native audio wrapper |

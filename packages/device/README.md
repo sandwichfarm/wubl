@@ -43,7 +43,11 @@ Inside `render(out, offset, frames, context)`, read `context.input` and `context
 
 The experimental Saturate worker uses the same effect definition and Studio controls. Its separate `runProcessor` entry has no document or surface. The host checks both builds before launch. A project, signature or HTML declaration cannot select that worker.
 
-The root `@wubl/device` export of `runDevice` keeps the historical Napplet Web binding and negotiates `f32` or `i16b64`. Both runtimes preserve sample-accurate event timing. Write into the supplied output buffer only while `render` is active.
+A current reviewed surface can use `SurfaceApi.saveState(text)` for a patch of up to 131,072 UTF-16 code units. The SDK [splits and acknowledges](https://docs.wubl.one/dev/protocol/standalone#surface-saves-and-restores) the largest wide strings within the existing Signal budget. Restore the complete patch on `state.set` together with the parameter values.
+
+## Existing HTML modules
+
+The root `@wubl/device` export of `runDevice` keeps the historical Napplet Web interface. Studio installs a [guest adapter](https://docs.wubl.one/dev/protocol/#historical-nap-flow) for these documents. It translates NAP-FLOW and inbound INC callbacks into one private standalone FLOW session. If the device requires `i16b64`, the adapter converts samples inside the sandbox. New single-file documents use `window.flow` and stereo `f32`.
 
 ## Install
 

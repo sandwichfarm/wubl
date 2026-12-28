@@ -68,14 +68,16 @@ An optional `<template>` before the script can declare a control surface. A rang
 
 ## Open and configure
 
-The selected binding is explicit. For signed Web publications, a single `["T","flow"]` selects the proposed standalone protocol. A missing selector keeps the historical Napplet binding. A guest's `transport` field describes an established session and grants no authority.
+A signed Web publication with a single `["T","flow"]` selects standalone HTML. A missing selector or a single `["T","napplet"]` selects the [historical authoring interface](/protocol/#historical-nap-flow). Ambiguous selectors fail admission. The host checks the original event, blobs and any saved pin. The guest’s `transport` field is diagnostic and grants no authority.
 
 1. The shell offers profile `wubl.audio/1`, minor 0, an integer sample rate in Hz, a work capacity and a maximum data size. The guest accepts limits no greater than the offer. An offer with `carrier: 'native'` requires the same selection in Ready. Omission selects the packed carrier. The trusted adapter handles negotiation for authored documents.
 2. The FLOW Ready description MAY contain the complete `hello` above. A device that registers a compact description with `profile`, `name` and `role` MUST send exactly one matching `hello` signal after opening. Provide exactly one introduction per session.
 3. The shell validates the [device capabilities](/protocol/), including the role, parameter IDs, encoder pages, presets, latency, reports and optional inputs. A standalone device declares `transport: 'flow'` and `encodings: ['f32']`. The legacy `i16b64` encoding belongs to the compatibility path.
 4. The shell sends a `configure` signal with `protocol`, `sampleRate`, `blockFrames`, `channels: 2` and `encoding: 'f32'`. Use the offered rate, from 8,000 to 768,000 Hz. Answer every configuration with a `ready` signal. An export can configure the device again at that rate. Use a new binding for a different rate.
 
-The initial introduction has an eight-second ceiling. The live render watchdog is 1,500 ms. A missed audio deadline matters immediately, even when the watchdog has time left.
+FLOW Ready opens the session. The audio `ready` signal acknowledges a configuration. The host accepts a render only after the latest requested configuration has been acknowledged. A newer configuration invalidates pending work on affected chains, even when a sample upload delays submission. An earlier `ready` buffered before a callback attaches cannot satisfy the new configuration.
+
+The initial introduction has an eight-second ceiling. The host also allows eight seconds from the first outstanding submitted `configure` for its acknowledgements. Further submissions while one is outstanding do not restart that deadline. An unsolicited or overdue `ready` closes the binding. The ordinary live render watchdog allows 1,500 ms. A missed mixer deadline matters immediately.
 
 ## Render an interval
 
@@ -100,6 +102,8 @@ A processor MUST keep every newly generated sample within ±4. It MAY pass throu
 
 A result contains exactly `count × 8` stereo bytes and may carry `{ ms }` with a finite, nonnegative render duration. Reject even a one-byte discrepancy. Require one accepted result for the outstanding ordinal and the same interval before scheduling the next stage. The Wubl native host requires `elapsedMs` from the trusted executor. Use that measurement, including zero, and still validate any supplied `ms`.
 
+An instrument and its insert can each be an iframe or a Wasm processor. The four combinations preserve the same frame interval and sample rules. Validate the first Result before granting the next stage’s input. A compiled stage keeps its mailbox in private memory even when both stages use Wasm.
+
 The [event order](/protocol/timing#event-order) applies to `panic`, `off`, `param`, `fx`, sample `zone`, `on` and module-defined `data`. Honor repeated assignments to the same parameter in order. A zone carries the sample ID, source start and length, transposition in semitones, linear gain and optional reverse playback. Ignore undeclared per-note effects. A seek can change the next start. Never derive the clock from arrival times.
 
 ### Processing layouts
@@ -107,13 +111,14 @@ The [event order](/protocol/timing#event-order) applies to `panic`, `off`, `para
 | Path | Metadata | Processing buffers |
 | --- | --- | --- |
 | Single-file HTML | Complete map | The strict interpreter receives independent storage and presents one contiguous input to the script. It copies output back across the interpreter boundary. |
-| Current approved application JavaScript | Complete map or eligible scalar | A lone plane uses `input`. When both are present, main uses `input` and sidechain uses `auxiliary`. `decodeNativeAudioWork` exposes direct Float32 views and a fresh zeroed `destination`. |
+| Approved native application JavaScript | Complete map or eligible scalar | A lone plane uses `input`. When both are present, main uses `input` and sidechain uses `auxiliary`. `decodeNativeAudioWork` exposes direct Float32 views and a fresh zeroed `destination`. |
 | Wasm | Profile value in the guest's private mailbox after its interval prefix | The trusted executor copies authorized planes into private memory in main, sidechain order. The guest writes directly to a borrowed destination. Only the exact result span leaves private memory. |
+| Historical Napplet HTML | Complete map | The trusted adapter translates legacy callbacks inside the sandbox. It converts any `i16b64` there, snapshots the historical reply into its own output and returns a native Float32 Result. |
 | Packed compatibility | `{ outputBytes, value }` wraps the map in a packed Work record | The record carries main then sidechain, skipping absent planes. A 512-frame response with no metadata occupies 4,096 sample bytes and a 32-byte FLOW header. |
 
-A map carries the fields in the callback table. The native carrier handles bounded shallow scalar maps and lists directly. Complex values use the checked deterministic CBOR representation. Native control messages stay ordered on the same channel as work. Historical application HTML keeps the packed carrier. Historical compiled builds always receive the complete map.
+A map carries the fields in the callback table. The native carrier handles bounded shallow scalar maps and lists directly. Complex values use the checked deterministic CBOR representation. Native control messages stay ordered on the same channel as work. The host restores archived standalone HTML with its original packed or native carrier. Only the exact registered document can use the native archive policy. A saved hash alone cannot select that policy. Historical Napplet HTML uses the native adapter above. Archived compiled builds always receive the complete map.
 
-`audio-flow-tempo.ts` defines one compact form. The Wubl host MUST independently verify the current registered application digest and matching pin before enabling it for a JavaScript or compiled build. Only a playing, 512-frame request with an empty event list, no sidechain and no extra flags or fields can carry the positive finite BPM alone. An integer BPM MUST be a safe integer. The primary byte count is zero or 4,096. Only an effect accepts 4,096. The receiver reconstructs the fixed fields and MUST reject an auxiliary plane. Every other request uses a map. Strict documents always receive a map.
+`audio-flow-tempo.ts` defines one compact form. The Wubl host MUST independently verify a matching application digest and pin for the current JavaScript or compiled build, or the permit for a native archived document, before enabling this form. Only a playing, 512-frame request with an empty event list, no sidechain and no extra flags or fields can carry the positive finite BPM alone. An integer BPM MUST be a safe integer. The primary byte count is zero or 4,096. Only an effect accepts 4,096. The receiver reconstructs the fixed fields and MUST reject an auxiliary plane. Every other request uses a map. Strict documents always receive a map.
 
 For up to four ordinary `on`, `off`, `param` or `panic` events in the same live shape, the application adapter can validate the original records and reuse their list in a complete map. This shortcut requires exact own data fields and scalar values. The general encoder handles larger lists, extensions and all other event shapes. Both paths enforce the same event rules.
 
@@ -142,9 +147,9 @@ A receiver waiting on a track sidechain consumes blocks in dispatch order. A lat
 
 When an unsent receiver block expires, the live router keeps at most one release per MIDI key or one panic, and up to 256 current base parameter edits. Recheck the edits against any later changes and active automation, then apply the remaining events at the next live block start in normal event order. Never replay a skipped attack, arbitrary module command or expired audio.
 
-The optional sink worker admits each stage separately. Before the trusted private post, `isolateStageEvents` in `@wubl/protocol/host` borrows empty lists and bounded scalar events. For complex data or an inconclusive size estimate, the adapter encodes and decodes the metadata under the exact byte limit. A small byte view exposes only its own span. An earlier Kehto stage keeps its original typed data contract even when the next stage uses FLOW.
+The optional sink worker admits each stage separately. Before the trusted private post, `isolateStageEvents` in `@wubl/protocol/host` borrows empty lists and bounded scalar events. For complex data or an inconclusive size estimate, the adapter encodes and decodes the metadata under the exact byte limit. A small byte view exposes only its own span. Every stage uses these checks, including a historical document feeding a current FLOW processor. The host checks readiness again after reading all event data. A configuration change can invalidate a previously checked stage.
 
-After a sink failure the host freezes every affected channel and prepares replacement queues before notifying the graph of lost requests. A refusal can release a dependent sidechain or bus while the other processors are reconnecting. This order keeps those requests off retired channels. Each replacement still has to prove its identity, state and readiness.
+After a sink failure the host freezes every affected channel and prepares replacement queues before notifying the graph of lost requests. A refusal can release a dependent sidechain or bus while the other processors are reconnecting. This order keeps those requests off retired channels. Each replacement still has to prove its identity, state and readiness. If duplicate render times make ownership ambiguous, the host closes the route and discards the unresolved work.
 
 ### Offline spans
 
@@ -158,6 +163,8 @@ Control messages travel in Signal metadata. The deterministic CBOR subset allows
 | --- | --- |
 | Shell to device | `configure`, `state.get`, `state.set`, `state.ack`, `capture`, `sample.chunk`, `sample.drop`, `surface`, `motion`, `fullscreen` |
 | Device to shell | `hello`, `ready`, `param`, `param.batch`, `state`, `state.begin`, `state.end`, `report`, `fault`, `sample.ack`, `surface`, `motion`, `fullscreen` |
+
+For a separate host worker, `isolateStateForHost` in `@wubl/protocol/host` bounds the patch string and validates the accompanying metadata before the first private post.
 
 Send a single control change with `{ type: 'param', id, value }`. A preset MAY send one `{ type: 'param.batch', changes: [{ id, value }, …] }` after `ready`. Each batch MUST contain 1–256 changes in application order, with distinct declared IDs and finite values within the declared ranges. Omit unchanged values and send no signal for an empty edit. A batch MUST have no data bytes. The host MUST validate the entire batch before applying any entry. An invalid batch terminates the binding without applying a partial preset. Studio saves the edit as one undo step and schedules the changes in the supplied order. This signal consumes one ordinary signal credit and observes the same metadata limits. Canvas gesture proposals in `surface` keep their separate four-control bound.
 
@@ -219,4 +226,4 @@ Each display list allows 64 commands, with colors in `#RRGGBB` or `#RRGGBBAA` fo
 
 A device can request motion with `{ type: 'motion', enabled }`. The host owns consent and answers with status `on`, `off`, `denied` or `unavailable`. Authorized readings use `status: 'sample'` and include the absolute `frame`, `beta` in ±180 degrees, `gamma` in ±90 degrees and screen `angle` of 0, 90, 180 or 270 degrees. Record authorized changes against the sample clock for deterministic replay.
 
-The corresponding fullscreen request is `{ type: 'fullscreen', enabled }`. The host controls eligibility and reports `{ type: 'fullscreen', available, active }` with boolean values. A request alone grants no permission.
+The corresponding fullscreen request is `{ type: 'fullscreen', enabled }`. The host controls eligibility and reports `{ type: 'fullscreen', available, active }` with boolean values. A request alone grants no permission. Studio also checks the active route and the approved build. The native archived Torus predates these mediated controls. Its interactive surface grants no sensor or fullscreen permission.

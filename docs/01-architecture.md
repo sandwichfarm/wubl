@@ -8,7 +8,7 @@ The [Rust engine](rust.md) schedules in absolute sample frames. Studio supplies 
 |---|---|
 | [Standalone FLOW](https://flow.wubl.one/) | Versioned private sessions, work and results, signals, cancellation, credit and revocation. The [source lock](../vendor/flow.json) selects one [public source tree](https://github.com/sandwichfarm/flow) for host and tooling. |
 | [Wubl audio profile](../site/dev/protocol/standalone.md) | The `wubl.audio/1` contract maps device controls onto signals and timed renders onto stereo little-endian Float32 work. Events keep absolute sample times. |
-| [Device host](../packages/host/src/flow-mount.ts) | Creates an isolated HTML frame or a supervised Wasm worker, hands the authenticated port to the transport and disposes resources on retirement. |
+| [Device host](../packages/host/src/flow-mount.ts) | Creates an isolated HTML frame or a supervised Wasm worker, binds one private standalone FLOW session per instance and disposes resources on retirement. |
 | [Studio](../apps/studio/src/audio/studio.ts) | Resolves the selected artifact, validates device capabilities, schedules and routes blocks, owns permissions and retires stale sessions. |
 
 ### Package boundaries
@@ -19,16 +19,22 @@ The independent FLOW package implements the port, negotiation, restricted docume
 |---|---|
 | [`@wubl/host`](../packages/host/package.json) | Select the binding, check pins, supervise it, own reservations and deliver validated blocks. [Channel recovery](../packages/host/src/restore-channel.ts) bounds retained messages and [reconciles unconfirmed events](../packages/host/src/sink-events.ts). The application chooses when to remount the device. |
 | [`@wubl/protocol`](../packages/protocol/README.md) | Map audio semantics, validate complete intervals, check reports, prove sample bounds and choose the authorized spans. |
-| [`@wubl/device`](../packages/device/README.md) and [the compiled device crate](../flow-guests/device) | Adapt the same controls and timed render calls to each guest. Individual signal processors implement their own DSP. |
+| [`@wubl/device`](../packages/device/README.md) and [the compiled device crate](../flow-guests/device) | Adapt the same controls and timed render calls to each guest. The [historical HTML adapter](../packages/device/src/legacy-binding.ts) translates older callbacks inside the frame. Individual processors implement their own DSP. |
 | [`@wubl/engine`](../packages/engine) | Plan the graph and clock, sum in deterministic order and lend or consume exact sample ranges. |
 
 Studio schedules a render and decides when no reader remains. It passes a semantic render and an ownership grant to the host. A device, project or port message cannot manufacture that grant or select a more privileged session.
 
 For Workbench, Studio chooses the source and mounts it off the project graph. [`@wubl/host/audition`](../packages/host/src/device-audition.ts) owns the handshake, encoding, ready barrier and block matching for the test handle. A transferable Workbench stimulus is copied because later trials reuse its original samples. During normal playback, Studio delegates interrupted channel recovery to [`@wubl/host/recovery`](../packages/host/src/restore-channel.ts).
 
+### Admission and reconfiguration
+
+The [host](../packages/host/README.md) waits for one device introduction. FLOW's Ready opens a session. The audio profile's `ready` answers a particular `configure`. Every reconfiguration invalidates earlier work for that instance and any chain using it, including a result waiting for another stage. An old acknowledgement in the inbox cannot make the new configuration playable. Unrelated chains continue.
+
+The [host queue](../packages/host/src/flow-queue.ts) holds up to 256 commands and charges at most 16 MiB, separately from FLOW session credit. A sample upload has one outstanding chunk. Controls and renders waiting for its acknowledgement keep their order. A cancelled request already sent to a guest continues to occupy its slot until the session retires it. Recovery preserves pending events and closes a route whose duplicate intervals make ownership ambiguous.
+
 ### One block from source to output
 
-1. Establish the exact artifact, profile and projection once. Use a fresh generation and a bounded request table. The current binding negotiates separate buffers. Packed sessions remain available for earlier reviewed documents. Controls and work stay ordered.
+1. Establish the exact artifact, profile and projection once. Use a fresh generation and a bounded request table. The current binding negotiates separate buffers. Archived standalone HTML retains its approved packed or native carrier. Older Napplet HTML uses a native FLOW session through the guest adapter. Controls and work stay ordered.
 2. The source renders into its destination. On the reviewed HTML path, that is a fresh zeroed allocation. Transfer the result to the host and validate its exact size, interval, generation, samples and any reports. A compiled guest writes into private linear memory. Its adapter copies the result out before re-entry, reusing a consumed carrier of the same size where possible.
 3. Use a typed view of the accepted samples. Finish synchronous taps and reserve later reads before the final handoff. A whole fixed allocation with exclusive ownership can transfer to the next processor. An earlier reader borrows or receives an exact snapshot. Sidechains, dry blends, retry and recording still need stable data. A partial view cannot expose neighboring samples.
 4. A finite summed main above ±4 needs a private copy for that ordinal. Only the same unchanged sample at the same position can return above the generated-audio limit. Retain the evidence through cancellation until true retirement. Do not retain it for ordinary bounded input.
@@ -45,15 +51,19 @@ Only the application’s own pin for the exact bytes admits a direct build. An i
 
 A separately reviewed document and JavaScript processor can qualify as a pair for supervised worker execution. The opaque frame authenticates the worker and hands off its private channel. Ordinary processing bypasses the supervisor. The package limits this placement to four instances. Custom documents, historical pins and general signed modules cannot request it. Refusal ends that launch. A project continues to identify its original artifact.
 
-The [archive](../packages/host/src/archive.ts) resolves historical built-ins by the saved grant and digest. Its compressed entries load on demand. A saved project that selects an earlier version does not automatically acquire the current version's optimized layout or execution policy.
+Unpinned old projects keep the pre-FLOW built-ins they name. For an earlier standalone build, the [archive](../packages/host/src/archive.ts) verifies the saved address, protocol, projection and digest against its own approvals. Its compressed entries load on demand. The [archive inventory](../packages/host/history/README.md) records each version’s carrier and controls. The approved native Torus archive can display its surface but cannot request Studio-mediated motion or fullscreen. A saved project that selects an earlier version does not automatically acquire the current version's optimized layout or execution policy.
 
-A [signed Web manifest](tooling.md) with one uppercase `T=flow` selects standalone FLOW under the [NIP-5D split proposal](https://github.com/dskvr/nips/blob/501b802fe1c8ec953f510ff8652bbbff3d1425b9/5D.md#protocol-selection). Wasm uses an immutable kind 1063 file event. A missing Web selector or one `T=napplet` selects the [historical host](../scripts/flow/README.md), including earlier inbound callbacks and the experimental NAP-FLOW binding. Ambiguous selectors fail before launch. The guest’s `transport` hint cannot change the selection.
+A [signed Web manifest](tooling.md) with one uppercase `T=flow` selects standalone HTML under the [NIP-5D split proposal](https://github.com/dskvr/nips/blob/501b802fe1c8ec953f510ff8652bbbff3d1425b9/5D.md#protocol-selection). Wasm uses an immutable kind 1063 file event. A missing Web selector or one `T=napplet` selects the historical Web authoring interface. Ambiguous selectors fail before launch. A guest’s `transport` hint cannot change the selection.
+
+[Publication checks](../packages/host/src/resolve.ts) verify the signed event, saved pin and original blobs before execution. A multi-file publication's aggregate digest can differ from its decoded index page. The [mount check](../packages/host/src/legacy-publication.ts) binds that page to the verified identity in memory. A saved copy retains the original event and bytes. Editing the HTML requires fresh admission as a separate source.
+
+The [historical frame](../packages/host/src/legacy-supervision.ts) installs a guard and [guest adapter](../scripts/flow/README.md) before parsing the document. Older NAP-FLOW and inbound INC callbacks use one private native FLOW session. The adapter converts historical PCM inside the guest, waits for one matching reply and keeps reports with that result. There is no INC audio route. Kehto supplies sandbox policy helpers and an optional worker bridge. The device receives no general messaging service. Historical DOM scripts share browser rendering time and lack the strict interpreter’s execution budget. Among Napplet documents, only the original reviewed Torus on a live track retains its in-frame consent UI.
 
 Projects preserve the chosen binding, projection, exact digest and applicable signed identity. Reopening checks the original bytes. An unavailable or incompatible version requires recovery or a deliberate fork. [Workbench](module-workbench.md) preserves editable source separately and offers an audition before switching a slot. See the [current architecture walkthrough](../site/dev/start/architecture.md) for scheduling and [tooling](tooling.md) for conformance.
 
 ## Original design and spike measurements
 
-The following record describes the initial INC experiment and its proposals. Its protocol, dependency choices and measurements apply to that historical implementation.
+The remainder of this page records the initial INC experiment, its proposals and subsequent design notes. The INC channels, loopback endpoints and spike results below describe historical implementations. Use the [current processor path](#current-processor-path) above for runtime behavior.
 
 > Status: proposed, awaiting approval. Evidence: `docs/spike-report.md` (spike, Dec 1 2026).
 > Inputs: `docs/00-mvp-and-roadmap.md` (approved: MVP scope, audio model B), mockups v1 (approved).

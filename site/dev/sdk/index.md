@@ -117,7 +117,11 @@ export interface RunOptions {
 
 The standalone entry (`packages/device/src/flow.ts`) registers with `window.flow.define`, sends a stereo `f32` introduction and processes the caller’s borrowed output. It supports the same DSP and surface, optional host motion and fullscreen callbacks, and no shell timeout notice.
 
-The historical `runDevice` (`packages/device/src/runtime.ts`) calls `connectToDeviceFlow` from `@wubl/sdk`, accepts the first matching FLOW handle and closes any extra one. It signals `hello` with `transport: "flow"` and routes controls and validated render pulls to `createDeviceCore`. It replies to each pull with the matching block. It also disables the frame's context menu and drag-start. With `definition.surface` and `opts.surface` it builds a root element of that size and calls `surface` once; see [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Outside a wubl shell it shows the notice described in [Outside wubl](/tooling/outside-wubl).
+The historical `runDevice` (`packages/device/src/runtime.ts`) calls `connectToDeviceFlow` from `@wubl/sdk`, accepts the first matching handle and closes any extra one. It signals `hello` with `transport: "flow"` and routes controls and validated render pulls to `createDeviceCore`. This runtime replies with the matching block before the pull handler returns.
+
+Studio's [guest adapter](/protocol/#historical-nap-flow) presents that handle inside the frame. It accepts one Work request at a time and also supports older scripts that reply later. It converts any [legacy PCM](/protocol/encodings) inside the frame. The private standalone FLOW session carries stereo Float32 audio.
+
+Both entries disable the frame's context menu and drag-start. With `definition.surface` and `opts.surface` they build a root element of that size and call `surface` once. See [Params, pages and surfaces](/sdk/params-pages-surfaces#surfaces). Only the historical runtime shows the notice described in [Outside wubl](/tooling/outside-wubl).
 
 ## DSP building blocks
 
