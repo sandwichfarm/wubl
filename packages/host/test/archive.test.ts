@@ -33,11 +33,12 @@ it('coalesces simultaneous opens of the same immutable HTML and releases the pen
 });
 
 it('matches the independent pin inventories, presentation grants and measured uncompressed lengths', () => {
-  expect(releases).toHaveLength(155);
-  expect(new Set(releases.map(build => build.hash)).size).toBe(155);
-  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(23683747);
+  expect(releases).toHaveLength(205);
+  expect(new Set(releases.map(build => build.hash)).size).toBe(205);
+  expect(releases.reduce((size, build) => size + build.bytes, 0)).toBe(31543595);
   const approvals = releases.map(r => [r.address, r.title, r.projection, r.hash, r.bytes, r.interactive, r.inventories]);
-  expect(digest(JSON.stringify(approvals))).toBe('c22ca2119e0cc9e4d576c9b22ff0839b47233270215a43aa6295f3fd2d539c94');
+  expect(digest(JSON.stringify(approvals.slice(0, 155)))).toBe('c22ca2119e0cc9e4d576c9b22ff0839b47233270215a43aa6295f3fd2d539c94');
+  expect(digest(JSON.stringify(approvals.slice(155)))).toBe('acca3607d24b9de604295f17e5b0e4889642ffcb6bea87851036910c66f65d85');
   for (const [head, expected] of Object.entries(inventories)) {
     const records = releases.filter(r => r.inventories.includes(head));
     const pins = (projection: string) => Object.fromEntries(records.filter(r => r.projection === projection)
@@ -46,6 +47,16 @@ it('matches the independent pin inventories, presentation grants and measured un
     expect(records.filter(r => r.interactive).map(r => r.address)).toEqual(['torus']);
     expect(digest(JSON.stringify({ iframe: pins('iframe'), wasm: pins('wasm') }))).toBe(expected);
   }
+});
+
+it('matches the 74a7b53c HTML registry without granting worker or Wasm privileges', () => {
+  const prior = releases.filter(r => r.inventories.includes('74a7b53c'));
+  expect(prior).toHaveLength(50);
+  expect(prior.every(r => r.projection === 'iframe')).toBe(true);
+  expect(prior.filter(r => r.interactive).map(r => r.address)).toEqual(['torus']);
+  const pins = Object.fromEntries(prior.map(r => [r.address, r.hash]).sort());
+  // Recorded independently before integration in docs/performance/flow/compatibility.json.
+  expect(digest(JSON.stringify(pins))).toBe('c192f1a4501cb34d4a0b8b15f12f9ac486b194e1776ced004e1bf7bf358ff86a');
 });
 
 it('keeps every historical pin outside the generated current dispatch, worker and scalar tempo policies', () => {

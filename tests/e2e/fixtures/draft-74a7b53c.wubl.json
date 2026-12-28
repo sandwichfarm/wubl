@@ -1,0 +1,428 @@
+{
+ "format": "wubl.project/1",
+ "name": "untitled",
+ "bpm": 120,
+ "swing": 0,
+ "launchQuantum": 3840,
+ "tracks": [
+  {
+   "id": "trk-my78war033",
+   "name": "ACID",
+   "color": "#FF6B1A",
+   "instrument": {
+    "id": "acid-my78wart3c",
+    "kind": "acid",
+    "pin": {
+     "protocol": "flow",
+     "projection": "iframe",
+     "hash": "2e57a142562dd714ee6b4db2d7762dda17e70619aec3fbaa7d83803723d7c773"
+    },
+    "params": {
+     "wave": 0,
+     "tune": 0,
+     "slide": 20,
+     "cutoff": 960,
+     "reso": 0.4,
+     "envmod": 0.5,
+     "drive": 0.25,
+     "poles": 1
+    }
+   },
+   "effects": [
+    {
+     "id": "fx-saturate-my78wart3d",
+     "kind": "fx-saturate",
+     "pin": {
+      "protocol": "flow",
+      "projection": "iframe",
+      "hash": "67b1e7b3036a5f228876fe63740fe3314ed3e1406fa3a3d29790e96e8539b7d0"
+     },
+     "params": {
+      "drive": 8,
+      "mix": 75
+     }
+    }
+   ],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    {
+     "id": "clip-my78wart3b",
+     "name": "A1",
+     "lengthTicks": 3840,
+     "notes": [
+      {
+       "pitch": 48,
+       "tick": 0,
+       "dur": 480,
+       "vel": 0.75
+      },
+      {
+       "pitch": 55,
+       "tick": 960,
+       "dur": 480,
+       "vel": 0.75
+      },
+      {
+       "pitch": 60,
+       "tick": 1920,
+       "dur": 480,
+       "vel": 0.75
+      },
+      {
+       "pitch": 63,
+       "tick": 2880,
+       "dur": 480,
+       "vel": 0.75
+      }
+     ]
+    },
+    {
+     "id": "clip-my78warv3e",
+     "name": "B1",
+     "lengthTicks": 3840,
+     "notes": [
+      {
+       "pitch": 49,
+       "tick": 24,
+       "dur": 360,
+       "vel": 0.4,
+       "fx": [
+        {
+         "id": "accent",
+         "value": 0.95
+        }
+       ]
+      },
+      {
+       "pitch": 56,
+       "tick": 384,
+       "dur": 240,
+       "vel": 0.75,
+       "fx": [
+        {
+         "id": "slide",
+         "value": 1
+        },
+        {
+         "id": "p:cutoff",
+         "value": 1800
+        }
+       ]
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war034",
+   "name": "VOCODE",
+   "color": "#3D7BFF",
+   "instrument": {
+    "id": "op1-vocoder-my78warv3f",
+    "kind": "op1-vocoder",
+    "pin": {
+     "protocol": "flow",
+     "projection": "iframe",
+     "hash": "f47f3f2073c54bafffb9d48ed009418d41e5e2ef05ffa3506bf1bca5c8d71b0f"
+    },
+    "params": {
+     "mix": 99
+    },
+    "sidechain": "trk-my78war033"
+   },
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    {
+     "id": "clip-my78warv3g",
+     "name": "A2",
+     "lengthTicks": 3840,
+     "notes": [
+      {
+       "pitch": 64,
+       "tick": 0,
+       "dur": 3600,
+       "vel": 0.8
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war035",
+   "name": "3",
+   "color": "#1FD18A",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war036",
+   "name": "4",
+   "color": "#9B5CFF",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war037",
+   "name": "5",
+   "color": "#FFD21F",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war038",
+   "name": "6",
+   "color": "#19D3E6",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war039",
+   "name": "7",
+   "color": "#FF3DA8",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trk-my78war03a",
+   "name": "8",
+   "color": "#F4F4F4",
+   "instrument": null,
+   "effects": [],
+   "volume": -6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "name": "1"
+  },
+  {
+   "name": "2"
+  },
+  {
+   "name": "3"
+  },
+  {
+   "name": "4"
+  },
+  {
+   "name": "5"
+  },
+  {
+   "name": "6"
+  },
+  {
+   "name": "7"
+  },
+  {
+   "name": "8"
+  }
+ ],
+ "returns": [
+  {
+   "id": "ret-a",
+   "name": "A",
+   "color": "#19D3E6",
+   "effects": [],
+   "volume": 0,
+   "pan": 0,
+   "mute": false,
+   "solo": false
+  },
+  {
+   "id": "ret-b",
+   "name": "B",
+   "color": "#FF3DA8",
+   "effects": [],
+   "volume": 0,
+   "pan": 0,
+   "mute": false,
+   "solo": false
+  }
+ ],
+ "masterEffects": [],
+ "meta": {
+  "created": 1798460416625,
+  "license": "LicenseRef-All-Rights-Reserved"
+ },
+ "masterVolume": 0,
+ "arrangement": {
+  "lanes": [
+   [
+    {
+     "id": "rgn-my78warv3h",
+     "slot": 0,
+     "startTick": 0,
+     "lengthTicks": 3840,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-my78warv3i",
+     "slot": 0,
+     "startTick": 0,
+     "lengthTicks": 3840,
+     "offsetTicks": 0
+    }
+   ],
+   [],
+   [],
+   [],
+   [],
+   [],
+   []
+  ],
+  "loop": {
+   "startTick": 0,
+   "endTick": 15360,
+   "on": false
+  },
+  "markers": [
+   {
+    "tick": 0,
+    "name": "1"
+   }
+  ],
+  "automation": [
+   {
+    "device": "acid-my78wart3c",
+    "param": "cutoff",
+    "points": [
+     {
+      "tick": 0,
+      "value": 960
+     },
+     {
+      "tick": 1920,
+      "value": 3840
+     },
+     {
+      "tick": 3600,
+      "value": 480
+     }
+    ]
+   },
+   {
+    "device": "fx-saturate-my78wart3d",
+    "param": "drive",
+    "points": [
+     {
+      "tick": 0,
+      "value": 8
+     },
+     {
+      "tick": 2400,
+      "value": 15
+     },
+     {
+      "tick": 3600,
+      "value": 2
+     }
+    ]
+   }
+  ]
+ }
+}

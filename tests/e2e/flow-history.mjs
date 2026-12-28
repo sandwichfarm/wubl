@@ -1,5 +1,7 @@
 // Exercise the installed Studio only. No imports from a registry or guest SDK.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { launchBrowser } from './fixtures/static-probe.mjs';
 import { cachedRequests } from './fixtures/cache-requests.mjs';
 import { disconnectedReload, visitStudio } from './fixtures/flow-studio-browser.mjs';
@@ -39,7 +41,12 @@ const effectWasm = [
   'ce78b7e10f29993aab5b24c556a953a4bfaab6f968ab8699e2094cd588e0e2f9',
   'f1771111c3ca29e1bd1b9c4d542723b5aeee2cbd884488b20b674589647c5e1e',
 ].map(compiled);
-const historical = [...brass, ...acid, ...effect, ...vocoder, ...acidWasm, ...effectWasm];
+// The previous draft's actual File > Export > Song file output. Keep its three saved pins intact.
+const draft = readFileSync(new URL('./fixtures/draft-74a7b53c.wubl.json', import.meta.url));
+assert.equal(createHash('sha256').update(draft).digest('hex'), '3b9838b019e1915e62e5ee34998b88809ff7a740206cfedf79db13c5c83b444f');
+const saved = JSON.parse(draft);
+const savedPins = slots(saved).map(d => d.pin);
+const historical = [...brass, ...acid, ...effect, ...vocoder, ...acidWasm, ...effectWasm, ...savedPins];
 
 function slots(song) {
   const [a, b] = song.tracks;
@@ -50,7 +57,10 @@ async function open(page, original, name, pins) {
   const song = structuredClone(original);
   song.name = name;
   slots(song).forEach((ref, i) => { ref.pin = pins[i]; });
-  const buffer = Buffer.from(JSON.stringify(song));
+  await importSong(page, Buffer.from(JSON.stringify(song)), name);
+}
+
+async function importSong(page, buffer, name) {
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles({
     name: 'reopen.wubl.json', mimeType: 'application/json', buffer,
   });
@@ -140,7 +150,9 @@ export async function exerciseHistory(page) {
     [acid[0], compiledInsert, vocoder[1]],
     [acidWasm[0], effect[1], vocoder[2]],
   ];
-  const reports = [];
+  await importSong(page, draft, saved.name);
+  const draftRack = { ids: slots(saved).map(d => d.id), pins: savedPins, name: saved.name };
+  const reports = [{ snapshot: draftRack, audio: await verifyHistory(page, draftRack) }];
   for (const [index, pins] of routes.entries()) {
     const name = 'Archived rack ' + (index + 1);
     await open(page, song, name, pins);

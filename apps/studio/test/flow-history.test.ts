@@ -17,6 +17,7 @@ const brass = [
   'b8bdf82d50be9ec29488aa8726d407c246f3c815c9a0dbe7ce28a4cdaa971821',
   'f6f25ad6c048b430e5adc72e599b6a540e487311cff72775772feaaf29f85844',
   'e651792075277eac1aec7aca13f1b2a4a3d9546a93f23c408da6d48daa5f4219',
+  '5d41a2484d97d188e510ba8ed1f7fd104d4687e91290bd5f57d33946d03633cd',
 ];
 const pin = (hash: string, projection: DevicePin['projection'] = 'iframe'): DevicePin => ({ protocol: 'flow', projection, hash });
 const ref = (kind: string, pin?: DevicePin): DeviceRef => ({ kind, pin, params: {}, id: 'song-' + kind });
