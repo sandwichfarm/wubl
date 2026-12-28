@@ -142,7 +142,7 @@ it.each([
   const actual = channel(device.id, torus.hash);
   Object.assign(actual.handle, torus);
   const mounted = vi.spyOn(studio.host, 'mount').mockResolvedValue(actual.handle);
-  const attach = vi.spyOn(studio['fullscreen'], 'attach').mockImplementation(() => undefined);
+  const attach = vi.spyOn(studio['torus'].fullscreen, 'attach').mockImplementation(() => undefined);
   const source = await processorSource(device.kind, vi.fn(), torus);
   await mountProcessor(studio.host, 'trial', source, SAMPLE_RATE, { timeoutMs: 2000 });
   await studio['mountDevice'](device);

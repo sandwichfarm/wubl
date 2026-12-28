@@ -277,8 +277,8 @@ it('keeps a hash mismatch stopped through reload and allows only an explicit rep
 it('mediates Torus fullscreen and tilt only while the bundled FLOW instrument is active', async () => {
   const ref = device('torus', 'iframe');
   const { studio } = rig(playable(ref));
-  const fullscreen = studio['fullscreen'];
-  const motion = studio['flowMotion'];
+  const fullscreen = studio['torus'].fullscreen;
+  const motion = studio['torus'].motion;
   const attached = vi.spyOn(fullscreen, 'attach');
   const toggle = vi.spyOn(fullscreen, 'request').mockImplementation(() => undefined);
   const tilt = vi.spyOn(motion, 'request').mockImplementation(() => undefined);

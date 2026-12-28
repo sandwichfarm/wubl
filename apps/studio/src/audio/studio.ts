@@ -25,10 +25,9 @@ import { openDeviceAudition } from '@wubl/host/audition';
 import { ChannelResume } from '@wubl/host/recovery';
 import { EffectPlacement, wantedProcessors } from './effect-placement.ts';
 import type { DevicePin } from '@wubl/engine';
-import { acceptsTorusControls, matchesSession, sessionCost, timingKey } from './sessions.ts';
+import { matchesSession, sessionCost, timingKey } from './sessions.ts';
 import { refusedCopy, sameSource } from '../module-kind.ts';
-import { FlowMotion } from './flow-motion.ts';
-import { FlowFullscreen } from './flow-fullscreen.ts';
+import { TorusControls } from './torus-controls.ts';
 import { mountProcessor, pinOf, ProcessorAdmissions, processorSource, type ModuleSource } from './module-source.ts';
 import { normalizeAddress, SignedDevices, type AddressDevice } from './signed-devices.ts';
 
@@ -130,8 +129,7 @@ export class Studio extends ModuleRouter {
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
   /** The live transport. A render plans its blocks with a scheduler of its own, so nothing done to this one reaches it. */
   scheduler: Scheduler;
-  private readonly flowMotion = new FlowMotion(() => this.exporting ? null : this.audibleFrame);
-  private readonly fullscreen = new FlowFullscreen();
+  private readonly torus = new TorusControls(() => this.exporting ? null : this.audibleFrame);
   private readonly startup = new StartupPacing(BLOCK, this.governor, {
     playing: () => this.scheduler.playing && !this.exporting && !this.audioRestarting && this.audio.running ? this.scheduler : undefined,
     returnThroughMaster: () => this.plan.masterFx && this.plan.returns.some(Boolean),
@@ -978,12 +976,18 @@ export class Studio extends ModuleRouter {
     this.sidechains.failBefore(frame);
   }
 
-  protected stopDevice(s: Session, reason: string): void {
-    this.flowMotion.close(s.handle);
-    this.fullscreen.close(s.handle);
+  private retireGuest(s: Session, closed: boolean) {
+    this.torus.revoke(s);
     s.recovery?.cancel();
-    s.info.status = 'stopped';
+    s.ready = false;
     this.releaseRoute(s);
+    if (!closed) s.handle.close();
+  }
+
+  protected stopDevice(s: Session, reason: string, closed = false): void {
+    s.info.status = 'stopped';
+    s.sent.clear();
+    this.retireGuest(s, closed);
     s.info.error = reason;
     this.readyWaiters.get(s)?.();
     // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
@@ -1009,10 +1013,7 @@ export class Studio extends ModuleRouter {
 
   private closeDevice(id: string, session: Session) {
     this.devices.delete(id);
-    this.flowMotion.close(session.handle);
-    this.fullscreen.close(session.handle);
-    this.releaseRoute(session);
-    session.handle.close();
+    this.retireGuest(session, session.info.status === 'stopped');
     this.placement.release(id);
     if (!session.info.slot) this.sidechains.failTrack(this.delayKeys?.[session.info.track] ?? session.info.track);
     // Even when stopped we render for live audition. A new song must not
@@ -1340,9 +1341,10 @@ export class Studio extends ModuleRouter {
     }
     const key = timingKey(ref.kind, ref.pin ?? null, handle.processingWorkerHash);
     const s: Session = { info: { ...info, pin: pinOf(source) }, requestedPin: ref.pin, timingKey: key, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set(), msAvg: NaN, msPeak: NaN, slowSince: null };
+    this.torus.bind(s);
     this.devices.set(ref.id, s);
     this.emit();
-    handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
+    handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`, true); });
     listenDevice(handle, (payload, checked) => this.onDeviceMessage(s, ref, payload, checked),
       (t0, frames) => this.preflight(s, t0, frames));
     // A device that never says hello is stopped rather than left handshaking.
@@ -1358,6 +1360,7 @@ export class Studio extends ModuleRouter {
       // The old endpoint may have forwarded any of these requests before
       // failing. Retrying them could apply events twice in the retained DSP.
       if (!current()) return;
+      this.torus.revoke(s);
       for (const t0 of times) {
         const key = t0 * RINGS + s.info.track;
         const job = this.jobs.get(key);
@@ -1365,13 +1368,13 @@ export class Studio extends ModuleRouter {
         this.dropRequest(key, job);
         this.retireChain(job, true);
       }
-    }, reason => { if (current()) this.stopDevice(s, reason); });
+    }, reason => { if (current()) this.stopDevice(s, reason, true); });
   }
 
   private acceptHello(s: Session, m: Record<string, unknown>) {
     const hello = checkHello(m);
     if (typeof hello === 'string') { this.stopDevice(s, `bad hello: ${hello}`); return; }
-    if (s.recovery?.consume(hello)) return;
+    if (s.recovery?.consume(hello)) return this.torus.attach(s);
     if ((hello.role === 'instrument') !== (s.info.slot === 0)) { this.stopDevice(s, `${hello.name} is an ${hello.role}, not allowed in this slot`); return; }
     const enc = negotiateEncoding(hello.encodings);
     if (!enc) { this.stopDevice(s, 'no common encoding'); return; }
@@ -1384,17 +1387,13 @@ export class Studio extends ModuleRouter {
     this.emit();
   }
 
-  private activeTorus(s: Session): boolean {
-    return s.ready && s.info.status === 'streaming' && acceptsTorusControls(s);
-  }
-
   private deviceReady(s: Session, ref: DeviceRef) {
     // Apply the current project, not the snapshot at mount time.
     this.restoreState(this.currentRef(ref.id) ?? ref);
     s.ready = true;
     this.readyWaiters.get(s)?.();
     s.info.status = 'streaming';
-    if (this.activeTorus(s)) this.fullscreen.attach(s.handle);
+    this.torus.attach(s);
     this.enableResume(s);
     s.lastReply = performance.now();
     void this.deliverSamples(s);
@@ -1414,11 +1413,7 @@ export class Studio extends ModuleRouter {
       case 'hello': this.acceptHello(s, m); return;
       case 'ready': this.deviceReady(s, ref); return;
       case 'fullscreen':
-      case 'motion': {
-        const permission = m.type === 'motion' ? this.flowMotion : this.fullscreen;
-        if (this.activeTorus(s) && typeof m.enabled === 'boolean') permission.request(s.handle, m.enabled);
-        return;
-      }
+      case 'motion': return this.torus.request(s, m.type, m.enabled);
       case 'state': {
         if (ref.kind === 'torus') this.torusState(s, m);
         // Only bundled surfaces may write opaque project data. Keep it bounded,
@@ -1451,7 +1446,7 @@ export class Studio extends ModuleRouter {
       const take = m.state as { before?: unknown; changes?: unknown; frame?: unknown };
       if (validTorusAction(take?.before) && take.before.action === 'snapshot' && Array.isArray(take.changes)
         && take.changes.length <= 32 && take.changes.every(validTorusAction)) {
-        const frame = this.flowMotion.recordedFrame(s.handle, take.frame);
+        const frame = this.torus.motion.recordedFrame(s.handle, take.frame);
         if (take.frame !== undefined && frame === undefined) return;
         this.onTorusGesture?.(id, take.before, take.changes, frame);
       }
@@ -1621,7 +1616,7 @@ export class Studio extends ModuleRouter {
     const job = (async () => {
       for (const id of ids) {
         const pcm = await getSample(id);
-        if (this.devices.get(s.info.instanceId) !== s) return;
+        if (this.devices.get(s.info.instanceId) !== s || s.info.status === 'stopped') return;
         if (!pcm) { s.sent.delete(id); console.warn(`[wubl] sample ${id.slice(7, 19)} is not on this machine`); continue; }
         const out = SAMPLE_RATE === STORE_RATE ? pcm : resample(pcm, STORE_RATE, SAMPLE_RATE);
         // Structured clone (no transfer): the store keeps its copy.

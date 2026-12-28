@@ -210,7 +210,7 @@ describe('watchdog clock, stage ownership and recovery', () => {
     const { studio, s, id } = fixture();
     const reload = vi.spyOn(studio, 'reloadVerified').mockImplementation(async () => {
       s.info.status = 'streaming';
-      s.outstanding = 0;
+      Object.assign(s, { ready: true, outstanding: 0 });
       return studio.healthOf(id);
     });
     studio['mounting'].set('other', Promise.resolve());
