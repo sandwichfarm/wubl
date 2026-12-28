@@ -121,19 +121,21 @@ export class FlowProcessor {
     return decodeDeviceSignal(meta, data);
   }
 
+  private open(value: Hello, meta: unknown) {
+    if (this.hello || value.name !== this.identity?.name || value.role !== this.identity.role)
+      throw new Error('inconsistent processor introduction');
+    const hello = this.binding.legacy && record(meta)?.legacy === true
+      ? { ...value, transport: 'legacy' as const } : value;
+    this.hello = structuredClone(hello);
+    return this.listener.open(hello);
+  }
+
   private receive(meta: unknown, data?: Uint8Array) {
     try {
       if (record(meta)?.type === 'sample.ack') return this.acknowledge(meta, data);
       const value = this.readSignal(meta, data);
       if (!value) return;
-      if (value.type === 'hello') {
-        if (this.hello || value.name !== this.identity?.name || value.role !== this.identity.role)
-          throw new Error('inconsistent processor introduction');
-        const hello = this.binding.legacy && record(meta)?.legacy === true
-          ? { ...value, transport: 'legacy' as const } : value;
-        this.hello = structuredClone(hello);
-        return this.listener.open(hello);
-      }
+      if (value.type === 'hello') return this.open(value, meta);
       if (!this.hello) throw new Error('missing processor introduction');
       if (value.type === 'report' && this.binding.native) throw new Error('unpaired processor report');
       if (value.type === 'ready' && !this.acknowledgeConfiguration()) return;

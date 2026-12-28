@@ -4,6 +4,7 @@ import { AUDIO_PROFILE, checkHello } from '@wubl/protocol';
 import type { DeviceTransport } from './device-flow.ts';
 import { record } from './device-payload.ts';
 import type { DeviceMountOptions, Presentation, PresentationEvents } from './device-registration.ts';
+import { prepareLegacy } from './legacy-mount.ts';
 import { prepareFlowSurface } from './flow-surface.ts';
 import { compiledTempo, framePolicy } from './flow-placement.ts';
 
@@ -56,10 +57,9 @@ export async function prepareFlow(request: Launch): Promise<Presentation> {
   const { dispatch, processor, native } = typeof source === 'string' ? framePolicy(hash, options) : { native: true };
   const scalarTempo = typeof source === 'string' ? !!(dispatch || processor) : compiledTempo(hash, applicationPin);
   const binding = await launch();
-  async function launch() {
+  function launch() {
     if (typeof source !== 'string') return mountWasm({ ...common, bytes: source });
     if (!legacy) return mountIframe({ ...common, container, title, html: source, dispatch, processor });
-    const { prepareLegacy } = await import('./legacy-mount.ts');
     return prepareLegacy({ source, hash, container, options, events });
   }
   const frame = 'frame' in binding ? binding.frame : undefined;
