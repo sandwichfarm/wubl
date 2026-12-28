@@ -143,9 +143,9 @@ export class SurfaceStateReceiver {
   private serial = 0;
   private active?: { units: number; prefix: string; stale: boolean };
 
-  get pending() { return !!this.active; }
+  get pending(): boolean { return !!this.active; }
 
-  begin(meta: Record<string, unknown>, data?: Uint8Array) {
+  begin(meta: Record<string, unknown>, data?: Uint8Array): { type: 'state.ack'; serial: number } {
     const { units, serial } = meta;
     requireAudio(meta.type === 'state.begin' && !this.active && Object.keys(meta).length === 3 && serial === this.serial + 1, 'surface sequence');
     requireAudio(integer(units, DIRECT_UNITS + 1, MAX_UNITS), 'surface length');
@@ -154,7 +154,7 @@ export class SurfaceStateReceiver {
     return { type: 'state.ack', serial };
   }
 
-  finish(meta: Record<string, unknown>, data?: Uint8Array) {
+  finish(meta: Record<string, unknown>, data?: Uint8Array): { type: 'state'; id: 'surface'; state: string } | undefined {
     const active = this.active;
     this.clear();
     requireAudio(meta.type === 'state.end' && active && Object.keys(meta).length === 2 && meta.serial === this.serial, 'surface sequence');

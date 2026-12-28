@@ -112,7 +112,7 @@ function patchFields(value: unknown, budget: { left: number; slab: boolean }, de
 
 /** Borrow plain patches until postMessage. Only a binary subrange needs an
  * early snapshot to keep unrelated backing bytes out of the private post. */
-export function isolateStateForHost(message: unknown) {
+export function isolateStateForHost(message: unknown): ReturnType<typeof shellControl> {
   const patch = statePatch(message);
   const budget = { left: MAX_METADATA_BYTES, slab: false };
   patchFields(patch.state, budget);
