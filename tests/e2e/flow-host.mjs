@@ -9,7 +9,7 @@ import { build, preview } from 'vite';
 import { packageBoundary } from '@wubl/host/build';
 import { rustModules } from '../../apps/studio/wasm.ts';
 import { exerciseSurface } from './flow-host-surface.mjs';
-import { exerciseHistoricalTorus } from './flow-host-legacy.mjs';
+import { exerciseHistoricalTorus, exerciseLegacyGuard } from './flow-host-legacy.mjs';
 import { buildSampleProof } from './fixtures/sample-proof/build.mjs';
 import { assertSampleRejections } from './fixtures/sample-proof/rejections.mjs';
 
@@ -67,6 +67,7 @@ async function exercise(browser, origin) {
     modes[mode] = result;
   }
   await exerciseSurface(page);
+  await exerciseLegacyGuard(page);
   if (browser.browserType().name() === 'chromium') await exerciseHistoricalTorus(page);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ engine: browser.browserType().name(), version: browser.version(), modes }));
