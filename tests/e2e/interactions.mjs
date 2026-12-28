@@ -20,7 +20,7 @@ const shots = join(root, 'docs/screenshots');
 async function retainedRoll(page) {
   await page.evaluate(() => {
     const s = window.__wubl;
-    const track = s.project.tracks.findIndex((t, i) => t.instrument && !s.isDrumTrack(i));
+    const track = s.project.tracks.findIndex((t, i) => t.instrument && !s.isDrumTrack(i) && s.hello(t.instrument)?.surface);
     s.createClip(track, 2, 8);
     s.setClipNotes(track, 2, () => [{ tick:0, dur:240, pitch:60, vel:.75 }]);
     s.select({track, scene:2});
@@ -65,6 +65,7 @@ async function retainedRoll(page) {
   check('ARRANGE restores the live roll, scroll and selection without continuing the drag',
     Object.values(restored).every(Boolean), JSON.stringify(restored));
   await releasedVelocity(page);
+  await rollSurface(page);
   await page.evaluate(() => { window.__wubl.usePreset('MIX'); window.__wubl.togglePlay(); });
   await page.waitForFunction(() => !window.__wubl.playing && !document.querySelector('.roll'));
   await old.dispose();
@@ -94,6 +95,51 @@ async function releasedVelocity(page) {
   await page.mouse.up();
   const after = await bar.getAttribute('aria-label');
   check('a released velocity bar ignores unrelated drags after switching', before === after && before !== pressed, `${before} → ${after}`);
+}
+
+async function rollSurface(page) {
+  const surface = page.locator('.mid .surf > .slot[role=group][data-surface-slot]');
+  async function showSurface(max) {
+    await page.evaluate(max => {
+      const s = window.__wubl;
+      s.deviceSlot = 0;
+      s.setLayout(l => ({ ...l, bottom:{ open:true, view:'surface', max } }));
+    }, max);
+    await surface.waitFor();
+    return surface.evaluate(el => {
+      const s = window.__wubl;
+      const id = s.selectedDevice?.id;
+      return !!id && el.dataset.surfaceSlot === id && s.slotFor(id)?.el === el
+        && s.studio.frameOf(id)?.isConnected && !!el.getAttribute('aria-label');
+    });
+  }
+  const roll = page.locator('.mid .rollhost');
+  check('the selected module owns the surface while its roll stays inert',
+    await showSurface(false) && await roll.count() === 1 && await roll.evaluate(el => el.inert && el.hidden));
+  check('maximising a different editor does not construct an unvisited roll',
+    await showSurface(true) && await roll.count() === 0);
+  check('restoring the surface keeps the previous grid disposed', await showSurface(false) && await roll.count() === 0);
+  const empty = await page.evaluate(() => {
+    const s = window.__wubl;
+    const scene = s.selectedTrack.slots.findIndex(slot => !slot);
+    if (scene < 0) throw Error('Expected an empty slot on the starter track');
+    s.select({ track:s.track, scene });
+    s.usePreset('ARRANGE');
+    return scene;
+  });
+  const label = await roll.locator('.empty p').textContent();
+  check('returning to an empty slot shows the selected scene', label.includes(`slot ${empty + 1}.`), label);
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    s.setLayout(l => ({ ...l, bottom:{ ...l.bottom, open:false } }));
+  });
+  check('closing the pane releases the hidden grid', await roll.count() === 0 && await showSurface(false) && await roll.count() === 0);
+  await page.evaluate(() => { const s = window.__wubl; s.select({ track:s.track, scene:2 }); });
+  await page.evaluate(() => window.__wubl.usePreset('ARRANGE'));
+  await roll.waitFor();
+  await roll.locator('[aria-label="C4 step 3 note"]').waitFor({ state:'attached' });
+  check('the selected clip returns in the active roll after pane replacement',
+    await roll.evaluate(el => !el.hidden && !el.inert && !!window.__wubl.keyHandlers.bottom));
 }
 
 try {

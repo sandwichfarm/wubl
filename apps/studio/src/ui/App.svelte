@@ -16,7 +16,8 @@
   import Deck from './Deck.svelte';
   import Mix from './Mix.svelte';
   import Tracker from './Tracker.svelte';
-  import RollSlot from './RollSlot.svelte';
+  import Roll from './Roll.svelte';
+  import { rollRetention } from './roll-retention.svelte.ts';
   import TorusEditor from './TorusEditor.svelte';
   import Steps from './Steps.svelte';
   import Chain from './Chain.svelte';
@@ -89,6 +90,7 @@
 
   const L = $derived(store.layout);
   const centreActive = $derived(!(L.bottom.open && L.bottom.max));
+  const keepRoll = rollRetention(() => store);
   const retainedView = $derived(store.playing && centreActive ? L.centre.view : null);
   let mixer = $state.raw<ReturnType<typeof Mix>>();
   let timeline = $state.raw<ReturnType<typeof Timeline>>();
@@ -530,7 +532,7 @@
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
     maxed={L.bottom.max} onmax={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: !l.bottom.max } }))}
     oncollapse={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false, max: false } }))}>
-    <RollSlot {store} />
+    {#if keepRoll()}<Roll {store} pane="bottom" />{/if}
     {#if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
       {#key t.id + ':' + store.scene}<TorusEditor {store} tracker={store.bottomView === 'tracker'} />{/key}
     {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />

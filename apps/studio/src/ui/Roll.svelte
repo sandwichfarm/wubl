@@ -8,11 +8,13 @@
   import { retainedPointer } from './retained-pointer.ts';
   import { retainedReads } from './retained-reads.ts';
 
-  let { store: source, pane, active }: { store: Store; pane: PaneId; active: boolean } = $props();
-  const store = $derived(retainedReads(source, () => active));
+  let { store, pane }: { store: Store; pane: PaneId } = $props();
+  const active = $derived(store.bottomView === 'roll');
+  // Drawing can unsubscribe while hidden. Gestures always edit the real store.
+  const view = $derived(retainedReads(store, () => active));
   const pointer = retainedPointer();
-  const t = $derived(store.selectedTrack);
-  const clip = $derived(store.selectedClip);
+  const t = $derived(view.selectedTrack);
+  const clip = $derived(view.selectedClip);
   // A project edit can invalidate several thousand cells through the selected
   // clip. Publish only the fields that actually changed before painting. Event
   // handlers still read the current clip, including edits in the same turn.
@@ -46,8 +48,8 @@
   const pageSteps = $derived(Array.from({ length: pageEnd - pageStart }, (_, i) => pageStart + i));
   const pageNotes = $derived(notes?.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
   const pageLabel = (index: number) => `Bars ${Math.floor(index * perPage / stepsPerBar) + 1}–${Math.ceil(Math.min(steps, (index + 1) * perPage) / stepsPerBar)}`;
-  const tv = $derived(store.tracks[store.track]);
-  const playStep = $derived(active && tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
+  const tv = $derived(view.tracks[view.track]);
+  const playStep = $derived(active && tv && tv.slot === view.scene && view.playing ? Math.floor(tv.progress * steps) : -1);
   // Reading playStep in every cell schedules the whole roll on each progress update. Only the two
   // columns that gain or lose the highlight need to react when the step actually changes.
   const highlighted = $state<boolean[]>([]);
@@ -68,7 +70,7 @@
   let low = $state(untrack(firstPitch));
   const noteCells = $derived(rollNoteCells(notes ?? [], { firstStep: pageStart, endStep: pageEnd, stepTicks, low, rows: ROWS }));
   let cur = $state({ row: 60, step: 0 });
-  const cursorPitch = $derived(store.focus === pane ? cur.row : null);
+  const cursorPitch = $derived(view.focus === pane ? cur.row : null);
   let len = $state(2);
   let selected = $state.raw<Note[]>([]);
   const selectedNotes = $derived(new Set(selected));
@@ -325,7 +327,7 @@
 <div class="ed rollhost" hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up}>
   {#if active}<EditorSide {store} {selected} />{/if}
   {#if !clip}
-    {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
+    {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {view.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
   {:else}
     <div class="main" style:--steps={pageEnd - pageStart}>
       {#if pageCount > 1}
