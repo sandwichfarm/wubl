@@ -18,7 +18,7 @@ function ack(peer: FlowPeer, offset: number, id = 'hit', serial = 1) {
 it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retirement and snapshots borrowed audio on %s', async mode => {
   const host = start(mode);
   const peer = new FlowPeer({ ready: effect, capacity: 1, reviewed: true });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const inbox = vi.fn();
   handle.onMessage(inbox);
   handle.send(offline);
@@ -42,7 +42,7 @@ it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retir
   expect(work.auxiliary).toEqual(work.data);
   expect(work.auxiliary?.buffer).not.toBe(work.data?.buffer);
   peer.reply(1, -0.25);
-  await until(() => expect(inbox).toHaveBeenCalledTimes(2));
+  await until(() => expect(inbox).toHaveBeenCalledOnce());
   expect(inbox).toHaveBeenLastCalledWith({
     type: 'block', t0: 12, frames: 1, ms: 0.1, pcm: Float32Array.of(-0.25, -0.25),
   });
@@ -52,7 +52,7 @@ it.each(['main', 'sink', 'combined'] as const)('holds cancelled work until retir
 
 it.each(['main', 'sink', 'combined'] as const)('checks a hot bypass against the matching host snapshot on %s', async mode => {
   const host = start(mode), peer = new FlowPeer({ ready: effect, capacity: 1, reviewed: true });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const inbox = vi.fn(), stopped = vi.fn();
   handle.onMessage(inbox);
   handle.onClosed(stopped);
@@ -77,7 +77,7 @@ it.each(['main', 'sink', 'combined'] as const)('checks a hot bypass against the 
 
 it('cancels a reordered answer that reached FLOW before its predecessor', async () => {
   const host = start('main'), peer = new FlowPeer();
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const inbox = vi.fn();
   handle.onMessage(inbox);
   handle.send(render);
@@ -93,7 +93,7 @@ it('cancels a reordered answer that reached FLOW before its predecessor', async 
   handle.send(render);
   await peer.expectWork(3);
   peer.reply(2, 0.5);
-  await until(() => expect(inbox).toHaveBeenCalledTimes(5));
+  await until(() => expect(inbox).toHaveBeenCalledTimes(4));
   expect(inbox.mock.calls.slice(-2).map(([row]) => row.pcm)).toEqual([
     Float32Array.of(0.1, 0.1), Float32Array.of(0.5, 0.5),
   ]);
@@ -102,7 +102,7 @@ it('cancels a reordered answer that reached FLOW before its predecessor', async 
 
 it.each(['main', 'sink', 'combined'] as const)('drains one acknowledged chunk at a time before controls and work on %s', async mode => {
   const host = start(mode), peer = configureSample();
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const worker = host['worker'];
   const post = worker instanceof MessagePort ? vi.spyOn(worker, 'postMessage') : undefined;
   handle.send(audio);
@@ -118,15 +118,15 @@ it.each(['main', 'sink', 'combined'] as const)('drains one acknowledged chunk at
   handle.send(render);
   host.cancelOffline();
   state.gain = 1;
-  await until(() => expect(peer.controls).toHaveLength(1));
-  expect(peer.controls[0]).toMatchObject({ meta: { type: 'sample.chunk', id: 'hit', serial: 1, offset: 0, frames: 2 } });
-  expect(peer.controls[0]?.data).toEqual(new Uint8Array(audio.pcm.buffer, 0, 8));
+  await until(() => expect(peer.controls).toHaveLength(2));
+  expect(peer.controls[1]).toMatchObject({ meta: { type: 'sample.chunk', id: 'hit', serial: 1, offset: 0, frames: 2 } });
+  expect(peer.controls[1]?.data).toEqual(new Uint8Array(audio.pcm.buffer, 0, 8));
   ack(peer, 1);
-  await until(() => expect(peer.controls[1]?.data).toEqual(new Uint8Array(audio.pcm.buffer, 8, 8)));
+  await until(() => expect(peer.controls[2]?.data).toEqual(new Uint8Array(audio.pcm.buffer, 8, 8)));
   ack(peer, 2);
-  await until(() => expect(peer.controls[2]?.meta).toMatchObject({ id: 'snare', serial: 2, offset: 0 }));
+  await until(() => expect(peer.controls[3]?.meta).toMatchObject({ id: 'snare', serial: 2, offset: 0 }));
   ack(peer, 1, 'snare', 2);
-  await until(() => expect(peer.controls).toHaveLength(4));
+  await until(() => expect(peer.controls).toHaveLength(5));
   expect(peer.work).toHaveLength(0);
   ack(peer, 2, 'snare', 2);
   await peer.expectWork(1);
@@ -164,11 +164,11 @@ it('expires before an unresponsive worker ever requests the first sample chunk',
 
 it('closes a combined worker upload on an ACK for the wrong offset and releases its reservation', async () => {
   const host = start('combined'), peer = configureSample();
-  const handle = await peer.mount(host), closed = vi.fn();
+  const handle = await peer.mountReady(host), closed = vi.fn();
   handle.onClosed(closed);
   handle.send(audio);
   handle.send(render);
-  await until(() => expect(peer.controls).toHaveLength(1));
+  await until(() => expect(peer.controls).toHaveLength(2));
   ack(peer, 2);
   await until(() => expect(closed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('sample acknowledgement')));
   expect(host['handles'].get(handle)?.uploads).toBeUndefined();
@@ -238,7 +238,7 @@ it.each([
 
 it('enforces declared input and sample capabilities before transmission', async () => {
   const host = start('main'), peer = new FlowPeer();
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const pcm = audio.pcm.subarray(0, 2);
   expect(() => handle.send({ ...render, input: pcm })).toThrow('instrument input');
   expect(() => handle.send({ ...render, sidechain: pcm })).toThrow('undeclared sidechain');
@@ -306,7 +306,7 @@ it.each([
 
 it('rejects malformed PCM exactly once without interrupting an unrelated instance', async () => {
   const host = start('combined'), bad = new FlowPeer(), good = new FlowPeer();
-  const first = await bad.mount(host), second = await good.mount(host);
+  const first = await bad.mountReady(host), second = await good.mountReady(host);
   const closed = vi.fn(), delivered = vi.fn();
   first.onClosed(closed);
   second.onMessage(delivered);
@@ -325,7 +325,7 @@ it('rejects malformed PCM exactly once without interrupting an unrelated instanc
 it.each(['sink', 'combined'] as const)('never turns a failed compiled insert into a dry success on %s', async mode => {
   const host = start(mode), source = new FlowPeer({ reviewed: true });
   const insert = new FlowPeer({ wasm: true, descriptor: effect, ready: effect });
-  const instrument = await source.mount(host), processor = await insert.mount(host);
+  const instrument = await source.mountReady(host), processor = await insert.mountReady(host);
   const stages = [instrument, processor].map(handle => ({ handle, events: [] }));
   const closed = vi.fn(), done = vi.fn();
   processor.onClosed(closed);
@@ -349,7 +349,7 @@ it.each(['sink', 'combined'] as const)('never turns a failed compiled insert int
 
 it.each(['sink', 'combined'] as const)('retires a queued stage before an already posted %s completion', async mode => {
   const host = start(mode), first = new FlowPeer({ reviewed: true }), second = new FlowPeer({ ready: effect, reviewed: true });
-  const source = await first.mount(host), insert = await second.mount(host);
+  const source = await first.mountReady(host), insert = await second.mountReady(host);
   const done = vi.fn();
   expect(host.sendChain([source, insert].map(handle => ({ handle, events: [] })), chain, done)).toBe(true);
   await first.expectWork(1);
@@ -366,7 +366,7 @@ it.each(['sink', 'combined'] as const)('retires a queued stage before an already
 
 it.each(['sink', 'combined'] as const)('recovers the same processor on %s and rejects old replies', async place => {
   const host = start(place), peer = new FlowPeer({ reviewed: true });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host, {}, hello);
   const before = host['handles'].get(handle)!.channelId;
   const starting = vi.fn(), restored = vi.fn(), inbox = vi.fn();
   handle.onReconnecting?.(starting);
@@ -375,8 +375,7 @@ it.each(['sink', 'combined'] as const)('recovers the same processor on %s and re
   handle.send(render);
   await peer.expectWork(1);
   host['worker']!.dispatchEvent(new MessageEvent('messageerror'));
-  await until(() => expect(inbox).toHaveBeenCalledTimes(2));
-  expect(inbox.mock.calls).toEqual([[hello], [hello]]);
+  await until(() => expect(inbox).toHaveBeenCalledExactlyOnceWith(hello));
   expect(starting).toHaveBeenCalledWith(expect.any(String), [12]);
   expect(restored).toHaveBeenCalledOnce();
   expect(host['handles'].get(handle)?.channelId).not.toBe(before);
@@ -384,7 +383,7 @@ it.each(['sink', 'combined'] as const)('recovers the same processor on %s and re
   await peer.expectWork(2);
   peer.reply(0, 0.75);
   peer.reply(1, -0.2);
-  await until(() => expect(inbox).toHaveBeenCalledTimes(3));
+  await until(() => expect(inbox).toHaveBeenCalledTimes(2));
   expect(inbox).toHaveBeenLastCalledWith(expect.objectContaining({ pcm: Float32Array.of(-0.2, -0.2) }));
   host.dispose();
 });
@@ -418,7 +417,7 @@ it('rejects recovery between a configuration and its confirmation', async () => 
 
 it('respects peer capacity across consecutive drain attempts without changing authored order', async () => {
   const host = start('main'), peer = new FlowPeer({ capacity: 1 });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   for (const t0 of [0, 1, 2]) handle.send({ ...render, t0 });
   for (let i = 0; i < 3; i++) {
     await peer.expectWork(i + 1);
@@ -441,7 +440,7 @@ it('does not silently drop a control which exceeds the negotiated send budget', 
 it('fails the pending request if the real port becomes unusable during send', async () => {
   const host = start('main'), peer = new FlowPeer();
   const post = vi.spyOn(peer.pair.port1, 'postMessage');
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const closed = vi.fn();
   handle.onClosed(closed);
   post.mockImplementationOnce(() => { throw new Error('transfer failed'); });

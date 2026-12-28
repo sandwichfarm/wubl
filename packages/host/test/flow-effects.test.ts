@@ -21,7 +21,7 @@ async function verdict(peer: FlowPeer, op: typeof Op.Cancel | typeof Op.Retired,
 
 it.each(modes)('commits validated reports, exact PCM and presentation on the accepting page for %s', async mode => {
   const host = start(mode), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host, {}, reporting);
   const check = vi.fn(() => true), receive = vi.fn();
   listenDevice(handle, receive, check);
   handle.send(render);
@@ -29,8 +29,8 @@ it.each(modes)('commits validated reports, exact PCM and presentation on the acc
   peer.reply(0, 0.125, { signals: [peer.stage(report), peer.stage(report)], receipt: true });
   await verdict(peer, Op.Retired);
   expect(check.mock.calls).toEqual(Array(3).fill([render.t0, render.frames]));
-  expect(receive.mock.calls.slice(0, 3)).toEqual([[reporting], [report], [report]]);
-  const [block, samples] = receive.mock.calls[3]!;
+  expect(receive.mock.calls.slice(0, 2)).toEqual([[report], [report]]);
+  const [block, samples] = receive.mock.calls[2]!;
   expect(block).toEqual({ type: 'block', pcm: Float32Array.of(0.125, 0.125), ms: 0.1, t0: 12, frames: 1 });
   expect(samples).toBe(block.pcm);
   expect(host['normal'].size).toBe(0);
@@ -39,7 +39,7 @@ it.each(modes)('commits validated reports, exact PCM and presentation on the acc
 
 it('carries a maximum report only with its validated audio and negotiated payload budget', async () => {
   const host = start('combined'), peer = new FlowPeer({ ready: reporting, maxBytes: 245760 });
-  const handle = await peer.mount(host), receive = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), receive = vi.fn();
   handle.onMessage(receive);
   const rows: ReportMessage = { ...report, summary: { ...report.summary, adjusted: MAX_REPORT_ENTRIES },
     entries: Array.from({ length: MAX_REPORT_ENTRIES }, () => ({
@@ -51,34 +51,38 @@ it('carries a maximum report only with its validated audio and negotiated payloa
   await peer.expectWork(1);
   peer.reply(0, 0, { signals: [peer.stage(meta, data)], receipt: true });
   await verdict(peer, Op.Retired);
-  expect(receive.mock.calls[1]).toEqual([rows]);
-  expect(receive.mock.calls[2]![0]).toMatchObject({ type: 'block', pcm: Float32Array.of(0, 0) });
+  expect(receive.mock.calls[0]).toEqual([rows]);
+  expect(receive.mock.calls[1]![0]).toMatchObject({ type: 'block', pcm: Float32Array.of(0, 0) });
   host.dispose();
 });
 
 it.each(modes)('drops both delivery and display upon an absent or stale job on %s', async mode => {
   const host = start(mode), peer = new FlowPeer({ ready: reporting });
   const handle = await peer.mount(host);
+  const route = host['handles'].get(handle)!;
+  await peer.configure(handle);
+  const ready = { type: 'ready' };
+  await until(() => expect(route.buffer).toEqual([reporting, ready]));
   handle.send(render);
   await peer.expectWork(1);
   peer.reply(0, 0.5, { signals: [peer.stage(report)], receipt: true });
   await verdict(peer, Op.Cancel);
-  handle.send(configure);
+  await peer.configure(handle);
   const check = vi.fn(() => false), receive = vi.fn();
   listenDevice(handle, receive, check);
-  expect(receive).toHaveBeenCalledExactlyOnceWith(reporting);
+  await until(() => expect(receive.mock.calls).toEqual([[reporting], [ready], [ready]]));
   handle.send(render);
   await peer.expectWork(2);
   peer.reply(1, 0.5, { receipt: true });
   await verdict(peer, Op.Cancel, 1);
   expect(check).toHaveBeenCalledExactlyOnceWith(render.t0, render.frames);
-  expect(receive).toHaveBeenCalledOnce();
+  expect(receive.mock.calls).toEqual([[reporting], [ready], [ready]]);
   host.dispose();
 });
 
 it.each(modes)('vetoes strict display after callback-triggered cancellation or configuration on %s', async mode => {
   const host = start(mode), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host, {}, reporting);
   const receive = vi.fn((value: unknown) => {
     const row = value as { type: string };
     if (row.type === 'report') host.cancelOffline();
@@ -89,19 +93,19 @@ it.each(modes)('vetoes strict display after callback-triggered cancellation or c
   await peer.expectWork(1);
   peer.reply(0, 0, { signals: [peer.stage(report), peer.stage(report)], receipt: true });
   await verdict(peer, Op.Cancel);
-  expect(receive.mock.calls).toEqual([[reporting], [report]]);
+  expect(receive.mock.calls).toEqual([[report]]);
   handle.send(render);
   await peer.expectWork(2);
   peer.reply(1, 0.25, { receipt: true });
   await verdict(peer, Op.Cancel, 1);
-  expect(receive).toHaveBeenCalledTimes(3);
+  expect(receive).toHaveBeenCalledTimes(2);
   expect(peer.messages.some(row => row.op === Op.Retired)).toBe(false);
   host.dispose();
 });
 
 it.each(['report', 'block', 'replace', 'withdraw'] as const)('checks the %s observer disposition before releasing display credit', async cause => {
   const host = start('combined'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host, {}, reporting);
   const replacement = vi.fn(), check = vi.fn(() => true);
   const receive = vi.fn((value: unknown) => {
     const row = value as { type: string };
@@ -114,14 +118,14 @@ it.each(['report', 'block', 'replace', 'withdraw'] as const)('checks the %s obse
   await peer.expectWork(1);
   peer.reply(0, 0.25, { signals: [peer.stage(report), peer.stage(report)], receipt: true });
   await verdict(peer, Op.Cancel);
-  expect(receive).toHaveBeenCalledTimes(cause === 'block' ? 4 : 2);
+  expect(receive).toHaveBeenCalledTimes(cause === 'block' ? 3 : 1);
   expect(replacement).not.toHaveBeenCalled();
   host.dispose();
 });
 
 it('disposes the route inside the first report without a later callback', async () => {
   const host = start('combined'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host, {}, reporting);
   const receive = vi.fn((payload: unknown) => {
     if ((payload as { type: string }).type === 'report') handle.close();
   });
@@ -130,14 +134,14 @@ it('disposes the route inside the first report without a later callback', async 
   await peer.expectWork(1);
   peer.reply(0, 0.1, { signals: [peer.stage(report), peer.stage(report)], receipt: true });
   await until(() => expect(peer.dispose).toHaveBeenCalledOnce());
-  expect(receive.mock.calls).toEqual([[reporting], [report]]);
+  expect(receive.mock.calls).toEqual([[report]]);
   expect(peer.messages.some(row => row.op === Op.Retired)).toBe(false);
   host.dispose();
 });
 
 it.each(['preflight', 'report', 'block'] as const)('rejects a delayed %s decision without a display acknowledgment', async phase => {
   const host = start('combined'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host), stopped = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), stopped = vi.fn();
   handle.onClosed(stopped);
   const late = () => phase === 'block' ? Promise.resolve(false) : {
     then(_ok: () => void, reject: (error: Error) => void) { reject(new Error('late decision')); },
@@ -152,7 +156,7 @@ it.each(['preflight', 'report', 'block'] as const)('rejects a delayed %s decisio
   await peer.expectWork(1);
   peer.reply(0, 0.1, { signals: [peer.stage(report)], receipt: true });
   await until(() => expect(stopped).toHaveBeenCalledExactlyOnceWith('callback-error'));
-  expect(receive).toHaveBeenCalledTimes(phase === 'preflight' ? 1 : phase === 'report' ? 2 : 3);
+  expect(receive).toHaveBeenCalledTimes(phase === 'preflight' ? 0 : phase === 'report' ? 1 : 2);
   expect(peer.messages.some(row => row.op === Op.Retired)).toBe(false);
   host.dispose();
 });
@@ -166,20 +170,20 @@ it.each([
   ['state', { type: 'state', id: 's', state: 42 }],
 ] as const)('rejects a staged %s before the first valid effect or block', async (_, forbidden) => {
   const host = start('main'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host), receive = vi.fn(), stopped = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), receive = vi.fn(), stopped = vi.fn();
   handle.onMessage(receive);
   handle.onClosed(stopped);
   handle.send(render);
   await peer.expectWork(1);
   peer.reply(0, 0.2, { signals: [peer.stage(report), peer.stage(forbidden)] });
   await until(() => expect(stopped).toHaveBeenCalledExactlyOnceWith('invalid processor effect'));
-  expect(receive).toHaveBeenCalledExactlyOnceWith(reporting);
+  expect(receive).not.toHaveBeenCalled();
   host.dispose();
 });
 
 it.each(['cancelled', 'live'] as const)('checks %s PCM before any report', async status => {
   const host = start('main'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host), receive = vi.fn(), stopped = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), receive = vi.fn(), stopped = vi.fn();
   handle.onMessage(receive);
   handle.onClosed(stopped);
   handle.send(offline);
@@ -187,14 +191,14 @@ it.each(['cancelled', 'live'] as const)('checks %s PCM before any report', async
   if (status === 'cancelled') host.cancelOffline();
   peer.reply(0, NaN, { signals: [peer.stage(report)], receipt: true });
   await until(() => expect(stopped).toHaveBeenCalledWith(expect.stringContaining('sample value')));
-  expect(receive).toHaveBeenCalledExactlyOnceWith(reporting);
+  expect(receive).not.toHaveBeenCalled();
   host.dispose();
 });
 
 it.each(['unpaired', 'undeclared'] as const)('rejects an %s report', async mode => {
   const host = start('main'), ready = mode === 'unpaired' ? reporting : hello;
   const peer = new FlowPeer({ ready });
-  const handle = await peer.mount(host), receive = vi.fn(), stopped = vi.fn();
+  const handle = await peer.mountReady(host, {}, ready), receive = vi.fn(), stopped = vi.fn();
   handle.onMessage(receive);
   handle.onClosed(stopped);
   if (mode === 'unpaired') peer.signal(report);
@@ -204,13 +208,13 @@ it.each(['unpaired', 'undeclared'] as const)('rejects an %s report', async mode 
     peer.reply(0, 0.1, { signals: [peer.stage(report)] });
   }
   await until(() => expect(stopped).toHaveBeenCalledOnce());
-  expect(receive).toHaveBeenCalledExactlyOnceWith(ready);
+  expect(receive).not.toHaveBeenCalled();
   host.dispose();
 });
 
 it('withdraws an out-of-order report and display before the stateful predecessor completes', async () => {
   const host = start('sink'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host), receive = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), receive = vi.fn();
   handle.onMessage(receive);
   handle.send({ ...render, t0: 11 });
   handle.send(offline);
@@ -222,26 +226,26 @@ it('withdraws an out-of-order report and display before the stateful predecessor
   await verdict(peer, Op.Cancel, 1);
   peer.reply(0, 0.25, { receipt: true });
   await verdict(peer, Op.Retired);
-  expect(receive.mock.calls).toEqual([[reporting], [expect.objectContaining({ type: 'block', t0: 11 })]]);
+  expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'block', t0: 11 }));
   host.dispose();
 });
 
 it('discards stale generations without spending the live receipt', async () => {
   const host = start('main'), peer = new FlowPeer();
-  const handle = await peer.mount(host), receive = vi.fn();
+  const handle = await peer.mountReady(host, {}, hello), receive = vi.fn();
   handle.onMessage(receive);
   handle.send(render);
   await peer.expectWork(1);
   peer.reply(0, 0.75, { generation: peer.work[0]!.generation + 1, receipt: true });
   peer.reply(0, 0.25, { receipt: true });
   await verdict(peer, Op.Retired);
-  expect(receive.mock.calls).toEqual([[hello], [expect.objectContaining({ pcm: Float32Array.of(0.25, 0.25) })]]);
+  expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pcm: Float32Array.of(0.25, 0.25) }));
   host.dispose();
 });
 
 it.each(['wall', 'monotonic'] as const)('rejects an expired result before the %s watchdog task runs', async clock => {
   const host = start('main'), peer = new FlowPeer({ ready: reporting });
-  const handle = await peer.mount(host), receive = vi.fn();
+  const handle = await peer.mountReady(host, {}, reporting), receive = vi.fn();
   handle.onMessage(receive);
   handle.send(render);
   await peer.expectWork(1);
@@ -251,6 +255,6 @@ it.each(['wall', 'monotonic'] as const)('rejects an expired result before the %s
   } else vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000);
   peer.reply(0, 0.25, { signals: [peer.stage(report)], receipt: true });
   await verdict(peer, Op.Cancel);
-  expect(receive).toHaveBeenCalledExactlyOnceWith(reporting);
+  expect(receive).not.toHaveBeenCalled();
   host.dispose();
 });

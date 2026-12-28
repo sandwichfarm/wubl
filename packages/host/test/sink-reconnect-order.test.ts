@@ -5,9 +5,9 @@ import { recoverRoutes } from '../src/sink-reconnect.ts';
 
 it.each(['throw', 'promise', 'notify'])('isolates a failed %s while recovering other processors', async mode => {
   const host = start('sink');
-  const failed = await new FlowPeer({ reviewed: true }).mount(host);
+  const failed = await new FlowPeer({ reviewed: true }).mountReady(host);
   const survivor = new FlowPeer({ reviewed: true });
-  const handle = await survivor.mount(host);
+  const handle = await survivor.mountReady(host);
   const closed = vi.fn(), ready = vi.fn();
   const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const order: string[] = [];
@@ -45,9 +45,9 @@ it.each(['throw', 'promise', 'notify'])('isolates a failed %s while recovering o
 
 it.each(['sink', 'combined'] as const)('prepares surviving processors before any reentrant close on %s', async mode => {
   const host = start(mode);
-  const source = await new FlowPeer({ reviewed: true }).mount(host);
-  const removed = await new FlowPeer({ reviewed: true }).mount(host);
-  const receiver = await new FlowPeer({ reviewed: true }).mount(host);
+  const source = await new FlowPeer({ reviewed: true }).mountReady(host);
+  const removed = await new FlowPeer({ reviewed: true }).mountReady(host);
+  const receiver = await new FlowPeer({ reviewed: true }).mountReady(host);
   const restored = vi.fn(), order: string[] = [];
   source.onReconnecting!(() => {
     order.push('close');
@@ -68,7 +68,7 @@ it.each(['sink', 'combined'] as const)('prepares surviving processors before any
 
 it('skips a disposed route in the original snapshot', async () => {
   const host = start('sink');
-  const handle = await new FlowPeer({ reviewed: true }).mount(host);
+  const handle = await new FlowPeer({ reviewed: true }).mountReady(host);
   const route = host['handles'].get(handle)!;
   const prepare = vi.fn(), reopen = vi.fn(), dispose = vi.fn();
   handle.onReconnecting!(vi.fn(), prepare);

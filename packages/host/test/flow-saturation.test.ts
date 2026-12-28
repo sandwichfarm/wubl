@@ -30,7 +30,7 @@ async function openEffect() {
   peer.pair.port1.addEventListener('message', ({ data }) => {
     if (data.op === Op.Result) results.add(data.data);
   });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   const processor = stream.handle;
   if (!(processor instanceof FlowProcessor)) throw new Error('test requires a standalone processor');
@@ -133,7 +133,7 @@ async function reset(effect: Effect) {
   expect(retained(effect)).toEqual({
     witnesses: 208_896, queued: 0, staged: 204_800, total: 413_696, backings: 101,
   });
-  await until(() => expect(peer.controls.length).toBe(1));
+  await until(() => expect(peer.controls.length).toBe(2));
   expect(peer.messages.filter(row => row.op === Op.Cancel).map(row => row.id)).toEqual([peer.work[0]!.id]);
   peer.reply(0, peak(0));
   await until(() => expect(stream.inUse).toBe(0));

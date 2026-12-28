@@ -13,11 +13,11 @@ const chain = { track: 0, t0: 12, frames: 1, playing: true, bpm: 130, direct: fa
 
 it('reuses one private reservation through repeated ordinary calls and back-to-back reentrant delivery', async () => {
   const host = start('main'), peer = new FlowPeer({ reviewed: true, ready: effect });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const channel = host['handles'].get(handle)!.channelId;
   const stream = host['local']['streams'].get(channel)!;
   const [slot] = stream.slots;
-  expect(stream.legacy).toBeUndefined();
+  expect(stream).not.toHaveProperty('legacy');
   const clock = vi.fn();
   const next = () => handle.send({ ...render, input: Float32Array.of(0, 0) }, true);
   handle.onMessage(value => {
@@ -45,7 +45,7 @@ it('reuses one private reservation through repeated ordinary calls and back-to-b
 
 it('bounds all active and queued reservations before detaching, even with an outstanding cancellation', async () => {
   const host = start('main'), peer = new FlowPeer({ ready: effect, capacity: 1 });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   const input = Float32Array.of(6, 6);
   handle.send({ ...offline, input }, true);
@@ -74,7 +74,7 @@ it('bounds all active and queued reservations before detaching, even with an out
 
 it('takes a synchronous private snapshot for each queued span without moving a caller subrange', async () => {
   const host = start('main'), peer = new FlowPeer({ ready: effect, capacity: 1 });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   handle.send(render);
   const source = Float32Array.of(6, 6);
   const neighbours = Float32Array.of(50, -0.5, 0.125, 100);
@@ -100,7 +100,7 @@ it('takes a synchronous private snapshot for each queued span without moving a c
 
 it('releases unsent offline slots independently of active live credit', async () => {
   const host = start('main'), peer = new FlowPeer({ capacity: 1 });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   handle.send(render);
   handle.send(offline);
@@ -118,7 +118,7 @@ it('releases unsent offline slots independently of active live credit', async ()
 
 it('retains the scalar live clock through pressure without a metadata codec round trip', async () => {
   const host = start('main'), peer = new FlowPeer({ capacity: 1, reviewed: true });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const processor = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!.handle;
   if (!(processor instanceof FlowProcessor)) throw new Error('test requires a standalone processor');
   handle.send(render);
@@ -135,7 +135,7 @@ it('retains the scalar live clock through pressure without a metadata codec roun
 
 it('drops queued snapshots, cancelled evidence and staged answers at terminal revocation', async () => {
   const host = start('main'), peer = new FlowPeer({ ready: effect, capacity: 2 });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   handle.send({ ...offline, input: Float32Array.of(7, 7) }, true);
   handle.send({ ...render, input: Float32Array.of(8, 8) }, true);
@@ -158,19 +158,19 @@ it('drops queued snapshots, cancelled evidence and staged answers at terminal re
 
 it('drops an already buffered packed answer after the older session can no longer cancel its ordinal', async () => {
   const host = start('main'), peer = new FlowPeer();
-  const handle = await peer.mount(host, { applicationPin: hash }), received = vi.fn();
+  const handle = await peer.mountReady(host, { applicationPin: hash }), received = vi.fn();
   handle.onMessage(received);
   handle.send({ ...render, t0: 11 });
   handle.send(offline);
   await peer.expectWork(2);
   peer.reply(1);
   peer.signal({ type: 'state', id: 'checked', state: 42 });
-  await until(() => expect(received).toHaveBeenCalledTimes(2));
+  await until(() => expect(received).toHaveBeenCalledExactlyOnceWith({ type: 'state', id: 'checked', state: 42 }));
   host.cancelOffline();
   peer.reply(0);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   await until(() => expect(stream.inUse).toBe(0));
-  expect(received).toHaveBeenCalledTimes(3);
+  expect(received).toHaveBeenCalledTimes(2);
   expect(received).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'block', t0: 11 }));
   expect(stream.free).toHaveLength(2);
   host.dispose();
@@ -178,7 +178,7 @@ it('drops an already buffered packed answer after the older session can no longe
 
 it.each(['ordinal', 'interval'] as const)('detects an internally mismatched %s in the shared reservation before any publication', async field => {
   const host = start('main'), peer = new FlowPeer();
-  const handle = await peer.mount(host), stopped = vi.fn();
+  const handle = await peer.mountReady(host), stopped = vi.fn();
   handle.onClosed(stopped);
   handle.send(render);
   await peer.expectWork(1);
@@ -203,7 +203,7 @@ it('rejects a retired or sibling slot even when a scheduler asks to commit it ag
 
 it('respects a transport refusal with no accepted job and retains the caller grant', async () => {
   const host = start('main'), peer = new FlowPeer({ ready: effect });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const stream = host['local']['streams'].get(host['handles'].get(handle)!.channelId)!;
   const processor = stream.handle;
   expect(processor).toBeInstanceOf(FlowProcessor);
@@ -222,7 +222,7 @@ it('respects a transport refusal with no accepted job and retains the caller gra
 
 it.each(['main', 'sink', 'combined'] as const)('stops only a route that requests unsolicited display credit on %s', async mode => {
   const host = start(mode), peer = new FlowPeer({ reviewed: true });
-  const handle = await peer.mount(host), stopped = vi.fn();
+  const handle = await peer.mountReady(host), stopped = vi.fn();
   handle.onClosed(stopped);
   handle.send(render);
   await peer.expectWork(1);
@@ -235,8 +235,8 @@ it.each(['sink', 'combined'] as const)('keeps strict and reporting chains with t
   const host = start(mode);
   host.cancelOffline();
   const peer = new FlowPeer(), reports = new FlowPeer({ reviewed: true, ready: { ...hello, reports: true } });
-  const direct = await peer.mount(host, { callerTimed: true });
-  const reporting = await reports.mount(host);
+  const direct = await peer.mountReady(host, { callerTimed: true });
+  const reporting = await reports.mountReady(host);
   const route = host['handles'].get(direct)!;
   expect(route.presentation.page).toBe(host['page']);
   expect(host['page']!['streams'].get(route.channelId)?.callerTimed).toBe(true);
@@ -248,9 +248,9 @@ it.each(['sink', 'combined'] as const)('keeps strict and reporting chains with t
   await peer.expectWork(1);
   host['worker']!.dispatchEvent(new MessageEvent('messageerror'));
   peer.reply(0, 0.25, { receipt: true });
-  await until(() => expect(delivered).toHaveBeenCalledTimes(2));
+  await until(() => expect(peer.messages.at(-1)?.op).toBe(Op.Retired));
+  expect(delivered).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'block', t0: offline.t0 }));
   expect(closed).not.toHaveBeenCalled();
-  expect(peer.messages.at(-1)?.op).toBe(Op.Retired);
   host.dispose();
 });
 
@@ -273,7 +273,7 @@ it('ignores a stale independent control after binding a combined session', () =>
 
 it('does not send a live request or donate input across the peer byte ceiling', async () => {
   const host = start('main'), peer = new FlowPeer({ maxBytes: 8, ready: effect });
-  const handle = await peer.mount(host);
+  const handle = await peer.mountReady(host);
   const input = Float32Array.of(1, -1);
   expect(() => handle.send({ ...render, input, sidechain: input.slice() }, true)).toThrow('device pull refused');
   expect(() => handle.send({ ...render, frames: 2 })).toThrow('device pull refused');
