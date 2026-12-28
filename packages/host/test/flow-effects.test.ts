@@ -69,14 +69,15 @@ it.each(modes)('drops both delivery and display upon an absent or stale job on %
   await verdict(peer, Op.Cancel);
   await peer.configure(handle);
   const check = vi.fn(() => false), receive = vi.fn();
+  // The earlier ready was for the superseded configuration.
   listenDevice(handle, receive, check);
-  await until(() => expect(receive.mock.calls).toEqual([[reporting], [ready], [ready]]));
+  await until(() => expect(receive.mock.calls).toEqual([[reporting], [ready]]));
   handle.send(render);
   await peer.expectWork(2);
   peer.reply(1, 0.5, { receipt: true });
   await verdict(peer, Op.Cancel, 1);
   expect(check).toHaveBeenCalledExactlyOnceWith(render.t0, render.frames);
-  expect(receive.mock.calls).toEqual([[reporting], [ready], [ready]]);
+  expect(receive.mock.calls).toEqual([[reporting], [ready]]);
   host.dispose();
 });
 

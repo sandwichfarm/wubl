@@ -1,4 +1,4 @@
-import { exclusiveRenderInput as handOff, flowPayload } from '@wubl/protocol';
+import { exclusiveRenderInput as handOff } from '@wubl/protocol';
 import { isolateRenderForHost } from '@wubl/protocol/host';
 export { handOff };
 
@@ -41,18 +41,14 @@ export function stableEnvelope(payload: unknown): boolean {
 
 /** Bound every authorized plane before the first private worker hop. A
  * structured clone of a subarray would otherwise copy the whole backing. */
-export function workerEnvelope(value: unknown, standalone: boolean, move: boolean, interval?: Interval) {
-  if (standalone && interval) {
+export function workerEnvelope(value: unknown, move: boolean, interval?: Interval) {
+  if (interval) {
     const { t0, frames } = interval;
     const packet = isolateRenderForHost(value, move);
     if (packet.payload.t0 !== t0 || packet.payload.frames !== frames) throw new RangeError('inconsistent render interval');
     return packet;
   }
-  if (standalone) {
-    const type = commandType(value);
-    if (typeof type !== 'string' || type === 'render') throw new Error('inconsistent device command');
-    return { payload: { ...record(value), type }, transfer: [] };
-  }
-  const buffer = move ? handOff(value) : undefined;
-  return { payload: flowPayload(value), transfer: buffer ? [buffer] : [] };
+  const type = commandType(value);
+  if (typeof type !== 'string' || type === 'render') throw new Error('inconsistent device command');
+  return { payload: { ...record(value), type }, transfer: [] };
 }

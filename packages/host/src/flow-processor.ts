@@ -20,6 +20,7 @@ export interface FlowBinding {
   native?: boolean;
   scalarTempo?: boolean;
   display?: boolean;
+  legacy?: boolean;
 }
 
 interface Listener {
@@ -31,6 +32,7 @@ interface Listener {
 }
 
 const MAX_CHUNK = 4 * 1024 * 1024;
+const SAVE_TIMEOUT_MS = 1500;
 
 /** One ordered queue covers a sample upload and temporary transport backpressure.
  * Render metadata and borrowed input are snapshotted before returning to the scheduler.
@@ -41,6 +43,7 @@ export class FlowProcessor {
   private readonly queue = new ProcessorQueue();
   private readonly saves = new SurfaceStateReceiver();
   private saveTimer?: ReturnType<typeof setTimeout>;
+  private saveDeadline = 0;
   private active = 0;
   private disposed = false;
   private sampleTicket?: number;
@@ -49,7 +52,11 @@ export class FlowProcessor {
   private identity?: Record<string, unknown>;
   private hello?: Hello;
   private parameters?: Map<string, ParamSpec>;
-  private configuring = 0;
+  private epoch = 0;
+  private submitted = 0;
+  private configured = 0;
+  private deadline = 0;
+  private setup?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly binding: FlowBinding, private readonly listener: Listener) {
     const { port, generation, rate, description } = binding;
@@ -72,6 +79,7 @@ export class FlowProcessor {
         this.queue.clear();
         this.saves.clear();
         clearTimeout(this.saveTimer);
+        clearTimeout(this.setup);
         listener.closed(reason);
       },
     });
@@ -99,10 +107,12 @@ export class FlowProcessor {
     if (this.hello && header?.type === 'state.begin') {
       const ack = this.saves.begin(header, data);
       if (!this.session.signal(ack)) throw new Error('surface receipt refused');
-      this.saveTimer = setTimeout(() => this.session.close('surface save timed out'), 1500);
+      this.saveDeadline = performance.now() + SAVE_TIMEOUT_MS;
+      this.saveTimer = setTimeout(() => this.session.close('surface save timed out'), SAVE_TIMEOUT_MS);
       return;
     }
     if (header?.type === 'state.end') {
+      if (this.saves.pending && performance.now() >= this.saveDeadline) throw new Error('surface save timed out');
       clearTimeout(this.saveTimer);
       return this.saves.finish(header, data);
     }
@@ -119,18 +129,29 @@ export class FlowProcessor {
       if (value.type === 'hello') {
         if (this.hello || value.name !== this.identity?.name || value.role !== this.identity.role)
           throw new Error('inconsistent processor introduction');
-        this.hello = structuredClone(value);
-        return this.listener.open(value);
+        const hello = this.binding.legacy && record(meta)?.legacy === true
+          ? { ...value, transport: 'legacy' as const } : value;
+        this.hello = structuredClone(hello);
+        return this.listener.open(hello);
       }
       if (!this.hello) throw new Error('missing processor introduction');
       if (value.type === 'report' && this.binding.native) throw new Error('unpaired processor report');
-      if (value.type === 'ready' && --this.configuring < 0) throw new Error('unexpected processor ready');
+      if (value.type === 'ready' && !this.acknowledgeConfiguration()) return;
       if (value.type === 'param') this.checkParameter(this.hello, value);
       if (value.type === 'param.batch') {
         for (const change of value.changes) this.checkParameter(this.hello, change);
       }
       this.listener.signal(value);
     } catch (error) { this.session.close(message(error)); }
+  }
+
+  // Only an actually submitted configure can be acknowledged. A newer
+  // request waiting for sample credit still supersedes the older ready.
+  private acknowledgeConfiguration() {
+    if (this.configured === this.submitted) throw new Error('unexpected processor ready');
+    if (performance.now() >= this.deadline) throw new Error('missing processor ready');
+    if (++this.configured === this.submitted) clearTimeout(this.setup);
+    return this.configured === this.epoch;
   }
 
   private checkParameter(hello: Hello, change: { id: string; value: number }) {
@@ -193,7 +214,10 @@ export class FlowProcessor {
       return;
     }
     if (!this.session.signal(value, data)) throw new Error('device signal refused');
-    if (record(value)?.type === 'configure') this.configuring++;
+    if (control?.type === 'configure' && this.submitted++ === this.configured) {
+      this.deadline = performance.now() + 8000;
+      this.setup = setTimeout(() => this.session.close('missing processor ready'), 8000);
+    }
   };
 
   signal(value: unknown, beforeConfigure?: () => void): boolean {
@@ -206,6 +230,7 @@ export class FlowProcessor {
       beforeConfigure?.();
       if (this.blocked()) this.queue.add(signal, undefined, data);
       else this.control(signal, data);
+      if (control?.type === 'configure') this.epoch++;
       if (control?.type === 'configure' || control?.type === 'state.set') this.saves.supersede();
       return true;
     } catch (error) {
@@ -221,6 +246,9 @@ export class FlowProcessor {
     const work = this.binding.native
       ? encodeNativeAudioWork(value, this.hello!, move, this.binding.scalarTempo)
       : encodeAudioWork(value, this.hello);
+    // Profile validation may read user-defined event accessors. Recheck
+    // readiness before ownership changes, including on the queued path.
+    if (!this.epoch || this.epoch !== this.configured) throw new Error('processor not ready');
     if (this.disposed || work.start !== slot.t0 || work.count !== slot.frames
       || (work.input?.byteLength ?? 0) + (work.auxiliary?.byteLength ?? 0) > this.maxBytes
       || work.outputBytes > this.maxBytes) throw new Error('device pull refused');
@@ -259,7 +287,7 @@ export class FlowProcessor {
 
   /** A failed sink may be replaced while this authenticated processor stays alive. */
   resume(): Hello {
-    if (!this.hello || this.blocked() || this.configuring || this.saves.pending) throw new Error('processor cannot resume');
+    if (!this.hello || this.blocked() || this.configured !== this.epoch || this.saves.pending) throw new Error('processor cannot resume');
     return structuredClone(this.hello);
   }
 

@@ -1,7 +1,7 @@
 /** Runs ordered render chains over the host's authenticated device flows. */
 import { slotInput, slotOutput, type SlotMs } from '@wubl/engine/slot';
 import { checkedBlock, ownedBuffer } from './pcm.ts';
-import type { DeviceFlows, RenderControl } from './device-flow.ts';
+import type { DeviceFlows, DeviceTransport, RenderControl } from './device-flow.ts';
 import { handOff, record } from './device-payload.ts';
 import { validChainRequest } from './sink-chain-request.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from './worker-protocol.ts';
@@ -17,7 +17,7 @@ const key = (channel: string, t0: number) => `${channel}:${t0}`;
 const LIMIT = 3000;
 
 /** Present only when the runtime owns both the processor flows and the chain worker. */
-type LocalFlows = Pick<DeviceFlows, 'sendFromHost' | 'send' | 'cancel' | 'control'>;
+type LocalFlows = Pick<DeviceFlows, 'sendFromHost'> & Pick<DeviceTransport, 'send' | 'cancel' | 'control'>;
 
 /** Only the host's private channel can supply the validation disposition.
  * The legacy or partial result still requires a full check. */
@@ -54,6 +54,9 @@ export class SinkWorkerCore {
   }
   /** Configuration and pulls must travel in the same order as the host posted them. */
   device(channel: string, payload: unknown) {
+    // A chain can refer to an earlier or later stage with no active pull.
+    // Invalidate its mixer lease before letting it see the next configuration.
+    if (record(payload)?.type === 'configure') this.retire(channel, 'processor reconfigured');
     if (this.flows) return this.flows.sendFromHost(channel, payload);
     const buffer = handOff(payload);
     this.post({ t: 'device', channel, payload }, buffer ? [buffer] : []);
@@ -174,9 +177,9 @@ export class SinkWorkerCore {
     this.monitor = undefined;
     this.progress.clear();
   }
-  retire(channel: string) {
+  retire(channel: string, reason = 'channel closed') {
     this.progress.delete(channel);
-    for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.channel === channel)) this.finish(job, 'channel closed');
+    for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.channel === channel)) this.finish(job, reason);
   }
   cancel(track?: number) { for (const job of [...this.jobs.values()]) if (track === undefined || job.block.track === track) this.finish(job, 'cancelled'); }
   cancelJobs(ids: readonly number[]) {

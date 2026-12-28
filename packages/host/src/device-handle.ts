@@ -64,6 +64,8 @@ export interface DeviceRoute {
   checked?: Checked;
   reports?: boolean;
   configuration?: number;
+  /** Only the acknowledgement of the current configuration may leave the inbox. */
+  ready?: Record<string, unknown>;
   buffer: unknown[];
 }
 
@@ -75,8 +77,8 @@ type Completion = Extract<Delivery, { t: 'block' }>;
 export function createDelivery(epoch: () => number, close: (route: DeviceRoute, reason: string) => void) {
   function current(route: DeviceRoute, event: Delivery) {
     return !route.disposed && !route.reconnecting && route.channelId === event.channel
-      && (event.offlineEpoch === undefined || event.offlineEpoch === epoch())
-      && (event.t !== 'block' || route.configuration === event.configuration);
+      && (event.t !== 'block' || route.configuration === event.configuration &&
+        (event.offlineEpoch === undefined || event.offlineEpoch === epoch()));
   }
   function emit(route: DeviceRoute, payload: unknown) {
     if (route.message) route.message(payload);
@@ -116,8 +118,13 @@ export function createDelivery(epoch: () => number, close: (route: DeviceRoute, 
       catch { close(route, 'callback-error'); return false; }
     }
     const value = record(event.payload);
+    if (value?.type === 'block') return false; // Audio needs a private completion receipt.
     // Report delivery can revoke a route. Keep those chains on the page-directed path.
-    if (value?.type === 'hello' && value.reports === true && route.identity.protocol === 'flow') route.reports = true;
+    if (value?.type === 'hello' && value.reports === true) route.reports = true;
+    if (value?.type === 'ready') {
+      if (!event.configuration || event.configuration !== route.configuration) return false;
+      route.ready = value;
+    }
     if (route.presentation.present) {
       try { if (route.presentation.present(event.payload)) return; }
       catch (error) { close(route, message(error)); return; }
@@ -131,6 +138,7 @@ export function createDeviceHandle(options: {
   route: DeviceRoute;
   send: (route: DeviceRoute, payload: unknown, handOffInput: boolean) => void;
   close: (route: DeviceRoute) => void;
+  configured: (channel: string) => void;
 }): DeviceHandle {
   const { instanceId, route } = options;
   const handle: DeviceHandle = {
@@ -139,20 +147,25 @@ export function createDeviceHandle(options: {
     get surface() { return route.presentation.surface; },
     ...route.identity,
     send(payload, handOffInput = false) {
+      if (route.disposed || route.reconnecting) throw new Error('device flow is reconnecting or closed');
       const type = commandType(payload);
-      const standalone = route.identity.protocol === 'flow';
-      if (standalone && typeof type !== 'string') throw new TypeError('invalid device command');
+      if (typeof type !== 'string') throw new TypeError('invalid device command');
+      if (type === 'render' && !route.ready) throw new Error('processor not ready');
       const move = handOffInput === true && type === 'render' && stableEnvelope(payload);
-      const reset = standalone && type === 'configure';
       options.send(route, payload, move);
-      if (reset) route.configuration = (route.configuration ?? 0) + 1;
+      if (type === 'configure') {
+        route.ready = undefined;
+        route.configuration = (route.configuration ?? 0) + 1;
+        options.configured(route.channelId);
+      }
     },
     onMessage: cb => {
       route.message = cb;
       const registration = listeners.get(cb);
       route.checked = registration?.handle === handle ? registration : undefined;
       for (const payload of route.buffer.splice(0)) {
-        if (route.disposed || route.reconnecting) break;
+        if (route.disposed || route.reconnecting || route.message !== cb) break;
+        if (record(payload)?.type === 'ready' && route.ready !== payload) continue;
         cb(payload);
       }
     },

@@ -1,4 +1,4 @@
-/** Kehto owns historical registrations. The host transfers standalone endpoints over a private control link. */
+/** Only the host can supply a standalone endpoint through a private control link. */
 import { dedicatedWorkerScope, startRuntimeWorker } from '@kehto/shell';
 import type { SinkWorkerCore } from './sink-worker-core.ts';
 
@@ -20,5 +20,5 @@ startRuntimeWorker(dedicatedWorkerScope(), async context => {
     core = new worker.SinkWorkerCore((value, transfer = []) => port.postMessage(value, transfer), flows);
     disconnect = worker.bindSinkControl(port, core);
   });
-  return { services: { flow: flows.service }, onNappletBound: flows.bound };
+  return {};
 });

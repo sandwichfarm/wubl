@@ -50,13 +50,18 @@ function compiledSurface({ container, options, events, instanceId }: Launch) {
 export async function prepareFlow(request: Launch): Promise<Presentation> {
   const { source, hash, options, events, container, instanceId, page, generation, windowId } = request;
   const transport = page ?? request.transport;
+  const legacy = options.protocol !== 'flow';
   const { applicationPin, timeoutMs, title, rate = 48000 } = options;
   const common = { digest: hash, applicationPin, timeoutMs, signal: events.signal, onRevoked: events.revoked };
   const { dispatch, processor, native } = typeof source === 'string' ? framePolicy(hash, options) : { native: true };
   const scalarTempo = typeof source === 'string' ? !!(dispatch || processor) : compiledTempo(hash, applicationPin);
-  const binding = typeof source === 'string'
-    ? await mountIframe({ ...common, container, title, html: source, dispatch, processor })
-    : await mountWasm({ ...common, bytes: source });
+  const binding = await launch();
+  async function launch() {
+    if (typeof source !== 'string') return mountWasm({ ...common, bytes: source });
+    if (!legacy) return mountIframe({ ...common, container, title, html: source, dispatch, processor });
+    const { prepareLegacy } = await import('./legacy-mount.ts');
+    return prepareLegacy({ source, hash, container, options, events });
+  }
   const frame = 'frame' in binding ? binding.frame : undefined;
   const description = 'description' in binding ? binding.description : undefined;
   if (description && description.profile !== AUDIO_PROFILE) {
@@ -72,7 +77,7 @@ export async function prepareFlow(request: Launch): Promise<Presentation> {
   const channel = 'flow-' + generation;
   let attached = false;
   return {
-    protocol: 'flow', projection: frame ? 'iframe' : 'wasm', frame,
+    protocol: legacy ? 'napplet' : 'flow', projection: frame ? 'iframe' : 'wasm', frame,
     processingWorkerHash: processor?.digest, page,
     get surface() { return frame ?? renderer?.surface; },
     present: renderer?.present,
@@ -80,7 +85,7 @@ export async function prepareFlow(request: Launch): Promise<Presentation> {
       const port = transport.remote && 'frame' in binding ? binding.forward?.() : binding.port;
       if (!port) throw new Error('missing supervised host endpoint');
       transport.bindFlow({ windowId, channel, generation, rate, description, port, native, scalarTempo,
-        display: !!frame && applicationPin === undefined });
+        legacy, display: !legacy && !!frame && applicationPin === undefined });
       attached = true;
     },
     dispose(pending) {

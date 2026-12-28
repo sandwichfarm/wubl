@@ -9,9 +9,9 @@ it.each([8, 65480])('charges recovered releases to the same worker envelope as %
   const interval = { t0:1024, frames:512 };
   const request = { type:'render', ...interval, bpm:120, playing:true,
     events:[{ kind:'data' as const, t:1024, data:new Uint8Array(length) }] };
-  expect(() => workerEnvelope(request, true, false, interval)).not.toThrow();
+  expect(() => workerEnvelope(request, false, interval)).not.toThrow();
   const events = ledger.next(interval.t0, request.events);
-  const send = () => workerEnvelope({ ...request, events }, true, false, interval);
+  const send = () => workerEnvelope({ ...request, events }, false, interval);
   if (length === 8) expect(send().payload).toMatchObject({ events });
   else expect(send).toThrow();
 });

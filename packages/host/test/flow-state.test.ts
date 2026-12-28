@@ -123,6 +123,18 @@ it('revokes an unanswered surface save after 1500 ms without delivering any part
   expect(delivered).not.toHaveBeenCalled();
 });
 
+it('rejects a completion at the deadline even when its timer task is delayed', async () => {
+  const { saves, ack, closed, delivered } = await session({ hold: true });
+  const start = performance.now();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+  saves.save(text);
+  await vi.waitFor(() => expect(ack).toHaveBeenCalledOnce());
+  clock.mockReturnValue(start + 1500);
+  saves.accept(ack.mock.calls[0]![0]);
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledExactlyOnceWith('surface save timed out'));
+  expect(delivered).not.toHaveBeenCalled();
+});
+
 it('does not release a save after a refused state receipt', async () => {
   const { saves, processor, closed, delivered } = await session();
   vi.spyOn(processor['session'], 'signal').mockReturnValueOnce(false);

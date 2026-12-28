@@ -16,7 +16,6 @@ import {
   type DeviceMountOptions, type Pending,
 } from './device-registration.ts';
 import { DeviceSamples } from './device-samples.ts';
-import { prepareDeviceFrame } from './sink-frame.ts';
 import { recoverRoutes } from './sink-reconnect.ts';
 import { SinkMonitor } from './sink-monitor.ts';
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
@@ -36,7 +35,6 @@ type ActiveChain = {
 };
 
 export class DeviceHost {
-  private readonly legacyWindows = new WeakSet<MessageEventSource>();
   private readonly adapter: ReturnType<typeof nullAdapter>;
   private readonly bridge: ShellBridge;
   private readonly local = new DeviceFlows(notice => this.receive(notice));
@@ -69,7 +67,7 @@ export class DeviceHost {
       wallCheck: () => this.checkSinkExpiry(),
       idle: () => !this.chains.size && !this.normal.size,
     });
-    this.adapter = nullAdapter(this.local, () => this.flows === this.local);
+    this.adapter = nullAdapter();
     this.local.chainResult = (id, channel, payload, validated) => {
       const buffer = ownedBuffer(record(payload)?.pcm);
       this.worker?.postMessage({ t: 'result', id, channel, payload, validated } satisfies HostWorkerMessage, buffer ? [buffer] : []);
@@ -80,16 +78,14 @@ export class DeviceHost {
     const bridge = options.runtimeWorker ? this.runtimeBridge(!!options.sinkWorker) : undefined;
     this.bridge = bridge ?? createShellBridge(this.adapter);
     if (options.sinkWorker) this.connectSink();
-    window.addEventListener('message', this.legacyMessage);
   }
 
   private runtimeBridge(combined: boolean): ShellBridge | undefined {
     try {
-      const { filterNappletMessage: _dispatch, ...workerAdapter } = this.adapter;
       const createWorker = () => engineWorker(new Worker(new URL('./runtime-sink-worker.ts', import.meta.url), {
         type: 'module', name: 'wubl-runtime-sink',
       }));
-      const bridge = createShellBridge(workerAdapter, { experimental: {
+      const bridge = createShellBridge(this.adapter, { experimental: {
         runtimePlacement: 'worker', ...(combined ? { runtimeWorker: { createWorker } } : {}),
       } });
       if (!combined || bridge.runtimePlacement !== 'worker') return bridge;
@@ -122,18 +118,12 @@ export class DeviceHost {
     this.sinkMonitor.watchWorker(this.worker, !('terminate' in this.worker));
   }
 
-  /** Only registered compatibility frames may ever reach Kehto. */
-  private legacyMessage = (event: MessageEvent) => {
-    if (event.source && this.legacyWindows.has(event.source)) this.bridge.handleMessage(event);
-  };
-
   /** The admission decision precedes guest execution. An omitted selector is historical. */
   async mount(instanceId: string, source: string | Uint8Array, options: DeviceMountOptions): Promise<DeviceHandle> {
     options = { ...options };
     assertBinding(source, options);
-    const { protocol = 'napplet', title, hash, dTag } = options;
-    const legacyInteractive = options.legacyInteractivePin !== undefined;
-    if (legacyInteractive) await checkLegacyInteraction(source, options);
+    const { protocol = 'napplet', hash } = options;
+    if (options.legacyInteractivePin !== undefined) await checkLegacyInteraction(source, options);
     const digest = hash ?? await sha256Hex(String(source));
     if (this.runtimeFailure) throw new Error(this.runtimeFailure);
     const generation = ++this.seq;
@@ -141,11 +131,9 @@ export class DeviceHost {
     const common = { container: this.container, instanceId, windowId, hash: digest };
     return registerDevice({
       options, windowId, hash: digest, pending: this.pending,
-      prepare: events => protocol === 'napplet' && typeof source === 'string'
-        ? prepareDeviceFrame({ ...common, bridge: this.bridge, adapter: this.adapter, windows: this.legacyWindows,
-          html: source, title, dTag, interactive: legacyInteractive && !options.callerTimed })
-        : prepareFlow({ ...common, source, options, generation, events, transport: this.flows,
-          page: typeof source === 'string' && !options.applicationPin && (this.worker || this.flows !== this.local) ? this.strictPage() : undefined }),
+      prepare: events => prepareFlow({ ...common, source, options, generation, events, transport: this.flows,
+        page: protocol === 'flow' && typeof source === 'string' && !options.applicationPin &&
+          (this.worker || this.flows !== this.local) ? this.strictPage() : undefined }),
       install: route => this.install(route, instanceId, options),
       report: (route, payload) => this.receive({ t: 'message', channel: route.channelId, payload }),
       close: (route, reason) => this.closeRoute(route, reason),
@@ -166,6 +154,7 @@ export class DeviceHost {
     const handle = createDeviceHandle({ instanceId, route,
       send: (r, payload, move) => this.sendRoute(r, payload, move),
       close: r => this.closeRoute(r),
+      configured: channel => this.retireChains(channel, 'processor reconfigured'),
     });
     this.handles.set(handle, route);
     return handle;
@@ -186,7 +175,7 @@ export class DeviceHost {
       catch (error) { this.closeRoute(route, message(error)); }
       return;
     }
-    if (notice.t0 !== undefined && !this.settleNormal(route, notice.t0)) return;
+    if (notice.t !== 'message' && !this.settleNormal(route, notice.t0)) return;
     if (notice.t === 'message' || notice.t === 'block') return this.deliver(route, notice);
   }
 
@@ -219,7 +208,7 @@ export class DeviceHost {
   private sendRoute(route: DeviceRoute, value: unknown, handOffInput: boolean): void {
     if (route.reconnecting || route.disposed) throw new Error('device flow is reconnecting or closed');
     const page = route.presentation.page;
-    if (route.identity.protocol === 'flow' && record(value)?.type === 'sample.load') {
+    if (record(value)?.type === 'sample.load') {
       route.uploads ??= new DeviceSamples(
         chunk => (page ?? this.flows).upload(route.channelId, chunk),
         () => this.closeRoute(route, 'sample transfer timed out'),
@@ -236,8 +225,8 @@ export class DeviceHost {
   private sendRemote(route: DeviceRoute, value: unknown, move: boolean, owner: Worker | MessagePort | RuntimeDeviceClient) {
     const channel = route.channelId;
     const key = readRenderInterval(value, this.remoteInterval) && channel + ':' + this.remoteInterval.t0;
-    const { payload, transfer } = workerEnvelope(value, route.identity.protocol === 'flow', move, key ? this.remoteInterval : undefined);
-    if (route.disposed || route.reconnecting || route.channelId !== channel || owner !== (this.worker ?? this.flows))
+    const { payload, transfer } = workerEnvelope(value, move, key ? this.remoteInterval : undefined);
+    if (route.disposed || route.reconnecting || route.channelId !== channel || owner !== (this.worker ?? this.flows) || key && !route.ready)
       throw new Error('device flow changed during admission');
     if (key) {
       // Caller getters can spend the final credit while the envelope is built.
@@ -272,7 +261,7 @@ export class DeviceHost {
     try { this.worker?.postMessage({ t: 'retire', channel } satisfies HostWorkerMessage); }
     catch (error) { console.warn('[wubl] worker retirement failed', error); }
     // A success may already be queued on the return port. Retire our callbacks synchronously.
-    for (const [id, job] of this.chains) if (job.channels.includes(channel)) this.finishChain(id, { ms: [], error: 'channel closed' });
+    this.retireChains(channel, 'channel closed');
     try { (route.presentation.page ?? this.flows).close(channel); }
     catch (error) { console.warn('[wubl] device flow teardown failed', error); }
     this.sinkMonitor.stopWhenIdle();
@@ -286,7 +275,6 @@ export class DeviceHost {
   /** Close the host, including a guest still waiting for its authenticated port. */
   dispose(): void {
     if (this.runtimeFailure === 'device host disposed') return;
-    window.removeEventListener('message', this.legacyMessage);
     this.runtimeFailure = 'device host disposed';
     this.finishWork(this.runtimeFailure);
     for (const route of [...this.routes.values()]) this.closeRoute(route, this.runtimeFailure);
@@ -316,12 +304,15 @@ export class DeviceHost {
 
   /** openMixer is a trusted synchronous lease operation. It must not re-enter
    * the host or mutate borrowed stage data before the private post. */
-  sendChain(stages: readonly ChainStageRequest<DeviceHandle>[], block: ChainBlock, done: (reply: ChainReply) => void, openMixer?: () => number | undefined, onSlow?: (stage: number) => void): boolean {
-    if (!this.worker || !validChainRequest(stages, block) || this.chains.size >= 2048) return false;
+  sendChain(stages: readonly ChainStageRequest<DeviceHandle>[], request: ChainBlock, done: (reply: ChainReply) => void, openMixer?: () => number | undefined, onSlow?: (stage: number) => void): boolean {
+    if (!this.worker || this.chains.size >= 2048) return false;
+    const { track, t0, frames, bpm, playing, direct, token, slowAfterMs } = request;
+    const block = { track, t0, frames, bpm, playing, direct, token, slowAfterMs };
+    if (!validChainRequest(stages, block)) return false;
     const resolved = resolveStages(stages, handle => {
       const route = this.handles.get(handle);
       if (!route || route.reconnecting || route.disposed || this.routes.get(route.channelId) !== route) return null;
-      if (route.presentation.page || route.identity.protocol === 'flow' && route.reports !== false) return null;
+      if (route.presentation.page || !route.ready || route.reports !== false) return null;
       const active = this.activeChannels.get(route.channelId) ?? 0;
       if (active >= 32 || route.queuedRenders + active >= WUBL_FLOW.capacity) return null;
       return { channel:route.channelId };
@@ -366,10 +357,17 @@ export class DeviceHost {
     for (const [id] of matches) this.finishChain(id, {ms:[],error:'cancelled'});
   }
 
+  private retireChains(channel: string, error: string) {
+    if (!this.activeChannels.has(channel)) return;
+    for (const [id, job] of [...this.chains]) {
+      if (job.channels.includes(channel)) this.finishChain(id, { ms: [], error });
+    }
+  }
+
   private finishChain(id: number, reply: ChainReply) {
     const row = this.chains.get(id); if (!row) return;
     this.chains.delete(id);
-    this.flows.cancel(id, reply.error === 'chain timed out' ? 'expired' : 'cancelled');
+    this.flows.cancel(id);
     for (const key of row.keys) { this.inFlight.delete(key); if (reply.error) this.retired.set(key, Date.now() + 3000); }
     for (const channel of row.channels) {
       const count = this.activeChannels.get(channel);

@@ -7,7 +7,7 @@ const render = { type:'render', t0:12, frames:1, events:[], bpm:130, playing:tru
 function route(channelId: string): DeviceRoute {
   const identity = { protocol:'flow', projection:'iframe', hash:'a'.repeat(64) } as const;
   return { channelId, windowId:channelId, identity, presentation:{ ...identity, start:vi.fn(), dispose:vi.fn() },
-    queuedRenders:0, reconnecting:false, disposed:false, buffer:[] };
+    queuedRenders:0, configuration:1, ready:{ type:'ready' }, reconnecting:false, disposed:false, buffer:[] };
 }
 
 // Keep the real admission and settlement methods. Inject a synchronous sink
@@ -22,9 +22,10 @@ function fixture() {
     prune:vi.fn(), deliver:vi.fn(), sinkMonitor:{ start:vi.fn(), stopWhenIdle:vi.fn() },
   });
   const send = (target: DeviceRoute, value: unknown = render) => host['sendRoute'](target, value, false);
-  const terminal = (t: 'message' | 'expired' | 'cancelled') => {
+  const terminal = (t: 'block' | 'expired' | 'cancelled') => {
     const row = { channel:source.channelId, t0:render.t0 };
-    if (t === 'message') host['receive']({ t, ...row, payload:{} });
+    if (t === 'block') host['receive']({ t, ...row, configuration:1,
+      payload:{ type:'block', t0:render.t0, frames:1, pcm:new Float32Array(2) } });
     else host['receive']({ t, ...row });
   };
   function recover() {
@@ -48,9 +49,9 @@ it.each(['empty', 'release', 'drained'])('refuses ambiguous %s receipts even bef
   send(other);
   send(source, mode === 'empty' ? render : { ...render, events:[{ kind:'off', t:12, note:60 }] });
   expect(host['normal'].get('first:12')).toBe(2);
-  terminal('message');
+  terminal('block');
   expect(host['normal'].get('first:12')).toBe(1);
-  if (mode === 'drained') terminal('message');
+  if (mode === 'drained') terminal('block');
   const { dispose, reopen } = recover();
   expect(source.prepareReconnect).toHaveBeenCalledOnce();
   expect(source.reconnectingCallback).toHaveBeenCalledExactlyOnceWith('lost', mode === 'drained' ? [] : [12]);
@@ -61,13 +62,13 @@ it.each(['empty', 'release', 'drained'])('refuses ambiguous %s receipts even bef
   expect(reopen).toHaveBeenCalledExactlyOnceWith(other.channelId);
 });
 
-it.each(['message', 'expired', 'cancelled'] as const)('permits settled same-time reuse after %s', kind => {
+it.each(['block', 'expired', 'cancelled'] as const)('permits settled same-time reuse after %s', kind => {
   const { host, source, send, terminal, recover } = fixture();
   send(source);
   terminal(kind);
   expect(host['normal'].size).toBe(0);
-  terminal('message'); // An unsolicited late notice with no owner has no credit.
-  expect(host['deliver']).toHaveBeenCalledTimes(kind === 'message' ? 1 : 0);
+  terminal('block'); // An unsolicited late notice with no owner has no credit.
+  expect(host['deliver']).toHaveBeenCalledTimes(kind === 'block' ? 1 : 0);
   send(source);
   expect(host['normal'].get('first:12')).toBe(1);
   const { dispose } = recover();

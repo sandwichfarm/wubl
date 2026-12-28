@@ -1,6 +1,5 @@
-/** Only historical Web publications are registered with the compatibility shell. */
+/** The optional worker runtime receives private control ports only. */
 import type { createShellBridge } from '@kehto/shell';
-import type { DeviceFlows } from './device-flow.ts';
 
 export type ShellBridge = ReturnType<typeof createShellBridge>;
 
@@ -17,11 +16,9 @@ export function attachControl(bridge: ShellBridge, name: string) {
 }
 
 /** No signer, network, relay or general purpose service is granted to a device. */
-export function nullAdapter(flows: DeviceFlows, ownsService: () => boolean) {
+export function nullAdapter() {
   return {
-    services: { flow: flows.service },
-    capabilities: { resolveEnvironment: () => ({ domains: ['flow'], services: [] }) },
-    onNappletBound: (...args: Parameters<DeviceFlows['bound']>) => { if (ownsService()) flows.bound(...args); },
+    capabilities: { resolveEnvironment: () => ({ domains: [], services: [] }) },
     relayPool: { getRelayPool: () => null, trackSubscription() {}, untrackSubscription() {}, openScopedRelay() {}, closeScopedRelay() {}, publishToScopedRelay: () => false, selectRelayTier: () => [] },
     relayConfig: { addRelay() {}, removeRelay() {}, getRelayConfig: () => ({ discovery: [], super: [], outbox: [] }), getNip66Suggestions: () => [] },
     windowManager: { createWindow: () => null },
@@ -33,6 +30,5 @@ export function nullAdapter(flows: DeviceFlows, ownsService: () => boolean) {
     crypto: { verifyEvent: async () => false },
     dm: { sendDm: async () => ({ success: false, error: 'not available in wubl' }) },
     onNappletRevoked: (info: unknown) => console.warn('[wubl] device revoked', info),
-    filterNappletMessage: () => 'dispatch' as const,
   };
 }

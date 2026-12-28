@@ -1,16 +1,12 @@
-/* The scheduler owns all admitted channels. Only historical Web guests use Kehto handles. */
-import { createFlowService, type HostFlowHandle } from '@kehto/shell';
+/** Every accepted device has one supervised standalone FLOW endpoint. */
 import { FlowProcessor, type FlowBinding } from './flow-processor.ts';
 import { RenderSlot } from './flow-queue.ts';
 import { message } from './device-registration.ts';
 import type { SampleChunk, SampleRequest } from './device-samples.ts';
-import { WUBL_FLOW, flowPayload, type Block, type ReportMessage } from '@wubl/protocol';
-import { handOff, record, readRenderInterval, type Interval } from './device-payload.ts';
-
-type Binding = { capabilities: { domains: readonly string[] } };
+import { WUBL_FLOW, type Block, type ReportMessage } from '@wubl/protocol';
+import { record, readRenderInterval, type Interval } from './device-payload.ts';
 
 class Pull extends RenderSlot {
-  id?: string;
   job?: number;
   pending = false;
   previous?: Pull;
@@ -23,7 +19,6 @@ class Pull extends RenderSlot {
     this.ordinal = 0;
     this.cancelled = false;
     this.bypass = this.block = this.reports = undefined;
-    this.id = undefined;
     this.expires = 0;
     this.stream.inUse--;
     this.stream.free.push(this);
@@ -33,15 +28,12 @@ class Pull extends RenderSlot {
 /** Provision one common live slot. Grow only to the per-route high-water
  * mark, counting submitted cancellations until the processor retires them. */
 class Stream {
-  readonly legacy?: Map<string, Pull>;
   readonly slots = [new Pull(this)];
   readonly free = this.slots.slice();
   inUse = 0;
   configuration?: number;
   callerTimed?: boolean;
-  constructor(readonly windowId: string, public channel: string, readonly handle: HostFlowHandle | FlowProcessor) {
-    if (!(handle instanceof FlowProcessor)) this.legacy = new Map();
-  }
+  constructor(readonly windowId: string, public channel: string, readonly handle: FlowProcessor) {}
 
   reserve(interval: Interval, job?: number) {
     if (this.inUse >= WUBL_FLOW.capacity) throw new Error('device pull refused');
@@ -88,7 +80,7 @@ export type DeviceNotice =
   | { t: 'expired' | 'cancelled'; channel: string; t0: number }
   | { t: 'block'; channel: string; payload: Block & { pcm: Float32Array }; t0: number;
       reports?: ReportMessage[]; receipt?: true; configuration?: number; offlineEpoch?: number }
-  | { t: 'message'; channel: string; payload: unknown; t0?: number; offlineEpoch?: number };
+  | { t: 'message'; channel: string; payload: unknown; configuration?: number };
 
 export interface DeviceTransport {
   readonly remote?: boolean;
@@ -101,11 +93,7 @@ export interface DeviceTransport {
   reopen(channel: string): void;
 }
 
-type Reply = { id: string; payload?: unknown; error?: string };
-
 export class DeviceFlows implements DeviceTransport {
-  private historical?: ReturnType<typeof createFlowService>;
-  get service() { return this.historical ??= createFlowService(); }
   private sequence = 0;
   private readonly streams = new Map<string, Stream>();
   private readonly jobs = new Map<number, Pull>();
@@ -120,34 +108,6 @@ export class DeviceFlows implements DeviceTransport {
 
   constructor(private readonly notify: (notice: DeviceNotice) => unknown) {}
 
-  readonly bound = (windowId: string, environment: Binding): void => {
-    if (!environment.capabilities.domains.includes('flow')) {
-      this.notify({ t: 'refused', windowId, reason: 'device flow not granted' });
-      return;
-    }
-    this.open(windowId);
-  };
-
-  private open(windowId: string, previous?: string) {
-    // Flow ids are scoped to one authenticated registration. This internal key spans every live frame.
-    const channel = 'device-' + ++this.sequence;
-    try {
-      const handle = this.service.open(windowId, WUBL_FLOW, {
-        onSignal: payload => {
-          if (this.streams.has(channel) && record(payload)?.type !== 'block') this.notify({ t: 'message', channel, payload });
-        },
-        onResult: result => this.result(channel, result),
-        onClosed: reason => this.closed(channel, reason),
-      });
-      if (!handle) throw new Error('device flow unavailable');
-      this.streams.set(channel, new Stream(windowId, channel, handle));
-    } catch (e) {
-      this.notify({ t: 'refused', windowId, reason: message(e), previous });
-      return;
-    }
-    this.notify({ t: 'opened', windowId, channel, previous });
-  }
-
   /** Receive only a private endpoint supplied by the admitting host, never by a processor. */
   bindFlow(binding: FlowBinding) {
     const { channel, windowId } = binding;
@@ -160,7 +120,7 @@ export class DeviceFlows implements DeviceTransport {
           this.announce(stream, hello);
         },
         result: (slot, receipt) => this.commit(stream, slot, receipt),
-        signal: payload => this.notify({ t: 'message', channel: stream.channel, payload }),
+        signal: payload => this.notify({ t: 'message', channel: stream.channel, payload, configuration: stream.configuration }),
         upload: request => this.notify({ t: 'upload', channel: stream.channel, request }),
         closed: reason => {
           // Sending Open can fail synchronously, before there is a registered stream.
@@ -187,7 +147,7 @@ export class DeviceFlows implements DeviceTransport {
 
   upload(channel: string, chunk?: SampleChunk) {
     const stream = this.streams.get(channel);
-    if (stream?.handle instanceof FlowProcessor) stream.handle.upload(chunk);
+    stream?.handle.upload(chunk);
   }
 
   control(command: RenderControl) {
@@ -211,38 +171,21 @@ export class DeviceFlows implements DeviceTransport {
     }
     if (job !== undefined && this.jobs.has(job)) throw new Error('chain already awaiting a block');
     const pull = stream.reserve(this.interval, job);
-    try { this.pull(pull, value, handOffInput); }
+    try { stream.handle.pull(pull, value, handOffInput); }
     catch (error) {
       pull.release();
       throw error;
     }
     pull.pending = true;
-    if (pull.id) stream.legacy!.set(pull.id, pull);
     if (job !== undefined) this.jobs.set(job, pull);
     else this.schedule(pull);
   }
 
   private signal(stream: Stream, value: unknown): boolean {
-    const { handle } = stream;
-    if (handle instanceof FlowProcessor) {
-      if (record(value)?.type !== 'configure') return handle.signal(value);
-      handle.signal(value, () => this.reset(stream));
-      stream.configuration = (stream.configuration ?? 0) + 1;
-      return true;
-    }
-    if (record(value)?.type === 'configure') this.reset(stream);
-    return handle.signal(flowPayload(value));
-  }
-
-  private pull(pull: Pull, value: unknown, move: boolean) {
-    const { handle } = pull.stream;
-    if (handle instanceof FlowProcessor) return handle.pull(pull, value, move);
-    const buffer = move ? handOff(value) : undefined;
-    const payload = flowPayload(value);
-    pull.offline = record(payload)?.offline === true;
-    const id = handle.pull(pull.t0, pull.frames, payload, buffer ? { transfer: [buffer] } : undefined);
-    if (!id) throw new Error('device pull refused');
-    pull.id = id;
+    if (record(value)?.type !== 'configure') return stream.handle.signal(value);
+    stream.handle.signal(value, () => this.reset(stream));
+    stream.configuration = (stream.configuration ?? 0) + 1;
+    return true;
   }
 
   // The export can be held indefinitely. Quarantine owns its own timeout
@@ -259,7 +202,6 @@ export class DeviceFlows implements DeviceTransport {
 
   private take(pull: Pull) {
     pull.pending = false;
-    if (pull.id) pull.stream.legacy!.delete(pull.id);
     if (pull.job !== undefined) this.jobs.delete(pull.job);
     else if (pull.expires) this.normal.remove(pull);
     else if (pull.offline) {
@@ -271,7 +213,7 @@ export class DeviceFlows implements DeviceTransport {
   /** After an asynchronous handoff the caller cannot catch a refused send. Retire only that route. */
   sendFromHost(channel: string, payload: unknown) {
     try { this.send(channel, payload, true); }
-    catch (e) { this.closed(channel, message(e))?.handle.close('failed'); }
+    catch (e) { this.closed(channel, message(e))?.handle.close(); }
   }
 
   private commit(stream: Stream, slot: RenderSlot, receipt?: true) {
@@ -290,47 +232,27 @@ export class DeviceFlows implements DeviceTransport {
       && (offlineEpoch === undefined || offlineEpoch === this.offlineEpoch);
   }
 
-  private result(channel: string, result: Reply) {
-    const pull = this.streams.get(channel)?.legacy?.get(result.id);
-    if (!pull) return;
-    const offlineEpoch = this.take(pull);
-    const { job, t0, frames } = pull;
-    pull.release();
-    const block = record(result.payload);
-    const valid = block?.type === 'block' && block.t0 === t0 && block.frames === frames;
-    const error = result.error ?? (!valid ? 'invalid block reply' : undefined);
-    if (job !== undefined) {
-      if (error) this.chainFailure?.(job, channel, error);
-      else this.chainResult?.(job, channel, result.payload);
-    } else {
-      const payload = error ? { type: 'fault', message: error } : result.payload;
-      const notice: DeviceNotice = { t: 'message', channel, payload, t0 };
-      if (offlineEpoch !== undefined) notice.offlineEpoch = offlineEpoch;
-      this.notify(notice);
-    }
-  }
-
   private reset(stream: Stream) {
-    const standalone = stream.handle instanceof FlowProcessor;
     for (const pull of stream.slots) {
-      if (pull.pending && pull.job === undefined && (standalone || !pull.expires)) this.release(pull, 'cancelled');
+      if (!pull.pending) continue;
+      if (pull.job === undefined) this.release(pull, 'cancelled');
+      else {
+        const { job } = pull;
+        this.cancelPull(pull);
+        this.chainFailure?.(job, stream.channel, 'processor reconfigured');
+      }
     }
   }
 
   private release(pull: Pull, reason: 'expired' | 'cancelled') {
     const { t0, stream } = pull;
-    this.cancelPull(pull, reason);
+    this.cancelPull(pull);
     this.notify({ t: reason, channel: stream.channel, t0 });
   }
 
-  private cancelPull(pull: Pull, reason: 'expired' | 'cancelled') {
+  private cancelPull(pull: Pull) {
     this.take(pull);
-    const { handle } = pull.stream;
-    if (handle instanceof FlowProcessor) handle.cancel(pull);
-    else {
-      handle.cancel(pull.id!, reason);
-      pull.release();
-    }
+    pull.stream.handle.cancel(pull);
   }
 
   /** One clock serves live pulls. The chain worker owns the deadlines of all job pulls. */
@@ -349,10 +271,10 @@ export class DeviceFlows implements DeviceTransport {
     }
   };
 
-  cancel(id: number, reason: 'expired' | 'cancelled' = 'cancelled') {
+  cancel(id: number) {
     const pull = this.jobs.get(id);
     if (!pull) return;
-    this.cancelPull(pull, reason);
+    this.cancelPull(pull);
   }
 
   private closed(channel: string, reason?: string) {
@@ -384,18 +306,12 @@ export class DeviceFlows implements DeviceTransport {
   reopen(channel: string) {
     const stream = this.streams.get(channel);
     if (!stream) throw new Error('device flow no longer live');
-    if (stream.handle instanceof FlowProcessor) {
-      for (const pull of stream.slots) if (pull.pending) this.cancelPull(pull, 'cancelled');
-      const hello = stream.handle.resume();
-      this.streams.delete(channel);
-      this.chainRetire?.(channel);
-      stream.channel = 'device-' + ++this.sequence;
-      this.streams.set(stream.channel, stream);
-      this.announce(stream, hello, channel);
-      return;
-    }
-    this.closed(channel);
-    if (!stream.handle.close()) throw new Error('device flow could not be retired');
-    this.open(stream.windowId, channel);
+    for (const pull of stream.slots) if (pull.pending) this.cancelPull(pull);
+    const hello = stream.handle.resume();
+    this.streams.delete(channel);
+    this.chainRetire?.(channel);
+    stream.channel = 'device-' + ++this.sequence;
+    this.streams.set(stream.channel, stream);
+    this.announce(stream, hello, channel);
   }
 }

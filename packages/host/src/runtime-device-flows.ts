@@ -69,19 +69,10 @@ export function createRuntimeDeviceFlows() {
   let port: MessagePort | undefined;
   const notify = (notice: DeviceNotice) => {
     if (!port) return;
-    const block = notice.t === 'block' || (notice.t === 'message' && notice.t0 !== undefined);
-    const buffer = block ? ownedBuffer(record(notice.payload)?.pcm) : undefined;
+    const buffer = notice.t === 'block' ? ownedBuffer(record(notice.payload)?.pcm) : undefined;
     port.postMessage(notice, buffer ? [buffer] : []);
   };
   const flows = new DeviceFlows(notify);
-  const { bound } = flows;
-  // Keep only authenticated frame registrations until startup has a consumer.
-  // An early guest cannot fill a queue with signals or blocks.
-  const waiting = new Map<string, Parameters<typeof bound>[1]>();
-  const bind = (...args: Parameters<typeof bound>) => {
-    if (port) bound(...args);
-    else waiting.set(...args);
-  };
   const disconnect = (control: MessagePort) => {
     if (control !== port) return;
     port = undefined;
@@ -110,8 +101,6 @@ export function createRuntimeDeviceFlows() {
       }
     };
     control.start();
-    for (const [windowId, environment] of waiting) bound(windowId, environment);
-    waiting.clear();
   };
-  return Object.assign(flows, { attach, bound: bind });
+  return Object.assign(flows, { attach });
 }

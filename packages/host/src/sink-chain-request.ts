@@ -45,15 +45,16 @@ export function resolveStages<Handle>(
 }
 
 /** Resolve the entire chain before borrowing any events for the private post.
- * Each admitted route selects its own profile, including in a mixed chain. */
+ * Historical labels and current projections share the same audio profile. */
 export function admitStageEvents(stages: readonly Stage[], block: ChainBlock, routes: ReadonlyMap<string, DeviceRoute>) {
   try {
     for (const stage of stages) {
       const route = routes.get(stage.channel);
       if (!route || route.disposed || route.reconnecting) return false;
-      if (route.identity.protocol === 'flow') stage.events = isolateStageEvents(stage.events, block);
+      stage.events = isolateStageEvents(stage.events, block);
     }
-    return true;
+    // Reading another stage's event data can reconfigure an earlier one.
+    return stages.every(stage => routes.get(stage.channel)?.ready);
   } catch {
     // Refuse malformed or oversized metadata before opening a mixer lease.
     return false;

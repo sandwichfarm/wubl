@@ -53,7 +53,7 @@ export function recoverRoutes(reason: string, recovery: Recovery): void {
     route.reconnectTimer = setTimeout(() => recovery.dispose(route, 'sink worker recovery timed out'), 2000);
     try { recovery.reopen(route.channelId); }
     catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = error instanceof Error ? error.message : String(error ?? 'device flow unavailable');
       recovery.dispose(route, 'sink worker recovery failed: ' + detail);
     }
   }
